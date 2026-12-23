@@ -17,8 +17,6 @@ final class DashboardColumnState {
     @ObservationIgnored private var motion: DashboardColumnMotion
     /// The step that is running; a landing for an older one does nothing.
     @ObservationIgnored private var token = 0
-    /// A step is running.
-    var isRunning: Bool { motion.isRunning }
     /// How wide the column is drawn, which moves over `standard` on the Snappy easing when an artifact opens or closes in it; nil until the page has asked
     /// once, so the first frame uses the width the page computes (`DashboardPageGeometry.columnWidth`).
     private(set) var width: Double?

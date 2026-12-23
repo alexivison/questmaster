@@ -76,15 +76,7 @@ struct DashboardRowView: View, Equatable {
         return RectangleCornerRadii(topLeading: top, bottomLeading: bottom, bottomTrailing: bottom, topTrailing: top)
     }
 
-    #if DEBUG
-    /// How many times a row's body has run; the scroll self-test reads it to see that scrolling draws no row again.
-    @MainActor static var bodyEvaluations = 0
-    #endif
-
     var body: some View {
-        #if DEBUG
-        let _ = { Self.bodyEvaluations += 1 }()
-        #endif
         content
             .frame(maxWidth: isItem ? nil : .infinity, alignment: .topLeading)
             .background {
@@ -722,11 +714,8 @@ struct DashboardRootView: View {
     var slide: DashboardSlideState?
     /// The list's scroller, which the page switch reads the list's scroll view from (`PageRise`); the list makes its own when none is given.
     var scroller: DashboardListScroller?
-    /// The self-tests read the right column's motion through their own state (`DashboardColumnState`); the page makes its own when none is given.
-    var injectedColumn: DashboardColumnState?
-    @State private var ownColumn = DashboardColumnState()
     /// The right column coming and going; it keeps the room while the column moves.
-    private var columnState: DashboardColumnState { injectedColumn ?? ownColumn }
+    @State private var columnState = DashboardColumnState()
 
     var body: some View {
         GeometryReader { proxy in
@@ -930,7 +919,7 @@ struct DashboardListView: View {
     var onShowArtifacts: (String) -> Void = { _ in }
 
     @State private var ownScroller = DashboardListScroller()
-    /// The self-tests and renders read the list's geometry through their own scroller.
+    /// The render fixtures read the list's geometry through their own scroller.
     var injectedScroller: DashboardListScroller?
     private var scroller: DashboardListScroller { injectedScroller ?? ownScroller }
 

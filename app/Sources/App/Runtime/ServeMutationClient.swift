@@ -155,17 +155,15 @@ final class UnixSocketMutationClient: ServeMutationSending {
         }
     }
 
-    /// `connect`/`sleep` are injectable so LogicSelfTests can prove the
-    /// retry/give-up behavior without a real socket or real delays.
+    /// Calls `connect` until it succeeds or the retry delays run out, then throws the last error.
     static func connectWithRetry(
         socketPath: String,
-        connect: (String) throws -> Int32 = UnixSocketIO.connect,
-        sleep: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }
+        connect: (String) throws -> Int32
     ) throws -> Int32 {
         var lastError: Error = ServeClientError.connect("unknown connection failure")
         for delay in connectRetryDelays {
             if delay > 0 {
-                sleep(delay)
+                Thread.sleep(forTimeInterval: delay)
             }
             do {
                 return try connect(socketPath)

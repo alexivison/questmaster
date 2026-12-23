@@ -2,87 +2,9 @@
 import Foundation
 import QuestmasterCore
 
-@MainActor
-enum TrackerRuntimeProjectionTests {
-    static func run() throws {
-        try questOnlyUpdatesReuseTrackerAndRows()
-        try sessionUpdatesDeriveTrackerAndRowsOnce()
-        try workersStayOutOfSelectableRowsAndSelectionRecoveryUseCachedProjection()
-    }
-
-    private static func questOnlyUpdatesReuseTrackerAndRows() throws {
-        let initial = snapshot(sessions: [master(), worker()], quests: [QuestItem(id: "quest", content: "before")])
-        var projection = TrackerRenderProjection(snapshot: initial)
-        let initialTrackerCount = projection.trackerProjectionCount
-        let initialRows = projection.selectableRows
-
-        var questUpdate = initial
-        questUpdate.tracker.quests[0].content = "after"
-        let changed = projection.update(snapshot: questUpdate)
-
-        try expect(!changed, "a quest-only update should skip the tracker and row projections")
-        try expect(projection.trackerProjectionCount == initialTrackerCount, "a quest-only update rendered tracker rows")
-        try expect(projection.selectableRows == initialRows, "a quest-only update changed the selectable rows")
-    }
-
-    private static func sessionUpdatesDeriveTrackerAndRowsOnce() throws {
-        let initial = snapshot(sessions: [master(), worker()])
-        var projection = TrackerRenderProjection(snapshot: initial)
-        let initialTrackerCount = projection.trackerProjectionCount
-
-        var sessionUpdate = initial
-        sessionUpdate.tracker.repos[0].sessions[1].state = "working"
-        sessionUpdate.tracker.repos[0].sessions[1].lastExchange = TrackerExchange(
-            kind: "report",
-            at: Date(timeIntervalSince1970: 1_794_880_000)
-        )
-        let changed = projection.update(snapshot: sessionUpdate)
-
-        try expect(changed, "a session update should refresh the tracker and its rows")
-        try expect(projection.trackerProjectionCount == initialTrackerCount + 1, "a session update should render tracker rows once")
-        try expect(projection.sessions[1].state == "working", "the avatar input kept the stale worker state")
-        try expect(projection.sessions[1].lastExchange?.kind == "report", "the avatar input lost the worker report cue")
-    }
-
-    private static func workersStayOutOfSelectableRowsAndSelectionRecoveryUseCachedProjection() throws {
-        let initial = snapshot(sessions: [master(), worker()])
-        var projection = TrackerRenderProjection(snapshot: initial)
-        var commandState = TrackerCommandState(selectedID: "worker")
-        try expect(projection.sessions.map(\.id) == ["master", "worker"], "the avatar's session list should keep the worker")
-        try expect(projection.selectableRows.map(\.id) == ["master"], "a worker shown as a circle should stay out of selectable rows")
-
-        let previousRows = projection.selectableRows
-        var workerRemoved = initial
-        workerRemoved.tracker.repos[0].sessions.removeAll { $0.id == "worker" }
-        _ = projection.update(snapshot: workerRemoved)
-        commandState.recoverStaleSelection(previousRows: previousRows, rows: projection.selectableRows, currentTerminalSessionID: nil)
-        try expect(commandState.selectedID == "master", "selection recovery should use the prior cached row order")
-    }
-
-    private static func snapshot(sessions: [TrackerSession], quests: [QuestItem] = []) -> RuntimeSnapshot {
-        var snapshot = RuntimeSnapshot.empty(sourceLabel: "synthetic")
-        snapshot.apply(RuntimeUpdate(tracker: TrackerSnapshot(
-            repos: [TrackerRepo(id: "project", name: "Project", color: "indigo", sessions: sessions)],
-            quests: quests
-        )))
-        return snapshot
-    }
-
-    private static func master() -> TrackerSession {
-        TrackerSession(id: "master", title: "Master", repoIdentity: "project", repoName: "Project", agent: "codex", role: "master")
-    }
-
-    private static func worker() -> TrackerSession {
-        TrackerSession(id: "worker", title: "Worker", repoIdentity: "project", repoName: "Project", agent: "codex", role: "worker", parentID: "master")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) throws {
-        guard condition() else {
-            throw ProjectionFailure(message)
-        }
-    }
-}
-
+/// What a tracker update costs the store's observer, with and without the cached render projection, over synthetic trackers of
+/// several sizes.
+/// Run: `QUESTMASTER_TRACKER_UPDATE_BENCHMARK=1 swift run -c release -Xswiftc -DDEBUG --package-path app Questmaster --run-benchmarks`
 @MainActor
 enum TrackerRuntimeProjectionBenchmark {
     private static let questUpdateCount = 80

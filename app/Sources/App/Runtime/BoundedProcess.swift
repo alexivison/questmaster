@@ -15,12 +15,13 @@ struct BoundedProcessResult {
 
 enum BoundedProcess {
     static let streamLimit = 1_048_576
+    /// How long a process has before it is ended.
+    private static let deadline: TimeInterval = 2
 
     static func run(
         executable: String,
         arguments: [String],
         environment: [String: String],
-        deadline: TimeInterval = 2,
         workingDirectory: String? = nil
     ) throws -> BoundedProcessResult {
         let process = Process()
@@ -49,7 +50,7 @@ enum BoundedProcess {
             reaped.signal()
         }
 
-        let finished = reaped.wait(timeout: .now() + max(0, deadline)) == .success
+        let finished = reaped.wait(timeout: .now() + deadline) == .success
         if !finished {
             _ = Darwin.kill(process.processIdentifier, SIGTERM)
             if reaped.wait(timeout: .now() + 0.2) != .success {

@@ -13,7 +13,7 @@ import SwiftUI
 /// Each scenario is measured twice: "at once" is the move plus the two layout turns that draw its first frame, and "total" runs the run loop
 /// on for `settleWait` after it, so whatever the pane fills in later (the Log's second step) is counted, less the same wait with no move (the
 /// idle floor). The keys move the cursor only and cost the pane nothing; a pick (a click, Space) is what changes it, so every move here is one.
-/// Run: `QUESTMASTER_DASHBOARD_PANE_BENCHMARK=1 swift run -c release -Xswiftc -DDEBUG --package-path app Questmaster --run-logic-tests`
+/// Run: `QUESTMASTER_DASHBOARD_PANE_BENCHMARK=1 swift run -c release -Xswiftc -DDEBUG --package-path app Questmaster --run-benchmarks`
 /// (`QUESTMASTER_DASHBOARD_PANE_RUNS` sets the runs, 20 by default; `QUESTMASTER_DASHBOARD_PANE_PRS=0` leaves out the pull requests).
 /// Prints a table and asserts nothing.
 @MainActor

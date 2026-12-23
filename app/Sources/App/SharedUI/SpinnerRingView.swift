@@ -55,11 +55,6 @@ final class SpinnerRingNSView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// The turn while it runs, nil when it doesn't. Tests read it.
-    var spinAnimation: CAKeyframeAnimation? { spinner.spinAnimation }
-    /// Whether the ring holds still and full (Reduce Motion) instead of turning.
-    var holdsStill: Bool { !still.isHidden }
-
     func configure(stroke: CGFloat, cornerRadius: CGFloat? = nil, reduceMotion: Bool) {
         self.stroke = stroke
         self.cornerRadius = cornerRadius

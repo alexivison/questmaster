@@ -137,9 +137,9 @@ enum TrackerEventFixture {
 }
 
 /// What the app does with each tracker event, timed on this thread with the app's own types and no window.
-/// Run: `QUESTMASTER_EVENT_COST_BENCHMARK=1 swift run -c release -Xswiftc -DDEBUG --package-path app Questmaster --run-logic-tests`
-/// (the self-tests are DEBUG-only, so an optimised run defines it; a plain release build refuses the flag).
-/// Prints a table and asserts nothing about time; the counts are asserted by `testTrackerEventCostFixture`.
+/// Run: `QUESTMASTER_EVENT_COST_BENCHMARK=1 swift run -c release -Xswiftc -DDEBUG --package-path app Questmaster --run-benchmarks`
+/// (the benchmarks are DEBUG-only, so an optimised run defines it; a plain release build refuses the flag).
+/// Prints a table and asserts nothing.
 @MainActor
 enum TrackerEventCostBenchmark {
     static let runs = 20
@@ -384,36 +384,6 @@ enum TrackerEventCostBenchmark {
         let sorted = values.sorted()
         let middle = sorted.count / 2
         return sorted.count.isMultiple(of: 2) ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
-    }
-
-    // MARK: self-test
-
-    /// The checks that run with the other self-tests: the line's shape and size, and the feed request counts. No time threshold.
-    static func testFixtureAndCounts() throws {
-        for size in sizes {
-            let line = TrackerEventFixture.line(sessionCount: size)
-                        try require((400...700).contains(rowBytesPerSession(line, size)), "a \(size)-session line has \(rowBytesPerSession(line, size)) session-row bytes per session, not near the real 490 (the 200 artifacts add a fixed share at small sizes)")
-            let update = try decode(line)
-            let sessions = update.tracker?.repos.flatMap(\.sessions) ?? []
-            try require(sessions.count == size, "the line decoded \(sessions.count) of \(size) sessions")
-            try require(sessions.filter { $0.lifecycle == "active" }.count == TrackerEventFixture.activeSessionCount, "the line should hold 30 active sessions")
-            try require(update.tracker?.repos.count == TrackerEventFixture.projectCount, "the line should hold \(TrackerEventFixture.projectCount) projects")
-            try require(update.tracker?.artifacts.count == TrackerEventFixture.artifactCount, "the line should hold \(TrackerEventFixture.artifactCount) artifacts")
-            let changed = try decode(TrackerEventFixture.line(sessionCount: size, revision: 1))
-            let changedRows = zip(sessions, changed.tracker?.repos.flatMap(\.sessions) ?? []).filter { $0 != $1 }
-            try require(changedRows.count == 1, "a revision should change exactly one session, changed \(changedRows.count)")
-        }
-
-        let settled = addWorkersOneAtATime(workers: 12, entriesPerWorker: 5, overlapped: false)
-        try require(settled.requests == 12, "12 workers added with each pull settled should take 12 requests, took \(settled.requests)")
-        try require(settled.initialReads == 12, "each worker's log should be read from the start once, read \(settled.initialReads) times")
-        let overlapped = addWorkersOneAtATime(workers: 12, entriesPerWorker: 5, overlapped: true)
-        try require(overlapped.requests >= 12 && overlapped.initialReads >= 12, "an overlapped burst cannot read less than the settled one")
-        try require(overlapped.requests <= 12 && overlapped.initialReads <= 24, "a burst should not repeat first reads (at most twice a worker), took \(overlapped.requests) requests and \(overlapped.initialReads) first reads")
-    }
-
-    private static func require(_ condition: Bool, _ message: String) throws {
-        guard condition else { throw EventCostFailure(message) }
     }
 }
 

@@ -151,20 +151,12 @@ enum TrackerRenderer {
         )
     }
 
-    /// The session's elapsed time, shown only while it works.
-    static func durationLabel(for session: TrackerSession, now: Date = Date()) -> String {
-        guard status(for: session).kind == .working else {
-            return ""
-        }
-        return durationLabel(clock: TurnClock(session), now: now)
-    }
-
     /// The label of a turn's clock, which the caller holds only while its session works.
-    static func durationLabel(clock: TurnClock?, now: Date = Date()) -> String {
+    static func durationLabel(clock: TurnClock?) -> String {
         guard let clock else {
             return ""
         }
-        let value = clock.duration(at: now).trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = clock.duration(at: Date()).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else {
             return ""
         }
@@ -280,8 +272,7 @@ enum TrackerRenderer {
     }
 
     /// A group's colour as `displayColor(for:repoColor:repoIsUngrouped:recolorPreview:)` chooses it with no recolour preview, from the names a
-    /// Battle Report row holds (`DashboardGroupColor`), so the page needs no tracker render. `testDashboardGroupColorMatchesTheTrackerRender`
-    /// holds the two together.
+    /// Battle Report row holds (`DashboardGroupColor`), so the page needs no tracker render. The two must agree.
     static func groupColor(_ inputs: DashboardGroupColor) -> NSColor {
         if let color = AppPalette.displayColor(inputs.sessionColor) {
             return color

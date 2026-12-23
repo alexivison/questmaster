@@ -82,7 +82,7 @@ enum ControlHeight {
 /// animations (spinners, the cast bar, status glows) keep their own periods.
 @MainActor
 enum Motion {
-    /// The one place the system's Reduce Motion setting is read. A var so a self-test can set it.
+    /// The one place the system's Reduce Motion setting is read. A var so a render or a benchmark can set it.
     static var reducesMotion: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     /// Stretches every step: 1 in the app. DEBUG renders set QUESTMASTER_ANIMATION_SLOWDOWN so an animation

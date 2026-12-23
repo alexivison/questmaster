@@ -238,38 +238,6 @@ final class DockPaneModel: ObservableObject {
         refreshArtifactFilters()
     }
 
-    func setArtifactProjectFilter(_ projectID: String, isSelected: Bool) {
-        guard artifactScope == .all else {
-            return
-        }
-        if isSelected {
-            addArtifactFilterToken(
-                kind: .project,
-                value: projectID,
-                title: filterTokenTitle(kind: .project, value: projectID)
-            )
-        } else {
-            removeArtifactFilterToken(kind: .project, value: projectID)
-        }
-        refreshArtifactFilters()
-    }
-
-    func setArtifactTypeFilter(_ typeID: String, isSelected: Bool) {
-        guard artifactScope == .all else {
-            return
-        }
-        if isSelected {
-            addArtifactFilterToken(
-                kind: .type,
-                value: typeID,
-                title: filterTokenTitle(kind: .type, value: typeID)
-            )
-        } else {
-            removeArtifactFilterToken(kind: .type, value: typeID)
-        }
-        refreshArtifactFilters()
-    }
-
     func removeArtifactFilterToken(_ token: ArtifactFilterToken) {
         removeArtifactFilterToken(kind: token.kind, value: token.value)
         artifactFilterFocusNonce &+= 1
@@ -632,10 +600,6 @@ final class DockPaneModel: ObservableObject {
             filterSuggestions: suggestions,
             selectedFilterSuggestionID: suggestions.isEmpty ? nil : suggestions[artifactFilterSuggestionIndex].id,
             filterSuggestionsVisible: !suggestions.isEmpty,
-            artifactProjectFilterIDs: artifactProjectFilterIDs,
-            artifactTypeFilterIDs: artifactTypeFilterIDs,
-            projectFilterOptions: projectOptions,
-            typeFilterOptions: typeOptions,
             filterFocusNonce: artifactFilterFocusNonce,
             reloadNonce: artifactReloadNonce,
             scrollNonce: artifactScrollNonce,
@@ -699,19 +663,6 @@ final class DockPaneModel: ObservableObject {
     private func syncArtifactFilterSetsFromTokens() {
         artifactProjectFilterIDs = Set(artifactFilterTokens.filter { $0.kind == .project }.map(\.value))
         artifactTypeFilterIDs = Set(artifactFilterTokens.filter { $0.kind == .type }.map(\.value))
-    }
-
-    private func filterTokenTitle(kind: FilterTokenKind, value: String) -> String {
-        let options: [ArtifactFilterOption]
-        switch kind {
-        case .project:
-            options = artifactModel.projectFilterOptions
-        case .type:
-            options = artifactModel.typeFilterOptions
-        case .size:
-            options = []
-        }
-        return options.first { $0.id == value }?.title ?? value
     }
 
     private func artifactTextQuery() -> String {

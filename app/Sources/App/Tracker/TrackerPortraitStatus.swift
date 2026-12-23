@@ -170,17 +170,6 @@ final class TrackerPortraitStatusNSView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// The geometry and ring the view is configured with, nil until the first `configure`. Tests read them.
-    var geometry: TrackerPortraitStatusGeometry? { applied?.geometry }
-    var ringMode: TrackerPortraitRing? { applied?.ring }
-    /// The running animations, nil when absent. Tests read them to check what animates when.
-    var spinAnimation: CAKeyframeAnimation? { spinner.spinAnimation }
-    var exitAnimation: CAAnimation? { exit.animation(forKey: Self.exitKey) }
-    /// The ring's pulse while compacting, nil under Reduce Motion or with no window.
-    var pulseAnimation: CAAnimation? { ring.animation(forKey: Self.pulseKey) }
-    /// Whether the pulse's ring and glow are drawn.
-    var showsPulseRing: Bool { !ring.isHidden && !glow.isHidden }
-
     func configure(geometry: TrackerPortraitStatusGeometry, color: NSColor, ring: TrackerPortraitRing, finishColor: NSColor? = nil, reduceMotion: Bool) {
         if let applied, applied.geometry == geometry, applied.color == color, applied.ring == ring, applied.finishColor == finishColor,
            applied.reduceMotion == reduceMotion {

@@ -46,10 +46,9 @@ breaks:
   spacing are exempt (`baseline`, `lineHeight`, `radius`, `stroke`, `border`,
   `ring`, `glow`, `pointSize`, `font`, a `glyph` nudge, and `svg` coordinates).
 
-The scan reads lines, so `testRenderedSpacingStaysOnTheScale` (a
-`--run-logic-tests` self-test) measures rendered pixels for what it can't see:
+The scan reads lines, so check in a render what it can't see:
 the artifact cards' 55pt pitch, their 40pt icon tiles, and a form's fields 20 under the modal header and
-20 apart. `testPanelHeadersSpaceTheirElementsTenAndTwentyUnderTheTitle` measures the headers the same way: the
+20 apart. Under a panel header: the
 Artifacts tabs' filter 10 under the tabs and the first card 20 under the filter, the Watcher's first row 20 under the
 title, and a modal's chapter rule 10 under the title. The header's own rhythm is in `PanelHeaderMetrics`
 (`SharedUI/PanelHeader.swift`); the header's elements and the dock titles are in `app-surfaces`.

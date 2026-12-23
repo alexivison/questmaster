@@ -23,10 +23,6 @@ struct ArtifactDockModel: Equatable {
     var filterSuggestions: [ArtifactFilterSuggestion] = []
     var selectedFilterSuggestionID: String?
     var filterSuggestionsVisible: Bool = false
-    var artifactProjectFilterIDs: Set<String> = []
-    var artifactTypeFilterIDs: Set<String> = []
-    var projectFilterOptions: [ArtifactFilterOption] = []
-    var typeFilterOptions: [ArtifactFilterOption] = []
     var filterFocusNonce: Int = 0
     /// Bumped to force the viewer to reload the current artifact on demand.
     var reloadNonce: Int = 0

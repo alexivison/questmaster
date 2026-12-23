@@ -112,8 +112,7 @@ struct DashboardArtifactCapTests {
         expect(nav.column.showsDetail, "⇧⌘A from the list opens the detail pane again")
     }
 
-    /// The one inset is the room at a worker's sides and under the last worker (no separate bottom constant: the rendered gaps are checked by the app's
-    /// `testDashboardOutlineStaysInItsOwnFrame`).
+    /// The one inset is the room at a worker's sides and under the last worker (no separate bottom constant).
     @Test static func theWorkersFramesStandTenInFromTheCardsEdges() {
         expect(DashboardPageGeometry.workerInset == 10, "the frames stand 10 in from the card's edges, and the last one stands 10 above its bottom")
     }

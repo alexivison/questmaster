@@ -15,7 +15,7 @@
   `TrackerNameplateBackground`'s plates with no text, status or portrait, the Settings picker's is `fieldChrome`, the
   terminal's is `SkeletonBar` lines), breathing in `SkeletonPulse`. That is one Core Animation fade of the layer SwiftUI drew
   the ghost on, `SkeletonMotion.period` (1.6s) each way as a `Motion.breath` (stepped, `motion.md`), only while in a window, still
-  under Reduce Motion (read through `Motion.reducesMotion`, not SwiftUI's environment, so the self-tests' override applies):
+  under Reduce Motion (read through `Motion.reducesMotion`, not SwiftUI's environment, so a render's or a benchmark's override applies):
   SwiftUI never animates a skeleton, so nothing redraws while the terminal shares the main thread.
 - The Battle Report's pane Log is a skeleton (`DashboardLogSkeleton`: a master's chat as ghost entries, a worker's lines with a time column, each bar a `SkeletonBar`, standing at the Log's foot, on the same pulse) while a master's first conversation read is out; a truly empty conversation is not a skeleton. `app-surfaces` `references/dashboard.md`, *What the pane builds, and when*.
 - The tracker follows the runtime connection's typed state (`ConnectionState`, on the store's snapshot, decided in Core

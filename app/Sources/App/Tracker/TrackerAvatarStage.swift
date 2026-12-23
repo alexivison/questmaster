@@ -27,20 +27,22 @@ final class TrackerAvatarStage {
     @ObservationIgnored private var director: TrackerAvatarDirector
     @ObservationIgnored private var fidgets: TrackerAvatarFidgets<SystemRandomNumberGenerator>
     @ObservationIgnored private var detector: TrackerAvatarEventDetector
-    @ObservationIgnored private let clock: () -> TimeInterval
     @ObservationIgnored private var wakeTimer: Timer?
     @ObservationIgnored private var artObserver: NSObjectProtocol?
     @ObservationIgnored private var fidgetCount = 0
 
-    /// The clock is the wall clock: a session's working start (`elapsedSince`) is a wall-clock time.
-    init(clock: @escaping () -> TimeInterval = { Date().timeIntervalSince1970 }) {
+    init() {
         let catalog = TrackerAvatarLibrary.catalog
         artSprites = TrackerAvatarLibrary.sprites
         self.catalog = catalog
         director = TrackerAvatarDirector(reducesMotion: Motion.reducesMotion(), catalog: catalog)
         detector = TrackerAvatarEventDetector(catalog: catalog)
         fidgets = TrackerAvatarFidgets(available: [], reducesMotion: Motion.reducesMotion(), random: SystemRandomNumberGenerator())
-        self.clock = clock
+    }
+
+    /// The wall clock: a session's working start (`elapsedSince`) is a wall-clock time.
+    private func clock() -> TimeInterval {
+        Date().timeIntervalSince1970
     }
 
     /// Feeds the tracker's sessions and the attached session's id. The attached session's change goes to the director

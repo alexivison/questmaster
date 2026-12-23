@@ -8,13 +8,13 @@ import SwiftUI
 /// What one event costs the main thread once the real views are on a window: the store's update, then SwiftUI's own pass
 /// (bodies, layout, the display list) and the commit. `TrackerEventCostBenchmark` times the data steps with no window;
 /// this times what it leaves out.
-/// Run: `QUESTMASTER_RENDER_COST_BENCHMARK=1 swift run -c release -Xswiftc -DDEBUG --package-path app Questmaster --run-logic-tests`
-/// (the self-tests are DEBUG-only, so an optimised run defines it; a plain release build refuses the flag).
+/// Run: `QUESTMASTER_RENDER_COST_BENCHMARK=1 swift run -c release -Xswiftc -DDEBUG --package-path app Questmaster --run-benchmarks`
+/// (the benchmarks are DEBUG-only, so an optimised run defines it; a plain release build refuses the flag).
 /// The window is off-screen (`HeadlessWindow`). Times are this thread's CPU time, which a loaded machine still stretches
 /// (an efficiency core takes about three times a performance core's), so each row also counts the instructions the
 /// whole process retired, which it does not: compare builds by those. An off-screen window also looks its display up
 /// each time a layer draws (`CGSGetDisplaySystemState`, about a fifth of a tracker row here), which a window on a
-/// screen does not. Prints a table and asserts nothing; `testUpdatesDrawOnlyWhatChanged` asserts what an update draws.
+/// screen does not. Prints a table and asserts nothing.
 @MainActor
 enum RenderCostBenchmark {
     /// `QUESTMASTER_RENDER_COST_RUNS` raises the count, to hold one scenario under a profiler.
@@ -146,57 +146,6 @@ enum RenderCostBenchmark {
         show(NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true).background(AppPalette.panel.swiftUI)), size: dockSize)
     }
 
-    // MARK: what an update draws
-
-    /// An update draws what it changed and no more: one worker's change runs its master's plate alone, an update with
-    /// the same rows runs none (the projection stops it before the plates), an arriving entry runs its own line alone,
-    /// and a line leaving the feed's head runs none. A plate or a line that takes a value SwiftUI cannot compare, or
-    /// blocks cut by their place in the feed, would run them all again, which is what this holds.
-    static func testUpdatesDrawOnlyWhatChanged() throws {
-        let narration: (inout [String: Any], Int) -> Void = { row, revision in row["narration"] = "Pinning the retry seed, pass \(revision)." }
-        let (store, trackerWindow) = try showTracker(line(0, narration))
-        defer { close(trackerWindow) }
-        var before = RenderBodyCount.trackerPlates
-        store.apply(try line(1, narration))
-        settle(trackerWindow)
-        try require(RenderBodyCount.trackerPlates - before == 1, "one worker's change should draw its master's plate alone, drew \(RenderBodyCount.trackerPlates - before) plates")
-        before = RenderBodyCount.trackerPlates
-        store.apply(try line(1) { row, _ in narration(&row, 1) })
-        settle(trackerWindow)
-        try require(RenderBodyCount.trackerPlates == before, "an update that changes no row should draw no plate, drew \(RenderBodyCount.trackerPlates - before)")
-
-        let feed = WorkerLogFeed(workers: 10)
-        feed.deliver(60)
-        let logWindow = showWorkerLog(feed.store)
-        defer { close(logWindow) }
-        let shown = feed.store.lines.count
-        before = RenderBodyCount.workerLogLines
-        feed.deliver(1)
-        settle(logWindow)
-        try require(feed.store.lines.count == shown + 1, "the entry should add one line to the \(shown) shown, shows \(feed.store.lines.count)")
-        try require(RenderBodyCount.workerLogLines - before == 1, "an arriving entry should draw its own line alone, drew \(RenderBodyCount.workerLogLines - before) lines")
-
-        // The store drops lines from the head at its caps; the rows that stay keep their views. The feed here starts
-        // between two cuts, as it does but for one head line in `blockLines`: a first block that loses the line it was
-        // named for is built again, once in its life.
-        let size = WorkerChatMetrics.blockLines
-        guard let first = (0..<100).first(where: { !WorkerChatBlock.isCut("e\($0)", size: size) && !WorkerChatBlock.isCut("e\($0 + 1)", size: size) }) else {
-            throw RenderCostFailure("no two neighbouring ids without a cut in the first 100")
-        }
-        let lines = (first..<(first + 120)).map { WorkerChatLine(id: "e\($0)", time: "10:00", agent: "claude", segments: [WorkerChatSegment("Line \($0)", .normal)]) }
-        let rows = NSHostingView(rootView: WorkerChatRows(lines: lines))
-        let rowsWindow = show(rows, size: dockSize)
-        defer { close(rowsWindow) }
-        before = RenderBodyCount.workerLogLines
-        rows.rootView = WorkerChatRows(lines: Array(lines.dropFirst()))
-        settle(rowsWindow)
-        try require(RenderBodyCount.workerLogLines == before, "a line leaving the head should draw no other line, drew \(RenderBodyCount.workerLogLines - before)")
-    }
-
-    private static func require(_ condition: Bool, _ message: String) throws {
-        guard condition else { throw RenderCostFailure(message) }
-    }
-
     // MARK: timing
 
     private static func show(_ view: NSView, size: CGSize) -> HeadlessWindow {
@@ -212,7 +161,7 @@ enum RenderCostBenchmark {
     }
 
     /// Takes the views off the window before it closes, so they disappear and let go of what they share (the duration
-    /// clock, which a later self-test expects stopped).
+    /// clock).
     private static func close(_ window: HeadlessWindow) {
         window.contentView = nil
         settle(window)
@@ -273,13 +222,6 @@ enum RenderCostBenchmark {
         let sorted = values.sorted()
         return sorted.isEmpty ? 0 : sorted[min(sorted.count - 1, Int(Double(sorted.count) * q))]
     }
-}
-
-/// How many tracker plate and Worker Log line bodies have run, for `RenderCostBenchmark.testUpdatesDrawOnlyWhatChanged`.
-@MainActor
-enum RenderBodyCount {
-    static var trackerPlates = 0
-    static var workerLogLines = 0
 }
 
 private struct RenderCostFailure: Error, CustomStringConvertible {

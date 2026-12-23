@@ -104,7 +104,7 @@ struct WorkerChatDockView: View {
     @State private var positions = WorkerLogTabPositions()
     @Environment(\.displayScale) private var displayScale
 
-    /// `stage` is the sprites' stage; a test hands in one with its own clock.
+    /// `stage` is the sprites' stage; a render hands in one with its own clock.
     @MainActor
     init(
         store: WorkerChatStore,
@@ -501,9 +501,8 @@ final class WorkerChatBottomFollowerView: NSView {
     /// A size change (content grew, window resized) re-pins while following, and otherwise
     /// re-checks whether the bottom edge came into view. An origin change at unchanged sizes is the
     /// user scrolling, which decides whether to follow. Origin changes that come with a size change
-    /// are AppKit clamping and say nothing about the user. Internal so the self-tests can run a layout
-    /// through it without waiting for its notifications.
-    func sync(_ scrollView: NSScrollView) {
+    /// are AppKit clamping and say nothing about the user.
+    private func sync(_ scrollView: NSScrollView) {
         let clipView = scrollView.contentView
         guard let documentView = scrollView.documentView else {
             return
@@ -629,7 +628,7 @@ struct WorkerChatLineStyle: Equatable {
 struct WorkerChatRows: View {
     let lines: [WorkerChatLine]
     var style = WorkerChatLineStyle.dock
-    /// Draws every line in full. The dock passes its store's mode; the design renders and the scroll tests keep the default.
+    /// Draws every line in full. The dock passes its store's mode; the design renders keep the default.
     var fullTranscript = true
     var openedLineIDs: Set<String> = []
     var onToggleLine: (String) -> Void = { _ in }
@@ -714,9 +713,6 @@ struct WorkerChatLineView: View, Equatable {
     var onToggle: () -> Void = {}
 
     var body: some View {
-        #if DEBUG
-        let _ = RenderBodyCount.workerLogLines += 1
-        #endif
         text
             .lineLimit(lineLimit)
             .truncationMode(.tail)

@@ -21,8 +21,7 @@ import Testing
 /// raw-spacing also reads ternaries, added or subtracted numbers, and scale factors other than 2 and 0.5 in those
 /// arguments (`Space.item + 3`, `Space.item * 1.3`), but not an inner call's own arguments; off-rhythm
 /// also reads the numbers of an NSSize/CGSize assigned to an inset, padding, margin or gap. The scan reads lines, so it can't see other CGPoint/CGSize/CGRect
-/// literals, constants built from arithmetic, or numbers passed through a helper's parameter; the render-pitch
-/// self-test (`LogicSelfTests`) measures what the lines can't.
+/// literals, constants built from arithmetic, or numbers passed through a helper's parameter. The rule still applies there.
 struct SpacingRulesScanTests {
     static let exempt = StateRulesScanTests.exempt + ["Runtime/RingPreview.swift", "SharedUI/DesignTokens.swift"]
 

@@ -63,7 +63,7 @@ enum SettingsMetrics {
 /// its window's width and 88% of its height), at least `minimumSize` (a smaller window scales the sheet down through the modal
 /// host's fit) and never more than the room. The room is the window less the modal margin on each side, so the window is the
 /// room plus that margin. The page's column grows with the sheet up to `maxColumnWidth`, centred in the space right of the
-/// sidebar. No room (a render, a test) is the minimum.
+/// sidebar. No room (a render) is the minimum.
 struct SettingsSheetLayout: Equatable {
     static let minimumSize = CGSize(width: 1000, height: 760)
     static let windowRatio = CGSize(width: 0.71, height: 0.88)

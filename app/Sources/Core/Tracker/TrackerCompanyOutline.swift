@@ -14,7 +14,7 @@ public enum TrackerCompanyOutline {
         var ring = [Bool](repeating: false, count: opaque.count)
         // Through buffers, and a `while` loop per pixel: a figure's frame is a few hundred thousand pixels and every company is measured at
         // launch. In a build with no optimisation a bounds-checked subscript, and a `for` over a range (a generic call per step), each made
-        // this the self-tests' largest cost. The counter steps before the pixel's work: stepped after it, the optimised build ran 3% slower.
+        // this very slow. The counter steps before the pixel's work: stepped after it, the optimised build ran 3% slower.
         opaque.withUnsafeBufferPointer { opaque in
             across.withUnsafeMutableBufferPointer { across in
                 ring.withUnsafeMutableBufferPointer { ring in

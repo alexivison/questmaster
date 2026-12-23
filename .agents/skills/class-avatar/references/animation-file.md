@@ -54,5 +54,5 @@ What a class ships in `app/Sources/App/Resources/Sprites/<class>/` and how the a
   no smoothing; any other value doesn't read), placed like the frames by `foot_row` and `body_column`. A class
   without an anchor shows none, and a file that puts one on another pose doesn't read. The bubble shows with the pose's
   enter, stays still through the loop, and goes when the pose ends (a snap, as every pose change is). Reduce Motion
-  shows it too. It sits over the figure and its front effect (`TrackerAvatarFrameRig.bubble`), and the self-test keeps
-  it inside the slot for each class with an anchor.
+  shows it too. It sits over the figure and its front effect (`TrackerAvatarFrameRig.bubble`), and must stay
+  inside the slot for each class with an anchor.

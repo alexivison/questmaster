@@ -551,9 +551,6 @@ private struct QuestLogParchment: View {
 
     var body: some View {
         Canvas { context, size in
-            #if DEBUG
-            QuestLogDebug.parchmentDraws += 1
-            #endif
             context.clip(to: Path(CGRect(origin: .zero, size: size)))
             context.scaleBy(x: layout.pageScale, y: layout.parchmentScaleY)
             context.fill(Self.outline, with: .color(AppPalette.parchment.swiftUI))
@@ -735,10 +732,3 @@ final class QuestLogPageScroll {
         }
     }
 }
-
-#if DEBUG
-/// Self-test instrumentation: how often the parchment Canvas has drawn, to prove the unroll doesn't redraw it.
-enum QuestLogDebug {
-    nonisolated(unsafe) static var parchmentDraws = 0
-}
-#endif

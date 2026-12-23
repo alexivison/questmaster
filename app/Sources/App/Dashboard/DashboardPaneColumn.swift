@@ -120,10 +120,6 @@ struct DashboardLogArea<Content: View>: View {
         self.content = content
     }
 
-    init(@ViewBuilder content: @escaping () -> Content) {
-        self.content = { _ in content() }
-    }
-
     var body: some View {
         GeometryReader { viewport in
             ListScrollView(fadesTopWhileScrolled: true, scrolledTopFadeHeight: DashboardLayout.logFadeHeight) {

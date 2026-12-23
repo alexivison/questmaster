@@ -987,14 +987,8 @@ final class TrackerPulseClock {
 
     let framesPerSecond: Double
     private(set) var time: TimeInterval = Date.now.timeIntervalSinceReferenceDate
-    /// How many ticks the clock has fired and how many timers it has started. Tests read them to check that the rate
-    /// does not grow with the number of subscribers.
-    @ObservationIgnored private(set) var ticks = 0
-    @ObservationIgnored private(set) var timersStarted = 0
     @ObservationIgnored private var subscribers = 0
     @ObservationIgnored private var timer: Timer?
-
-    var isRunning: Bool { timer != nil }
 
     init(framesPerSecond: Double) {
         self.framesPerSecond = framesPerSecond
@@ -1011,11 +1005,9 @@ final class TrackerPulseClock {
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
-        timersStarted += 1
     }
 
     func tick(at date: Date) {
-        ticks += 1
         time = date.timeIntervalSinceReferenceDate
     }
 
@@ -1451,10 +1443,6 @@ struct TrackerElapsedTime<Content: View>: View {
     }
 
     /// Whether the string changes as time passes: the session counts from an instant and shows a time.
-    static func isLive(session: TrackerSession) -> Bool {
-        isLive(clock: TrackerRenderer.status(for: session).kind == .working ? TurnClock(session) : nil)
-    }
-
     static func isLive(clock: TurnClock?) -> Bool {
         guard case .since = clock else {
             return false
@@ -1692,9 +1680,6 @@ private struct TrackerSessionRow: View, Equatable {
     }
 
     var body: some View {
-        #if DEBUG
-        let _ = RenderBodyCount.trackerPlates += 1
-        #endif
         ListRow(
             selected: isSelected,
             leadingInset: 0,

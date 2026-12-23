@@ -456,7 +456,6 @@ final class SettingsSheetModel: ObservableObject {
     private let modelClient: ServeModelSuggesting?
     private let effortClient: ServeReasoningEffortSuggesting?
     private let dismiss: () -> Void
-    private let defaults: UserDefaults
 
     /// Guards each row's in-flight suggestion fetches independently, so a
     /// response for a model the user has since cycled away from can't
@@ -470,14 +469,13 @@ final class SettingsSheetModel: ObservableObject {
     private var isShowing = false
     private var focusedAvailabilityToggleAgent: String?
 
-    init(presentation: SettingsSheetPresentation, defaults: UserDefaults = .standard, dismiss: @escaping () -> Void) {
+    init(presentation: SettingsSheetPresentation, dismiss: @escaping () -> Void) {
         mutationClient = presentation.mutationClient
         modelClient = presentation.modelClient
         effortClient = presentation.effortClient
         self.dismiss = dismiss
-        self.defaults = defaults
-        reviewerCommand = PullRequestReviewerPreference.command(in: defaults)
-        spriteSizes = Dictionary(uniqueKeysWithValues: TrackerSpriteSetting.allCases.map { ($0, $0.size(in: defaults)) })
+        reviewerCommand = PullRequestReviewerPreference.command(in: .standard)
+        spriteSizes = Dictionary(uniqueKeysWithValues: TrackerSpriteSetting.allCases.map { ($0, $0.size(in: .standard)) })
         let rowCount = RoleDefaultsSettingsModel.defaultAgents.count * RoleDefaultsSettingsModel.roles.count
         modelRequestIDs = Array(repeating: 0, count: rowCount)
         effortRequestIDs = Array(repeating: 0, count: rowCount)
@@ -840,7 +838,7 @@ final class SettingsSheetModel: ObservableObject {
 
     func setReviewerCommand(_ command: String) {
         reviewerCommand = command
-        PullRequestReviewerPreference.save(command, in: defaults)
+        PullRequestReviewerPreference.save(command, in: .standard)
     }
 
     func spriteSize(for setting: TrackerSpriteSetting) -> TrackerSpriteSize {
@@ -851,7 +849,7 @@ final class SettingsSheetModel: ObservableObject {
         displayStop = .sprite(setting)
         guard spriteSize(for: setting) != size else { return }
         spriteSizes[setting] = size
-        setting.save(size, in: defaults)
+        setting.save(size, in: .standard)
     }
 
     /// The reviewer command field gained or lost the keyboard: a click into it starts typing, and leaving it stops.

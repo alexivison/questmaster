@@ -16,8 +16,8 @@
   shared header rhythm (`SharedUI/PanelHeader.swift`): an element under the title sits on the bar's bottom edge, 10
   under the text frame; the panel's content sits 20 under its last element, or 10 under the bar when only the title is
   over it (`PanelHeaderMetrics.bodyTopInset`). An open artifact's title sits between its back arrow and its actions, and a long one truncates at the tail. The bar
-  ignores the titlebar's safe area, so the top dock's title sits where it does with no titlebar
-  (`testDockTitlesSitWhereTheirHeaderPutsThemUnderATitlebar`). While a refresh the user asked for (`r`) is under way, Watcher's
+  ignores the titlebar's safe area, so the top dock's title sits where it does with no titlebar.
+  While a refresh the user asked for (`r`) is under way, Watcher's
   bar shows the working spinner (`SpinnerRingView`, `WorkingSpinner.period`) on the icon line, `Space.item` past the
   title's end, a chip's size; the title stays put. Core decides it (`PullRequestStore.isRefreshing`): from the key to the
   daemon's reply (`pr.refresh` with `wait`), for at least one turn and never past 30s; a second `r` meanwhile sends

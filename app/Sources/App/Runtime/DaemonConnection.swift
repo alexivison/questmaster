@@ -11,31 +11,10 @@ final class DaemonConnection: @unchecked Sendable {
     private var cached: DaemonRecord?
     private var respawnPolicy = ServeRespawnPolicy()
     private var lastFailure: Error?
-    private let now: () -> Date
-    private let hashFile: (String) -> String?
-    private let socketConnect: (String) throws -> Int32
-    private let onHandshakeRead: (() -> Void)?
-    private let onRespawnWait: (() -> Void)?
     private var binaryHashes = BinaryHashCache()
 
-    init(
-        config: LaunchConfiguration,
-        record: DaemonRecord? = nil,
-        now: @escaping () -> Date = { Date() },
-        hashFile: @escaping (String) -> String? = DaemonConnection.sha256,
-        socketConnect: @escaping (String) throws -> Int32 = UnixSocketIO.connect,
-        respawnPolicy: ServeRespawnPolicy = ServeRespawnPolicy(),
-        onHandshakeRead: (() -> Void)? = nil,
-        onRespawnWait: (() -> Void)? = nil
-    ) {
+    init(config: LaunchConfiguration) {
         self.config = config
-        self.cached = record
-        self.now = now
-        self.hashFile = hashFile
-        self.socketConnect = socketConnect
-        self.respawnPolicy = respawnPolicy
-        self.onHandshakeRead = onHandshakeRead
-        self.onRespawnWait = onRespawnWait
     }
 
     func invalidate() {
@@ -48,7 +27,7 @@ final class DaemonConnection: @unchecked Sendable {
         defer { lock.unlock() }
         try cancellation?.check()
         if let cached { return cached }
-        if !respawnPolicy.canAttempt(now: now(), userInitiated: userInitiated) {
+        if !respawnPolicy.canAttempt(now: Date(), userInitiated: userInitiated) {
             throw lastFailure ?? ServeClientError.connect("backend unavailable")
         }
         guard let command = config.backend.command(config.startDaemon ? "start" : "status") else {
@@ -68,7 +47,7 @@ final class DaemonConnection: @unchecked Sendable {
                 respawnPolicy.reset()
                 lastFailure = nil
                 AppBackendEnvironment.use(record)
-                let diskBuild = binaryHashes.hash(of: Self.fingerprint(record.executable)) { hashFile(record.executable) }
+                let diskBuild = binaryHashes.hash(of: Self.fingerprint(record.executable)) { Self.sha256(record.executable) }
                 if record.shouldCheckUpgrade(diskBuild: diskBuild),
                    let nudge = config.backend.command("check-upgrade") {
                     _ = try? run(nudge, cancellation: cancellation)
@@ -81,12 +60,11 @@ final class DaemonConnection: @unchecked Sendable {
             }
             guard config.startDaemon, let delay = respawnPolicy.nextDelay() else {
                 if config.startDaemon {
-                    respawnPolicy.coolDown(after: now())
+                    respawnPolicy.coolDown(after: Date())
                     lastFailure = lastError
                 }
                 throw lastError
             }
-            onRespawnWait?()
             if let cancellation {
                 if cancellation.waitForCancellationOrTimeout(delay) {
                     throw CancellationError()
@@ -103,7 +81,7 @@ final class DaemonConnection: @unchecked Sendable {
         try cancellation?.check()
         let fd: Int32
         do {
-            fd = try socketConnect(config.daemonSocketOverride ?? record.socket)
+            fd = try UnixSocketIO.connect(path: config.daemonSocketOverride ?? record.socket)
         } catch {
             invalidate()
             throw error
@@ -115,7 +93,6 @@ final class DaemonConnection: @unchecked Sendable {
         }
         do {
             defer { cancellation?.releaseHandshakeSocket(fd) }
-            onHandshakeRead?()
             let line: Data
             if let cancellation {
                 line = try UnixSocketIO.readLineCancellable(

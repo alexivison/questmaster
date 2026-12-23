@@ -5,7 +5,7 @@ import WebKit
 
 /// Dev-only: renders real production views off-screen to PNGs so layout fixes
 /// can be pixel-checked without a running GUI session. Not for shipping —
-/// gated behind DEBUG, same as LogicSelfTests.
+/// gated behind DEBUG.
 #if DEBUG
 enum RenderPreview {
     @MainActor
@@ -3624,7 +3624,7 @@ enum RenderPreview {
         return filter
     }
 
-    /// The Quest Log over the main shell, as the window draws it. The self-tests host it too.
+    /// The Quest Log over the main shell, as the window draws it.
     @MainActor
     static func questLogWindowView() -> NSView {
         let size = CGSize(width: 1400, height: 900)
@@ -4740,7 +4740,7 @@ private final class SettingsPreviewEffortClient: ServeReasoningEffortSuggesting 
     }
 }
 
-/// The selected-session panel over a model its content can change in, for the fade's recording and self-test.
+/// The selected-session panel over a model its content can change in, for the fade's recording.
 @MainActor
 final class SelectedSessionPanelFadeModel: ObservableObject {
     @Published var content: SelectedSessionPanelContent

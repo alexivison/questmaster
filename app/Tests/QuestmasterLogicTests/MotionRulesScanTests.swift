@@ -22,7 +22,7 @@ import Testing
 /// The scan reads lines, so it can't see a duration passed through a helper's parameter or built by arithmetic.
 struct MotionRulesScanTests {
     static let tokenLayer = "SharedUI/DesignTokens.swift"
-    /// Render fixtures, self-tests and the ring preview tool, not views.
+    /// Render fixtures and the ring preview tool, not views.
     static let exempt = SpacingRulesScanTests.exempt
 
     private static let notZero = #"(?!0(?![\d.]))\d"#
