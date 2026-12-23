@@ -1,13 +1,13 @@
 ---
 name: app-bundle
-description: For working on the Questmaster codebase itself (not for users of the questmaster CLI). Building, installing, rolling back or test-running Questmaster.app and its installer scripts (app/Scripts/build-app.sh, install-app.sh, test-install.sh), and running a branch build with a dev tmux label (QUESTMASTER_TMUX_LABEL, --state-root, QUESTMASTER_BIN). Read before touching app/Scripts or running a dev app.
+description: For working on the Questmaster codebase itself (not for users of the questmaster CLI). Building, installing, rolling back or test-running Questmaster.app and its installer scripts (app/Scripts/build-app.sh, install-ci-build.sh, install-app.sh, test-install.sh), and running a branch build with a dev tmux label (QUESTMASTER_TMUX_LABEL, --state-root, QUESTMASTER_BIN). Read before touching app/Scripts or running a dev app.
 ---
 
 # Questmaster app bundle, install and dev runs
 
 Hard rules (also in the root `AGENTS.md`):
 
-- Agents never run `build-app.sh` or `install-app.sh` against the real install. A test run uses a temporary `--install-path`, `HOME` and `QUESTMASTER_STATE_ROOT` with `--isolated`.
+- Agents never run `build-app.sh`, `install-app.sh` or `install-ci-build.sh` against the real install. A test run uses a temporary `--install-path`, `HOME` and `QUESTMASTER_STATE_ROOT` with `--isolated`.
 - Merging backend changes to `main` does not make them live in the app until the bundle is rebuilt.
 - Commands run for or by a dev session use `$QUESTMASTER_BIN`, never the installed `questmaster`/`qm`; unset the real install's `QUESTMASTER_BIN` before running a dev `qm` by hand.
 
@@ -32,6 +32,23 @@ uses a temporary `--install-path`, `HOME` and `QUESTMASTER_STATE_ROOT` with
 covers the installer. `test-build-requirements.sh` checks prerequisite failures
 with fake tools. A normal install registers the app with LaunchServices and
 ends by directing users to open it from Applications or Spotlight.
+
+## Install a CI build
+
+`install-ci-build.sh` installs the bundle CI built for a push to `main`, so nothing compiles locally (no Xcode or
+matching SDK needed). It needs only `gh`, logged in to github.com. The bundle job of `ci.yml` uploads what it built
+and checked as `Questmaster-<git describe>-<commit>` (`Questmaster.app.zip`, a `ditto` zip, and `SHA256SUMS`), signs a
+build attestation for the zip, and keeps it 30 days. The script picks the newest of the last 20 finished main runs
+that has the artifact, has passed `Native App tests` and has no failed job (a job cancelled for want of a runner does
+not count against it). `--run <id>` or `--commit <sha>` takes that build whatever else happened in its run, with a
+note. It checks the checksum and the attestation (`ci.yml`, `refs/heads/main`, that commit), removes a quarantine mark
+from the downloaded bundle if there is one, and hands the bundle to `install-app.sh` (`--install-path` and `--isolated`
+as for `build-app.sh`; `install-app.sh --rollback` undoes it). The last line names the run, commit and the macOS SDK
+the app records. `test-install-ci-build.sh` covers it with a fake `gh`. The job name, artifact name and file names are
+shared between the script and `ci.yml`.
+
+Build locally (`build-app.sh`) for a branch or uncommitted change, for a commit whose build has expired or whose bundle
+job never ran, or without access to GitHub.
 
 State lives at `~/.questmaster-state` (override with `QUESTMASTER_STATE_ROOT`).
 
