@@ -179,6 +179,14 @@ public final class DashboardStore {
     /// The right column: open or closed, which panel shows, and the Artifacts panel's route.
     public var column: DashboardColumn { navigator.column }
 
+    /// Whether the page's terminal column is open.
+    public var terminalOpen: Bool { navigator.terminalOpen }
+
+    /// The page's width now does or does not hold the right column beside the terminal.
+    public func setColumnFits(_ fits: Bool) {
+        navigator.setColumnFits(fits)
+    }
+
     /// An artifact of any session on the page by its ID: the viewer keeps an artifact the shown session does not list, as the dock's does.
     public func artifact(id: String) -> ArtifactReference? {
         for session in sessionsByID.values {
