@@ -1,6 +1,7 @@
 //go:build linux || darwin
 
-// Package workeralert notifies masters about workers waiting for attention.
+// Package workeralert notifies masters about workers waiting for attention:
+// blocked, gone quiet while working, finished without reporting, or died.
 package workeralert
 
 import (
@@ -8,8 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/alexivison/questmaster/internal/agent"
 	"github.com/alexivison/questmaster/internal/launcher"
@@ -23,17 +27,33 @@ const (
 	inactivityThreshold = 30 * time.Minute
 	// sendTimeout bounds one alert, its reads of the master included.
 	sendTimeout = tmux.DefaultSendTimeout
+	// silentGrace is how long a finished worker may stay quiet before its master
+	// is told it did not report. One that watches a PR or has a scheduled wakeup
+	// is probably waiting on purpose, and gets inactivityThreshold instead.
+	silentGrace = time.Minute
 )
 
 var errAlertObsolete = errors.New("worker alert no longer pending")
 
+type alertKind int
+
+const (
+	alertBlocked alertKind = iota + 1
+	alertInactive
+	alertSilent
+	alertStopped
+)
+
+// alertEpisode is one thing to tell a master. since identifies it: when the block
+// or the silence began, when the process died, or, for a silent worker, the
+// instructions it has not answered.
 type alertEpisode struct {
-	since   time.Time
-	blocked bool
+	since time.Time
+	kind  alertKind
 }
 
 func (e alertEpisode) matches(other alertEpisode) bool {
-	return e.blocked == other.blocked && e.since.Equal(other.since)
+	return e.kind == other.kind && e.since.Equal(other.since)
 }
 
 // Job runs under the daemon's jobs.lock; the hook state is its durable queue.
@@ -161,6 +181,7 @@ func (j *Job) step(ctx context.Context) error {
 	}
 	now := j.now()
 	heldMasters := make(map[string]bool)
+	watching := j.prWatchers()
 	for i := range inv.Rows {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -183,15 +204,19 @@ func (j *Job) step(ctx context.Context) error {
 			continue
 		}
 		pane := ss.Panes["agent"]
-		episode := pendingAlert(pane, now)
+		episode, err := j.pendingAlert(worker.SessionID, pane, now, watching)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
 		if episode.since.IsZero() {
 			delete(j.delivered, worker.SessionID)
 			continue
 		}
-		if episode.blocked && pane.State != "blocked" {
+		if episode.kind == alertBlocked && pane.State != "blocked" {
 			continue
 		}
-		if episode.blocked && headlessQuestion(worker) {
+		if episode.kind == alertBlocked && headlessQuestion(worker) {
 			// The launcher has already reported this question to the master, who
 			// answers it with a plain send; the tracker still shows the block.
 			continue
@@ -227,13 +252,7 @@ func (j *Job) step(ctx context.Context) error {
 			}
 			j.delivered[worker.SessionID] = episode
 		}
-		var ackErr error
-		if episode.blocked {
-			ackErr = state.MarkBlockedAlertedAt(ctx, j.store.Root(), worker.SessionID, episode.since)
-		} else {
-			ackErr = state.MarkInactivityAlertedAt(ctx, j.store.Root(), worker.SessionID, episode.since)
-		}
-		if ackErr != nil {
+		if ackErr := j.acknowledge(ctx, worker.SessionID, episode); ackErr != nil {
 			errs = append(errs, ackErr)
 		} else {
 			delete(j.delivered, worker.SessionID)
@@ -265,6 +284,38 @@ func headlessQuestion(worker state.Manifest) bool {
 	return err == nil && launcher.QuestionHeld(dir)
 }
 
+func (j *Job) acknowledge(ctx context.Context, workerID string, episode alertEpisode) error {
+	root := j.store.Root()
+	switch episode.kind {
+	case alertBlocked:
+		return state.MarkBlockedAlertedAt(ctx, root, workerID, episode.since)
+	case alertSilent:
+		return state.MarkSilentAlerted(ctx, root, workerID, episode.since)
+	case alertStopped:
+		return state.MarkDeathAlertedAt(ctx, root, workerID, episode.since)
+	default:
+		return state.MarkInactivityAlertedAt(ctx, root, workerID, episode.since)
+	}
+}
+
+// prWatchers returns the sessions with a live PR watch. The registry is read on the
+// first call of a pass only, so a pass with no finished worker does not read it.
+func (j *Job) prWatchers() func() (map[string]bool, error) {
+	return sync.OnceValues(func() (map[string]bool, error) {
+		prs, err := state.LoadPullRequests(j.store.Root())
+		if err != nil {
+			return nil, fmt.Errorf("read PR watches: %w", err)
+		}
+		watchers := make(map[string]bool)
+		for _, pr := range prs {
+			for _, watcher := range pr.Watchers {
+				watchers[watcher.SessionID] = true
+			}
+		}
+		return watchers, nil
+	})
+}
+
 func (j *Job) checkPendingAlert(workerID string, episode alertEpisode, now time.Time) error {
 	ss, err := state.LoadSessionStateAt(j.store.Root(), workerID)
 	if err != nil {
@@ -272,26 +323,51 @@ func (j *Job) checkPendingAlert(workerID string, episode alertEpisode, now time.
 	}
 	if ss != nil {
 		pane := ss.Panes["agent"]
-		if episode.matches(pendingAlert(pane, now)) && (!episode.blocked || pane.State == "blocked") {
+		current, err := j.pendingAlert(workerID, pane, now, j.prWatchers())
+		if err != nil {
+			return err
+		}
+		if episode.matches(current) && (episode.kind != alertBlocked || pane.State == "blocked") {
 			return nil
 		}
 	}
 	return errAlertObsolete
 }
 
-func pendingAlert(pane state.PaneState, now time.Time) alertEpisode {
+func (j *Job) pendingAlert(workerID string, pane state.PaneState, now time.Time, watching func() (map[string]bool, error)) (alertEpisode, error) {
 	if pane.HasBlockedEpisode() && !pane.BlockedAlerted {
-		return alertEpisode{since: pane.BlockedSince, blocked: true}
+		return alertEpisode{since: pane.BlockedSince, kind: alertBlocked}, nil
 	}
 	if last := pane.WorkActivityAt(); !pane.InactivityAlerted && !last.IsZero() && now.Sub(last) >= inactivityThreshold {
-		return alertEpisode{since: last}
+		return alertEpisode{since: last, kind: alertInactive}, nil
 	}
-	return alertEpisode{}
+	if pane.State == "stopped" && !pane.DiedAt.IsZero() && !pane.DeathAlertedFor.Equal(pane.DiedAt) {
+		return alertEpisode{since: pane.DiedAt, kind: alertStopped}, nil
+	}
+	instructed, quiet := pane.SilentSince(now)
+	if quiet.IsZero() || pane.SilentAlertedFor.Equal(instructed) || now.Sub(quiet) < silentGrace {
+		return alertEpisode{}, nil
+	}
+	if now.Sub(quiet) < inactivityThreshold {
+		if len(pane.SessionCrons) > 0 {
+			return alertEpisode{}, nil
+		}
+		watchers, err := watching()
+		if err != nil || watchers[workerID] {
+			return alertEpisode{}, err
+		}
+	}
+	return alertEpisode{since: instructed, kind: alertSilent}, nil
 }
 
 func alertText(worker state.Manifest, pane state.PaneState, episode alertEpisode) string {
-	if !episode.blocked {
+	switch episode.kind {
+	case alertInactive:
 		return fmt.Sprintf("[WORKER INACTIVE:%s] Worker %q is still marked working after at least %d minutes without reported activity.\nInspect with questmaster session read %s.", worker.SessionID, worker.Title, inactivityThreshold/time.Minute, worker.SessionID)
+	case alertSilent:
+		return silentText(worker, pane)
+	case alertStopped:
+		return stoppedText(worker, pane)
 	}
 	if worker.AgentMode() == state.ModeHeadless {
 		// No dialog to inspect and no pane to resolve: the worker's feed has it.
@@ -302,4 +378,42 @@ func alertText(worker state.Manifest, pane state.PaneState, episode alertEpisode
 		text += fmt.Sprintf("\nIts tmux server is %q, session target %q; resolve the agent pane before interacting with it.", handle, tmux.SessionTarget(worker.SessionID))
 	}
 	return text
+}
+
+func silentText(worker state.Manifest, pane state.PaneState) string {
+	ended := "finished its turn"
+	if pane.TurnInterrupted {
+		ended = "was interrupted"
+	}
+	text := fmt.Sprintf("[WORKER SILENT:%s] Worker %q %s and has not reported since your latest instructions.", worker.SessionID, worker.Title, ended)
+	// An older message answers older instructions.
+	if at, _ := pane.Instructed(); pane.LastMessageAt.After(at) {
+		if last := oneLine(pane.LastMessage); last != "" {
+			text += "\nLast message: " + last
+		}
+	}
+	return text + fmt.Sprintf("\nInspect with questmaster session read %s. This is an automatic status alert.", worker.SessionID)
+}
+
+func stoppedText(worker state.Manifest, pane state.PaneState) string {
+	report := "It had not reported since your latest instructions."
+	if _, reported := pane.Instructed(); reported {
+		report = "It had reported since your latest instructions."
+	}
+	return fmt.Sprintf("[WORKER STOPPED:%s] Worker %q died: %s\n%s\nInspect with questmaster session read %s. This is an automatic status alert.", worker.SessionID, worker.Title, oneLine(pane.Activity), report, worker.SessionID)
+}
+
+// previewRunes bounds the worker's own words in an alert.
+const previewRunes = 200
+
+// oneLine is text as one line of at most previewRunes runes, without the control
+// characters that would act on a terminal it is typed into.
+func oneLine(text string) string {
+	line := strings.Join(strings.FieldsFunc(text, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r)
+	}), " ")
+	if runes := []rune(line); len(runes) > previewRunes {
+		return string(runes[:previewRunes]) + "…"
+	}
+	return line
 }

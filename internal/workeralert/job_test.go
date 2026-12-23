@@ -751,7 +751,7 @@ func TestContendedAcknowledgementDoesNotResendOrRetainWaiters(t *testing.T) {
 	if err := j.store.RemoveWorker("qm-master", "qm-worker"); err != nil {
 		t.Fatal(err)
 	}
-	j.delivered["qm-worker"] = alertEpisode{since: blockedAt, blocked: true}
+	j.delivered["qm-worker"] = alertEpisode{since: blockedAt, kind: alertBlocked}
 	step(t, j)
 	if len(j.delivered) != 0 {
 		t.Fatal("deregistered workers retained acknowledgement state")

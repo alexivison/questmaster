@@ -107,10 +107,9 @@ The always-needed tmux rules (name the server and the exact session on every cal
   per episode, so pending alerts survive a daemon restart. Messages wait while the
   master is busy. Each transport rechecks the pending episode at submission.
   Subagents temporarily waking a blocked parent preserve its unanswered episode.
-  The job alerts once when a worker remains `working` for 30 minutes without
-  reported activity. Hooks record work events in `last_work_activity`.
-  Older state uses the latest of `last_event` and `working_since`. The durable
-  `inactivity_alerted` flag clears on the next work event or when work ends.
+  The job also alerts once when a worker stays `working` for 30 minutes without
+  reported activity, ends a turn without reporting on its master's latest
+  instructions, or dies: `references/worker-attention.md`.
   A held delivery defers further sends to that master until the next pass.
   A pass resumes after its last visited row when its budget expires, so slow sends
   cannot indefinitely starve later masters. Delivered episodes awaiting their

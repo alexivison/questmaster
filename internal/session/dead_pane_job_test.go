@@ -379,3 +379,63 @@ func TestDeadPaneJobRunKeepsPassingAfterAFailedPass(t *testing.T) {
 		t.Fatalf("Run = %v, want nil once ctx ends", err)
 	}
 }
+
+// A process that left cleanly, as a TUI the user quit does, is not reported to a
+// master as a death. A killed one is, even where an exit hook called the row
+// stopped first.
+func TestDeadPaneJobTellsADeathFromAQuit(t *testing.T) {
+	for _, tc := range []struct {
+		name, status, signal, hook string
+		died                       bool
+	}{
+		{name: "killed", signal: "9", died: true},
+		{name: "crashed", status: "1", died: true},
+		{name: "quit with no hook", status: "0"},
+		{name: "quit, hook ran", status: "0", hook: "SessionEnd"},
+		{name: "killed, hook ran", signal: "9", hook: "SessionEnd", died: true},
+		{name: "killed, Pi hook ran", signal: "9", hook: "session_shutdown", died: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newDeadPaneFixture(t)
+			pane := f.dead("%1", time.Minute)
+			pane[3], pane[4] = tc.status, tc.signal
+			rowState := "idle"
+			if tc.hook != "" {
+				rowState = "stopped"
+			}
+			f.addSession("qm-w1", rowState, true, pane)
+			if tc.hook != "" {
+				err := state.UpdateAndLogAt(f.store.Root(), "qm-w1", &state.StateEvent{Ts: f.clock, Action: "test"}, func(ss *state.SessionState) bool {
+					row := ss.Panes["agent"]
+					row.LastKind = tc.hook
+					ss.Panes["agent"] = row
+					return true
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := f.pass(); err != nil {
+				t.Fatal(err)
+			}
+			row := f.row("qm-w1")
+			if row.State != "stopped" || row.DiedAt.IsZero() == tc.died {
+				t.Fatalf("row = %q died %v, want stopped, died %v", row.State, row.DiedAt, tc.died)
+			}
+			if !tc.died {
+				return
+			}
+			// A harness that outlived its launcher writes the row again; the same pane
+			// death keeps the same time, so it is told once.
+			died := row.DiedAt
+			f.setRow("qm-w1", "working")
+			f.clock = f.clock.Add(time.Minute)
+			if err := f.pass(); err != nil {
+				t.Fatal(err)
+			}
+			if again := f.row("qm-w1"); !again.DiedAt.Equal(died) {
+				t.Fatalf("the death moved from %v to %v", died, again.DiedAt)
+			}
+		})
+	}
+}

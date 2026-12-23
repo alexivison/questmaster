@@ -193,7 +193,7 @@ Building, installing and branch-running the app bundle, and CI path gating: `app
   by a plain send (`launcher.Held`; rules in `tmux-lifecycle`).
 - Workers ask the master through `send master`, not an ask-user tool. The daemon's
   `worker-attention` job alerts masters between turns when a live, registered worker
-  blocks or stays working without activity (timing and acknowledgements: `tmux-lifecycle`).
+  blocks, stalls, dies or ends unreported (timing and acknowledgements: `tmux-lifecycle`).
 - **Worker guard** (`tmux-lifecycle` `references/worker-guard.md`): before a worker's tool
   calls on Claude, Codex and Pi, `questmaster guard check` blocks a few destructive or
   secret-reading actions unless its master approved that exact call once. A guardrail, not a

@@ -28,7 +28,7 @@ func stuckBox(harness string, typed []string) string {
 func TestAlertTypedButNotSentIsNotTypedAgain(t *testing.T) {
 	t.Parallel()
 	for _, harness := range []string{"claude", "pi", "codex"} {
-		for _, kind := range []string{"blocked", "inactive"} {
+		for _, kind := range []string{"blocked", "inactive", "silent", "stopped"} {
 			t.Run(harness+"/"+kind, func(t *testing.T) {
 				t.Parallel()
 				j, master := newAlertFixture(t)
@@ -36,13 +36,19 @@ func TestAlertTypedButNotSentIsNotTypedAgain(t *testing.T) {
 				if err := j.store.Update("qm-master", func(m *state.Manifest) { m.Agents[0].Name = harness }); err != nil {
 					t.Fatal(err)
 				}
-				if kind == "inactive" {
+				switch kind {
+				case "inactive":
 					writePane(t, root, "qm-worker", state.PaneState{State: "working", LastWorkActivity: blockedAt})
+				case "silent":
+					writePane(t, root, "qm-worker", finished())
+				case "stopped":
+					writePane(t, root, "qm-worker", state.PaneState{State: "stopped", Activity: "signal 9", DiedAt: blockedAt})
 				}
 				master.screen = func() string { return stuckBox(harness, master.sends) }
 
 				step(t, j)
-				if pane := loadPane(t, root, "qm-worker"); !pane.BlockedAlerted && !pane.InactivityAlerted {
+				pane := loadPane(t, root, "qm-worker")
+				if !pane.BlockedAlerted && !pane.InactivityAlerted && pane.SilentAlertedFor.IsZero() && pane.DeathAlertedFor.IsZero() {
 					t.Fatal("the typed alert was not acknowledged")
 				}
 				step(t, j)

@@ -41,7 +41,8 @@ type Classification struct {
 
 // tagged matches the routing and alert tags Questmaster puts at the head of text it types
 // into an agent: [FROM:id], [MASTER:id], [WORKER:id], [WORKER BLOCKED:id],
-// [WORKER INACTIVE:id], [PR owner/repo#N] and [PR activity].
+// [WORKER INACTIVE:id], [WORKER SILENT:id], [WORKER STOPPED:id], [PR owner/repo#N]
+// and [PR activity].
 var tagged = regexp.MustCompile(`^\[(?:FROM|MASTER|WORKER|PR)\b[^\]\n]*\]`)
 
 // automatedPrefixes start the pointers a relay file's message is replaced with when it is

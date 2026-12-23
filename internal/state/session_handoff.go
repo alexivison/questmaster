@@ -351,6 +351,7 @@ func (s *Store) ResetHandoffActivity(ctx context.Context, id, agent string) erro
 		ss.Panes["agent"] = PaneState{
 			Role: "agent", Agent: agent, State: "starting", Activity: "started", LastEvent: now, Seq: now.UnixNano(),
 			LastChatAt: old.LastChatAt, ConversationAt: old.ConversationAt, LastExchangeAt: old.LastExchangeAt, LastExchangeKind: old.LastExchangeKind,
+			BriefedAt: old.BriefedAt, SilentAlertedFor: old.SilentAlertedFor,
 		}
 		return writeSessionStateLocked(s.root, id, ss)
 	})

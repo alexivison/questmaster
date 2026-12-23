@@ -32,6 +32,85 @@ func (p PaneState) WorkActivityAt() time.Time {
 	return p.LastEvent
 }
 
+// Instructed returns when the master's latest instructions reached a worker (the
+// spawn prompt counts) and whether it has reported since. at is zero when the
+// worker was never given any.
+func (p PaneState) Instructed() (at time.Time, reported bool) {
+	if p.LastExchangeKind == "report" && !p.LastExchangeAt.Before(p.BriefedAt) {
+		return p.BriefedAt, true
+	}
+	if p.LastExchangeKind == "instructions" && p.LastExchangeAt.After(p.BriefedAt) {
+		return p.LastExchangeAt, false
+	}
+	return p.BriefedAt, false
+}
+
+// SilentSince reports a worker whose turn ended with the master's instructions
+// unanswered and nothing left running: the instructions, and since when it has been
+// quiet. Both are zero otherwise. A "starting" row that no turn followed counts as
+// idle, as it does for observers.
+func (p PaneState) SilentSince(now time.Time) (instructed, quiet time.Time) {
+	settled := p.State == "idle" || p.State == "done" ||
+		p.State == "starting" && now.Sub(p.LastEvent) >= StartingToIdleGrace
+	at, reported := p.Instructed()
+	if !settled || reported || at.IsZero() || !p.TurnEndedAt.After(at) || p.WorkRunning() {
+		return time.Time{}, time.Time{}
+	}
+	if p.WorkEndedAt.After(p.TurnEndedAt) {
+		return at, p.WorkEndedAt
+	}
+	return at, p.TurnEndedAt
+}
+
+// MarkSilentAlerted acknowledges the alert about the instructions given at instructed.
+func MarkSilentAlerted(ctx context.Context, root, id string, instructed time.Time) error {
+	if instructed.IsZero() {
+		return fmt.Errorf("invalid silent alert acknowledgement for %q", id)
+	}
+	return updateWorkerAlertAt(ctx, root, id, func(pane *PaneState) bool {
+		if pane.SilentAlertedFor.Equal(instructed) {
+			return false
+		}
+		pane.SilentAlertedFor = instructed
+		return true
+	})
+}
+
+// MarkDeathAlertedAt acknowledges the death at died. It outlives the row being
+// written again, so one death is told once.
+func MarkDeathAlertedAt(ctx context.Context, root, id string, died time.Time) error {
+	if died.IsZero() {
+		return fmt.Errorf("invalid death alert acknowledgement for %q", id)
+	}
+	return updateWorkerAlertAt(ctx, root, id, func(pane *PaneState) bool {
+		if pane.DeathAlertedFor.Equal(died) {
+			return false
+		}
+		pane.DeathAlertedFor = died
+		return true
+	})
+}
+
+// SetBriefedAt records when a new worker was given its spawn prompt.
+func SetBriefedAt(ctx context.Context, root, id string, at time.Time) error {
+	if at.IsZero() {
+		return nil
+	}
+	if !IsValidSessionID(id) || root == "" {
+		return fmt.Errorf("invalid worker brief for %q", id)
+	}
+	return withStateLockContext(ctx, root, id, func() error {
+		ss, err := loadOrResetSessionStateLocked(root, id)
+		if err != nil {
+			return err
+		}
+		pane := ss.Panes["agent"]
+		pane.BriefedAt = at.UTC()
+		ss.Panes["agent"] = pane
+		return writeSessionStateLocked(root, id, ss)
+	})
+}
+
 // MarkBlockedAlertedAt acknowledges only the episode that was actually delivered.
 // A worker that resumed or blocked again while the alert was in flight is untouched.
 func MarkBlockedAlertedAt(ctx context.Context, root, id string, since time.Time) error {

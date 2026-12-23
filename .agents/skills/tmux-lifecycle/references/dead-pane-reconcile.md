@@ -29,7 +29,7 @@ Under `jobs.lock`, every 10 s (`deadPanePass`):
    - the manifest has no live switching flag (`state.TUISwitching`: a jump or a return to headless
      is replacing the process; a Pi launcher leaves the flag for up to 30 s),
    - no pending handoff holds the session (`Store.RequireNoHandoffFor`),
-   - the agent row is not already `stopped`,
+   - the agent row is not already `stopped`, or only an exit hook says so and the pane did not exit 0,
    - `RolePane` still reports the same pane ID dead (a Continue may have respawned it).
 
    Then it writes the row with `state.MarkAgentPaneDiedAt`.
@@ -45,6 +45,9 @@ status)`, last kind `PaneDied` (`LastKindPaneDied`), running tools, subagents an
 blocked bookkeeping cleared, one `stopped` event in `state.jsonl`. `RelaunchFailed` says a relaunch
 failed after a deliberate stop, which is not what happened here. No feed message is added. The next
 hook from a process that does start (a Continue) overwrites the row.
+
+A pane that did not exit 0 is also recorded as a death (`died_at`), which `worker-attention` tells the master about
+(`worker-attention.md`).
 
 ## Boundaries
 
