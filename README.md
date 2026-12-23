@@ -11,10 +11,33 @@ voice.
 
 ## Install the macOS app
 
-The app currently builds from source. You need an **Apple Silicon Mac running
-macOS 14 or later**, Apple's Command Line Tools, Go 1.27.5 or newer, and tmux.
-You also need at least one supported coding agent installed and configured:
-Claude Code, Codex, or Pi.
+You need an **Apple Silicon Mac running macOS 14 or later**, tmux, and at least
+one supported coding agent installed and configured: Claude Code, Codex, or Pi.
+You can install the app that CI builds from `main`, or build it from source.
+
+### Install the CI build
+
+This compiles nothing. It needs [GitHub's CLI](https://cli.github.com), logged in
+to a GitHub account. With [Homebrew](https://brew.sh) installed:
+
+```sh
+brew install gh tmux
+gh auth login
+git clone https://github.com/alexivison/questmaster.git
+cd questmaster
+app/Scripts/install-ci-build.sh
+```
+
+The script downloads the newest build from `main` that passed its app tests,
+checks that CI built it, and installs **Questmaster.app** in **Applications**.
+Builds are kept for 30 days.
+
+To update later, run `git pull --ff-only` in the repository, then run
+`app/Scripts/install-ci-build.sh` again.
+
+### Build from source
+
+Building also needs Apple's Command Line Tools and Go 1.27.5 or newer.
 
 1. Install Apple's Command Line Tools, if needed:
 
