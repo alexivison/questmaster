@@ -183,6 +183,7 @@ func TestAuditClassifiesOwnership(t *testing.T) {
 	}{
 		{"explicit default", "qm-example", "", "default", "unknown", false, 1, 0, 0, 0},
 		{"manifestless", "qm-example", "", "", "blocked", false, 0, 1, 0, 0},
+		{"battle report shell", "", "battle-report-questmaster", "", "ready", false, 0, 0, 0, 0},
 		{"duplicate", "qm-example", "qm-example", "default", "unknown", false, 1, 0, 1, 0},
 		{"corrupt", "qm-example", "", "", "unknown", true, 0, 0, 0, 1},
 	} {

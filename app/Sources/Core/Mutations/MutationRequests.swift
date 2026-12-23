@@ -230,6 +230,11 @@ public enum ServeMutationRequests {
         return ServeMutationRequest(method: "start", data: data)
     }
 
+    /// The Battle Report's own tmux session: the reply is its route (`TmuxRoute`). The backend makes the session in `cwd` when it is not there.
+    public static func dashboardTerminal(cwd: String) throws -> ServeMutationRequest {
+        ServeMutationRequest(method: "dashboard.terminal", data: ["cwd": try required("cwd", cwd)])
+    }
+
     public static func questAdd(_ payload: NewQuestSubmitPayload, sessionID: String = "") throws -> ServeMutationRequest {
         var data: [String: String] = [
             "content": try required("content", payload.content),

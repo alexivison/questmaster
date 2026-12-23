@@ -1,0 +1,17 @@
+{
+  "protocol_version": 4,
+  "type": "response",
+  "id": "dashboard-terminal-request",
+  "ok": true,
+  "topic": "dashboard.terminal",
+  "data": {
+    "session_id": "battle-report-questmaster",
+    "server": "questmaster",
+    "config_files": [
+      "/tmp/questmaster/tmux/questmaster.conf"
+    ],
+    "live": true,
+    "created_unix": 1798034700,
+    "created": true
+  }
+}

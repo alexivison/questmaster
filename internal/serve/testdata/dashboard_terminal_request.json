@@ -1,0 +1,8 @@
+{
+  "id": "dashboard-terminal-request",
+  "method": "dashboard.terminal",
+  "data": {
+    "cwd": "/tmp/questmaster"
+  },
+  "protocol_version": 4
+}

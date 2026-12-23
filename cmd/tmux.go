@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/alexivison/questmaster/internal/session"
 	"github.com/alexivison/questmaster/internal/sessiontheme"
@@ -62,6 +63,27 @@ func newTmuxCmd(store *state.Store, router *tmuxroute.Router, routerErr error) *
 	}}
 	closed.Flags().StringVar(&closedServer, "server", "", "recorded tmux server label")
 	tmuxCmd.AddCommand(closed)
+	var dashboardCwd string
+	dashboardShell := &cobra.Command{Use: "dashboard-shell --cwd <dir>", Hidden: true, Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+		if routerErr != nil {
+			return routerErr
+		}
+		if strings.TrimSpace(dashboardCwd) == "" {
+			return fmt.Errorf("--cwd is required")
+		}
+		if err := validateStartCwd(dashboardCwd); err != nil {
+			return err
+		}
+		svc := session.NewService(store, nil, "")
+		svc.Router = router
+		result, err := svc.EnsureDashboardShell(cmd.Context(), dashboardCwd)
+		if err != nil {
+			return err
+		}
+		return writeJSON(cmd.OutOrStdout(), result)
+	}}
+	dashboardShell.Flags().StringVar(&dashboardCwd, "cwd", "", "working directory of a new session")
+	tmuxCmd.AddCommand(dashboardShell)
 	var backfill bool
 	auditCmd := &cobra.Command{Use: "audit", Short: "Audit tmux ownership; optionally backfill stopped manifests", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		if routerErr != nil {

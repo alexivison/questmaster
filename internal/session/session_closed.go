@@ -8,12 +8,17 @@ import (
 	"time"
 
 	"github.com/alexivison/questmaster/internal/state"
+	"github.com/alexivison/questmaster/internal/tmux"
 )
 
 // SessionClosed cleans a named-server session after tmux has closed it. Worker
 // membership survives closing so Continue can revive it and its log stays visible.
 // The lifecycle lock fences a delayed hook from a later Continue incarnation.
 func (s *Service) SessionClosed(ctx context.Context, server, sessionID string) error {
+	// The Battle Report's own session has no manifest and nothing to clean.
+	if tmux.IsDashboardShell(sessionID) {
+		return nil
+	}
 	if err := validateSessionID(sessionID); err != nil {
 		return err
 	}

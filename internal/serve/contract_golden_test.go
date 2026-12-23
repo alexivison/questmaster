@@ -14,6 +14,7 @@ import (
 	"github.com/alexivison/questmaster/internal/dirsuggest"
 	"github.com/alexivison/questmaster/internal/modelsuggest"
 	"github.com/alexivison/questmaster/internal/prstatus"
+	"github.com/alexivison/questmaster/internal/session"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmuxconfig"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
@@ -572,6 +573,13 @@ func serveContractFixtures() []contractFixture {
 			ProtocolVersion: ServeProtocolVersion,
 			Type:            "response", ID: json.RawMessage(`"project-delete-request"`), OK: boolPtr(true), Topic: "project.delete",
 			Data: ProjectDeleteResult{ProjectID: "/tmp/questmaster/.git", Deleted: true},
+		}},
+		// The Battle Report's own terminal session: the request, and the reply that is its route.
+		{name: "dashboard_terminal_request.json", value: Request{ID: json.RawMessage(`"dashboard-terminal-request"`), Method: "dashboard.terminal", Data: json.RawMessage(`{"cwd":"/tmp/questmaster"}`), ProtocolVersion: ServeProtocolVersion}},
+		{name: "dashboard_terminal_response_envelope.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion,
+			Type:            "response", ID: json.RawMessage(`"dashboard-terminal-request"`), OK: boolPtr(true), Topic: "dashboard.terminal",
+			Data: session.DashboardShellResult{SessionID: "battle-report-questmaster", Server: "questmaster", ConfigFiles: []string{"/tmp/questmaster/tmux/questmaster.conf"}, Live: true, CreatedUnix: 1798034700, Created: true},
 		}},
 		// Sending a message to a session: the request, and the replies for a message the
 		// agent's socket took, one typed into the pane, and one held with the screen's reason.

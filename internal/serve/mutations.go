@@ -136,6 +136,9 @@ var mutationRegistry = map[string]mutationHandler{
 	"tmux.server.restart": func(s *Server, ctx context.Context, _ Request, _ mutationPayload) (any, error) {
 		return s.tmuxServerRestart(ctx)
 	},
+	"dashboard.terminal": func(s *Server, ctx context.Context, _ Request, payload mutationPayload) (any, error) {
+		return s.mutateDashboardTerminal(ctx, payload)
+	},
 	"delete":   mutateDelete,
 	"continue": mutateContinue,
 	"tui":      mutateTUI,
