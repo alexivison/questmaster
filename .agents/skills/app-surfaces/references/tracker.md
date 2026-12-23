@@ -52,7 +52,7 @@ left edge through the PR badge column's right edge (`TrackerListMetrics.columnWi
 bottom edges are level with the action bar header's: the pane and the header both start `ShellMetrics.sideCardInset` below the
 window's top, and the tracker root ignores the safe area (`.ignoresSafeArea()`) as the header does, because under the window's
 full-size-content titlebar the hosting view gets a 12pt top safe area that pushed the banner 12pt below the header
-(`testTrackerBannerStaysLevelWithTheHeaderUnderTheTitlebar`; the headless renders have no titlebar and cannot show it).
+(the headless renders have no titlebar and cannot show it).
 It has no keys and no hover look, does not scroll with the plates or dim with a dropped connection, and goes with the pane when
 the tracker hides. The frame is the action bar header's scooped panel (`scoopedPanel`, `ActionBarMetrics.scoopRadius`, raised
 elevation, the panel fill and `lineSoftSubtle` border), not the SVG's own frame; the SVG is 354 wide, wider than the 290 column,
@@ -82,7 +82,7 @@ Every attached plate shows its own title, id and project, including a class with
 when no sprite is available. The banner resolver (`SelectedSessionTagContent.make`) returns no content for shell rows,
 nothing attached or an unknown id, so neither banner nor avatar slot appears. A click copies the attached id. The sprite
 draws over the list; the banner draws in front of the sprite, keeping its raised shadow; art hanging below the sole shows in the gap.
-`SelectedSessionPanel` remains for its standalone previews and self-tests. An attached worker's slot draws its master's class's familiar
+`SelectedSessionPanel` remains for its standalone previews. An attached worker's slot draws its master's class's familiar
 in the same slot and above the same banner (`.agents/skills/class-avatar/SKILL.md`). A master's workers' familiars no longer
 stand beside it here: they stand over the Worker Log's text tabs ([worker-log](worker-log.md)). The slot, banner and plate list stay put.
 
@@ -137,6 +137,5 @@ how many workers are hidden.
 A tracker update draws only the plates it changed. `TrackerRepoSection`, `TrackerSessionRow` and the plate's three
 `Canvas` layers are `Equatable` views whose `==` leaves the callbacks out, so SwiftUI skips a section, a plate or a
 layer whose values did not change; before this every update ran every plate and drew its art again. A value added to
-one of them must be comparable and must be in its `==`. `testUpdatesDrawOnlyWhatChanged` counts the bodies an update
-runs and fails when one plate's change runs another's. The cost of one update on the real views is
-`RenderCostBenchmark` (`QUESTMASTER_RENDER_COST_BENCHMARK=1`, with `--run-logic-tests`).
+one of them must be comparable and must be in its `==`. One plate's change must run no other's body. The cost of one update on the real views is
+`RenderCostBenchmark` (`QUESTMASTER_RENDER_COST_BENCHMARK=1`, with `--run-benchmarks`).

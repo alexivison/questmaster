@@ -195,7 +195,7 @@
   resting familiar at the tab size (its resting box; a bubble and idle effects draw past it and do not count), or the master's marker
   (`WorkerLogTabMetrics.markerHeight`, 40) when that is higher; on All with no art no band. The feed's last line stands
   `WorkerChatMetrics.inset` (20, the feed's own bottom padding) above the feed's bottom edge, so with the band as tall as its highest thing it is
-  exactly 20 from that line's bottom to that thing's top (measured in the renders, and `testWorkerTagSitsUnderTheFeed`). The tab row stays
+  exactly 20 from that line's bottom to that thing's top (measured in the renders). The tab row stays
   where it is, so the feed's bottom edge moves when the selection moves between All and a worker; the filter dropdown's room
   (`blockHeight(band:)`) and the feed's bottom fade follow it, and a master with a lone worker has the band and the tag but no tabs.
 - **Familiars draw past the band's top** (2026-12-05). The band is as tall as the resting figures, so a bubble, idle effects or an entrance frame rise past it,
@@ -209,8 +209,7 @@
   the canvas top, the idle effect canvas's `character_at`, the entrance's rows above it and the bubble's top, from the metadata and the shared
   bubble's height), less the band. **Input passes through** because the scroll view keeps its frame and an `NSView` takes events only inside its
   frame: the feed's lines under the opened part are hit as before (a click opens a cut line, the wheel scrolls the feed), and the familiar's art takes
-  no hits (`allowsHitTesting(false)`, `TrackerAvatarView.hitTest` nil). `testWorkerLogFamiliarsDrawPastTheBandAndTheHeadroomPassesInputThrough`
-  checks the layout, the open clip, the bubble's pixels over the feed and the hit-tests and a wheel over the headroom.
+  no hits (`allowsHitTesting(false)`, `TrackerAvatarView.hitTest` nil).
 - **The familiar beside the plate draws in front of it** (2026-12-07). The block's `ZStack` is the tab row, then the tag (`tagLayer`), then the
   familiar's column (`focusFamiliarLayer`), then the sliding one (`movingFamiliar`), so where a bubble, an effect, an entrance or the slide in
   flight overlaps the plate, the sprite is on top. Both familiar layers take no hits (`allowsHitTesting(false)`, and `TrackerAvatarView.hitTest`
@@ -219,8 +218,8 @@
   behave alike). The click area is the figure's resting box only (`WorkerLogSprite.takesClick`, Core; the view puts the target on the box, standing on the slot's bottom,
   only while the familiar stands on its tab and its tab is not fading out), never the headroom above it, so a click on the feed through the
   overflow reaches the feed. The familiar beside the plate takes no click. The agent stack over the All tab selects All.
-  Neither changes the cursor on hover (app-ui). SwiftUI takes no synthetic click in an off-screen self-test (the window is not key), so the
-  click itself is not driven there; the decision is Core's and its test, the placement is the render.
+  Neither changes the cursor on hover (app-ui). SwiftUI takes no synthetic click in an off-screen window (it is not key), so the
+  click itself is not driven headless; the decision is Core's and its test, the placement is the render.
 - **The slide.** Going from the All tab to a worker's tab slides that worker's familiar from its tab to its place beside the tag over
   `MotionStep.fast` (quick, since the feed switches to the worker's lines at once), easing out, snapped to the device grid. It steps through the designed sizes along the way (1x, 1.25x, 1.5x in equal
   shares of the slide's progress: `Slide.artIndex`), so no size pops in. **Nothing slides the other way:** returning to All puts every
@@ -303,6 +302,5 @@ out: one stack of every line was laid out whole for each entry. A block starts a
 (`WorkerChatBlock.isCut`, a hash of the id), never at a count from the feed's start, so an arriving entry changes the
 last block and lines leaving the head (the line trim, the record cap) change only the blocks before the first cut still
 held; blocks counted from the start would all be cut again each time the head moved. Blocks and lines share one gap,
-so the rows sit exactly where a single stack put them. A value added to a line or a block must be in its `==`
-(`testUpdatesDrawOnlyWhatChanged`). The store still rebuilds every line's text for each entry, so what it runs per
+so the rows sit exactly where a single stack put them. A value added to a line or a block must be in its `==`. The store still rebuilds every line's text for each entry, so what it runs per
 line must stay cheap: `WorkerChatHomePath` answers plain ASCII with a byte search.

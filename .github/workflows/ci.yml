@@ -1,8 +1,8 @@
 name: CI
 
 # The unit tests, on Linux alone: hosted macOS runners are often short, and a job no runner takes fails the run.
-# So nothing here compiles the app (AppKit, SwiftUI) or runs its self-tests: do both on a Mac before an app PR
-# (AGENTS.md). app-bundle.yml builds the app after a merge.
+# So nothing here compiles the app (AppKit, SwiftUI): build it on a Mac before an app PR (AGENTS.md).
+# app-bundle.yml builds the app after a merge.
 
 on:
   push:

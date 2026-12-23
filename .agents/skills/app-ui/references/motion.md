@@ -21,13 +21,12 @@ App target the forms each framework takes (`Motion` in `SharedUI/DesignTokens.sw
   pulse): ease in and out, the Bézier (0.42, 0, 0.58, 1), the system's `.easeInEaseOut` (numbers in
   `MotionEasing.breathingControlPoints`). `Motion.breath` is its Core Animation form, drawn in steps (below). A one-shot
   never takes it, and a pulse takes no other curve; a new continuous animation (a skeleton's breath) uses it too.
-- **Reduce Motion is read once**, in `Motion.reducesMotion` (a var, so a self-test can set it). Under it every step is 0:
+- **Reduce Motion is read once**, in `Motion.reducesMotion` (a var, so a render or a benchmark can set it). Under it every step is 0:
   `Motion.animation` returns nil (the change lands at once), `Motion.configure` gives an AppKit context no duration, and
   Core Animation code checks `Motion.reducesMotion()` and adds no animation (a duration of 0 means "the default" there). A
   transition is skipped, not shortened; a fade is skipped too. A Core Animation view that already gets `reduceMotion`
   from the SwiftUI environment (the status ring, the cast bar) skips on that and takes its step lengths from
-  `Motion.duration`; the ring's exit and crossfade are skipped under it, so the ring just goes. The logic-test runner
-  starts every case with it off.
+  `Motion.duration`; the ring's exit and crossfade are skipped under it, so the ring just goes.
 - **Modal entrance.** Every in-window modal fades in and scales from 0.97 to 1 about its centre over `standard`, and on
   close fades out and scales back over `fast` (`ModalLayer`, then `ModalScaleView`). The fit to the window is the scale
   view's AppKit bounds, so events and text geometry map exactly. The entrance is a Core Animation transform on a child
@@ -91,5 +90,5 @@ App target the forms each framework takes (`Motion` in `SharedUI/DesignTokens.sw
 
 The scan reads lines, so a duration passed through a helper's parameter isn't seen.
 
-`testSelectedSessionPanelFadesItsIconInWhenTheSessionChanges` (`LogicSelfTests.swift`) documents what it asserts in its own doc comment. To record that fade frame by frame:
+To record the selected-session panel's icon fade frame by frame:
 `RENDER_ONLY=selected-session-fade-gif QUESTMASTER_ANIMATION_SLOWDOWN=6 … --render-preview <dir>` (`QUESTMASTER_ANIMATION_SLOWDOWN` stretches every step in DEBUG builds so the recorder can sample it).

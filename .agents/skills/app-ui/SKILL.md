@@ -17,7 +17,7 @@ They run in `swift test --package-path app` and must find no breaks. Each failur
 | `SpacingRulesScanTests` | a raw layout number in a view (`.padding`, stack spacing, `.frame`, `EdgeInsets`, `.offset` …) outside a `*Metrics`/`*Layout`/`*Design` enum; a scale value restated as a number instead of its `Space` step; a length constant that is not a multiple of 5 | `references/spacing.md` |
 | `MotionRulesScanTests` | a literal animation duration, delay or SwiftUI curve; a timing-named constant assigned a literal; a `CAMediaTimingFunction` or `.timingCurve` outside the token layer | `references/motion.md` |
 
-The scans read lines. A value passed through a helper's parameter is not seen, so the rules still apply there. Two more self-tests measure rendered pixels for what the scans cannot see (`testRenderedSpacingStaysOnTheScale`, `testSelectedSessionPanelFadesItsIconInWhenTheSessionChanges`).
+The scans read lines. A value passed through a helper's parameter is not seen, so the rules still apply there.
 
 ## Rules that are not scanned
 
@@ -60,7 +60,7 @@ above about 2:1 against the window after that step. `RENDER_ONLY=display-colors`
 1. Every colour, radius and length comes from a token or a `*Metrics`/`*Layout`/`*Design` enum, and every gap is a `Space` step or a multiple of 5.
 2. Every row, tab, field, dropdown and button is a shared component, and hover/cursor/selection use its look.
 3. Every transition takes a `MotionStep` and the shared easing; Reduce Motion skips it.
-4. `swift build --package-path app`, `swift test --package-path app` and `app/Scripts/run-self-tests.sh` pass. UI is not unit-tested; leave interactive GUI checks to the human (no AppleScript).
+4. `swift build --package-path app` and `swift test --package-path app` pass. UI is not unit-tested; leave interactive GUI checks to the human (no AppleScript).
 
 ## References
 
@@ -74,4 +74,4 @@ above about 2:1 against the window after that step. `RENDER_ONLY=display-colors`
 
 Decided behaviour of one surface (tracker, Worker Log, Watcher, dock, action bar, Quest Log) is in `app-surfaces`.
 
-Testing detail: `Questmaster --render-preview <dir>` (DEBUG; `RENDER_ONLY=name,...`, `RENDER_SCALE=2`) renders the fixtures off-screen. The self-tests, renders and benchmarks are DEBUG-only and a build without DEBUG refuses their flags (it would open the real app instead), and in a DEBUG build `main` exits after the headless runners whatever they return, so a render path that returns instead of calling `exit` never falls through into the real app; an optimised run adds `-c release -Xswiftc -DDEBUG`. `RenderPreview.renderView` hosts each in a frame-based container, not as the window's content view: a content view's constraints give the window a minimum size, and a hosting view nested in them (a dock panel's body) reports its content's minimum, wrapped text at zero width, so a render came out taller than asked.
+Testing detail: `Questmaster --render-preview <dir>` (DEBUG; `RENDER_ONLY=name,...`, `RENDER_SCALE=2`) renders the fixtures off-screen. `Questmaster --run-benchmarks` runs the benchmark its `QUESTMASTER_*_BENCHMARK=1` variable names. Renders and benchmarks are DEBUG-only and a build without DEBUG refuses their flags (it would open the real app instead), and in a DEBUG build `main` exits after the headless runners whatever they return, so a render path that returns instead of calling `exit` never falls through into the real app; an optimised run adds `-c release -Xswiftc -DDEBUG`. `RenderPreview.renderView` hosts each in a frame-based container, not as the window's content view: a content view's constraints give the window a minimum size, and a hosting view nested in them (a dock panel's body) reports its content's minimum, wrapped text at zero width, so a render came out taller than asked.

@@ -82,10 +82,10 @@ Hosted macOS runners are often short, and GitHub cancels a job no runner takes, 
 | `ci.yml` | every pull request and push to `main` | Go: tidy check, build, vet (for Linux, and for macOS to type-check the `_darwin` files), all tests with the tmux integration tests (`QUESTMASTER_TMUX_INTEGRATION=1`), Python benchmark test. Core tests: `swift test` in the pinned `swift` image |
 | `app-bundle.yml` | a push to `main`, or by hand (`gh workflow run app-bundle.yml`) | Native App bundle (macos-26): install-script and prerequisite tests, `build-app.sh`, installed-bundle checks, publishing |
 
-No pull request job compiles the app target, runs its self-tests or tests `app/Scripts/`. Do it on a Mac before opening
+No pull request job compiles the app target or tests `app/Scripts/`. Do it on a Mac before opening
 the PR:
 
-- app or wire-fixture change: `swift build --package-path app`, then `app/Scripts/run-self-tests.sh`;
+- app or wire-fixture change: `swift build --package-path app`, then `swift test --package-path app`;
 - change near `#if DEBUG`: also `swift build -c release --package-path app --product Questmaster`;
 - `app/Scripts/` change: `test-install.sh`, `test-install-ci-build.sh` and `test-build-requirements.sh` there.
 

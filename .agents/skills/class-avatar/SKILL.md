@@ -22,10 +22,11 @@ from the frozen art; rerun it, then copy the PNGs and `animation.json` byte for 
 | A worker's familiar's poses and which art a worker draws | `references/behaviour.md` (Familiars) |
 | The workers' familiars in the Worker Log: sizes, outline, entrance | `references/behaviour.md` (Worker Log familiars, Entrance) |
 
-Self-tests read every bundled class (decoding, missing frames, feet on the baseline, the slot's height), so a
-new or changed class needs its expected values updated in `LogicSelfTests.swift` and `TrackerAvatarAnimationTests.swift`. Every bundled
-familiar is read the same way (`testEveryBundledFamiliarFitsTheSlot`: its frames, its bubble, its sole on the baseline, and its figure inside
-the slot's width and height), and `TrackerAvatarFamiliarTests.swift` covers its poses and the worker's choice of art.
+Every bundled class must have all its frames, stand with its feet on the baseline and fit the slot's height. A familiar
+is held to the same: its frames, its bubble, its sole on the baseline, and its figure inside the slot's width and height.
+`TrackerAvatarAnimationTests.swift` reads the classes' `animation.json` (a new or changed class needs its expected
+values updated there) and `TrackerAvatarFamiliarTests.swift` covers a familiar's file, its poses and the worker's choice
+of art. Neither decodes the PNGs, so check new art in a render.
 
 Recording what a class does, off-screen (DEBUG): `RENDER_ONLY=tracker-avatar-idle-motion` records the selected class's
   authored idle and a forced blink as a class-specific GIF (`AVATAR_CLASS=wizard`, for example). The avatar recordings (`RENDER_ONLY=avatar-report-catch`, `avatar-message-release`, ...; `AVATAR_CLASS=cleric`

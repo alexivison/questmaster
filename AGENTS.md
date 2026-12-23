@@ -95,10 +95,9 @@ go test ./...
 ```sh
 swift build --package-path app  # compile
 swift test --package-path app   # Core tests (Linux too)
-app/Scripts/run-self-tests.sh   # app self-tests, after a build
 ```
 
-CI tests Go and Core on Linux only. Before an app PR, run the build and the self-tests on a Mac: no PR job does.
+CI tests Go and Core on Linux only. Before an app PR, run the build and the Core tests on a Mac: no PR job builds the app.
 
 State lives at `~/.questmaster-state` (override with `QUESTMASTER_STATE_ROOT`).
 Building, installing and branch-running the app bundle, and what CI runs: `app-bundle` skill.
