@@ -77,7 +77,7 @@ public enum TrackerAvatarPose: CaseIterable, Hashable, Sendable {
     }
 
     /// A master's steady pose, whether or not its class has art: calling out (blocked or needing input); a running tool's pose while
-    /// working; spellsong while sub-agents run (working, idle or done); pondering while working with no cast; idle. The one derivation the
+    /// working; scrying, watching over them, while sub-agents run (working, idle or done); pondering while working with no cast; idle. The one derivation the
     /// sprite and the Battle Report's live chat entry (`DashboardThinkingDots.word(for:)`) share.
     public static func masterPose(of session: TrackerSession) -> TrackerAvatarPose {
         masterPose(
@@ -99,7 +99,7 @@ public enum TrackerAvatarPose: CaseIterable, Hashable, Sendable {
             return .idle
         }
         if subagents > 0 {
-            return .spellsong
+            return .scrying
         }
         return status == .working ? .pondering : .idle
     }
@@ -131,8 +131,8 @@ public enum TrackerAvatarPose: CaseIterable, Hashable, Sendable {
         case .search: .studying
         case .edit: .inscribing
         case .shell: TrackerShellCommand.pose(for: command(in: activity))
-        case .web: .scrying
-        case .agent, .plan, .other: .spellsong
+        case .web, .agent: .scrying
+        case .plan, .other: .spellsong
         }
     }
 

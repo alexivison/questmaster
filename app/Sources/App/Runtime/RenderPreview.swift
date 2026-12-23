@@ -4308,9 +4308,9 @@ enum RenderPreview {
         // A message plays the release, and a report the catch as it arrives.
         recordTrackerAvatarTimeline("avatar-message-release", seconds: 3, steps: [(0, feed([master, worker])), (0.5, feed([master, instructed]))], to: dir)
         recordTrackerAvatarTimeline("avatar-report-catch", seconds: 3.5, steps: [(0, feed([master, worker])), (0.5, feed([master, reported]))], to: dir)
-        let strumming = avatarPreviewSession(id: "qm-m1", state: "done", subagents: 1)
-        recordTrackerAvatarTimeline("avatar-subagent-strum", seconds: 5, steps: [(0, feed([avatarPreviewSession(id: "qm-m1", subagents: 1)])), (2, feed([strumming])), (4, feed([avatarPreviewSession(id: "qm-m1", state: "done")]))], to: dir)
-        let casting = avatarPreviewSession(id: "qm-m1", tool: "Task")
+        let watching = avatarPreviewSession(id: "qm-m1", state: "done", subagents: 1)
+        recordTrackerAvatarTimeline("avatar-subagent-scry", seconds: 5, steps: [(0, feed([avatarPreviewSession(id: "qm-m1", subagents: 1)])), (2, feed([watching])), (4, feed([avatarPreviewSession(id: "qm-m1", state: "done")]))], to: dir)
+        let casting = avatarPreviewSession(id: "qm-m1", tool: "TodoWrite")
         recordTrackerAvatarTimeline("avatar-spellsong-frames", seconds: 2, steps: [(0, feed([casting]))], to: dir)
         // Two messages in a row, to two workers: the second release queues behind the first and must play its lead-in again.
         let firstMessaged = "2026-10-28T09:00:00Z"
