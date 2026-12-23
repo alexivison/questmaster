@@ -53,8 +53,9 @@ public struct DashboardPaneReveal: Equatable, Sendable {
 public enum DashboardKeyAction: Equatable, Sendable {
     /// Nothing for the App: the press was taken, or is not the page's. The page swallows every plain key.
     case none
-    /// Esc: leave the page.
-    case leave
+    /// Esc on the sessions list or the sidebar: `DashboardStore.handle` closes an open menu or clears the sidebar's filters, else
+    /// nothing. Esc never leaves the page (decided 2026-12-23, the user); the toggle, Focus Terminal or a jump does.
+    case cancel
     /// Return on a session's row, or a double click on it: jump to it.
     case jump(String)
     /// `f` (the Worker Log's filter key) on the sessions list: open or close the Action filter menu. `DashboardStore.handle` acts on it.
@@ -535,7 +536,7 @@ public final class DashboardNavigator {
         return Keymap.matches(press, .submit) ? .send : .type
     }
 
-    /// Handles a plain key on the page. Esc leaves, from either area; the rest is the focused area's keys.
+    /// Handles a plain key on the page. Esc steps back within it and never leaves it; the rest is the focused area's keys.
     public func handle(_ press: Keymap.KeyPress) -> DashboardKeyAction {
         if area == .compose {
             // The field should hold the keys. A press that reaches the page means it lost them: the page takes them back first.
@@ -544,14 +545,14 @@ public final class DashboardNavigator {
         if Keymap.matches(press, .cancel) {
             keys.reset()
             // In the Artifacts panel Esc steps back (the viewer to the list, the list to the detail pane); from the detail pane it
-            // returns the keys to the sessions list (decided 2026-12-16); only on the list does it leave the page.
+            // returns the keys to the sessions list (decided 2026-12-16). On the list or the sidebar it is `cancel`, which stays on the page.
             if area == .detail {
                 if !column.stepBack() {
                     leaveColumn()
                 }
                 return .none
             }
-            return .leave
+            return .cancel
         }
         switch area {
         case .sidebar:

@@ -616,8 +616,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         case .sessionAction(let action, let sessionID):
             // The tracker's own action on the cursor's session; the sheets and the delete confirmation open over the page.
             runSessionAction(action, sessionID: sessionID)
-        case .leave:
-            toggleDashboard()
+        case .cancel:
+            // `DashboardStore.handle` takes Esc (menus, filters); it never leaves the page.
+            break
         case .jump(let sessionID):
             attachSession(sessionID)
         case .editQuest(let questID):
