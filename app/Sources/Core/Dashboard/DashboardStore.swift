@@ -197,7 +197,7 @@ public final class DashboardStore {
         let session = sessionsByID[id] ?? entry.row.session
         entry = DashboardRowEntry(
             row: entry.row.replacing(session: session), projectName: entry.projectName, groupID: entry.groupID,
-            isFirstInGroup: entry.isFirstInGroup, isLastInGroup: entry.isLastInGroup, workerCount: entry.workerCount
+            isFirstInGroup: entry.isFirstInGroup, isLastInGroup: entry.isLastInGroup
         )
         let group = entry.row.kind == .master ? page.groups.first { $0.id == entry.groupID } : nil
         // The artifacts of the sessions the pane speaks for: a master's group, a worker itself. Few and cheap.

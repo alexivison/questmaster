@@ -383,7 +383,6 @@ enum LogicSelfTests {
         ("testDashboardCardPlusNTakesTheClickOnItsCell", testDashboardCardPlusNTakesTheClickOnItsCell),
         ("testDashboardArtifactViewerKeepsItsKeysWithTheWebViewFocused", testDashboardArtifactViewerKeepsItsKeysWithTheWebViewFocused),
         ("testDashboardListScrollsWithoutDrawingRowsAgain", testDashboardListScrollsWithoutDrawingRowsAgain),
-        ("testDashboardGridCellsHoldTheirWidestContent", testDashboardGridCellsHoldTheirWidestContent),
         ("testDashboardRowsHoldTheStatusAndGroupColourTheTrackerRenderGives", testDashboardRowsHoldTheStatusAndGroupColourTheTrackerRenderGives),
         ("testDashboardOpeningOnALowerGroupShowsTheWholeGroup", testDashboardOpeningOnALowerGroupShowsTheWholeGroup),
         ("testDashboardGrowingCursorGroupIsShownAgain", testDashboardGrowingCursorGroupIsShownAgain),
@@ -12886,7 +12885,7 @@ enum LogicSelfTests {
         let bottomGap = cardHeight - frameBottom
         try expect(abs(bottomGap - leftGap) < 0.5, "the room under the last worker (\(bottomGap)) should equal the room at its left (\(leftGap))")
         // Nothing stands in the group's right column, but its room stays empty: the frame stops where it stops beside a column (decided 2026-12-16).
-        let columnRoom = DashboardLayout.rowPadding + DashboardLayout.groupColumnWidth + DashboardLayout.groupColumnGap
+        let columnRoom = size.width - CGFloat(DashboardSideColumn.x(listWidth: Double(size.width))) + DashboardLayout.groupColumnGap
         try expect(abs(rightGap - columnRoom) < 0.5, "the frame should end the column's room (\(columnRoom)) before the card's edge, got \(rightGap)")
     }
 
@@ -12984,8 +12983,10 @@ enum LogicSelfTests {
                 try pumpOneMainRunLoopTurn()
             }
         }
-        // The body stands under the header line: the row's padding, the header and the gap to the body.
-        let bodyTop = DashboardLayout.rowPadding + DashboardLayout.masterHeaderHeight + DashboardLayout.masterHeaderToBody + DashboardLayout.masterPortraitDiameter / 2
+        // The master's block stands at the row's padding, its portrait first, the title beside it and the message bubble beside the block.
+        let portraitCentre = DashboardLayout.rowPadding + DashboardLayout.masterPortraitDiameter / 2
+        let titleX = DashboardLayout.rowPadding + DashboardLayout.masterPortraitDiameter + CGFloat(DashboardMasterBlock.portraitToText) + 10
+        let bubbleX = DashboardLayout.rowPadding + CGFloat(DashboardMasterBlock.blockWidth + DashboardMasterBlock.bubbleGap) + 30
         // Clicks close together read as a double click as well, so each one is judged by whether the row heard it.
         var heard = 0
         func clickAndExpectRowHears(x: CGFloat, top: CGFloat, _ place: String) throws {
@@ -12993,21 +12994,21 @@ enum LogicSelfTests {
             try expect(clicks.count > heard && clicks.last.map { $0 <= 2 } == true && clicks.contains(1), "a click on the row's \(place) should select it, got \(clicks)")
             heard = clicks.count
         }
-        try clickAndExpectRowHears(x: 300, top: bodyTop, "text")
-        try clickAndExpectRowHears(x: DashboardLayout.rowPadding + DashboardLayout.masterPortraitDiameter / 2, top: bodyTop, "portrait")
-        try clickAndExpectRowHears(x: 300, top: DashboardLayout.rowPadding + DashboardLayout.masterHeaderHeight / 2, "header line")
+        try clickAndExpectRowHears(x: bubbleX, top: portraitCentre, "message")
+        try clickAndExpectRowHears(x: portraitCentre, top: portraitCentre, "portrait")
+        try clickAndExpectRowHears(x: titleX, top: DashboardLayout.rowPadding + Space.row, "title")
         try clickAndExpectRowHears(x: 500, top: DashboardLayout.rowPadding / 2, "padding")
     }
 
-    /// A card's `+N` is the last cell of its artifact grid: a click on it asks for the card's master (the Artifacts panel opens on the list) and the master's row
-    /// does not hear it, and a click on the cell beside it opens that artifact instead. Through the real hosting view, as `testDashboardRowTakesClicks` does.
+    /// A card's `+N` is the last line of its right column: a click on it asks for the card's master (the Artifacts panel opens on the list) and the master's row
+    /// does not hear it, and a click on a line above it opens that artifact instead. Through the real hosting view, as `testDashboardRowTakesClicks` does.
     @MainActor
     private static func testDashboardCardPlusNTakesTheClickOnItsCell() throws {
         let group = RenderPreview.dashboardCardGroup(workers: 0, pulls: 3, artifacts: 11)
         var rowClicks = 0
         var shown: [String] = []
         var opened: [String] = []
-        let size = CGSize(width: 1122, height: 300)
+        let size = CGSize(width: 1122, height: 400)
         let view = DashboardGroupView(
             group: group, cursorRow: nil, shownRow: nil, groupLit: false, areaFocused: true, listWidth: size.width,
             onClick: { _, _ in rowClicks += 1 }, onOpenArtifact: { opened.append($0) }, onShowArtifacts: { shown.append($0) }
@@ -13025,12 +13026,6 @@ enum LogicSelfTests {
         window.show(key: true)
         defer { window.close() }
         try pumpOneMainRunLoopTurn()
-        // Beside the pull requests the grid is two cells wide: eleven artifacts take its four cells (three and the `+N`), the `+N` the last of the second row.
-        let area = DashboardPageGeometry.artifactGridWidth(listWidth: Double(size.width), hasRightColumn: true)
-        let cell = CGFloat(DashboardArtifactGrid.cellWidth(areaWidth: area, columns: DashboardArtifactGrid.besidePullRequestsColumns))
-        func centre(ofColumn column: Int) -> CGFloat {
-            DashboardLayout.rowPadding + CGFloat(column) * (cell + DashboardLayout.groupArtifactCellGap) + cell / 2
-        }
         /// The tops a click at `x` showed the artifacts from (the `+N`), and the tops it opened an artifact from.
         func clickRuns(x: CGFloat) throws -> (more: [CGFloat], artifacts: [CGFloat]) {
             var hits: [CGFloat] = []
@@ -13060,13 +13055,13 @@ enum LogicSelfTests {
             }
             return (hits, artifactHits)
         }
-        // The second column: an artifact in the first row, the `+N` in the second.
-        let (more, aboveMore) = try clickRuns(x: centre(ofColumn: 1))
-        try expect(aboveMore.count == Int(DashboardLayout.groupArtifactRowHeight) && aboveMore.max()! < more.min()!, "the cell above the +N is an artifact, which opens")
-        try expect(more.count == Int(DashboardLayout.groupArtifactRowHeight), "the +N's cell (\(DashboardLayout.groupArtifactRowHeight) tall) should take the clicks over its height, got \(more.count) rows of pixels")
+        // Eleven artifacts take four lines: three artifacts and the `+N` under them.
+        let column = DashboardSideColumn.x(listWidth: Double(size.width)) + DashboardSideColumn.width(listWidth: Double(size.width)) / 2
+        let (more, artifacts) = try clickRuns(x: CGFloat(column))
+        let line = Int(DashboardLayout.groupArtifactRowHeight)
+        try expect(artifacts.count == 3 * line && artifacts.max()! < more.min()!, "the three lines above the +N are artifacts, which open, got \(artifacts.count) rows of pixels")
+        try expect(more.count == line, "the +N's line (\(line) tall) should take the clicks over its height, got \(more.count) rows of pixels")
         try expect(zip(more, more.dropFirst()).allSatisfy { $1 - $0 == 1 }, "and in one run of rows, got \(more)")
-        let beside = try clickRuns(x: centre(ofColumn: 0))
-        try expect(beside.more.isEmpty && beside.artifacts.count == Int(DashboardLayout.groupArtifactRowHeight) * 2, "the cells of the first column are artifacts: they open, over both rows, got \(beside.artifacts.count)")
     }
 
     /// A click into the Artifacts viewer's web view makes it the first responder. The page still takes the plain keys: Esc steps the column back
@@ -13156,23 +13151,6 @@ enum LogicSelfTests {
             try expect(row.drawn.barColorSource == expected.groupColor, "\(row.id) takes the tracker's group colour, got \(row.drawn.barColorSource) for \(expected.groupColor)")
             try expect(row.drawn.statusStyle == expected.status, "\(row.id) takes the tracker's status")
         }
-    }
-
-    /// The age cell of the Item Section holds its widest realistic pill and the 5 to its rule in the page's font (rounded up to the 5 rhythm), so a font
-    /// change cannot overflow it silently. The project cell cuts a long name instead. The health bar is the cell's width exactly.
-    @MainActor
-    private static func testDashboardGridCellsHoldTheirWidestContent() throws {
-        func fit<V: View>(_ view: V) -> CGFloat { NSHostingView(rootView: view).fittingSize.width }
-        let age = fit(DashboardAgePill(createdAt: Date(timeIntervalSinceNow: -(2 * 86_400 + 23 * 3_600 + 59 * 60 + 30))))
-        let measured: [(DashboardGrid.Cell, String, CGFloat)] = [(.age, "2d 23h 59m", age)]
-        print("DashboardGrid measured: \(measured.map { "\($0.0) \($0.2)" })")
-        for (cell, what, width) in measured {
-            try expect(CGFloat(DashboardGrid.width(of: cell)) >= width + CGFloat(DashboardGrid.ruleGap), "the \(cell) cell is \(DashboardGrid.width(of: cell)) wide; \(what) and the rule's 5 need \(width + 5)")
-        }
-        try expect(DashboardGrid.width(of: .health) == 150, "the health bar is the cell's width exactly")
-        // A narrow list's header keeps `chipsRoom` for the chips between their two gaps: the four kinds at one digit fit, so the title's floor holds.
-        let chips = fit(DashboardPullRequestChipsView(chips: DashboardPullRequestChips(open: 1, draft: 1, conflicts: 1, merged: 1)))
-        try expect(CGFloat(DashboardPageGeometry.chipsRoom - 2 * DashboardGrid.gap) >= chips, "the chips' room is \(DashboardPageGeometry.chipsRoom) with its gaps; the four kinds at one digit need \(chips + 20)")
     }
 
     /// The Battle Report's sessions list lays its rows out once. Scrolling it through its height and back, and moving its cursor across it

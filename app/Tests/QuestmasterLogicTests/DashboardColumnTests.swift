@@ -4,7 +4,6 @@ import Testing
 
 /// The Battle Report's right column: its state machine (closed, the detail pane, the Artifacts list and viewer, Esc stepping back), the
 /// navigator's areas and keys around it, the Artifacts panel's list following the cursor, and the page geometry with the column closed.
-/// On the main actor with `DashboardTests`, whose `DashboardGrid.fit` changes the widths these tests read.
 @MainActor
 struct DashboardColumnTests {
     private static func key(_ character: String?, _ modifiers: Set<Keymap.Modifier> = [], keyCode: UInt16 = 0) -> Keymap.KeyPress {
@@ -228,6 +227,6 @@ struct DashboardColumnTests {
         // The narrow-list rules hold for the wider list: the group's right column shows from its own minimum, whatever the page's other parts.
         let minimum = G.groupColumnMinListWidth
         expect(G.groupColumnShown(listWidth: G.listWidth(pageWidth: 1050, sidebarShown: false, columnShown: false)) == (1050 - 40 >= minimum), "the column's rule reads the list's width")
-        expect(G.workerLogWidth(listWidth: closed, columnPresent: true) >= G.workerLogFloor && G.masterMessageWidth(listWidth: closed, timeShown: true) >= G.masterMessageFloor, "the text columns keep their floors in the wider list")
+        expect(G.groupColumnShown(listWidth: closed), "and the wider list keeps the column")
     }
 }

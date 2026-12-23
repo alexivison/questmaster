@@ -22,7 +22,7 @@ struct DashboardListLayoutTests {
         let entries = page.entries
         expect(entries.map(\.id) == ["m1", "m1-a", "m1-b", "m1-c", "m1-d"], "the list draws a row for each, in the same order the cursor walks")
         expect(entries.map(\.isFirstInGroup) == [true, false, false, false, false] && entries.map(\.isLastInGroup) == [false, false, false, false, true], "the group's panel ends on its last worker")
-        expect(entries.allSatisfy { $0.workerCount == 4 }, "the master's count includes every worker")
+        expect(entries.allSatisfy { $0.groupID == "m1" }, "every row names its group")
         expect(self.page(states: ["done", "idle"]).entries.map(\.id) == ["m1", "m1-a", "m1-b"], "a group whose workers are all done or idle lists them all")
         expect(self.page(states: []).entries.map(\.id) == ["m1"], "a master with no workers is a row alone")
     }
@@ -138,8 +138,8 @@ struct DashboardListLayoutTests {
         expect(try filtered.groups.at(0).pullRequestColumn == unfiltered.groups.at(0).pullRequestColumn && filtered.groups.at(0).pullRequestColumn.lines.count == lines.count, "a hidden worker's pull requests stay in the column")
         expect(try filtered.groups.at(0).allPullRequests.count == unfiltered.groups.at(0).allPullRequests.count, "and in the pane's list")
         expect(try filtered.groups.at(0).rows.allSatisfy { try $0.pullRequests.count == unfiltered.groups.at(0).rows.at(0).pullRequests.count }, "a row keeps only its own pull requests (the narrow list's chips)")
-        expect(try filtered.groups.at(0).entries.allSatisfy { $0.workerCount == 0 }, "the header counts the rows shown")
-        expect(try DashboardGroupColumns(group: filtered.groups.at(0), columnShown: true).left == .pullRequests, "a card with every worker filtered out lays out as a card with no workers: the pull requests take the left column")
+        let columns = try DashboardGroupColumns(group: filtered.groups.at(0), columnShown: true)
+        expect(!columns.hasWorkers && columns.rightPullRequests, "a card with every worker filtered out lays out as a card with no workers: the pull requests stay in the column")
     }
 
     /// There is no cap on the group's column: a tall card is rare, and every pull request has its line.
@@ -204,36 +204,31 @@ struct DashboardListLayoutTests {
         expect(try hiding.workers.isEmpty && hiding.artifacts == both.groups.at(0).artifacts, "a worker the status filter hides keeps its artifacts in the list")
     }
 
-    /// What the card holds in each of the design's states: workers hold the left column and their pull requests and artifacts share the right; with
-    /// no workers the artifacts take the left column and the pull requests the right; an empty column is not there; a narrow list has no right column.
+    /// What the card holds in each of the design's states: the workers at the left, the group's pull requests and artifacts in the right column with or
+    /// without them; a column with nothing in it is not drawn; a narrow list has none.
     @Test static func theColumnsHoldWhatTheDesignPlacesInThem() {
         typealias C = DashboardGroupColumns
         func columns(_ workers: Int, _ pulls: Int, _ artifacts: Int, shown: Bool = true) -> C {
             C(workerCount: workers, pullRequestCount: pulls, artifactCount: artifacts, columnShown: shown)
         }
         let nothing = columns(0, 0, 0)
-        expect(nothing.left == .nothing && !nothing.hasRight && !nothing.hasLower, "Nothing: the master's row is the whole card")
-        let pullsOnly = columns(0, 2, 0)
-        expect(pullsOnly.left == .pullRequests && !pullsOnly.hasRight && !pullsOnly.rightPullRequests && !pullsOnly.rightArtifacts && pullsOnly.hasLower, "No Workers, PRs alone: the pull requests in two columns across the card, no right column")
-        expect(columns(0, 2, 0, shown: false).left == .nothing, "and a narrow list lists none (the header's chips count them)")
-        let both = columns(0, 5, 5)
-        expect(both.left == .artifacts && both.rightPullRequests && !both.rightArtifacts, "No Workers, PRs and artifacts: the artifacts in the left column, the pull requests in the right")
-        expect(columns(0, 0, 5).left == .artifacts && !columns(0, 0, 5).hasRight, "No workers, artifacts alone: the left column, full width")
+        expect(!nothing.hasWorkers && !nothing.hasRight && !nothing.hasLower, "Nothing: the master's row is the whole card")
+        for workers in [0, 2] {
+            let pulls = columns(workers, 2, 0)
+            expect(pulls.rightPullRequests && !pulls.rightArtifacts && pulls.hasLower, "\(workers) workers, pull requests alone: the right column")
+            let artifacts = columns(workers, 0, 5)
+            expect(artifacts.rightArtifacts && !artifacts.rightPullRequests, "\(workers) workers, artifacts alone: the right column")
+            let both = columns(workers, 5, 5)
+            expect(both.rightPullRequests && both.rightArtifacts, "\(workers) workers, both: one column, the pull requests first")
+        }
         let alone = columns(1, 0, 0)
-        expect(alone.left == .workers && !alone.hasRight, "1 Worker: no column is drawn")
-        expect(alone.reservesColumnRoom && alone.hasColumnRoom, "1 Worker with nothing for the column: its room stays empty, so the worker row stops at the health bar's end (decided 2026-12-16)")
+        expect(alone.hasWorkers && !alone.hasRight, "1 Worker: no column is drawn")
+        expect(alone.besideColumn, "1 Worker with nothing for the column: its room stays empty, so the worker row ends where it ends beside a column (decided 2026-12-16)")
         let narrowAlone = columns(1, 0, 0, shown: false)
-        expect(!narrowAlone.reservesColumnRoom && !narrowAlone.hasColumnRoom, "a narrow list has no column at all: the workers take the card's width")
-        expect(!columns(0, 0, 0).reservesColumnRoom && !columns(0, 0, 5).reservesColumnRoom && !columns(0, 2, 0).reservesColumnRoom, "no workers, nothing beside them: nothing to reserve")
-        expect(!columns(2, 3, 0).reservesColumnRoom && columns(2, 3, 0).hasColumnRoom && columns(2, 0, 3).hasColumnRoom && !columns(2, 0, 3).reservesColumnRoom, "a drawn column is the room, nothing is reserved besides it")
-        let onePulls = columns(1, 2, 0)
-        expect(onePulls.left == .workers && onePulls.rightPullRequests && !onePulls.rightArtifacts, "1 Worker, PRs: the right column holds the pull requests")
-        let full = columns(4, 5, 5)
-        expect(full.left == .workers && full.rightPullRequests && full.rightArtifacts, "Workers, PRs and artifacts: the right column holds both, the pull requests first")
-        expect(columns(2, 0, 5).rightArtifacts && !columns(2, 0, 5).rightPullRequests, "workers with artifacts alone: the artifacts in the right column")
+        expect(!narrowAlone.besideColumn, "a narrow list has no column at all: the workers take the card's width")
         let narrow = columns(4, 5, 5, shown: false)
-        expect(narrow.left == .workers && !narrow.hasRight, "a narrow list keeps the workers and drops the right column")
-        expect(columns(0, 5, 5, shown: false).left == .nothing && !columns(0, 5, 5, shown: false).hasLower, "a narrow list with no workers shows no artifacts and no column")
+        expect(narrow.hasWorkers && !narrow.hasRight, "a narrow list keeps the workers and drops the right column")
+        expect(!columns(0, 5, 5, shown: false).hasLower, "a narrow list with no workers shows no artifacts and no column")
     }
 
     /// A narrow list draws the counts as chips of the pull requests the row watches, so a pull request counts on one row only: each
@@ -256,17 +251,11 @@ struct DashboardListLayoutTests {
         expect(try page.groups.at(0).master.drawn.pullRequestChips == masterChips, "a row draws its chips")
     }
 
-    /// A header's facts come whole or not at all: a master gives up its model pill before its count, a worker its effort before its model, the title is
-    /// never given up, and no variant shows a fact while one ranked above it is left out.
+    /// A worker header's facts come whole or not at all: it gives up its effort before its model, and the title is never given up.
     @Test static func aHeaderGivesUpItsFactsWholeAndInOrder() {
         typealias Facts = DashboardHeaderFacts
-        expect(Facts.master(hasWorkers: true) == [Facts(runtime: true, workerCount: true), Facts(workerCount: true), Facts()], "a master with workers drops its model pill, then its count")
-        expect(Facts.master(hasWorkers: false) == [Facts(runtime: true), Facts()], "a master with none has no count to show, and drops its model pill")
-        expect(Facts.worker(runtimeParts: 2) == [Facts(runtimeParts: 2), Facts(runtimeParts: 1), Facts(runtimeParts: 0)], "a worker drops its effort, then its model")
-        expect(Facts.worker(runtimeParts: 1) == [Facts(runtimeParts: 1), Facts(runtimeParts: 0)] && Facts.worker(runtimeParts: 0) == [Facts()], "a worker with one part or none has fewer to give up")
-        for variants in [Facts.master(hasWorkers: true), Facts.master(hasWorkers: false), Facts.worker(runtimeParts: 2)] {
-            expect(variants.last == Facts(), "the last variant is the title alone")
-        }
+        expect(Facts.worker(runtimeParts: 2) == [2, 1, 0], "a worker drops its effort, then its model")
+        expect(Facts.worker(runtimeParts: 1) == [1, 0] && Facts.worker(runtimeParts: 0) == [0], "a worker with one part or none has fewer to give up")
     }
 
     @Test static func aRowDrawsAgainOnlyWhenWhatItDrawsChanges() throws {

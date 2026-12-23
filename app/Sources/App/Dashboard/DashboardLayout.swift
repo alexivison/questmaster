@@ -3,10 +3,9 @@ import QuestmasterCore
 import SwiftUI
 
 /// The Dashboard's geometry, every number in one place. The page is a list of groups (a master's row, its workers' rows under it) beside
-/// a fixed detail pane. Every row, master and worker, is a header line over a body: the header runs the session's title and its facts, then a
-/// rule to the Item Section at the row's right edge (`DashboardGrid`); the body is the portrait, a text column (a master's message, a worker's
-/// log) and the pull request column under the section. The section and the pull request column are one fixed width at the row's right edge, so
-/// their x is the same on every row.
+/// a fixed detail pane. A group is a card (`DashboardGroupView`): the master's block and message bubble over the card's width, then the workers
+/// at the left (a row each in an expanded card, an item each in a collapsed one) and the group's pull requests and artifacts in a column at the
+/// right, at one x on every card (`DashboardSideColumn`).
 enum DashboardLayout {
     /// The page's margin to the window's edges, and the gap between the list and the pane.
     static let inset = Space.section
@@ -20,8 +19,8 @@ enum DashboardLayout {
     /// (the design, `Dashboard View (Master Focus)`, 2026-12-14), so a row's frame, the cursor's fill and the hover outline, is its content and this
     /// padding, and never reaches a neighbour.
     static let rowPadding = Space.item
-    /// How far a worker's frame stands in from the group panel's edge on the left and on the right, and the room the panel leaves under its last
-    /// worker (a master's frame fills the panel's width and starts at its top). A worker's content is so `workerInset` further in than a master's.
+    /// How far an expanded worker's frame stands in from the group panel's edge on the left, and the room the panel leaves under its last
+    /// worker (a master's frame fills the panel's width and starts at its top).
     static var workerInset: CGFloat { CGFloat(DashboardPageGeometry.workerInset) }
     /// The empty gap between one group and the next, outside the lit group's panel: between the first row of a group and the group above it
     /// (so a lit panel stands `groupGap` clear of its neighbours, and the text of two unlit groups is `groupGap` + 2 x `rowPadding` apart).
@@ -36,22 +35,19 @@ enum DashboardLayout {
     /// The gap between the parts of a pane column (the pane's state line when it wraps).
     static let partSpacing = Space.row
 
-    /// A master's round portrait (the tracker's master size) and a worker's, with the gap to the text column beside each, and the room each
-    /// agent badge hangs into past the disc's left and bottom edges, which the row's padding gives it.
+    /// A master's round portrait (the tracker's master size), an expanded worker's and a collapsed worker item's, with the gap from a disc to the text column beside it,
+    /// and the room each agent badge hangs into past the disc's left and bottom edges, which the row's padding gives it.
     static let masterPortraitDiameter: CGFloat = 50
-    static let workerPortraitDiameter: CGFloat = 40
+    static let workerPortraitDiameter: CGFloat = 30
+    static let itemPortraitDiameter = CGFloat(DashboardCollapsedItems.portrait)
     static let portraitOverhang = TrackerPlateDesign.badgeOverhang
     static let portraitToText = Space.item
-    /// The header line's height (a master's title is a size up) and the gap under it to the body.
-    static let masterHeaderHeight: CGFloat = 20
+    /// An expanded worker's head (the v2 design `Type=Worker v2`): the header line's height, the gap under it to the health bar, and the gap under
+    /// the head (the portrait, the line and the bar) to the log lines.
     static let svgWorkerHeaderHeight: CGFloat = 16
-    static let masterHeaderToBody = Space.item
-    static let workerHeaderToBody = Space.row
-    /// A turn's time under a portrait: the gap from the disc to it, and the line's height, 8 as the design draws it (the digits' own height; off the 5s on
-    /// purpose). The room is always kept, with or without a time, so a row never changes height when a turn starts or ends.
-    static let turnTimeGap = Space.item
-    static let svgTurnTimeHeight: CGFloat = 8
-    /// Between the items of a header line: the title, the dots, the project, the count, the model and effort.
+    static let workerHeaderToBar = Space.row
+    static let workerHeadToLog = Space.item
+    /// Between the items of a header line: the title, the dots, the model and effort, the rule.
     static let headerSpacing = Space.item
 
     /// A collapsed card's worker item (`DashboardCollapsedItems`, the v2 design): the frame's padding round the portrait, the portrait to its text column, the gap between
@@ -64,46 +60,42 @@ enum DashboardLayout {
     static let itemsInset = CGFloat(DashboardCollapsedItems.inset)
     static let itemTitleToTime = CGFloat(DashboardCollapsedItems.titleToTime)
     static let itemDotGap = CGFloat(DashboardCollapsedItems.dotGap)
+    /// The room under a collapsed card's last items, whose frames carry 5 of their own.
+    static let collapsedBottomInset = Space.row
     static let svgItemTitleRowHeight: CGFloat = 17
     static let svgItemRuntimeRowHeight: CGFloat = 13
     /// The title's and the runtime line's glyphs sit this far from their rows' tops (the design's baselines, measured on its PNG): optical nudges, not spacing.
     static let svgItemTitleNudge: CGFloat = -2
     static let svgItemRuntimeNudge: CGFloat = 2
 
-    /// A collapsed card's master (`DashboardCollapsedMaster`, the v2 design): the block's text column and whole width, its gap to the message bubble, and the block's lines.
-    /// The title's row is 25 (the bar stands 25 under the portrait's top), `model • effort` 17, so the pills stand 62 under the portrait's top, as drawn.
-    static let blockTextWidth = CGFloat(DashboardCollapsedMaster.textWidth)
-    static let blockWidth = CGFloat(DashboardCollapsedMaster.blockWidth)
-    static let blockPortraitToText = CGFloat(DashboardCollapsedMaster.portraitToText)
-    static let bubbleGap = CGFloat(DashboardCollapsedMaster.bubbleGap)
+    /// A card's master (`DashboardMasterBlock`, the v2 design): the block's text column and whole width, its gap to the message bubble, and the block's lines.
+    /// The title's row is 25 (the bar stands 25 under the portrait's top), `model • effort` 15, so the pills stand 60 under the portrait's top, as drawn.
+    static let blockTextWidth = CGFloat(DashboardMasterBlock.textWidth)
+    static let blockWidth = CGFloat(DashboardMasterBlock.blockWidth)
+    static let blockPortraitToText = CGFloat(DashboardMasterBlock.portraitToText)
+    static let bubbleGap = CGFloat(DashboardMasterBlock.bubbleGap)
     static let svgBlockTitleRowHeight: CGFloat = 25
-    static let svgBlockRuntimeRowHeight: CGFloat = 17
+    static let svgBlockRuntimeRowHeight: CGFloat = 15
     /// The block's glyphs against the design's baselines (measured on its PNG): optical nudges, not spacing.
     static let svgBlockTimeNudge: CGFloat = -1
-    static let svgBlockRuntimeNudge: CGFloat = 4
-    /// Above a collapsed card's right column: the design centres its first line 15 under the workers' frames' top, and a 25 line centres 12.5 under its own.
-    static let svgSideColumnTop: CGFloat = 3
+    static let svgBlockRuntimeNudge: CGFloat = 2
+    /// Above a collapsed card's right column: its master's row ends 5 above where an expanded one does (the items carry that 5 themselves), and the
+    /// column's first line stands where it does in an expanded card.
+    static let collapsedSideColumnTop = Space.row
 
-    /// The health bar's height in the Item Section, and its pips' corner radius. The cells' widths are Core's (`DashboardGrid`).
+    /// The health bar's height, an expanded worker's width of it, and its pips' corner radius.
     static let headerHealthHeight: CGFloat = 10
+    static let headerHealthWidth: CGFloat = 150
     static let headerHealthRadius: CGFloat = 2
-    static let peopleGlyphSide: CGFloat = 12
     static let svgHeaderDotSide: CGFloat = 2.8
 
-    /// The width of a cell of the Item Section, and the gap between cells (and between a cell's content and its rule).
-    static func gridWidth(of cell: DashboardGrid.Cell) -> CGFloat { CGFloat(DashboardGrid.width(of: cell)) }
-    static let gridGap = CGFloat(DashboardGrid.gap)
-    static let gridRuleGap = CGFloat(DashboardGrid.ruleGap)
-    static var sectionWidth: CGFloat { CGFloat(DashboardGrid.sectionWidth) }
-
-    /// The group's right column (`DashboardGroupColumns`): its lines' boxes are `groupColumnWidth` wide (the Item Section's width) with `groupColumnGap` between the workers' frames
-    /// and the box, `rowPadding` from the card's edge, with `groupColumnSectionGap` between the pull requests and the artifacts under them. A
-    /// pull request line is `pullRequestLineHeight` tall with `pullRequestPadding` inside its hover box on every side, then the git state icon, the review icon
-    /// and `CI` (the Watcher's second line), 5 apart, `pullRequestTitleGap` before `#number title`; the icons' side is `pullRequestIconSide`.
-    static var groupColumnWidth: CGFloat { CGFloat(DashboardPageGeometry.groupColumnWidth) }
+    /// The group's right column (`DashboardGroupColumns`, `DashboardSideColumn`): `groupColumnGap` stands between the workers' frames and it, and
+    /// `groupColumnSectionGap` between the pull requests and the artifacts under them. A pull request line is `pullRequestLineHeight` tall (the
+    /// design's pitch) with `pullRequestPadding` inside its hover box at the sides, then the git state icon, the review icon and `CI` (the
+    /// Watcher's second line), 5 apart, `pullRequestTitleGap` before `#number title`; the icons' side is `pullRequestIconSide`.
     static let groupColumnGap = CGFloat(DashboardPageGeometry.groupColumnGap)
     static let groupColumnSectionGap = Space.item
-    static let pullRequestLineHeight: CGFloat = 25
+    static let pullRequestLineHeight: CGFloat = 20
     static let pullRequestPadding = Space.row
     static let pullRequestIconSide = Space.item
     static let pullRequestIconGap = Space.row
@@ -195,10 +187,9 @@ enum DashboardLayout {
     static let groupArtifactIconColumn = artifactIconSide
     static let groupArtifactTextGap = Space.item
     /// The `+N` beside the pane's Artifacts header count (`DashboardMoreArtifacts.Shape.chip`): a box `moreHeight` tall, `moreInset` of padding each side.
-    /// On a card it is an artifact line instead (`groupArtifactRowHeight`), and the gap between two cells of the grid is `groupArtifactCellGap`.
+    /// On a card it is an artifact line instead (`groupArtifactRowHeight`).
     static let moreHeight = ControlHeight.chip
     static let moreInset = Space.row
-    static let groupArtifactCellGap = CGFloat(DashboardArtifactGrid.columnGap)
 
     /// The Log's skeleton (shown while the cursor has not rested, and while a master's first conversation read is out): ghosts of the entries it
     /// will hold, in their own shapes. A chat's are an agent's three lines over its avatar and time, the user's bubble over its time and avatar,
@@ -248,35 +239,6 @@ enum DashboardLayout {
     /// The clock glyph's side: 12, as the design draws it.
     static let clockGlyphSide: CGFloat = 12
     static let stateLineHeight: CGFloat = 19
-
-    /// The people glyph's two persons, in its 12 unit box (the design's, `Dashboard Master Item.svg`): the front one's head and shoulders, and the back
-    /// one's head and shoulder arc, which the front one cuts into.
-    static var peopleFront: (head: Path, body: Path) {
-        var head = Path()
-        head.addEllipse(in: CGRect(x: 2.14, y: 2.47, width: 3.73, height: 3.73))
-        var body = Path()
-        body.move(to: CGPoint(x: 0.34, y: 11.667))
-        body.addLine(to: CGPoint(x: 0.34, y: 11))
-        body.addCurve(to: CGPoint(x: 1.41, y: 8.407), control1: CGPoint(x: 0.34, y: 10.028), control2: CGPoint(x: 0.72, y: 9.095))
-        body.addCurve(to: CGPoint(x: 4.0, y: 7.333), control1: CGPoint(x: 2.10, y: 7.72), control2: CGPoint(x: 3.03, y: 7.333))
-        body.addCurve(to: CGPoint(x: 6.59, y: 8.407), control1: CGPoint(x: 4.97, y: 7.333), control2: CGPoint(x: 5.91, y: 7.72))
-        body.addCurve(to: CGPoint(x: 7.67, y: 11), control1: CGPoint(x: 7.28, y: 9.095), control2: CGPoint(x: 7.67, y: 10.028))
-        body.addLine(to: CGPoint(x: 7.67, y: 11.667))
-        body.closeSubpath()
-        return (head, body)
-    }
-
-    static var peopleBack: Path {
-        var path = Path()
-        path.addEllipse(in: CGRect(x: 6.67, y: 1.33, width: 3.33, height: 3.33))
-        path.move(to: CGPoint(x: 5.67, y: 11))
-        path.addLine(to: CGPoint(x: 5.67, y: 10.333))
-        path.addCurve(to: CGPoint(x: 6.33, y: 8.495), control1: CGPoint(x: 5.68, y: 9.664), control2: CGPoint(x: 5.91, y: 9.017))
-        path.addCurve(to: CGPoint(x: 7.98, y: 7.454), control1: CGPoint(x: 6.75, y: 7.974), control2: CGPoint(x: 7.33, y: 7.607))
-        path.addCurve(to: CGPoint(x: 9.92, y: 7.65), control1: CGPoint(x: 8.63, y: 7.30), control2: CGPoint(x: 9.32, y: 7.369))
-        path.addCurve(to: CGPoint(x: 11.34, y: 9), control1: CGPoint(x: 10.53, y: 7.93), control2: CGPoint(x: 11.03, y: 8.405))
-        return path
-    }
 
     /// The clock glyph's face is a ring; its hands run from the centre up and to the right, as fractions of the face.
     static func clockHands(in side: CGFloat) -> Path {

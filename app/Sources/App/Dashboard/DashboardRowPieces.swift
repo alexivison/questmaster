@@ -2,7 +2,7 @@ import AppKit
 import QuestmasterCore
 import SwiftUI
 
-/// A hairline that fills the room a header line or a cell leaves, in the border grey.
+/// A hairline that fills the room a header line leaves, in the border grey.
 struct DashboardHeaderRule: View {
     @Environment(\.surfaceLevel) private var surface
 
@@ -11,45 +11,6 @@ struct DashboardHeaderRule: View {
             .fill(surface.lineSoftSubtle.swiftUI)
             .frame(height: Token.Size.divider)
             .accessibilityHidden(true)
-    }
-}
-
-/// The Item Section at the right edge of a master's header line (`Dashboard Item Section.svg`): three cells of `DashboardGrid`, 10 apart, in one
-/// width on every master row so each column stands at one x down the list. The **project** cell holds the project's pill and then a rule that fills
-/// the rest of the cell; the **age** cell the age's pill, then its rule; the **health** cell the bar. A rule starts 5 after its pill and ends at its
-/// cell's end, so the line always reaches the next item. A name longer than its cell is cut at its tail inside the pill. A master's state shows
-/// through its portrait, not here.
-struct DashboardItemSection: View {
-    let drawn: DashboardRow.Drawn
-    let projectName: String
-    let projectColor: Color
-
-    var body: some View {
-        HStack(spacing: DashboardLayout.gridGap) {
-            cell(.project) {
-                if !projectName.isEmpty {
-                    DashboardProjectPill(name: projectName, color: projectColor)
-                }
-            }
-            cell(.age) {
-                if let created = drawn.createdAt {
-                    DashboardAgePill(createdAt: created)
-                }
-            }
-            DashboardHeaderHealthBar(score: drawn.healthScore)
-        }
-        .fixedSize()
-    }
-
-    /// A cell: its pill (when it has one), then a rule filling the rest of the cell's width.
-    private func cell<Pill: View>(_ cell: DashboardGrid.Cell, @ViewBuilder pill: () -> Pill) -> some View {
-        HStack(spacing: DashboardLayout.gridRuleGap) {
-            pill()
-                .layoutPriority(1)
-            DashboardHeaderRule()
-        }
-        .frame(width: DashboardLayout.gridWidth(of: cell), alignment: .leading)
-        .clipped()
     }
 }
 
@@ -131,7 +92,7 @@ struct DashboardPullRequestLineView: View {
 }
 
 /// A row's pull request counts as chips, an icon and a number each, 10 apart: open, draft, conflicting, merged, and the pull requests whose CI is
-/// failing. A count of zero draws no chip. A narrow list draws them in a row's header in place of its pull request column.
+/// failing. A count of zero draws no chip. A narrow list draws them on each row in place of the group's pull request column.
 struct DashboardPullRequestChipsView: View {
     let chips: DashboardPullRequestChips
 
@@ -172,8 +133,8 @@ struct DashboardPullRequestChipsView: View {
     }
 }
 
-/// A worker's `model · effort` in a header line: plain body text, a small diamond between the parts, 10 apart as the title's. Every part is whole: a
-/// header too short for them shows fewer parts (`DashboardHeaderFacts`), never a cut one.
+/// A worker's `model · effort` in a header line: plain meta text (the v2 design), a small diamond between the parts, 10 apart as the title's. Every
+/// part is whole: a header too short for them shows fewer parts (`DashboardHeaderFacts`), never a cut one.
 struct DashboardRuntimeLine: View {
     let parts: [String]
 
@@ -189,13 +150,13 @@ struct DashboardRuntimeLine: View {
             }
         }
         .font(AppFonts.dashboardChat.swiftUI)
-        .foregroundStyle(AppPalette.textBody.swiftUI)
+        .foregroundStyle(AppPalette.textMeta.swiftUI)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(parts.joined(separator: ", "))
     }
 }
 
-/// A collapsed card's `model • effort` line (the design's): the parts in the meta grey, 11pt in a worker's item and 12pt in the master's block, with the header's small diamond
+/// A `model • effort` line of the master's block or a collapsed worker's item (the design's): the parts in the meta grey, 11pt in an item and 12pt in the block, with the header's small diamond
 /// between them, `itemDotGap` each side. The model gives way first when the column is short: it is cut at its tail, and the effort stays whole.
 struct DashboardItemRuntimeLine: View {
     let parts: [String]

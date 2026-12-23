@@ -109,10 +109,12 @@ struct DashboardProjectPill: View {
 struct DashboardAgePill: View {
     let createdAt: Date
     var font = AppFonts.dashboardChat
+    /// The clock's grey: the meta step, or the body step on the card's master block (the v2 design).
+    var clockColor = AppPalette.textMeta
 
     var body: some View {
         DashboardPill(font: font) {
-            DashboardClockGlyph(color: AppPalette.textMeta)
+            DashboardClockGlyph(color: clockColor)
         } content: {
             TimelineView(.everyMinute) { context in
                 Text(DashboardAge.label(since: createdAt, now: context.date))
@@ -357,11 +359,11 @@ private struct DashboardWorkerPlateShape: View, Equatable {
     }
 }
 
-/// A health bar in the grid's health cell: a well with ten pips, an empty well while the session reports no health. The cell's width is `DashboardGrid`'s.
+/// A health bar: a well with ten pips, an empty well while the session reports no health. An expanded worker's is `headerHealthWidth` wide; the
+/// master's block and a collapsed item stand it on their text columns.
 struct DashboardHeaderHealthBar: View {
     let score: Double?
-    /// The bar's width where it is not the grid's health cell: a collapsed card's item stands it on its text column.
-    var width: CGFloat?
+    var width = DashboardLayout.headerHealthWidth
     @Environment(\.surfaceLevel) private var surface
 
     var body: some View {
@@ -380,49 +382,7 @@ struct DashboardHeaderHealthBar: View {
                 }
             }
         }
-        .frame(width: width ?? DashboardLayout.gridWidth(of: .health), height: height)
-        .accessibilityHidden(true)
-    }
-}
-
-/// The group's workers: two people and their number, as the design draws the glyph (a 12 box, a 1 stroke, as the clock beside it).
-struct DashboardWorkerCount: View {
-    let count: Int
-
-    var body: some View {
-        HStack(spacing: Space.row) {
-            DashboardPeopleGlyph()
-            Text("\(count)")
-                .font(AppFonts.dashboardChat.swiftUI)
-                .foregroundStyle(AppPalette.muted.swiftUI)
-                .fixedSize()
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(count) workers")
-    }
-}
-
-/// Two people: a head over shoulders, and a second pair behind, whose strokes the first one's body and head cut away. The geometry is the
-/// design's, in its 12 unit box.
-struct DashboardPeopleGlyph: View {
-    var body: some View {
-        let side = DashboardLayout.peopleGlyphSide
-        Canvas { context, _ in
-            let stroke = StrokeStyle(lineWidth: Token.Size.divider, lineCap: .round, lineJoin: .round)
-            let color = GraphicsContext.Shading.color(AppPalette.muted.swiftUI)
-            let front = DashboardLayout.peopleFront
-            context.drawLayer { layer in
-                layer.stroke(DashboardLayout.peopleBack, with: color, style: stroke)
-                // The front person's body and head knock out what is behind them.
-                layer.blendMode = .destinationOut
-                // Only the shape matters to the knockout; its colour is not drawn.
-                layer.fill(front.body, with: color)
-                layer.fill(front.head, with: color)
-            }
-            context.stroke(front.body, with: color, style: stroke)
-            context.stroke(front.head, with: color, style: stroke)
-        }
-        .frame(width: side, height: side)
+        .frame(width: width, height: height)
         .accessibilityHidden(true)
     }
 }

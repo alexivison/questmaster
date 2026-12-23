@@ -2,8 +2,7 @@ import Foundation
 import QuestmasterCore
 import Testing
 
-/// On the main actor: a `DashboardStore` rebuilds on the main queue, and a test holds that queue until it is done. `DashboardGrid.fit` also changes
-/// widths that every suite reading the page's geometry shares.
+/// On the main actor: a `DashboardStore` rebuilds on the main queue, and a test holds that queue until it is done.
 @MainActor
 struct DashboardTests {
     // MARK: - Plain text
@@ -138,17 +137,11 @@ struct DashboardTests {
         var said = master("m", narration: "narration text", lastChatAt: chat)
         said.lastMessage = TrackerMessage(text: "**Merged** the PR.\n\n- tests pass", at: at)
         expect(try message(of: said) == "Merged the PR. tests pass", try "the message shows as plain text, got \(message(of: said))")
-        expect(DashboardModel.masterLineLimit == 4, "a master's message takes four lines in its row")
+        expect(DashboardModel.masterLineLimit == 5, "a master's message takes five lines in its row")
         expect(DashboardModel.masterMessage(of: said, calendar: tokyo)?.time == "10:02", "the pane's time is the message's own, in the calendar's zone")
         expect(try message(of: master("m", narration: "Working on `foo`", lastChatAt: chat)) == "Working on foo", "with no message the narration shows, stripped")
         expect(DashboardModel.masterMessage(of: master("m", narration: "x", lastChatAt: chat), calendar: tokyo)?.time == "09:02", "the narration's time is the row's last chat time")
         expect(DashboardModel.masterMessage(of: master("m", narration: "x"), calendar: tokyo)?.time == "", "no time known shows none")
-        func row(of session: TrackerSession) throws -> DashboardRow {
-            try DashboardModel.build(repos: [TrackerRepo(id: "a", name: "A", sessions: [session])], pullRequests: [], workerLines: [:], calendar: tokyo).groups.at(0).master
-        }
-        expect(try row(of: said).messageTime == "10:02", "the row's time is the message's own (last_message.at), in the calendar's zone, not the chat time")
-        expect(try row(of: master("m", narration: "x", lastChatAt: chat)).messageTime == "09:02", "the narration fallback takes the session's last chat time")
-        expect(try row(of: master("m", narration: "x")).messageTime == "", "no known time leaves the row's time empty: the text draws as before")
         expect(try message(of: master("m")).isEmpty && DashboardModel.masterMessage(of: master("m"), calendar: tokyo) == nil, "no message and no narration shows no text")
         var blank = master("m")
         blank.lastMessage = TrackerMessage(text: " \n ", at: at)
@@ -685,43 +678,22 @@ struct DashboardTests {
         expect(intents.count == 7, "and reveals nothing")
     }
 
-    /// The Item Section is three 150 cells 10 apart (470) and nothing drops. A group's right column (the design `List Item`) is as wide as the section, at the
-    /// card's right edge (so it stands under the master's section) with 10 between it and the workers' frames; it narrows a worker's log beside it until the log would fall under its floor: then the column
-    /// drops from every group at once (the pull requests show as chips in the header). A master's message runs the card's whole width and has no such
-    /// switch. The sidebar's threshold is the page that leaves the list the width where every row keeps its floors without the column.
-    @Test static func theRowColumnsShareTheListWidthDownToTheirFloors() {
+    /// The group's right column stands after the room of the collapsed items' columns, at one x for every card in both forms, and runs to the card's padding. A
+    /// list under `groupColumnMinListWidth` has none (its pull requests are chips on the rows), and the sidebar hides below the page that leaves the list its
+    /// minimum.
+    @Test static func theRightColumnStandsAtOneXDownToTheListWhereItDrops() {
         typealias G = DashboardPageGeometry
-        typealias Grid = DashboardGrid
+        typealias S = DashboardSideColumn
         expect(G.listWidth(pageWidth: 1962, sidebarShown: true) == 1002, "a 1962 page gives the list 1002")
-        expect(Grid.Cell.allCases == [.project, .age, .health], "the section's cells are the project, the age and the health bar, in that order")
-        expect(Grid.Cell.allCases.map(Grid.width(of:)) == [150, 150, 150] && Grid.gap == 10, "each cell is 150 wide, 10 apart")
-        expect(Grid.sectionWidth == 470, "the section is 470 across")
-        expect(G.groupColumnWidth == Grid.sectionWidth && G.groupColumnWidth == 470 && G.groupColumnGap == 10, "the right column is as wide as the Item Section (470), 10 from the workers' frames")
-        expect(G.masterMessageWidth(listWidth: 1002, timeShown: false) == 1002 - (20 + 50 + 10), "a master's message with no time has what the row's padding and the portrait leave: no column stands beside it")
-        expect(G.masterMessageWidth(listWidth: 1002, timeShown: true) == 1002 - (20 + 50 + 10) - 40, "with a time the message also gives up the Log's 40 time column, as a worker's log does")
-        let beside: Double = 30 + 40 + 10 + 485
-        let alone: Double = 30 + 40 + 10
-        expect(
-            G.workerLogWidth(listWidth: 1002, columnPresent: true) == 1002 - beside - 40,
-            "a worker's log has what the padding, the inset of its frame on both sides, the portrait and the column with its gap and margin (10 + 470 + 10 - 5) leave, less its time column"
-        )
-        expect(G.workerLogWidth(listWidth: 1002, columnPresent: false) == 1002 - alone - 40, "with no column room at all (a narrow list) the workers take the card's width")
-        expect(G.workerInset == 5, "a worker's frame stands 5 in from a master's on each side")
-        // The switch: the column stays while a worker's log keeps its floor beside it.
-        let switchWidth = G.groupColumnMinListWidth
-        expect(switchWidth == 805 && switchWidth == beside + 40 + 200, "the column stays down to the list where the worker's log keeps its floor beside it, got \(switchWidth)")
-        expect(G.groupColumnShown(listWidth: switchWidth) && !G.groupColumnShown(listWidth: switchWidth - 1), "the column drops one point below it")
-        expect(G.workerLogWidth(listWidth: switchWidth, columnPresent: true) == G.workerLogFloor, "a list at the switch leaves the worker's log its floor")
-        expect(G.workerLogWidth(listWidth: switchWidth - 1, columnPresent: false) == G.workerLogFloor - 1 + 485, "and one point under, the log takes the column's room, 485 more")
-        let step: Double = 10
-        for width in stride(from: 800.0, through: 1400.0, by: step) {
-            expect(G.masterMessageWidth(listWidth: width, timeShown: true) >= G.masterMessageFloor, "a master's message keeps its floor after its time at \(width)")
-            let shown = G.groupColumnShown(listWidth: width)
-            expect(G.workerLogWidth(listWidth: width, columnPresent: shown) >= G.workerLogFloor, "the worker's log keeps its floor at \(width) with or without the column")
+        expect(G.workerInset == 10 && G.groupColumnGap == 10, "the workers' frames stand 10 in, and 10 before the column")
+        for width in stride(from: G.groupColumnMinListWidth, through: 1400.0, by: 5) {
+            expect(S.width(listWidth: width) >= S.floor, "the column keeps its floor at \(width)")
         }
-        // The narrowest list is a master's header: the title's floor, the chips' room and the section; the sidebar hides below the page that leaves it.
+        let switchWidth = G.groupColumnMinListWidth
+        expect(switchWidth == 805, "the column stays down to a list of 805, got \(switchWidth)")
+        expect(G.groupColumnShown(listWidth: switchWidth) && !G.groupColumnShown(listWidth: switchWidth - 1), "the column drops one point below it")
         let floorList = G.minListWidth
-        expect(floorList == 20 + 150 + 140 + 470, "the minimum list is a master's header with the chips beside the section, got \(floorList)")
+        expect(floorList == 780, "the least list the sidebar leaves")
         expect(G.minPageWidthWithSidebar == 40 + 240 + 20 + floorList + 20 + 640, "the page's threshold adds the insets, the sidebar and the pane")
         // The sidebar shows from the page that leaves the list its minimum, and hides one point below.
         let threshold = DashboardSidebarVisibility.minPageWidth
@@ -730,42 +702,12 @@ struct DashboardTests {
         expect(DashboardSidebarVisibility.shows(pageWidth: threshold) && !DashboardSidebarVisibility.shows(pageWidth: threshold - 1), "so the sidebar shows from it")
         // The default 1962 page keeps the column; the list is narrow only without the sidebar, on a page narrower than 1505.
         expect(G.groupColumnShown(listWidth: G.listWidth(pageWidth: 1962, sidebarShown: true)), "the default page shows the column")
-        // The column is as wide as the section now, so its minimum (805) is 25 over the sidebar's own (780): a sidebar page between 1740 and 1764 is narrow but whole, with chips.
+        // The column's minimum (805) is 25 over the sidebar's own (780): a sidebar page between 1740 and 1764 is narrow but whole, with chips.
         expect(!G.groupColumnShown(listWidth: G.listWidth(pageWidth: threshold, sidebarShown: true)), "a sidebar page at its threshold has the chips, not the column")
         expect(G.groupColumnShown(listWidth: G.listWidth(pageWidth: 1765, sidebarShown: true)) && !G.groupColumnShown(listWidth: G.listWidth(pageWidth: 1764, sidebarShown: true)), "and the column shows from a 1765 page with the sidebar")
         let edge = G.groupColumnShown(listWidth: G.listWidth(pageWidth: 1505, sidebarShown: false))
         let under = G.groupColumnShown(listWidth: G.listWidth(pageWidth: 1504, sidebarShown: false))
         expect(edge && !under, "without the sidebar, under a 1505 page")
-    }
-
-    /// The right column's left edge is the master's Item Section's (both end `rowPadding` from the card's edge and are as wide as the section). A card of a
-    /// wide list has no rule past its workers' health bars: its worker rows end at the bar whether or not the group has a column (its room stays empty).
-    @Test static func theRightColumnStandsUnderTheMastersSectionAndTheWorkersBarStaysPut() {
-        typealias G = DashboardPageGeometry
-        defer { DashboardGrid.fit(measured: [:]) }
-        for age in [0.0, 156.0] {
-            DashboardGrid.fit(measured: [.age: age])
-            let card = 1000.0
-            let pad = 10.0
-            let sectionLeft = card - pad - DashboardGrid.sectionWidth
-            let columnLeft = card - pad - G.groupColumnWidth
-            expect(columnLeft == sectionLeft, "the column's left edge is the section's (\(columnLeft) vs \(sectionLeft)) with the age cell at \(DashboardGrid.width(of: .age))")
-        }
-    }
-
-    /// The grid's age cell follows the font the app measured: its widest pill plus the rule's 5 rounded up to the 5 rhythm, never under the designed
-    /// 150, so a wider font widens the cell it overflows and nothing else; the project cell cuts its name and the health bar keeps its width.
-    @Test static func theGridTakesItsWidthsFromTheMeasuredFont() {
-        typealias Grid = DashboardGrid
-        defer { Grid.fit(measured: [:]) }
-        Grid.fit(measured: [.age: 101])
-        expect(Grid.Cell.allCases.map(Grid.width(of:)) == [150, 150, 150], "JetBrains Mono's measures keep the designed widths, got \(Grid.Cell.allCases.map(Grid.width(of:)))")
-        Grid.fit(measured: [.project: 400, .age: 156, .health: 400])
-        expect(Grid.Cell.allCases.map(Grid.width(of:)) == [150, 165, 150], "a wider font widens the age cell it overflows (its pill and the 5 to the rule) and never the project cell or the bar, got \(Grid.Cell.allCases.map(Grid.width(of:)))")
-        expect(Grid.sectionWidth == 485, "the section follows it, and the group's right column follows the section (485)")
-        expect(DashboardPageGeometry.groupColumnWidth == 485, "the column is as wide as the widened section, got \(DashboardPageGeometry.groupColumnWidth)")
-        Grid.fit(measured: [:])
-        expect(Grid.width(of: .age) == 150 && Grid.sectionWidth == 470, "with nothing measured the cells are the designed ones")
     }
 
     /// A programmatic select, the page opening and a project filter bring the whole group into view.

@@ -75,6 +75,18 @@ enum RenderPreview {
             }
             return true
         }
+        // The expanded v2 card (`Property 1=List Item`, `Dashboard View`) and its worker row (`Type=Worker v2`), at the designs' widths, a short message's
+        // bubble and a done worker (no run time). RENDER_ONLY=v2-card,... (each file stem), RENDER_SCALE=1.
+        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("v2-") == true {
+            func card(_ name: String, _ view: some View, width: CGFloat) {
+                render(view, size: CGSize(width: width, height: 1), autoHeight: true, to: "\(outputDir)/\(name).png")
+            }
+            card("v2-card", expandedDesignCardView(workers: 0, listWidth: 1200), width: 1200)
+            card("v2-card-workers", expandedDesignCardView(workers: 3, listWidth: 1022, lit: true), width: 1022)
+            card("v2-card-short-message", expandedDesignCardView(workers: 1, listWidth: 1022, message: "Done, the PR is up.", idle: [1]), width: 1022)
+            card("v2-worker-row", expandedDesignWorkerRowView(listWidth: 1200), width: 1200)
+            return true
+        }
         // The group card in each of the design `List Item`'s states, a narrow list, and the master's and a worker's marks.
         // RENDER_ONLY=dashboard-card-nothing,... (each file stem), RENDER_SCALE=2.
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-card") == true {
