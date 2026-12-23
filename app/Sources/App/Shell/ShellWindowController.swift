@@ -137,6 +137,7 @@ final class ShellWindowController {
             onEditQuest: dashboard.onEditQuest,
             onSessionAction: dashboard.onSessionAction,
             onOpenPullRequest: dashboard.onOpenPullRequest,
+            onOpenPullRequestDiff: dashboard.onOpenPullRequestDiff,
             onOpenArtifact: dashboard.onOpenArtifact,
             onShowArtifacts: dashboard.onShowArtifacts,
             onArtifactAction: dashboard.onArtifactAction,

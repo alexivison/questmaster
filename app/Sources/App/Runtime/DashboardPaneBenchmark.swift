@@ -83,7 +83,7 @@ enum DashboardPaneBenchmark {
             let navigation = NavigationStore()
             let size = CGSize(width: 1962, height: 1100)
             let root = DashboardRootView(
-                navigation: navigation, store: store, onJump: { _ in }, onOpenPullRequest: { _ in }, onFocusPage: {}, page: .alwaysShowing
+                navigation: navigation, store: store, onJump: { _ in }, onOpenPullRequest: { _ in }, onOpenPullRequestDiff: { _, _ in }, onFocusPage: {}, page: .alwaysShowing
             )
             window = HeadlessWindow(size: size, scale: 2)
             let hosting = CountingHostingView(rootView: root)

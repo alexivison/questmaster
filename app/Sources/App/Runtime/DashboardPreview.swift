@@ -332,7 +332,7 @@ extension RenderPreview {
         )
         let paneView = DashboardPaneView(
             pane: pane, store: figureStore, hasKeys: paneCursor != nil, cursor: paneCursor, compose: composeBinding,
-            onOpenPullRequest: { _ in }, previewHoveredMore: moreHovered
+            onOpenPullRequest: { _ in }, onOpenPullRequestDiff: { _, _ in }, previewHoveredMore: moreHovered
         )
         // The columns of a page of `pageWidth`, as the real page lays them out (the `.rows` part stands alone at 1547 wide).
         let plan = DashboardPageGeometry.plan(pageWidth: Double(pageWidth), sidebarWanted: true, terminalOpen: false, columnOpen: true, viewerOpen: viewerOpen)

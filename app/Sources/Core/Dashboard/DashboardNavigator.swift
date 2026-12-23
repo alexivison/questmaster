@@ -81,6 +81,8 @@ public enum DashboardKeyAction: Equatable, Sendable {
     case artifactAction(DashboardArtifactAction, String)
     /// Return or `o` on a pull request row of the pane: open its page in the browser, as a click on it does. The App does it.
     case openPullRequest(URL)
+    /// `d` on a pull request row of the pane: open its diff in the page's terminal, which the App opens first if it is closed.
+    case openPullRequestDiff(key: String, url: URL)
     /// `y` or `Y` on a pull request row of the pane: copy its ID (`host/owner/repo#number`) or its URL, as the Watcher's keys do. The App runs it
     /// through the Watcher's own copy effect (`PullRequestEffect.copy`), so the confirmation is the Watcher's.
     case copyPullRequest(String)
@@ -251,7 +253,8 @@ public final class DashboardNavigator {
     static let sessionKeys: ListCapabilities = [.opensOnReturn, .mark, .edit, .editRepo, .delete, .copyID]
     /// The detail pane's cursor takes the shared moves (j, k, `gg`, `G`) and Return; the page keys scroll the pane or the Log. `o`, `y` and `Y` act on a pull
     /// request stop as the Watcher's do and on an artifact stop as the Artifacts panel's list's do (`Y` is `copyURL` here for both; an artifact reads it as its path).
-    static let paneKeys: ListCapabilities = [.opensOnReturn, .externalOpen, .copyID, .copyURL]
+    /// `d` acts on a pull request stop only, as the Watcher's does.
+    static let paneKeys: ListCapabilities = [.opensOnReturn, .externalOpen, .openDiff, .copyID, .copyURL]
     /// The Artifacts panel's list: the shared moves, Return, and the dock's `o`, `y`, `Y` and `r` for the row.
     static let artifactListKeys: ListCapabilities = [.opensOnReturn, .externalOpen, .copyID, .copyPath, .refresh]
     /// The viewer scrolls under the shared moves and takes the same four.
@@ -769,6 +772,7 @@ public final class DashboardNavigator {
         case .halfPage(let delta)?: scrollPane(.pages(Double(delta) / 2))
         case .open?: return openPaneStop()
         case .openExternal?: return paneStopAction(.open)
+        case .openDiff?: return paneStopAction(.diff)
         case .copyID?: return paneStopAction(.copyID)
         case .copyURL?: return paneStopAction(.copyLocation)
         default: break
@@ -778,12 +782,15 @@ public final class DashboardNavigator {
 
     private enum PaneStopKey {
         case open, copyID
+        /// `d`: a pull request's diff.
+        case diff
         /// `Y`: a pull request's URL, an artifact's path.
         case copyLocation
     }
 
-    /// `o`, `y` and `Y` on the cursor's stop. A pull request: its page, its ID, its URL (the Watcher's keys; a pull request with no page offers
-    /// neither the page nor the URL). An artifact row: the Artifacts panel's list's keys, external app, ID, path. The `+N` and the message field take none.
+    /// `o`, `y`, `Y` and `d` on the cursor's stop. A pull request: its page, its ID, its URL, its diff (the Watcher's keys; a pull request with no page
+    /// offers neither the page, the URL nor the diff). An artifact row: the Artifacts panel's list's keys, external app, ID, path (it has no diff).
+    /// The `+N` and the message field take none.
     private func paneStopAction(_ key: PaneStopKey) -> DashboardKeyAction {
         switch paneCursor {
         case .pullRequest(let pullKey)?:
@@ -792,12 +799,14 @@ public final class DashboardNavigator {
             case .open: return url.map { .openPullRequest($0) } ?? .none
             case .copyID: return .copyPullRequest(pullKey)
             case .copyLocation: return url.map { .copyPullRequest($0.absoluteString) } ?? .none
+            case .diff: return url.map { .openPullRequestDiff(key: pullKey, url: $0) } ?? .none
             }
         case .artifact(let id)?:
             switch key {
             case .open: return .artifactAction(.openExternal, id)
             case .copyID: return .artifactAction(.copyID, id)
             case .copyLocation: return .artifactAction(.copyPath, id)
+            case .diff: return .none
             }
         case .moreArtifacts?, .compose?, nil:
             return .none

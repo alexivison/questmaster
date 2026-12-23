@@ -38,6 +38,8 @@ final class DashboardTerminalController {
     private var waiting: [(Result<TmuxRoute, Error>) -> Void] = []
     private var visible = false
     private var clickMonitor: Any?
+    /// A pull request's diff is on its way into the session: one at a time, so two presses cannot make two windows for one pull request.
+    private var isOpeningDiff = false
 
     init(
         store: DashboardStore,
@@ -94,6 +96,58 @@ final class DashboardTerminalController {
                 waiting.append(then)
             }
             start(generation: generation)
+        }
+    }
+
+    /// `d` on a pull request, or its menu's Open Diff: the reviewer opens as a window of the page's terminal, which opens first if it is closed.
+    /// The terminal has the keys from the press on, as for `open(focus: true)`: left where they are, they would fall to the sessions list when a narrow
+    /// page's pane gives way, and a second `d` and Return there delete a session.
+    func openDiff(key: String, url: URL, directory: String?) {
+        guard !isOpeningDiff else {
+            // The diff on its way shows in the terminal, which this press asks for too.
+            open(focus: true)
+            return
+        }
+        guard let tmuxPath = resolveExecutable("tmux") else {
+            showError("Open PR diff", "tmux is required to open the PR reviewer.")
+            return
+        }
+        let command = PullRequestReviewerPreference.command()
+        let environment = appChildProcessEnvironment()
+        isOpeningDiff = true
+        open(focus: true) { [weak self] opened in
+            guard let self else {
+                return
+            }
+            guard case .success(let route) = opened else {
+                // The open showed its own error, or the session ended and the column closed.
+                self.isOpeningDiff = false
+                return
+            }
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let result = Result {
+                    try TerminalTmuxClientProcess.openReviewWindow(
+                        tmuxPath: tmuxPath, route: route, key: key, url: url,
+                        command: command, environment: environment, directory: directory
+                    )
+                }
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else {
+                        return
+                    }
+                    self.isOpeningDiff = false
+                    switch result {
+                    case .success:
+                        // The keys went to the terminal at the press. If the user has moved them since, they stay there.
+                        self.settleKeys()
+                    case .failure(let error as TerminalTmuxCommandError):
+                        let detail = error.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+                        self.showError("Open PR diff", detail.isEmpty ? "tmux exited \(error.status)" : detail)
+                    case .failure(let error):
+                        self.showError("Open PR diff", error.localizedDescription)
+                    }
+                }
+            }
         }
     }
 

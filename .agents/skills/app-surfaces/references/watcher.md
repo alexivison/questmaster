@@ -6,6 +6,7 @@
   the final argument. A review pane is tagged by PR and command in the attached tmux session. Reopening it selects the
   same pane while it is live, including after a window rename. A successful quit closes the review pane and its window
   if it was the only pane. A failed reviewer keeps its output in the pane and restarts there on the next `d`.
+- The Battle Report opens the same reviewer, tagged the same way, as a window of its own terminal's session (`dashboard.md`, *Diffs*).
 
 - Watcher's rows list the pull requests the followed session watches: the switch in flight, else the attached session (`RuntimeStore.followedSessionID`), so a click shows the clicked session's pull requests at once, and a failed or cancelled attach returns to the attached session's. Core decides what a row shows
   (`PullRequestDisplayRow`); `WatcherRow` only draws it. The first line is the git state, `#number` and the title. The

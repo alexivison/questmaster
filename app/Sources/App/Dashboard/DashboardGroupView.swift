@@ -36,6 +36,7 @@ struct DashboardGroupView: View, Equatable {
     let onClick: (String, Int) -> Void
     var onEditSession: (String) -> Void = { _ in }
     var onOpenPullRequest: (URL) -> Void = { _ in }
+    var onOpenPullRequestDiff: (String, URL) -> Void = { _, _ in }
     /// A click on an artifact line: the right column's Artifacts panel opens it, as for the pane's lines.
     var onOpenArtifact: (String) -> Void = { _ in }
     /// A click on the card's `+N` (its last cell or line), with the card's master: the right column's Artifacts panel opens on the group's artifacts, the master shown.
@@ -195,7 +196,7 @@ struct DashboardGroupView: View, Equatable {
         let side = DashboardGroupSide(
             group: group, columns: columns, width: CGFloat(width),
             showsArtifactMeta: DashboardArtifactLine.showsMeta(lineWidth: width, metaWidth: Double(Self.metaWidth(of: shown))),
-            hoveredMore: hoveredMore, onOpenPullRequest: onOpenPullRequest, onOpenArtifact: onOpenArtifact,
+            hoveredMore: hoveredMore, onOpenPullRequest: onOpenPullRequest, onOpenPullRequestDiff: onOpenPullRequestDiff, onOpenArtifact: onOpenArtifact,
             onShowArtifacts: onShowArtifacts, onHover: { overColumn = $0 }
         )
         return DashboardGroupRightColumn(side: side)

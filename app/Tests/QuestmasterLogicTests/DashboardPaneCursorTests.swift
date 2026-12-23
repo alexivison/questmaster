@@ -161,26 +161,30 @@ struct DashboardPaneCursorTests {
         let y = key("y", keyCode: 16)
         let shiftY = key("Y", [.shift], keyCode: 16)
         let o = key("o", keyCode: 31)
-        // A pull request stop: the Watcher's keys. `d` (the Watcher's diff) is no pane key.
+        // A pull request stop: the Watcher's keys.
         expect(nav.handle(o) == .openPullRequest(page), "o on a pull request opens its page")
         expect(nav.handle(y) == .copyPullRequest("github.com/owner/repo#1"), "y copies its ID, host/owner/repo#number")
         expect(nav.handle(shiftY) == .copyPullRequest(page.absoluteString), "Y copies its URL")
-        expect(nav.handle(key("d", keyCode: 2)) == .none && nav.handle(key("D", [.shift], keyCode: 2)) == .none, "d does nothing on the pane")
+        expect(nav.handle(key("d", keyCode: 2)) == .openPullRequestDiff(key: "github.com/owner/repo#1", url: page), "d opens its diff")
+        expect(nav.handle(key("D", [.shift], keyCode: 2)) == .none, "D is not d")
         expect(nav.paneCursor == .pullRequest("github.com/owner/repo#1"), "the keys move no cursor")
         // The artifact rows: the Artifacts panel list's keys, whose actions the App already runs.
         _ = nav.handle(key("j"))
         _ = nav.handle(key("j"))
         expect(nav.paneCursor == .moreArtifacts, "on the +N")
         expect(nav.handle(o) == .none && nav.handle(y) == .none && nav.handle(shiftY) == .none, "the +N takes none of the three")
+        expect(nav.handle(key("d", keyCode: 2)) == .none, "and no d")
         _ = nav.handle(key("j"))
         expect(nav.paneCursor == .artifact("a6"), "on an artifact row")
         expect(nav.handle(o) == .artifactAction(.openExternal, "a6"), "o opens it in its external app")
         expect(nav.handle(y) == .artifactAction(.copyID, "a6"), "y copies its ID")
         expect(nav.handle(shiftY) == .artifactAction(.copyPath, "a6"), "Y copies its path")
+        expect(nav.handle(key("d", keyCode: 2)) == .none && nav.handle(key("D", [.shift], keyCode: 2)) == .none, "an artifact has no diff")
         expect(nav.paneCursor == .artifact("a6") && nav.column.showsDetail, "the pane keeps the keys and its cursor")
         _ = nav.handle(key("G"))
         expect(nav.paneCursor == .compose, "G")
         expect(nav.handle(o) == .none && nav.handle(y) == .none && nav.handle(shiftY) == .none, "the message field takes none of the three")
+        expect(nav.handle(key("d", keyCode: 2)) == .none && nav.handle(key("D", [.shift], keyCode: 2)) == .none, "and has no diff")
     }
 
     @Test static func oYAndShiftYNeedThePaneAndItsCursorOnAnItem() throws {
@@ -204,6 +208,7 @@ struct DashboardPaneCursorTests {
         expect(bare.paneCursor == .pullRequest("k#1"), "a pull request stop with no page")
         expect(bare.handle(key("o", keyCode: 31)) == .none && bare.handle(key("Y", [.shift], keyCode: 16)) == .none, "o and Y have nothing to act on")
         expect(bare.handle(key("y", keyCode: 16)) == .copyPullRequest("k#1"), "y still copies the ID")
+        expect(bare.handle(key("d", keyCode: 2)) == .none, "a pull request with no page has no diff to open")
     }
 
     @Test static func theLogTakesThePageKeysWhereverTheCursorIs() throws {

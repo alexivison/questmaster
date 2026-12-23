@@ -1,3 +1,4 @@
+import Foundation
 import QuestmasterCore
 import Testing
 
@@ -164,6 +165,22 @@ struct DashboardTerminalNavigationTests {
         }
         nav.setTerminalReady(true)
         expect(nav.handle(down) == .none && nav.area == .sessions && nav.cursorID == "m2", "once ready, a stray key hands the keys to the list and acts there")
+    }
+
+    /// `d` on a pull request opens the terminal with the keys (`open(focus: true)`). On a narrow page the pane gives way to it, so a second `d`
+    /// and Return must not reach the sessions list, where they would delete a session.
+    @Test static func aDiffFromThePaneOnANarrowPageLeavesNoKeysForTheSessionsList() {
+        let nav = navigator(columnFits: false)
+        let url = URL(string: "https://github.com/owner/repo/pull/1")!
+        nav.update(paneStops: DashboardPaneStops(stops: [.pullRequest("k#1"), .compose], urls: ["k#1": url]), for: "m1")
+        nav.focus(.detail)
+        expect(nav.handle(delete) == .openPullRequestDiff(key: "k#1", url: url), "d on the pull request")
+        nav.openTerminal()
+        nav.focusTerminal()
+        expect(!nav.column.isOpen && nav.area == .terminal, "the pane gave way and the terminal has the keys, got \(nav.area)")
+        for press in [delete, enter] {
+            expect(nav.handle(press) == .none && nav.area == .terminal, "a press before the terminal is ready does nothing")
+        }
     }
 
     @Test static func leavingTheTerminalDuringTheStartKeepsTheKeysThereAfterTheAttach() {

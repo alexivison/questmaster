@@ -96,6 +96,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             onEditQuest: { [weak self] in self?.editQuest(id: $0) },
             onSessionAction: { [weak self] in self?.runSessionAction($0, sessionID: $1) ?? false },
             onOpenPullRequest: { NSWorkspace.shared.open($0) },
+            onOpenPullRequestDiff: { [weak self] in self?.openDashboardPullRequestDiff(key: $0, url: $1) },
             onOpenArtifact: { [weak self] in self?.openArtifactInColumn($0) },
             onShowArtifacts: { [weak self] in self?.showArtifactsInColumn(of: $0) },
             onArtifactAction: { [weak self] in self?.runArtifactAction($0, artifactID: $1) },
@@ -651,6 +652,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             runArtifactAction(action, artifactID: artifactID)
         case .openPullRequest(let url):
             NSWorkspace.shared.open(url)
+        case .openPullRequestDiff(let key, let url):
+            openDashboardPullRequestDiff(key: key, url: url)
         case .copyPullRequest(let text):
             // The Watcher's own copy and its confirmation ("Copied <text>").
             runPullRequestEffect(.copy(text))
@@ -716,6 +719,15 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         }
         dashboardStore.navigator.showArtifacts(of: sessionID)
         focusCoordinator.focusCurrentRegion()
+    }
+
+    /// `d` on a pull request of the page, or its menu's Open Diff: the diff opens in the page's own terminal, not the attached session's (the
+    /// Watcher's `openPullRequestDiff`).
+    private func openDashboardPullRequestDiff(key: String, url: URL) {
+        guard InWindowModalStack.shared.isEmpty else {
+            return
+        }
+        dashboardTerminal.openDiff(key: key, url: url, directory: dashboardStore.pullRequestDirectory(forKey: key))
     }
 
     /// `o`, `y`, `Y` and `r` in the Artifacts panel, and its title bar's copy and refresh.

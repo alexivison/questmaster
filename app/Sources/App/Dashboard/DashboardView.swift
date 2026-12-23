@@ -427,6 +427,8 @@ struct DashboardPaneView: View {
     /// The message field at the pane's foot.
     let compose: DashboardComposeBinding
     let onOpenPullRequest: (URL) -> Void
+    /// A pull request row's Open Diff, with its key and page.
+    var onOpenPullRequestDiff: (String, URL) -> Void = { _, _ in }
     /// A click on an artifact of the Artifacts section: the right column's Artifacts panel opens it in its viewer.
     var onOpenArtifact: (String) -> Void = { _ in }
     /// A click on the Artifacts section's `+N`: the Artifacts panel opens on the list of the shown session's artifacts.
@@ -593,6 +595,12 @@ struct DashboardPaneView: View {
                                 }
                             }
                         )
+                        .contextMenu {
+                            if let url = pull.url {
+                                Button("Open Diff") { onOpenPullRequestDiff(pull.pullRequest.key, url) }
+                                Button("Open in Browser") { onOpenPullRequest(url) }
+                            }
+                        }
                         .paneStop(.pullRequest(pull.pullRequest.key))
                     }
                 }
@@ -707,6 +715,8 @@ struct DashboardRootView: View {
     /// A session action on a row (`WorkerLogSessionAction`), run as the tracker's own: the Edit Session sheet from a row's context menu.
     var onSessionAction: (WorkerLogSessionAction, String) -> Bool = { _, _ in false }
     let onOpenPullRequest: (URL) -> Void
+    /// A pull request's Open Diff, on a card's line or a pane row: it opens in the page's terminal.
+    var onOpenPullRequestDiff: (String, URL) -> Void = { _, _ in }
     /// A click on an artifact in the pane: the right column's Artifacts panel opens it.
     var onOpenArtifact: (String) -> Void = { _ in }
     /// A click on a `+N` (a card's, or the pane's Artifacts section's): the panel opens on the list of that session's artifacts.
@@ -816,6 +826,7 @@ struct DashboardRootView: View {
                         cursor: store.navigator.paneCursor,
                         compose: composeBinding,
                         onOpenPullRequest: onOpenPullRequest,
+                        onOpenPullRequestDiff: onOpenPullRequestDiff,
                         onOpenArtifact: onOpenArtifact,
                         onShowArtifacts: onShowArtifacts
                     )
@@ -931,6 +942,7 @@ struct DashboardRootView: View {
                 onClick: click,
                 onEditSession: editSession,
                 onOpenPullRequest: onOpenPullRequest,
+                onOpenPullRequestDiff: onOpenPullRequestDiff,
                 onOpenArtifact: onOpenArtifact,
                 onShowArtifacts: onShowArtifacts,
                 injectedScroller: scroller
@@ -965,6 +977,7 @@ struct DashboardListView: View {
     var onEditSession: (String) -> Void = { _ in }
     /// A click on a pull request line of a group's column, and on an artifact line.
     var onOpenPullRequest: (URL) -> Void = { _ in }
+    var onOpenPullRequestDiff: (String, URL) -> Void = { _, _ in }
     var onOpenArtifact: (String) -> Void = { _ in }
     var onShowArtifacts: (String) -> Void = { _ in }
 
@@ -1025,6 +1038,7 @@ struct DashboardListView: View {
                         onClick: onClick,
                         onEditSession: onEditSession,
                         onOpenPullRequest: onOpenPullRequest,
+                        onOpenPullRequestDiff: onOpenPullRequestDiff,
                         onOpenArtifact: onOpenArtifact,
                         onShowArtifacts: onShowArtifacts,
                     )
@@ -1053,6 +1067,7 @@ struct DashboardWiring {
     let onEditQuest: (String) -> Void
     let onSessionAction: (WorkerLogSessionAction, String) -> Bool
     let onOpenPullRequest: (URL) -> Void
+    let onOpenPullRequestDiff: (String, URL) -> Void
     let onOpenArtifact: (String) -> Void
     let onShowArtifacts: (String) -> Void
     let onArtifactAction: (DashboardArtifactAction, String) -> Void

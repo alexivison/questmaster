@@ -187,6 +187,16 @@ public final class DashboardStore {
         navigator.setColumnFits(fits)
     }
 
+    /// Where a pull request's diff opens: the worktree of the session that owns it on the page, else the shown session's. Nil when neither has one.
+    public func pullRequestDirectory(forKey key: String) -> String? {
+        let owner = page.groups.lazy
+            .flatMap { [$0.master] + $0.workers + $0.hiddenWorkers }
+            .first { row in row.pullRequests.contains { $0.pullRequest.key == key } }
+        return [owner?.id, navigator.shownID]
+            .compactMap { $0.flatMap { session(for: $0) }?.worktreePath.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
+    }
+
     /// An artifact of any session on the page by its ID: the viewer keeps an artifact the shown session does not list, as the dock's does.
     public func artifact(id: String) -> ArtifactReference? {
         for session in sessionsByID.values {

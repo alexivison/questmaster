@@ -11,6 +11,7 @@ struct DashboardGroupSide {
     let showsArtifactMeta: Bool
     var hoveredMore = false
     var onOpenPullRequest: (URL) -> Void = { _ in }
+    var onOpenPullRequestDiff: (String, URL) -> Void = { _, _ in }
     var onOpenArtifact: (String) -> Void = { _ in }
     var onShowArtifacts: (String) -> Void = { _ in }
     /// The pointer is over the column: the master's card outline stays off it (`DashboardGroupView`).
@@ -25,7 +26,9 @@ struct DashboardGroupRightColumn: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DashboardLayout.groupColumnSectionGap) {
             if side.columns.rightPullRequests {
-                DashboardPullRequestColumnView(column: side.group.pullRequestColumn, width: side.width, onOpen: side.onOpenPullRequest)
+                DashboardPullRequestColumnView(
+                    column: side.group.pullRequestColumn, width: side.width, onOpen: side.onOpenPullRequest, onOpenDiff: side.onOpenPullRequestDiff
+                )
             }
             if side.columns.rightArtifacts {
                 artifactColumn
