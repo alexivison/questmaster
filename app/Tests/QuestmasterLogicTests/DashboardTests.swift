@@ -173,8 +173,8 @@ struct DashboardTests {
         let repos = [TrackerRepo(id: "a", name: "A", sessions: [master("m"), reported, requested, bare])]
         let page = DashboardModel.build(repos: repos, pullRequests: [], workerLines: [:], calendar: tokyo)
         let workers = try page.groups.at(0).workers
-        expect(try workers.at(0).runtime == ["opus", "high"] && workers.at(0).runtimeLabel == "opus \u{00B7} high", try "the reported model and effort, got \(workers.at(0).runtime)")
-        expect(try workers.at(1).runtime == ["sonnet", "low"], "the requested ones when none were reported")
+        expect(try workers.at(0).runtime == ["Opus", "high"] && workers.at(0).runtimeLabel == "Opus \u{00B7} high", try "the reported model and effort, got \(workers.at(0).runtime)")
+        expect(try workers.at(1).runtime == ["Sonnet", "low"], "the requested ones when none were reported")
         expect(try workers.at(2).runtime.isEmpty && workers.at(2).runtimeLabel.isEmpty, "nothing known shows no pill")
     }
 

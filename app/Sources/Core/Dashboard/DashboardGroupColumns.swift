@@ -3,8 +3,8 @@ import Foundation
 /// What a Battle Report group draws under its master's row (the v2 designs, 2026-12-23): the workers at the left (rows in an expanded card, items in a
 /// collapsed one) and at the right the group's column (`DashboardSideColumn`): its pull requests, then its artifacts as lines. Both forms lay out by this.
 ///
-/// - The column stands whether or not the card has workers, so its left edge is one for every card of the list. A column with nothing to draw is not there, but the
-///   workers' rows still stop where it starts (`besideColumn`).
+/// - The column stands whether or not the card has workers, so its left edge is one for every card that has it. A column with nothing to draw is not there, and the
+///   workers take the card's width (`hasRight`; decided 2026-12-24, the user).
 /// - The column lists at most `columnCapacity` artifact lines, newest first. With more artifacts than that the last line is the `+N` (`hiddenArtifacts`) and the lines
 ///   before it hold the newest (`shownArtifacts`).
 /// - A narrow list (`DashboardPageGeometry.groupColumnShown` false) has no right column: its pull requests are chips on the rows and its artifacts are not listed
@@ -21,9 +21,6 @@ public struct DashboardGroupColumns: Equatable, Sendable {
     /// less the listed ones. Both zero when the card lists none; `hiddenArtifacts` is zero when the artifacts fit.
     public let shownArtifacts: Int
     public let hiddenArtifacts: Int
-    /// Whether the list keeps the column's place at the right of the workers: a wide list (`columnShown`) with pull requests or artifacts not hidden from the
-    /// cards, whether or not this card has any.
-    public let besideColumn: Bool
 
     /// Whether the rows show the pull request count chips: a narrow list, which lists no pull request lines (the chips stand in for them), unless pull
     /// requests are hidden from the cards (`DashboardCardContent`, decided 2026-12-21: the chips go with the lines).
@@ -37,7 +34,7 @@ public struct DashboardGroupColumns: Equatable, Sendable {
     }
 
     /// `shown` is the kinds of content the card may draw (`DashboardCardContent`): a kind not in it counts as none, so the card lays out as if the group had no
-    /// pull requests or no artifacts. With neither shown the card keeps no room for a column either.
+    /// pull requests or no artifacts.
     public init(
         workerCount: Int, pullRequestCount allPullRequests: Int, artifactCount allArtifacts: Int, columnShown: Bool,
         shown: Set<DashboardCardContent> = DashboardCardContent.all
@@ -49,7 +46,6 @@ public struct DashboardGroupColumns: Equatable, Sendable {
         hasWorkers = workerCount > 0
         rightPullRequests = columnShown && pullRequestCount > 0
         rightArtifacts = columnShown && artifactCount > 0
-        besideColumn = columnShown && (shown.contains(.pullRequests) || shown.contains(.artifacts))
         let overflows = rightArtifacts && artifactCount > Self.columnCapacity
         shownArtifacts = !rightArtifacts ? 0 : (overflows ? Self.columnCapacity - 1 : artifactCount)
         hiddenArtifacts = overflows ? artifactCount - shownArtifacts : 0
@@ -68,7 +64,7 @@ public struct DashboardGroupColumns: Equatable, Sendable {
         )
     }
 
-    /// Whether the right column is drawn at all.
+    /// Whether the right column is drawn at all. The workers stop before it when it is, and take the card's width when it is not.
     public var hasRight: Bool { rightPullRequests || rightArtifacts }
 
     /// Whether anything stands under the master's row; the master's row is the whole card when nothing does.

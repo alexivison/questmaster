@@ -89,10 +89,10 @@ struct TrackerAvatarDirectorTests {
     @Test static func bowIsHeldUntilSubagentsStop() throws {
         var director = TrackerAvatarDirector(reducesMotion: false, catalog: noFinishCatalog)
         try director.observe(bard(subagents: 1), at: 0)
-        expect(director.frame(at: 0).pose == .spellsong, "a sub-agent running should strum")
+        expect(director.frame(at: 0).pose == .scrying, "a sub-agent running should scry")
         try director.observe(bard(state: "done", subagents: 1), at: 70)
-        expect(director.frame(at: 70).pose == .spellsong, "a turn that ends with sub-agents running should not bow yet")
-        expect(director.frame(at: 75).pose == .spellsong, "the strum should hold while the sub-agents run")
+        expect(director.frame(at: 70).pose == .scrying, "a turn that ends with sub-agents running should not bow yet")
+        expect(director.frame(at: 75).pose == .scrying, "the scrying should hold while the sub-agents run")
         try director.observe(bard(state: "done", subagents: 0), at: 80)
         expect(director.frame(at: 80).pose == .bow, "the bow should play once the last sub-agent stops")
         expect(director.frame(at: 80 + bowSeconds).pose == .idle, "the bow should end after its time")

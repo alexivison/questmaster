@@ -17,7 +17,9 @@ Hard rules (also in the root `AGENTS.md`):
 Command Line Tools with Swift, Git, Go and tmux), picks the macOS SDK (`select-sdk.sh`: a set `SDKROOT` is
 kept; else the default SDK if SwiftUI's `@State` type-checks against it; else the newest installed SDK that does,
 with a note. The Command Line Tools' 27.3 SDK needs Xcode's `SwiftUIMacros` plugin, so without Xcode the build
-falls back to 26.5; with no working SDK it stops and says to install Xcode or set `SDKROOT`), then builds the Swift executable,
+falls back to 26.5; with no working SDK it stops and says to install Xcode or set `SDKROOT`), then builds the Swift executable
+(telling the linker that SDK's version, and stopping if the executable records another: Swift 6.4 with Command Line Tools alone records 14.0,
+and macOS then runs the app in an old compatibility mode where hidden SwiftUI views take clicks; a bare `swift build` still does),
 fetches/embeds GhosttyKit, **builds the Go `qm` binary into the bundle**, stamps both with one `git describe`
 version, ad-hoc codesigns, and hands the bundle to `install-app.sh`. That stages
 and verifies it beside the installed app, copies its `qm` to

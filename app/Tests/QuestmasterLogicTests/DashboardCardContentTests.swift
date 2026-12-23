@@ -38,7 +38,7 @@ struct DashboardCardContentTests {
             let none = columns(workers, 0, artifacts, content: all)
             expect(hidden.rightPullRequests == none.rightPullRequests && hidden.rightArtifacts == none.rightArtifacts, "no pull request lines: \(workers) workers, \(artifacts) artifacts lay out as with no pull requests")
             expect(hidden.artifactCells == none.artifactCells && hidden.hiddenArtifacts == none.hiddenArtifacts, "and the artifacts are listed the same (\(workers), \(artifacts))")
-            expect(hidden.hasRight == none.hasRight && hidden.hasLower == none.hasLower && hidden.besideColumn == none.besideColumn, "and so does the card's room (\(workers), \(artifacts))")
+            expect(hidden.hasRight == none.hasRight && hidden.hasLower == none.hasLower, "and so does the card's room (\(workers), \(artifacts))")
         }
         expect(!columns(0, 7, 0, content: noPullRequests).hasLower, "no workers, no artifacts: the card is the master's row alone")
     }
@@ -49,16 +49,15 @@ struct DashboardCardContentTests {
             let none = columns(workers, pulls, 0, content: all)
             expect(hidden.rightPullRequests == none.rightPullRequests && !hidden.rightArtifacts, "no artifact lines: \(workers) workers, \(pulls) pull requests lay out as with no artifacts")
             expect(hidden.artifactCells == 0 && hidden.shownArtifacts == 0 && hidden.hiddenArtifacts == 0, "no lines and no +N (\(workers), \(pulls))")
-            expect(hidden.hasRight == none.hasRight && hidden.hasLower == none.hasLower && hidden.besideColumn == none.besideColumn, "and the same room (\(workers), \(pulls))")
+            expect(hidden.hasRight == none.hasRight && hidden.hasLower == none.hasLower, "and the same room (\(workers), \(pulls))")
         }
     }
 
     /// Neither kind: the master's row and its workers, whose rows take the card's width, with no room kept for a column.
     @Test static func bothHiddenLeavesTheMasterAndItsWorkersAndNoRoom() {
         let workers = columns(3, 4, 9, content: neither)
-        expect(workers.hasWorkers && !workers.hasRight && !workers.besideColumn, "workers stay, with no column and no room kept: their text no longer narrows")
-        expect(columns(3, 0, 0, content: all).besideColumn, "a group with nothing for the column keeps its room while a kind is shown, so the cards' bars line up")
-        expect(columns(3, 0, 0, content: noPullRequests).besideColumn && columns(3, 0, 0, content: noArtifacts).besideColumn, "and with one switch on")
+        expect(workers.hasWorkers && !workers.hasRight, "workers stay, with no column")
+        expect(!columns(3, 4, 0, content: noPullRequests).hasRight && !columns(3, 0, 9, content: noArtifacts).hasRight, "nor when the only kind the group has is hidden")
         let alone = columns(0, 4, 9, content: neither)
         expect(!alone.hasLower && !alone.hasRight, "no workers: the card is the master's row alone")
         expect(!columns(0, 4, 9, shown: false, content: neither).hasLower, "a narrow list too")

@@ -2,8 +2,8 @@ import Foundation
 
 /// The form a Battle Report group card takes (decided 2026-12-21; the two forms are the user's v2 designs, 2026-12-23).
 /// Both draw the master as its block with its message in a bubble beside it (`DashboardMasterBlock`), and the group's pull requests and artifacts in a column at the right
-/// (`DashboardSideColumn`). Under the master, **expanded** draws each worker's row with its log lines; **collapsed** draws the workers as compact items in up to three
-/// columns (`DashboardCollapsedItems`).
+/// (`DashboardSideColumn`). Under the master, **expanded** draws each worker's row with its log lines; **collapsed** draws the workers as compact items, as many to
+/// a row as fit (`DashboardCollapsedItems`).
 ///
 /// The summary bar's switch sets the whole list; `DashboardCardForms` holds that form and the cards the user switched by themselves. The detail pane is not affected.
 public enum DashboardCardForm: String, CaseIterable, Sendable {
@@ -114,7 +114,7 @@ public enum DashboardCollapsedItems {
 
     /// How many frames stand in a row of a list `listWidth` wide: as many as fit, and at least one, so a list narrower than a frame still draws it; the rest
     /// wrap to the next row (decided 2026-12-23, the user). With the right column beside them (`besideColumn`) they have the room left of it, less the gap
-    /// before it; with none they have the card less the inset each side. One answer for the whole list, so every card's frames stand in the same columns.
+    /// before it; with none they have the card less the inset each side, so more stand in a row. Cards alike in that stand their frames in the same columns.
     public static func columns(listWidth: Double, besideColumn: Bool) -> Int {
         let room = besideColumn
             ? DashboardSideColumn.x(listWidth: listWidth) - DashboardPageGeometry.groupColumnGap - inset
@@ -131,12 +131,13 @@ public enum DashboardCollapsedItems {
 
 /// An expanded card's workers' rows: side by side in as many columns as fit a row of `minRowWidth`, `gap` apart, filled row by row like the collapsed items
 /// (decided 2026-12-23, the user: "two workers next to each other with the same principle"). Their room is the card's less `DashboardPageGeometry.workerInset`
-/// at the left and, beside the right column, the gap before it; with none, the inset at the right. One answer for the whole list.
+/// at the left and, beside the right column, the gap before it; with none, the inset at the right.
 public enum DashboardExpandedWorkers {
     /// The narrowest a row gets before the rows drop a column.
-    public static let minRowWidth = 330.0
-    /// The most rows side by side, however wide the card (decided 2026-12-23, the user).
-    public static let maxColumns = 2
+    public static let minRowWidth = 325.0
+    /// The most rows side by side, however wide the card: beside the right column (decided 2026-12-23, the user), and on a card without it (decided 2026-12-24, the user).
+    public static let maxColumnsBesideColumn = 2
+    public static let maxColumnsAlone = 3
     /// Between two rows side by side.
     public static let gap = DashboardPageGeometry.groupColumnGap
 
@@ -146,9 +147,10 @@ public enum DashboardExpandedWorkers {
             : listWidth - 2 * DashboardPageGeometry.workerInset
     }
 
-    /// How many rows stand side by side: at least one, at most `maxColumns`.
+    /// How many rows stand side by side: as many as fit, at least one, up to the most for the card.
     public static func columns(listWidth: Double, besideColumn: Bool) -> Int {
-        min(maxColumns, max(1, Int(((room(listWidth: listWidth, besideColumn: besideColumn) + gap) / (minRowWidth + gap)).rounded(.down))))
+        let fitting = Int(((room(listWidth: listWidth, besideColumn: besideColumn) + gap) / (minRowWidth + gap)).rounded(.down))
+        return min(besideColumn ? maxColumnsBesideColumn : maxColumnsAlone, max(1, fitting))
     }
 
     /// Each row's width, whole points, the columns sharing the room.
