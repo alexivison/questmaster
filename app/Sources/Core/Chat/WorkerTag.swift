@@ -60,15 +60,20 @@ public struct WorkerTag: Equatable {
         SessionPortrait(session: worker)
     }
 
-    /// The model and then the effort the tag names. Each is what the harness reported, else what the worker was
+    /// The model, by its display name (`ModelDisplayName`), and then the effort the tag names. Each is what the harness reported, else what the worker was
     /// launched with on request, on its own: a worker that reported a model but no effort shows the model and the
     /// effort it was asked for. One that has neither shows nothing for it, so the list is empty when nothing is known.
     public var runtime: [String] {
-        [(worker.model, worker.requestedModel), (worker.reasoningEffort, worker.requestedReasoningEffort)].compactMap { reported, requested in
-            [reported, requested]
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .first { !$0.isEmpty }
-        }
+        [
+            Self.known(worker.model, else: worker.requestedModel).map(ModelDisplayName.name(for:)),
+            Self.known(worker.reasoningEffort, else: worker.requestedReasoningEffort),
+        ].compactMap { $0 }
+    }
+
+    private static func known(_ reported: String, else requested: String) -> String? {
+        [reported, requested]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
     }
 
     /// The worker's health score (0 hand off, 1 fresh), which fills the pips under the title; nil draws none.

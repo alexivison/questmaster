@@ -234,7 +234,7 @@ extension RenderPreview {
                     line("\(session.id)-2", session.id, .speech, [WorkerChatSegment(String(lorem.prefix(150)), .normal)]),
                 ],
                 message: kind == .master ? message ?? lorem : "", messageIsFinal: true,
-                runtime: [session.model, session.reasoningEffort], pullRequests: pullRequests, artifacts: artifacts,
+                runtime: [ModelDisplayName.name(for: session.model), session.reasoningEffort], pullRequests: pullRequests, artifacts: artifacts,
                 groupColor: DashboardGroupColor(sessionColor: session.displayColor)
             )
         }

@@ -52,15 +52,15 @@ struct WorkerTagTests {
                 title: "Worker"
             ).runtime
         }
-        expect(runtime("claude-haiku-5-5", "max") == ["claude-haiku-5-5", "max"], "what the harness reported is shown: model, then effort")
-        expect(runtime("claude-haiku-5-5", "max", requested: "haiku", "low") == ["claude-haiku-5-5", "max"], "what was reported wins over what was asked for")
-        expect(runtime("", "", requested: "sonnet", "high") == ["sonnet", "high"], "a worker that reported nothing shows its request")
-        expect(runtime("claude-haiku-5-5", "", requested: "haiku", "high") == ["claude-haiku-5-5", "high"], "each of the two falls back on its own")
-        expect(runtime("", "max", requested: "haiku", "") == ["haiku", "max"], "the model falls back while the reported effort stays")
-        expect(runtime("", "", requested: "sonnet", "") == ["sonnet"], "a request with no effort shows the model alone")
+        expect(runtime("claude-haiku-5-5", "max") == ["Haiku 5.5", "max"], "what the harness reported is shown: model, then effort")
+        expect(runtime("claude-haiku-5-5", "max", requested: "haiku", "low") == ["Haiku 5.5", "max"], "what was reported wins over what was asked for")
+        expect(runtime("", "", requested: "sonnet", "high") == ["Sonnet", "high"], "a worker that reported nothing shows its request")
+        expect(runtime("claude-haiku-5-5", "", requested: "haiku", "high") == ["Haiku 5.5", "high"], "each of the two falls back on its own")
+        expect(runtime("", "max", requested: "haiku", "") == ["Haiku", "max"], "the model falls back while the reported effort stays")
+        expect(runtime("", "", requested: "sonnet", "") == ["Sonnet"], "a request with no effort shows the model alone")
         expect(runtime("", "", requested: "", "high") == ["high"], "a request with no model shows the effort alone")
         expect(runtime("", "") == [], "a worker with nothing known shows no model line")
-        expect(runtime("  ", "\n", requested: " sonnet ", " high ") == ["sonnet", "high"], "blanks count as nothing and the rest is trimmed")
+        expect(runtime("  ", "\n", requested: " sonnet ", " high ") == ["Sonnet", "high"], "blanks count as nothing and the rest is trimmed")
     }
 
     /// The badge follows the row's mode, whatever the worker is doing: a headless row, a row that reports no mode and an
@@ -90,7 +90,7 @@ struct WorkerTagTests {
         expect(store.tag == nil, "the All tab shows no tag")
 
         store.selectWorker("w2")
-        expect(store.tag?.worker.id == "w2" && store.tag?.runtime == ["claude-haiku-5-5", "max"], "selecting a tab shows that worker's tag")
+        expect(store.tag?.worker.id == "w2" && store.tag?.runtime == ["Haiku 5.5", "max"], "selecting a tab shows that worker's tag")
         store.selectWorker("w1")
         expect(store.tag?.worker.id == "w1" && store.tag?.worker.state == "working", "another tab shows its own")
 
@@ -98,7 +98,7 @@ struct WorkerTagTests {
         working.state = "idle"
         working.model = "claude-sonnet-5-5"
         _ = store.sync(selectedSessionID: "m", sessions: [master, working, second], isVisible: true)
-        expect(store.tag?.worker.id == "w1" && store.tag?.worker.state == "idle" && store.tag?.runtime.first == "claude-sonnet-5-5", "a row update reaches the tag of the selected tab")
+        expect(store.tag?.worker.id == "w1" && store.tag?.worker.state == "idle" && store.tag?.runtime.first == "Sonnet 5.5", "a row update reaches the tag of the selected tab")
 
         store.selectWorker(nil)
         expect(store.tag == nil, "back on All, the tag goes")

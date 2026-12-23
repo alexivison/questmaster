@@ -36,7 +36,7 @@ enum DashboardScrollFixture {
             return DashboardRow(
                 session: session, kind: kind,
                 lines: kind == .master ? [] : Array(feed.prefix(1 + random(3))),
-                message: kind == .master ? text() + text() : "", runtime: [session.model, session.reasoningEffort], pullRequests: [],
+                message: kind == .master ? text() + text() : "", runtime: [ModelDisplayName.name(for: session.model), session.reasoningEffort], pullRequests: [],
                 groupColor: DashboardGroupColor(sessionColor: "green")
             )
         }
