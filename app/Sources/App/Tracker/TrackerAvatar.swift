@@ -1227,22 +1227,29 @@ final class TrackerAvatarSprites {
         let height = image.height
         let count = width * height
         var opaque = [Bool](repeating: false, count: count)
+        // `while` loops, as in `TrackerCompanyOutline.ring`: a `for` over a range is a generic call per pixel in a build with no optimisation.
         pixels.withUnsafeBufferPointer { source in
             opaque.withUnsafeMutableBufferPointer { mask in
-                for index in 0..<count {
+                var index = 0
+                while index < count {
                     mask[index] = source[index * bytesPerPixel + alphaByte] > 0
+                    index += 1
                 }
             }
         }
         let ring = TrackerCompanyOutline.ring(opaque: opaque, width: width, height: height)
         pixels.withUnsafeMutableBufferPointer { target in
             ring.withUnsafeBufferPointer { ring in
-                for index in 0..<count where ring[index] {
-                    let offset = index * bytesPerPixel
-                    target[offset] = ink.red
-                    target[offset + 1] = ink.green
-                    target[offset + 2] = ink.blue
-                    target[offset + 3] = 0xff
+                var index = 0
+                while index < count {
+                    if ring[index] {
+                        let offset = index * bytesPerPixel
+                        target[offset] = ink.red
+                        target[offset + 1] = ink.green
+                        target[offset + 2] = ink.blue
+                        target[offset + 3] = 0xff
+                    }
+                    index += 1
                 }
             }
         }
