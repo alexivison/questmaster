@@ -84,20 +84,30 @@ elif [ -n "$COMMIT" ]; then
   runs="$(list_runs --commit "$full")" || die "could not list CI runs"
   none="no push to main of commit $full has an app build"
 else
-  runs="$(list_runs --status completed)" || die "could not list CI runs"
+  # Unfinished runs are listed too, only to say why a newer commit was passed over.
+  runs="$(list_runs)" || die "could not list CI runs"
   none="none of the newest 20 finished main runs has an app build that passed its tests"
 fi
 
 found=""
+skipped=()
 while read -r id sha status; do
   [ -n "$id" ] || continue
+  if [ "$status" != completed ] && [ -z "$RUN$COMMIT" ]; then
+    skipped+=("${sha:0:12} (run $id): still in CI")
+    continue
+  fi
   name="$(artifact_of "$id" "$sha")" || die "could not list the artifacts of run $id"
-  [ -n "$name" ] || continue
+  if [ -z "$name" ]; then
+    skipped+=("${sha:0:12} (run $id): no app build, its bundle job did not pass")
+    continue
+  fi
   shortfall="$(shortfall_of "$id")" || die "could not list the jobs of run $id"
   if [ -z "$shortfall" ] || [ -n "$RUN$COMMIT" ]; then
     found=1
     break
   fi
+  skipped+=("${sha:0:12} (run $id): $shortfall")
 done <<<"$runs"
 [ -n "$found" ] || die "$none (a build appears when CI's bundle job passes, and is kept 30 days). Build locally with app/Scripts/build-app.sh"
 
@@ -112,6 +122,11 @@ APP="$T/bundle/Questmaster.app"
 ui_title "Installing Questmaster $version"
 [ "$status" = completed ] || echo "Note: CI run $id is still running; its app bundle job passed." >&2
 [ -z "$shortfall" ] || echo "Note: in CI run $id $shortfall; installing its build as asked." >&2
+# Unnamed, the newest build that qualifies may be older than main: say which newer commits were passed over, and why.
+if [ -z "$RUN$COMMIT" ] && [ "${#skipped[@]}" -gt 0 ]; then
+  echo "Note: main has ${#skipped[@]} newer commit(s) without a build to install; installing the newest one that has it:" >&2
+  printf '  %s\n' "${skipped[@]}" >&2
+fi
 
 ui_step "Downloading the CI build" gh run download "$id" --repo "$REPO" --name "$name" --dir "$T/download" ||
   die "could not download $name from run $id"

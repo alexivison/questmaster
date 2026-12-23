@@ -183,7 +183,16 @@ grep -q "CI build: run 101, commit 000000000000, built against macOS SDK [0-9]" 
   fail "the summary lacks the run, commit or SDK: $(cat "$T/out")"
 grep -q -- "attestation verify .*--signer-workflow alexivison/questmaster/.github/workflows/ci.yml --source-ref refs/heads/main --source-digest $(sha_of 101)" "$FAKE/calls" ||
   fail "the attestation was not checked against the workflow, main and the commit: $(cat "$FAKE/calls")"
-! grep -q "^Note:" "$T/out" || fail "a run that qualifies was noted: $(cat "$T/out")"
+grep -q "^Note: main has 4 newer commit(s) without a build to install" "$T/out" ||
+  fail "the newer commits passed over were not counted: $(cat "$T/out")"
+for why in "$(sha_of 110 | cut -c1-12) (run 110): still in CI" \
+  "$(sha_of 109 | cut -c1-12) (run 109): a CI job failed" \
+  "$(sha_of 108 | cut -c1-12) (run 108): its Native App tests did not pass" \
+  "$(sha_of 102 | cut -c1-12) (run 102): no app build, its bundle job did not pass"; do
+  grep -Fq "  $why" "$T/out" || fail "missing why a newer commit was passed over: '$why' in: $(cat "$T/out")"
+done
+! grep -q "run 101):\|run 100):" "$T/out" || fail "the installed or an older run was listed as passed over: $(cat "$T/out")"
+echo "ok - names each newer commit passed over, and why"
 
 expect_installed "honours --run" v1-test 100 --run 100
 
@@ -229,6 +238,7 @@ publish 107 v7-test quarantined
 runs 107:completed
 expect_installed "installs a quarantined download" v7-test 107
 grep -q "Removed the com.apple.quarantine mark" "$T/out" || fail "removing the quarantine mark was not said: $(cat "$T/out")"
+! grep -q "^Note:" "$T/out" || fail "the newest run qualifies, yet something was noted: $(cat "$T/out")"
 [ -z "$(find "$APP" -xattrname com.apple.quarantine)" ] || fail "the installed app still has a quarantine mark"
 echo "ok - the quarantine mark is removed, and said so"
 

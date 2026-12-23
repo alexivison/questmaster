@@ -30,7 +30,8 @@ app/Scripts/install-ci-build.sh
 
 The script downloads the newest build from `main` that passed its app tests,
 checks that CI built it, and installs **Questmaster.app** in **Applications**.
-Builds are kept for 30 days.
+If newer commits on `main` have no build yet, or theirs failed, it says which
+and why, and installs the newest one that passed. Builds are kept for 30 days.
 
 To update later, run `git pull --ff-only` in the repository, then run
 `app/Scripts/install-ci-build.sh` again.
