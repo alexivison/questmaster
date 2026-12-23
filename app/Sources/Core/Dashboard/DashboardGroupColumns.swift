@@ -14,10 +14,10 @@ import Foundation
 ///   before it hold the newest (`shownArtifacts`), so 9 artifacts in the wide grid are 7 and a `+2`, 5 in the narrow one are 3 and a `+2`.
 /// - A narrow list (`DashboardPageGeometry.groupColumnShown` false) has no right column: its pull requests are chips in the rows' headers and its
 ///   artifacts are not listed (the pane has them). The workers stay. With no workers the artifacts do not show either.
-/// - **A collapsed card** (`DashboardCardForm.collapsed`, decided 2026-12-21) puts the right column beside the master's message whatever the workers are (`rightBesideMaster`): the
-///   pull requests, then the artifacts as lines (`columnCapacity`, the `+N` the last), never the grid. Under the master stand the workers alone, as compact items across
-///   the card's whole width (`DashboardCollapsedItems`), so no room is kept for the column (`reservesColumnRoom`, `hasColumnRoom` false) and a card with no workers is its master's row.
-///   A wide list keeps the column's room beside the master's message even when the group has nothing for it (`masterReservesColumnRoom`), so the message wraps at one width on every card.
+/// - **A collapsed card** (`DashboardCardForm.collapsed`; the v2 design, 2026-12-23) has under its master the workers as compact items in up to three columns and, beside them,
+///   the right column whatever the workers are: the pull requests, then the artifacts as lines (`columnCapacity`, the `+N` the last), never the grid. The column stands after
+///   the worker columns' room (`DashboardCollapsedItems.sideColumnX`), with or without workers in them. No room is kept empty for it (`reservesColumnRoom`, `hasColumnRoom`
+///   false): the master's message takes the card's width whatever the column holds.
 public struct DashboardGroupColumns: Equatable, Sendable {
     /// What the left column holds.
     public enum Left: Equatable, Sendable {
@@ -53,7 +53,7 @@ public struct DashboardGroupColumns: Equatable, Sendable {
     public var showsPullRequestChips: Bool { Self.showsPullRequestChips(columnShown: columnShown, shown: shown) }
     private let columnShown: Bool
     private let shown: Set<DashboardCardContent>
-    /// The card's form: collapsed puts the right column beside the master's message and the workers under it as items.
+    /// The card's form: collapsed draws the workers as items and lists the artifacts as lines.
     public let form: DashboardCardForm
 
     /// The same, for a row that only knows its list's width and the kinds shown.
@@ -123,21 +123,8 @@ public struct DashboardGroupColumns: Equatable, Sendable {
     /// has none (the workers take the card's width, and the chips take the header's).
     public var hasColumnRoom: Bool { !form.isCollapsed && (hasRight || reservesColumnRoom) }
 
-    /// Whether the right column stands in the master's row, beside its message (a collapsed card), rather than under it beside the workers.
-    public var rightBesideMaster: Bool { form.isCollapsed && hasRight }
-
-    /// Whether a collapsed card's master keeps the column's room empty beside its message when the group has nothing for the column, in a wide list (decided 2026-12-21: the design's
-    /// `List.png` wraps the message at one width on every card, the card with no pull requests included, as the expanded card keeps its workers' rows ending at the
-    /// health bar's end). Not while both kinds are hidden from the cards: nothing would ever stand there, and the message takes the width.
-    public var masterReservesColumnRoom: Bool {
-        form.isCollapsed && columnShown && (shown.contains(.pullRequests) || shown.contains(.artifacts)) && !hasRight
-    }
-
-    /// Whether the master's row has the column's room beside its message, drawn or kept empty (a collapsed card).
-    public var hasMasterColumnRoom: Bool { rightBesideMaster || masterReservesColumnRoom }
-
-    /// Whether anything stands under the master's row; the master's row is the whole card when nothing does. In a collapsed card only the workers do.
-    public var hasLower: Bool { form.isCollapsed ? left == .workers : left != .nothing || hasRight }
+    /// Whether anything stands under the master's row; the master's row is the whole card when nothing does.
+    public var hasLower: Bool { left != .nothing || hasRight }
 }
 
 /// The artifacts of a card that has no workers: a grid of two rows filled row by row, in the left column, at most four cells wide with the card's width to itself

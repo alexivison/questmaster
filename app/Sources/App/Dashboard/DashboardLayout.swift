@@ -54,13 +54,14 @@ enum DashboardLayout {
     /// Between the items of a header line: the title, the dots, the project, the count, the model and effort.
     static let headerSpacing = Space.item
 
-    /// A collapsed card's worker item (`DashboardCollapsedItems`, the design `Collapsed Dashboard List Item`): the frame's padding round the portrait, the portrait to its text column and the
-    /// gap between two items of a row. The text column's three lines measure 40 from the design's SVG: the title and the turn's time 17 (the bar stands 17 under the portrait's top), the bar
-    /// (`headerHealthHeight`) and `model • effort` 13, so the column is as tall as the portrait. The dot between the model and the effort is the header's (`svgHeaderDotSide`) with
-    /// `itemDotGap` each side.
+    /// A collapsed card's worker item (`DashboardCollapsedItems`, the v2 design): the frame's padding round the portrait, the portrait to its text column, the gap between
+    /// the two items of a row and the card's edge to the first. The text column's three lines measure from the design's SVG: the title and the turn's time 17 (the bar stands 17
+    /// under the portrait's top), the bar (`headerHealthHeight`) and `model • effort` 13, so the column is as tall as the portrait. The dot between the model and the effort is
+    /// the header's (`svgHeaderDotSide`) with `itemDotGap` each side.
     static let itemPadding = CGFloat(DashboardCollapsedItems.padding)
+    static let itemTextWidth = CGFloat(DashboardCollapsedItems.textWidth)
     static let itemPortraitToText = CGFloat(DashboardCollapsedItems.portraitToText)
-    static let itemGap = CGFloat(DashboardCollapsedItems.gap)
+    static let itemsInset = CGFloat(DashboardCollapsedItems.inset)
     static let itemTitleToTime = CGFloat(DashboardCollapsedItems.titleToTime)
     static let itemDotGap = CGFloat(DashboardCollapsedItems.dotGap)
     static let svgItemTitleRowHeight: CGFloat = 17
@@ -68,6 +69,20 @@ enum DashboardLayout {
     /// The title's and the runtime line's glyphs sit this far from their rows' tops (the design's baselines, measured on its PNG): optical nudges, not spacing.
     static let svgItemTitleNudge: CGFloat = -2
     static let svgItemRuntimeNudge: CGFloat = 2
+
+    /// A collapsed card's master (`DashboardCollapsedMaster`, the v2 design): the block's text column and whole width, its gap to the message bubble, and the block's lines.
+    /// The title's row is 25 (the bar stands 25 under the portrait's top), `model • effort` 17, so the pills stand 62 under the portrait's top, as drawn.
+    static let blockTextWidth = CGFloat(DashboardCollapsedMaster.textWidth)
+    static let blockWidth = CGFloat(DashboardCollapsedMaster.blockWidth)
+    static let blockPortraitToText = CGFloat(DashboardCollapsedMaster.portraitToText)
+    static let bubbleGap = CGFloat(DashboardCollapsedMaster.bubbleGap)
+    static let svgBlockTitleRowHeight: CGFloat = 25
+    static let svgBlockRuntimeRowHeight: CGFloat = 17
+    /// The block's glyphs against the design's baselines (measured on its PNG): optical nudges, not spacing.
+    static let svgBlockTimeNudge: CGFloat = -1
+    static let svgBlockRuntimeNudge: CGFloat = 4
+    /// Above a collapsed card's right column: the design centres its first line 15 under the workers' frames' top, and a 25 line centres 12.5 under its own.
+    static let svgSideColumnTop: CGFloat = 3
 
     /// The health bar's height in the Item Section, and its pips' corner radius. The cells' widths are Core's (`DashboardGrid`).
     static let headerHealthHeight: CGFloat = 10

@@ -3,8 +3,8 @@ import QuestmasterCore
 import SwiftUI
 import WebKit
 
-/// One session's row, a header line over a body (the v6 design, `Dashboard Master Item.svg` and `Dashboard Worker Item.svg`). A master's header
-/// runs `Title`, its model pill and `[people] n`, the chevron that switches its card's form, a rule, then the Item Section (`DashboardItemSection`: the project, the age and the health bar). A
+/// One session's row. In an expanded card, a header line over a body (the v6 design, `Dashboard Master Item.svg` and `Dashboard Worker Item.svg`). A master's header
+/// runs `Title`, its model pill and `[people] n`, a rule, then the Item Section (`DashboardItemSection`: the project, the age and the health bar). A
 /// worker's runs `title · model · effort`, a rule, then its health bar at the end. The body is the portrait (with the turn's time under it while the
 /// session is mid-turn) and the text column (a master's message, which runs the card's whole width, or a worker's newest feed lines). The group's
 /// pull requests and artifacts are not the row's: they stand in the group's right column (`DashboardGroupView`). While the list is too narrow for that column
@@ -13,7 +13,7 @@ import WebKit
 /// panel under it. The row draws the same whether or not its group is selected. A click selects the row at once and a double click jumps to the
 /// session. The row is one stop of the cursor: a worker's row is outlined (the standard `controlBorder` outline, no fill) when it has the cursor, only while the
 /// list has the keys, and the shown row wears the highlight fill, which stays while the keys are elsewhere. The pointer shows the outline alone on the row under it and moves no cursor. A master's row has no outline:
-/// it wraps its whole card.
+/// it wraps its whole card. In a collapsed card (the v2 design) neither has a header line: the master is its block and message bubble, a worker a compact item.
 struct DashboardRowView: View, Equatable {
     let entry: DashboardRowEntry
     /// The cursor is on this row; it shows only while `areaFocused` (the sessions list has the keys).
@@ -25,12 +25,8 @@ struct DashboardRowView: View, Equatable {
     let listWidth: CGFloat
     /// The kinds of content the list's cards draw: with pull requests hidden, a narrow list's count chips go too (`DashboardGroupColumns.showsPullRequestChips`).
     var cardContent: Set<DashboardCardContent> = DashboardCardContent.all
-    /// The form of the row's card (`DashboardCardForm`): a collapsed card's worker is an item, and its master's message takes six lines, with the group's right column beside it (`side`).
+    /// The form of the row's card (`DashboardCardForm`): a collapsed card's worker is an item, and its master a block with its message in a bubble.
     var form: DashboardCardForm = .expanded
-    /// The group's right column, which a collapsed card's master draws beside its message (an empty column keeps its room, `DashboardGroupColumns.masterReservesColumnRoom`); nil on every other row.
-    var side: DashboardGroupSide?
-    /// A collapsed card's item's text column width: the card's widest `model • effort` line (`DashboardCollapsedItems.textWidth`).
-    var itemTextWidth = CGFloat(DashboardCollapsedItems.textFloor)
     /// A lone master has nothing under it, so its frame's bottom corners are the card's.
     let flushBottom: Bool
     /// The surface the row's card draws on (`DashboardLook.groupSurface`): the fills of the row's pieces take their greys from it, so they keep their step above the lit
@@ -44,10 +40,6 @@ struct DashboardRowView: View, Equatable {
     let onClick: (String, Int) -> Void
     /// The row's context menu: "Edit Session…", as the tracker's row and the Worker Log's tab give it.
     var onEditSession: (String) -> Void = { _ in }
-    /// A click on a master's chevron, with its session: its card switches form. `onSwitchHover` says when the pointer is over it, and `hoveredSwitch` draws it so in a render.
-    var onToggleForm: (String) -> Void = { _ in }
-    var onSwitchHover: (Bool) -> Void = { _ in }
-    var hoveredSwitch = false
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.entry.drawsSameAs(rhs.entry)
@@ -57,8 +49,6 @@ struct DashboardRowView: View, Equatable {
             && lhs.listWidth == rhs.listWidth
             && lhs.cardContent == rhs.cardContent
             && lhs.form == rhs.form
-            && lhs.side == rhs.side
-            && lhs.itemTextWidth == rhs.itemTextWidth
             && lhs.flushBottom == rhs.flushBottom
             && lhs.surface == rhs.surface
             && lhs.previewHovered == rhs.previewHovered
@@ -133,7 +123,7 @@ struct DashboardRowView: View, Equatable {
             // The row's content stands on its own fill when it has one (the shown row's highlight fill), else on the card's surface: a cursor or pointer outline brings none.
             .environment(\.surfaceLevel, contentSurface)
             .frame(maxWidth: isItem ? nil : .infinity, alignment: .topLeading)
-            .padding(isItem ? DashboardLayout.itemPadding : DashboardLayout.rowPadding)
+            .padding(rowInsets)
             // The click target is the row's own frame, its content and padding, under its content, and it carries the row's look and hover too: the
             // cursor's fill and the hover outline are the frame itself, so they never reach a neighbour. The content over it takes no hits, so nothing
             // in front hides it.
@@ -144,23 +134,29 @@ struct DashboardRowView: View, Equatable {
             .accessibilityAddTraits(.isButton)
     }
 
+    /// A collapsed master's block and bubble carry 5 under them, so what stands under the row starts 10 below either; a card with nothing under its master adds the other 5.
+    private var rowInsets: EdgeInsets {
+        if isItem {
+            let pad = DashboardLayout.itemPadding
+            return EdgeInsets(top: pad, leading: pad, bottom: pad, trailing: pad)
+        }
+        let pad = DashboardLayout.rowPadding
+        let collapsedBottom = flushBottom ? Space.row : 0
+        return EdgeInsets(top: pad, leading: pad, bottom: form.isCollapsed ? collapsedBottom : pad, trailing: pad)
+    }
+
     @ViewBuilder
     private var rowContent: some View {
         if isItem {
             itemBody
                 .allowsHitTesting(false)
+        } else if form.isCollapsed {
+            collapsedMaster
+                .allowsHitTesting(false)
         } else {
             VStack(alignment: .leading, spacing: isMaster ? DashboardLayout.masterHeaderToBody : DashboardLayout.workerHeaderToBody) {
                 header
-                if let side {
-                    // A collapsed card's master: the group's right column stands beside the message, taking its own clicks.
-                    HStack(alignment: .top, spacing: DashboardLayout.groupColumnGap) {
-                        bodyLine
-                        DashboardGroupRightColumn(side: side)
-                    }
-                } else {
-                    bodyLine
-                }
+                bodyLine
             }
         }
     }
@@ -187,47 +183,23 @@ struct DashboardRowView: View, Equatable {
     /// The header line: the session's facts, a rule out to the right, the pull request chips when the list is too narrow for the group's column (at their
     /// own width, the rule running up to them), then a master's Item Section, or a worker's health bar, at the line's end. The facts take the room first
     /// (`layoutPriority`) and the rule the rest. A worker's health bar ends its frame's content: the frame stops where the group's right column starts (its room is kept
-    /// empty when the group has none, `DashboardGroupColumns.reservesColumnRoom`), so the bar stands in one place on every card of a wide list. A master's chevron stands after
-    /// its facts and is the one part of the line that takes clicks; the rest falls through to the row.
+    /// empty when the group has none, `DashboardGroupColumns.reservesColumnRoom`), so the bar stands in one place on every card of a wide list.
     private var header: some View {
         HStack(spacing: DashboardLayout.headerSpacing) {
             facts
                 .layoutPriority(2)
-                .allowsHitTesting(false)
-            if isMaster {
-                formSwitch
+            DashboardHeaderRule()
+            if showsChips, !drawn.pullRequestChips.isEmpty {
+                DashboardPullRequestChipsView(chips: drawn.pullRequestChips)
             }
-            headerEnd
-                .allowsHitTesting(false)
+            if isMaster {
+                DashboardItemSection(drawn: drawn, projectName: entry.projectName, projectColor: projectColor)
+            } else {
+                DashboardHeaderHealthBar(score: drawn.healthScore)
+            }
         }
         .frame(height: isMaster ? DashboardLayout.masterHeaderHeight : DashboardLayout.svgWorkerHeaderHeight)
-    }
-
-    /// The rule and what stands at the line's end.
-    @ViewBuilder
-    private var headerEnd: some View {
-        DashboardHeaderRule()
-        if showsChips, !drawn.pullRequestChips.isEmpty {
-            DashboardPullRequestChipsView(chips: drawn.pullRequestChips)
-        }
-        if isMaster {
-            DashboardItemSection(drawn: drawn, projectName: entry.projectName, projectColor: projectColor)
-        } else {
-            DashboardHeaderHealthBar(score: drawn.healthScore)
-        }
-    }
-
-    /// The card's own switch: a chevron pointing down while the card is expanded and right while it is collapsed. A click switches this card alone (the `c` key's) and does not
-    /// select the row.
-    private var formSwitch: some View {
-        ChromeIconButton(
-            glyph: .icon(form.isCollapsed ? .rowOpenChevron : .rowExpandedChevron),
-            accessibilityLabel: form.cardSwitchTitle,
-            tooltip: "\(form.cardSwitchTitle) (\(Keymap.badgeCharacter(for: .toggleCard) ?? ""))",
-            previewHovered: hoveredSwitch,
-            action: { onToggleForm(row.id) }
-        )
-        .onHover(perform: onSwitchHover)
+        .allowsHitTesting(false)
     }
 
     /// The facts the line has room for, whole or not at all (`DashboardHeaderFacts`): the fullest variant whose whole line fits the room the line
@@ -288,6 +260,96 @@ struct DashboardRowView: View, Equatable {
         }
     }
 
+    // MARK: - Collapsed master
+
+    /// The v2 design: the master's block at the left and its message in a bubble across the rest of the card, or under the block in a list too narrow for that
+    /// (`DashboardCollapsedMaster.bubbleBesideBlock`).
+    @ViewBuilder
+    private var collapsedMaster: some View {
+        if DashboardCollapsedMaster.bubbleBesideBlock(listWidth: Double(listWidth)) {
+            HStack(alignment: .top, spacing: DashboardLayout.bubbleGap) {
+                masterBlock
+                messageBubble
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+        } else {
+            VStack(alignment: .leading, spacing: Space.row) {
+                masterBlock
+                messageBubble
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+    }
+
+    /// A worker's item, larger: the portrait, beside it the title with the turn's time at the block's end, the health bar and `model • effort`; under both the project and
+    /// age pills, and in a list too narrow for the right column the pull request chips.
+    private var masterBlock: some View {
+        VStack(alignment: .leading, spacing: Space.item) {
+            HStack(alignment: .top, spacing: DashboardLayout.blockPortraitToText) {
+                TrackerPortraitOnly(
+                    portrait: drawn.portrait, agent: drawn.agent, status: status, isMaster: true, barColor: barColor, diameter: DashboardLayout.masterPortraitDiameter
+                )
+                .frame(width: DashboardLayout.masterPortraitDiameter, alignment: .top)
+                VStack(alignment: .leading, spacing: 0) {
+                    masterTitleRow
+                        .frame(height: DashboardLayout.svgBlockTitleRowHeight, alignment: .top)
+                    DashboardHeaderHealthBar(score: drawn.healthScore, width: DashboardLayout.blockTextWidth)
+                    DashboardItemRuntimeLine(parts: row.runtime, font: AppFonts.dashboardItem)
+                        .offset(y: DashboardLayout.svgBlockRuntimeNudge)
+                        .frame(height: DashboardLayout.svgBlockRuntimeRowHeight, alignment: .top)
+                }
+                .frame(width: DashboardLayout.blockTextWidth, alignment: .leading)
+            }
+            HStack(spacing: Space.item) {
+                if !entry.projectName.isEmpty {
+                    DashboardProjectPill(name: entry.projectName, color: projectColor)
+                }
+                if let created = drawn.createdAt {
+                    DashboardAgePill(createdAt: created)
+                }
+            }
+            .frame(height: DashboardLayout.pillHeight)
+            if showsChips, !drawn.pullRequestChips.isEmpty {
+                DashboardPullRequestChipsView(chips: drawn.pullRequestChips)
+            }
+        }
+        .frame(width: DashboardLayout.blockWidth, alignment: .leading)
+        .padding(.bottom, Space.row)
+    }
+
+    /// The title, bold and a size up, cut at its tail, and the turn's time at the row's end while the session is mid-turn.
+    private var masterTitleRow: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.item) {
+            Text(title)
+                .font(AppFonts.dashboardTitle.swiftUI)
+                .foregroundStyle(AppPalette.text.swiftUI)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            TrackerElapsedTime(clock: drawn.clock) { time in
+                if !time.isEmpty {
+                    Text(time)
+                        .font(AppFonts.dashboardChat.swiftUI)
+                        .foregroundStyle(AppPalette.textMeta.swiftUI)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .offset(y: DashboardLayout.svgBlockTimeNudge)
+                }
+            }
+        }
+    }
+
+    /// The message in a bubble (the chat's, square at the top left), with no time (decided 2026-12-23) and the block's room under it. Nothing for a master that has said nothing.
+    @ViewBuilder
+    private var messageBubble: some View {
+        if !row.message.isEmpty {
+            messageText
+                .bubble(fill: AppPalette.item.swiftUI, squareCorner: .topLeading)
+                .padding(.bottom, Space.row)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+    }
+
     // MARK: - Collapsed item
 
     /// A collapsed card's worker (the design `Collapsed Dashboard List Item`): the portrait with its ring and badge, and after it a column of three lines: the title with the turn's time,
@@ -302,16 +364,16 @@ struct DashboardRowView: View, Equatable {
                 itemTitleRow
                     .offset(y: DashboardLayout.svgItemTitleNudge)
                     .frame(height: DashboardLayout.svgItemTitleRowHeight, alignment: .top)
-                DashboardHeaderHealthBar(score: drawn.healthScore, width: itemTextWidth)
+                DashboardHeaderHealthBar(score: drawn.healthScore, width: DashboardLayout.itemTextWidth)
                 DashboardItemRuntimeLine(parts: row.runtime)
                     .offset(y: DashboardLayout.svgItemRuntimeNudge)
                     .frame(height: DashboardLayout.svgItemRuntimeRowHeight, alignment: .top)
             }
-            .frame(width: itemTextWidth, alignment: .leading)
+            .frame(width: DashboardLayout.itemTextWidth, alignment: .leading)
         }
     }
 
-    /// The title in the body grey (cut at its tail) and, 10 after it, the turn's time while the session is mid-turn.
+    /// The title in the body grey, cut at its tail, and the turn's time at the column's end (the health bar's) while the session is mid-turn.
     private var itemTitleRow: some View {
         HStack(spacing: 0) {
             Text(title)
@@ -319,6 +381,7 @@ struct DashboardRowView: View, Equatable {
                 .foregroundStyle(AppPalette.muted.swiftUI)
                 .lineLimit(1)
                 .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
             TrackerElapsedTime(clock: drawn.clock) { time in
                 if !time.isEmpty {
                     Text(time)
@@ -373,9 +436,21 @@ struct DashboardRowView: View, Equatable {
         .frame(width: portraitDiameter, alignment: .top)
     }
 
-    /// A master's latest message beside its portrait, cut at `masterLineLimit` lines, in the Log's 12pt (decided 2026-12-14): upright in the selected
-    /// text grey when it is the turn-end reply, italic and dimmer when it is a mid-turn message or the narration. Its time stands at the left, in the
-    /// style and the column of a worker's lines (decided 2026-12-16), and wrapped lines hang after it; with no known time the text runs from the left edge.
+    /// A master's latest message, cut at `masterLineLimit` lines, in the Log's 12pt (decided 2026-12-14): upright in the selected text grey when it is the turn-end reply,
+    /// italic and dimmer when it is a mid-turn message or the narration.
+    private var messageText: some View {
+        Text(row.message)
+            .font((row.messageIsFinal ? AppFonts.dashboardLog : AppFonts.dashboardLogMessage).swiftUI)
+            .foregroundStyle((row.messageIsFinal ? AppPalette.text : AppPalette.dim).swiftUI)
+            .lineLimit(form.masterLineLimit)
+            .truncationMode(.tail)
+            // The bubble's lines pitch 16, the font's own, as the design draws them; an expanded row's keep the Log's slack.
+            .lineSpacing(form.isCollapsed ? 0 : lineStyle.lineSlack)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    /// An expanded master's message beside its portrait. Its time stands at the left, in the style and the column of a worker's lines (decided 2026-12-16), and wrapped
+    /// lines hang after it; with no known time the text runs from the left edge.
     private var messageColumn: some View {
         let style = lineStyle
         return HStack(alignment: .firstTextBaseline, spacing: 0) {
@@ -387,13 +462,7 @@ struct DashboardRowView: View, Equatable {
                     .fixedSize()
                     .frame(width: style.timeColumnWidth, alignment: .leading)
             }
-            Text(row.message)
-                .font((row.messageIsFinal ? AppFonts.dashboardLog : AppFonts.dashboardLogMessage).swiftUI)
-                .foregroundStyle((row.messageIsFinal ? AppPalette.text : AppPalette.dim).swiftUI)
-                .lineLimit(form.masterLineLimit)
-                .truncationMode(.tail)
-                .lineSpacing(style.lineSlack)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
+            messageText
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
@@ -890,7 +959,6 @@ struct DashboardRootView: View {
                 onOpenPullRequest: onOpenPullRequest,
                 onOpenArtifact: onOpenArtifact,
                 onShowArtifacts: onShowArtifacts,
-                onToggleForm: store.toggleCardForm(of:),
                 injectedScroller: scroller
             )
             // Nothing in the list draws past its own frame, so no row reaches under the pane.
@@ -925,10 +993,6 @@ struct DashboardListView: View {
     var onOpenPullRequest: (URL) -> Void = { _ in }
     var onOpenArtifact: (String) -> Void = { _ in }
     var onShowArtifacts: (String) -> Void = { _ in }
-    /// A click on the chevron in a master's header: that master's card switches form.
-    var onToggleForm: (String) -> Void = { _ in }
-    /// The master whose chevron is drawn with the pointer over it, for the renders.
-    var hoveredSwitch: String?
 
     @State private var ownScroller = DashboardListScroller()
     /// The self-tests and renders read the list's geometry through their own scroller.
@@ -968,6 +1032,7 @@ struct DashboardListView: View {
         let entries = page.entries
         let shownGroupID = entries.first { $0.id == navigator.shownID }?.groupID
         let ends = Self.groupEnds(of: navigator.cursorID, in: entries)
+        // One item width for every collapsed card, so their right columns stand at one x.
         ListScrollView(indicators: .never, fadesTopWhileScrolled: true) {
             // The groups are the stack's own children.
             VStack(alignment: .leading, spacing: 0) {
@@ -988,8 +1053,6 @@ struct DashboardListView: View {
                         onOpenPullRequest: onOpenPullRequest,
                         onOpenArtifact: onOpenArtifact,
                         onShowArtifacts: onShowArtifacts,
-                        onToggleForm: onToggleForm,
-                        hoveredSwitch: hoveredSwitch == group.id
                     )
                     .equatable()
                     .transition(.opacity)
