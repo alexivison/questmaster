@@ -27,11 +27,11 @@ cat >"$T/bin/gh" <<'EOF'
 set -euo pipefail
 echo "$*" >>"$FAKE/calls"
 
-jq_filter="" status="" commit="" name="" dir="" args=("$@")
+jq_filter="" workflow="" commit="" name="" dir="" args=("$@")
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --jq) jq_filter="$2"; shift ;;
-    --status) status="$2"; shift ;;
+    --workflow) workflow="$2"; shift ;;
     --commit) commit="$2"; shift ;;
     --name) name="$2"; shift ;;
     --dir) dir="$2"; shift ;;
@@ -43,9 +43,8 @@ set -- "${args[@]}"
 case "$1 $2" in
   "auth status") exit "${FAKE_AUTH_STATUS:-0}" ;;
   "run list")
-    jq -c --arg status "$status" --arg commit "$commit" \
-      'map(select(($status == "" or .status == $status) and ($commit == "" or .headSha == $commit)))' \
-      "$FAKE/runs.json" | jq -r "$jq_filter"
+    jq -c --arg commit "$commit" 'map(select($commit == "" or .headSha == $commit))' \
+      "$FAKE/runs-$workflow.json" | jq -r "$jq_filter"
     ;;
   "run download")
     [ -d "$FAKE/dl/$3/$name" ] || { echo "no artifact matches $name" >&2; exit 1; }
@@ -71,10 +70,9 @@ chmod +x "$T/bin/gh"
 
 sha_of() { printf '%040d' "$1"; }
 
-# publish RUN VERSION [quarantined]: the artifact CI would upload for run RUN, as ci.yml packages it.
+# publish RUN VERSION [quarantined]: the artifact CI would upload for run RUN, as app-bundle.yml packages it.
 publish() {
   local run="$1" version="$2" src="$T/src/$1/Questmaster.app" name out
-  jobs "$run" "Native App bundle=success" "Native App tests=success"
   name="Questmaster-$version-$(sha_of "$run")"
   out="$FAKE/dl/$run/$name"
   mkdir -p "$src/Contents/MacOS" "$src/Contents/Resources" "$out"
@@ -100,18 +98,23 @@ PLIST
   printf '{"artifacts":[{"name":"%s","expired":false}]}\n' "$name" >"$FAKE/artifacts-$run.json"
 }
 
-# jobs RUN NAME=CONCLUSION[+ran]...: the jobs of run RUN; +ran gives the job a step, else it has none (it never
-# got a runner when cancelled). Without a call, a run's two app jobs passed.
-jobs() {
-  local run="$1" pair value steps out=""
-  shift
+# bundle_job RUN CONCLUSION[+ran]: the bundle job of a run that published nothing; +ran gives the job a step, else it
+# has none (it never got a runner when cancelled).
+bundle_job() {
+  local steps="[]"
+  case "$2" in *+ran) steps='[{"name":"Checkout"}]' ;; esac
+  printf '{"jobs":[{"name":"Native App bundle","conclusion":"%s","steps":%s}]}\n' "${2%+ran}" "$steps" >"$FAKE/jobs-$1.json"
+}
+
+# ci RUN:CONCLUSION...: how the CI tests of each run's commit ended; "running" is a CI run that has not finished.
+ci() {
+  local pair out="" status conclusion
   for pair in "$@"; do
-    value="${pair#*=}"
-    steps="[]"
-    case "$value" in *+ran) steps='[{"name":"Checkout"}]' ;; esac
-    out="$out${out:+,}{\"name\":\"${pair%=*}\",\"conclusion\":\"${value%+ran}\",\"steps\":$steps}"
+    status=completed conclusion="${pair#*:}"
+    if [ "$conclusion" = running ]; then status=in_progress conclusion=""; fi
+    out="$out${out:+,}{\"headSha\":\"$(sha_of "${pair%:*}")\",\"status\":\"$status\",\"conclusion\":\"$conclusion\"}"
   done
-  echo "{\"jobs\":[$out]}" >"$FAKE/jobs-$run.json"
+  echo "[$out]" >"$FAKE/runs-ci.yml.json"
 }
 
 # run_record RUN [BRANCH]
@@ -120,13 +123,13 @@ run_record() {
     "$1" "$(sha_of "$1")" "${2:-main}" >"$FAKE/run-$1.json"
 }
 
-# runs ID:STATUS...: what `gh run list` returns, newest first.
+# runs ID:STATUS...: the app bundle runs `gh run list` returns, newest first.
 runs() {
   local pair out=""
   for pair in "$@"; do
-    out="$out${out:+,}{\"databaseId\":${pair%:*},\"headSha\":\"$(sha_of "${pair%:*}")\",\"status\":\"${pair#*:}\"}"
+    out="$out${out:+,}{\"databaseId\":${pair%:*},\"headSha\":\"$(sha_of "${pair%:*}")\",\"status\":\"${pair#*:}\",\"event\":\"push\"}"
   done
-  echo "[$out]" >"$FAKE/runs.json"
+  echo "[$out]" >"$FAKE/runs-app-bundle.yml.json"
 }
 
 install_build() { # install_build ARGS...: runs the script on the isolated paths, with the fake gh
@@ -165,35 +168,36 @@ expect_refused() { # expect_refused NAME MESSAGE ARGS...: the run fails with MES
   echo "ok - $name"
 }
 
-# The names the script reads from CI have to be the ones ci.yml gives.
-grep -q "name: Native App tests$" "$SCRIPT_DIR/../../.github/workflows/ci.yml" ||
-  fail "ci.yml no longer names a job 'Native App tests', which install-ci-build.sh looks for"
+# The names the script reads from CI have to be the ones the workflows give.
+WORKFLOWS="$SCRIPT_DIR/../../.github/workflows"
+grep -q "name: Native App bundle$" "$WORKFLOWS/app-bundle.yml" ||
+  fail "app-bundle.yml no longer names a job 'Native App bundle', which install-ci-build.sh looks for"
+[ -f "$WORKFLOWS/ci.yml" ] || fail "ci.yml, whose result install-ci-build.sh reads, is gone"
 
-# Newest first: 110 is still running, 109 has a failed job, 108 got no runner for the app tests, 103's bundle
-# job failed, 102's got no runner, and 101 has a job cancelled for want of a runner beside passing app tests.
+# Newest first: 110 is still building, 109's CI tests failed, 108's have not finished, 107 has no CI run, 103's bundle
+# job failed and 102's got no runner.
 publish 100 v1-test
 publish 101 v2-test
+publish 107 v7-test
 publish 108 v8-test
 publish 109 v9-test
-publish 110 v10-test
-jobs 101 "Go (macos-latest)=cancelled" "Native App bundle=success" "Native App tests=success"
-jobs 108 "Native App bundle=success" "Native App tests=cancelled"
-jobs 109 "Go (ubuntu-latest)=failure" "Native App bundle=success" "Native App tests=success"
-jobs 103 "Native App bundle=failure+ran" "Native App tests=success+ran"
-jobs 102 "Native App bundle=cancelled" "Native App tests=success+ran"
-runs 110:in_progress 109:completed 108:completed 103:completed 102:completed 101:completed 100:completed
+bundle_job 103 failure+ran
+bundle_job 102 cancelled
+runs 110:in_progress 109:completed 108:completed 107:completed 103:completed 102:completed 101:completed 100:completed
+ci 109:failure 108:running 103:success 102:success 101:success 100:success
 run_record 100
 
-expect_installed "picks the newest finished run with passed app tests and no failed job" v2-test 101
+expect_installed "picks the newest finished build whose CI tests passed" v2-test 101
 grep -q "CI build: run 101, commit 000000000000, built against macOS SDK [0-9]" "$T/out" ||
   fail "the summary lacks the run, commit or SDK: $(cat "$T/out")"
-grep -q -- "attestation verify .*--signer-workflow alexivison/questmaster/.github/workflows/ci.yml --source-ref refs/heads/main --source-digest $(sha_of 101)" "$FAKE/calls" ||
+grep -q -- "attestation verify .*--signer-workflow alexivison/questmaster/.github/workflows/app-bundle.yml --source-ref refs/heads/main --source-digest $(sha_of 101)" "$FAKE/calls" ||
   fail "the attestation was not checked against the workflow, main and the commit: $(cat "$FAKE/calls")"
-grep -q "^Note: main has 5 newer commit(s) without a build to install" "$T/out" ||
+grep -q "^Note: main has 6 newer commit(s) without a build to install" "$T/out" ||
   fail "the newer commits passed over were not counted: $(cat "$T/out")"
-for why in "$(sha_of 110 | cut -c1-12) (run 110): still in CI" \
-  "$(sha_of 109 | cut -c1-12) (run 109): a CI job failed" \
-  "$(sha_of 108 | cut -c1-12) (run 108): its Native App tests did not pass" \
+for why in "$(sha_of 110 | cut -c1-12) (run 110): its app is still building" \
+  "$(sha_of 109 | cut -c1-12) (run 109): its CI tests did not pass" \
+  "$(sha_of 108 | cut -c1-12) (run 108): its CI tests have not finished" \
+  "$(sha_of 107 | cut -c1-12) (run 107): it has no CI run" \
   "$(sha_of 103 | cut -c1-12) (run 103): no app build, its bundle job failed" \
   "$(sha_of 102 | cut -c1-12) (run 102): no app build, its bundle job got no runner (to retry it: gh run rerun 102 --failed)"; do
   grep -Fq "  $why" "$T/out" || fail "missing why a newer commit was passed over: '$why' in: $(cat "$T/out")"
@@ -204,15 +208,15 @@ echo "ok - names each newer commit passed over, and why"
 expect_installed "honours --run" v1-test 100 --run 100
 
 sha_of 109 >"$FAKE/commit-abc109"
-expect_installed "honours --commit, also of a run with a failed job" v9-test 109 --commit abc109
-grep -q "in CI run 109 a CI job failed" "$T/out" || fail "the failed job was not noted: $(cat "$T/out")"
+expect_installed "honours --commit, also of a commit whose CI tests failed" v9-test 109 --commit abc109
+grep -q "its CI tests did not pass; installing its build as asked" "$T/out" || fail "the failed tests were not noted: $(cat "$T/out")"
 
 run_record 108
-expect_installed "honours --run of a run whose app tests did not run" v8-test 108 --run 108
-grep -q "in CI run 108 its Native App tests did not pass" "$T/out" || fail "the missing tests were not noted: $(cat "$T/out")"
+expect_installed "honours --run of a commit whose CI tests have not finished" v8-test 108 --run 108
+grep -q "its CI tests have not finished; installing its build as asked" "$T/out" || fail "the unfinished tests were not noted: $(cat "$T/out")"
 
 run_record 104 topic
-expect_refused "refuses a run that is not a push to main" "run 104 is not a push to main" --run 104
+expect_refused "refuses a run that is not a build of main" "run 104 is not a build of main" --run 104
 
 publish 105 v5-test
 run_record 105
@@ -241,9 +245,10 @@ grep -Fq "brew install gh" "$T/out" || fail "missing gh was not explained: $(cat
 [ "$(snapshot)" = "$before" ] || fail "a run without gh changed the install"
 echo "ok - refuses when gh is missing"
 
-publish 107 v7-test quarantined
-runs 107:completed
-expect_installed "installs a quarantined download" v7-test 107
+publish 111 v11-test quarantined
+runs 111:completed
+ci 111:success
+expect_installed "installs a quarantined download" v11-test 111
 grep -q "Removed the com.apple.quarantine mark" "$T/out" || fail "removing the quarantine mark was not said: $(cat "$T/out")"
 ! grep -q "^Note:" "$T/out" || fail "the newest run qualifies, yet something was noted: $(cat "$T/out")"
 [ -z "$(find "$APP" -xattrname com.apple.quarantine)" ] || fail "the installed app still has a quarantine mark"

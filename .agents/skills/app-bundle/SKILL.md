@@ -36,21 +36,17 @@ ends by directing users to open it from Applications or Spotlight.
 ## Install a CI build
 
 `install-ci-build.sh` installs the bundle CI built for a push to `main`, so nothing compiles locally (no Xcode or
-matching SDK needed). It needs only `gh`, logged in to github.com. The bundle job of `ci.yml` uploads what it built
+matching SDK needed). It needs only `gh`, logged in to github.com. `app-bundle.yml` uploads what it built
 and checked as `Questmaster-<git describe>-<commit>` (`Questmaster.app.zip`, a `ditto` zip, and `SHA256SUMS`), signs a
-build attestation for the zip, and keeps it 30 days. The script picks the newest of the last 20 finished main runs
-that has the artifact, has passed `Native App tests` and has no failed job (a job cancelled for want of a runner does
-not count against it). When it passes over newer main commits, a note lists each with why (still in CI, no app
-build because its bundle job failed or got no runner, with the rerun command for the latter, a failed job, app tests
-not passed). `.github/workflows/retry-dropped-mac-jobs.yml` re-runs a finished main run once when GitHub dropped its
-app jobs for want of a runner, only while it is still the head of main and only when every job that did not pass was
-dropped (`MAX_RETRIES` there; the decision and its tests are in `.github/scripts/`). `--run <id>` or `--commit <sha>`
-takes that build whatever else happened in its run, with a
-note. It checks the checksum and the attestation (`ci.yml`, `refs/heads/main`, that commit), removes a quarantine mark
-from the downloaded bundle if there is one, and hands the bundle to `install-app.sh` (`--install-path` and `--isolated`
-as for `build-app.sh`; `install-app.sh --rollback` undoes it). The last line names the run, commit and the macOS SDK
-the app records. `test-install-ci-build.sh` covers it with a fake `gh`. The job name, artifact name and file names are
-shared between the script and `ci.yml`.
+build attestation for the zip, and keeps it 30 days. The script picks the newest of the last 20 finished bundle runs of
+`main` that has the artifact and whose commit passed `ci.yml`. When it passes over newer main commits, a note lists each
+with why (still building, no app build because the bundle job failed or got no runner, with the rerun command for the
+latter, CI tests failed, unfinished or never run). `--run <id>` (a bundle run) or `--commit <sha>` takes that build
+whatever its CI tests did, with a note. It checks the checksum and the attestation (`app-bundle.yml`, `refs/heads/main`,
+that commit), removes a quarantine mark from the downloaded bundle if there is one, and hands the bundle to
+`install-app.sh` (`--install-path` and `--isolated` as for `build-app.sh`; `install-app.sh --rollback` undoes it). The
+last line names the run, commit and the macOS SDK the app records. `test-install-ci-build.sh` covers it with a fake `gh`.
+The workflow, job, artifact and file names are shared between the script and the workflows.
 
 Build locally (`build-app.sh`) for a branch or uncommitted change, for a commit whose build has expired or whose bundle
 job never ran, or without access to GitHub.
@@ -79,35 +75,26 @@ hand, set `QUESTMASTER_PATH_PREFIX` to the dev daemon's `shim_directory` (`<stat
 
 ## CI
 
-`.github/workflows/ci.yml` bills macOS runners at ten times Linux, so a pull request runs them only
-when its change can affect them. A small Linux `changes` job runs
-`.github/scripts/ci-changes.sh` on the PR's merge commit (`HEAD^1..HEAD`) and sets four flags;
-a push to `main` runs everything.
+Hosted macOS runners are often short, and GitHub cancels a job no runner takes, so tests run on Linux alone.
 
-| Job | Runs on a PR when the change touches |
-|---|---|
-| Go (ubuntu-latest): tidy check, build, vet, all tests with the tmux integration tests, Python benchmark test | always |
-| Go (macos-latest), same steps | `*.go`, `go.mod`, `go.sum`, `cmd/`, `internal/` (embedded prompts, assets and `testdata` included), `scripts/` |
-| Core tests (Linux): `swift test` in the pinned `swift` image | `app/`, `internal/serve/testdata/`, `internal/palette/` |
-| Native App tests (macos-26): `swift test`, then `app/Scripts/run-self-tests.sh`, on one debug build | the same, except `app/Tests/` |
-| Native App bundle (macos-26): install-script and prerequisite tests, `build-app.sh`, installed-bundle checks | `app/Package.swift`, `app/Package.resolved`, `app/Resources/`, `app/Scripts/`, `app/Vendor/`, `app/Sources/App/Resources/AgentLogos/`, `go.mod`, `go.sum`, `main.go`, `cmd/root.go` (version stamp), `cmd/skills.go` and `internal/skills/` (the skills check) |
+| Workflow | Runs on | Jobs |
+|---|---|---|
+| `ci.yml` | every pull request and push to `main` | Go: tidy check, build, vet (for Linux, and for macOS to type-check the `_darwin` files), all tests with the tmux integration tests (`QUESTMASTER_TMUX_INTEGRATION=1`), Python benchmark test. Core tests: `swift test` in the pinned `swift` image |
+| `app-bundle.yml` | a push to `main`, or by hand (`gh workflow run app-bundle.yml`) | Native App bundle (macos-26): install-script and prerequisite tests, `build-app.sh`, installed-bundle checks, publishing |
 
-The workflow and `ci-changes.sh` themselves trigger every job. Keep the path sets in step with the
-code: a new input the Swift tests read, or a new thing the bundle embeds or checks, belongs in
-`ci-changes.sh`. Check a change with `.github/scripts/ci-changes.sh <base> <head>`.
+No pull request job compiles the app target, runs its self-tests or tests `app/Scripts/`. Do it on a Mac before opening
+the PR:
 
-A plain Swift change therefore gets no release build on its PR. A break that only a release build shows, such as
-DEBUG-only code used outside `#if DEBUG`, appears on the push to `main`: for a change near `#if DEBUG`, run
-`swift build -c release --package-path app --product Questmaster` first.
+- app or wire-fixture change: `swift build --package-path app`, then `app/Scripts/run-self-tests.sh`;
+- change near `#if DEBUG`: also `swift build -c release --package-path app --product Questmaster`;
+- `app/Scripts/` change: `test-install.sh`, `test-install-ci-build.sh` and `test-build-requirements.sh` there.
 
-Superseded runs of a PR are cancelled; a push to `main` is never cancelled. The tmux integration
-tests run inside the Go job (`QUESTMASTER_TMUX_INTEGRATION=1`), not as a separate job. The Swift
-logic tests need a DEBUG build, so they cannot share the release build the bundle makes; the two are
-separate jobs on separate runners so they run in parallel, and a PR's wall clock is the slower of the
-two (the tests job). On Linux `app/Package.swift` holds Core and its tests alone, so the Core job neither
-builds the app nor downloads GhosttyKit; pass `--force-resolved-versions` there, or SwiftPM deletes
-`Package.resolved`. macOS repeats the Core tests on the Foundation the app ships with. `build-app.sh`
-builds only the `Questmaster` product, as CI used to in a separate step.
+A break that gets past this first shows as a failed App bundle run on `main`. A bundle run cancelled for want of a runner
+only leaves that commit without a build: `gh run rerun <run id> --failed`, or let the next push build.
+
+Superseded CI runs of a PR are cancelled; a push to `main` is never cancelled. On Linux `app/Package.swift` holds Core and
+its tests alone, so the Core job neither builds the app nor downloads GhosttyKit; pass `--force-resolved-versions` there,
+or SwiftPM deletes `Package.resolved`.
 
 Caching `app/.build` was tried and dropped: a warm run with nothing changed skips every compile,
 but about three in four app commits touch Core, which rebuilds Core, the app and the tests, so the

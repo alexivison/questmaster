@@ -1,9 +1,8 @@
 name: CI
 
-# macOS minutes cost ten times Linux ones, so a pull request runs them only for a change that can
-# affect them (.github/scripts/ci-changes.sh holds the path sets). A push to main runs everything.
-# Linux Go, which includes the tmux integration tests, runs on every change, and the Core tests run on
-# Linux for every change that can affect them.
+# The unit tests, on Linux alone: hosted macOS runners are often short, and a job no runner takes fails the run.
+# So nothing here compiles the app (AppKit, SwiftUI) or runs its self-tests: do both on a Mac before an app PR
+# (AGENTS.md). app-bundle.yml builds the app after a merge.
 
 on:
   push:
@@ -20,41 +19,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  changes:
-    name: Changes
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      go_os: ${{ steps.flags.outputs.go_os }}
-      core: ${{ steps.flags.outputs.core }}
-      swift: ${{ steps.flags.outputs.swift }}
-      bundle: ${{ steps.flags.outputs.bundle }}
-    steps:
-      # A pull request checks out its merge commit; its first parent is the base, so two commits of
-      # history are enough for the diff.
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
-
-      - name: Decide which jobs run
-        id: flags
-        run: |
-          if [ "${{ github.event_name }}" = pull_request ]; then
-            .github/scripts/ci-changes.sh HEAD^1 HEAD | tee -a "$GITHUB_OUTPUT"
-          else
-            .github/scripts/ci-changes.sh --all | tee -a "$GITHUB_OUTPUT"
-          fi
-
   go:
-    name: Go (${{ matrix.os }})
-    needs: changes
-    runs-on: ${{ matrix.os }}
+    name: Go
+    runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(needs.changes.outputs.go_os) }}
     env:
       QUESTMASTER_TMUX_INTEGRATION: '1'
     steps:
@@ -68,18 +36,10 @@ jobs:
           cache: true
 
       - name: Install tmux
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: '1'
-          HOMEBREW_NO_INSTALL_CLEANUP: '1'
-          HOMEBREW_NO_ENV_HINTS: '1'
         run: |
           if ! command -v tmux >/dev/null 2>&1; then
-            if [ "$RUNNER_OS" = "Linux" ]; then
-              sudo apt-get update
-              sudo apt-get install -y tmux
-            else
-              brew install tmux
-            fi
+            sudo apt-get update
+            sudo apt-get install -y tmux
           fi
           tmux -V
 
@@ -93,6 +53,10 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      # Type-checks the macOS-only files and their tests, which nothing else here compiles.
+      - name: Vet for macOS
+        run: GOOS=darwin GOARCH=arm64 go vet ./...
+
       # One run covers the unit tests and, with the variable above, the tmux integration tests.
       # -count=1 so an integration test never replays a cached result for a tmux that changed.
       - name: Test
@@ -104,9 +68,7 @@ jobs:
   # On Linux the package holds Core and its tests alone (app/Package.swift), so nothing else is built or
   # downloaded. The image pins the Swift version.
   core-tests:
-    name: Core tests (Linux)
-    needs: changes
-    if: needs.changes.outputs.core == 'true'
+    name: Core tests
     runs-on: ubuntu-latest
     container: swift:6.4.4@sha256:59c13ac6d7906b5e6ce9a8c2173c561ff8e21b9a0da3273a4953d880b3c89b1e
     timeout-minutes: 10
@@ -117,171 +79,3 @@ jobs:
       # --force-resolved-versions keeps SwiftPM from deleting Package.resolved, whose pins are all the app's.
       - name: Test
         run: swift test --package-path app --force-resolved-versions
-
-  # The macOS tests and the app bundle are separate jobs so the debug build with its self-tests and the
-  # release build run side by side, each on its own runner and gated by its own flag: a wire-fixture
-  # change needs the tests alone. The Core tests run here too, on the Foundation the app ships with.
-  app-tests:
-    name: Native App tests
-    needs: changes
-    if: needs.changes.outputs.swift == 'true'
-    runs-on: macos-26
-    timeout-minutes: 25
-    env:
-      HOMEBREW_NO_AUTO_UPDATE: '1'
-      HOMEBREW_NO_INSTALL_CLEANUP: '1'
-      HOMEBREW_NO_ENV_HINTS: '1'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Cache SwiftPM binary artifacts
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/Library/Caches/org.swift.swiftpm/artifacts
-          key: ${{ runner.os }}-swiftpm-artifacts-${{ hashFiles('app/Package.swift', 'app/Package.resolved') }}
-
-      - name: Resolve Swift packages
-        run: |
-          for attempt in 1 2 3; do
-            if swift package resolve --package-path app; then
-              exit 0
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "::error::Swift package resolution failed after 3 attempts"
-              exit 1
-            fi
-            echo "Swift package resolution attempt $attempt failed; retrying in $((attempt * 10)) seconds"
-            sleep "$((attempt * 10))"
-          done
-
-      # The self-tests are DEBUG-only, so this is a debug build and cannot share the bundle's release build.
-      - name: Build the app and the tests
-        id: build
-        run: swift build --package-path app --build-tests
-
-      - name: Core tests
-        run: swift test --package-path app --skip-build
-
-      - name: App self-tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: app/Scripts/run-self-tests.sh
-
-  app-bundle:
-    name: Native App bundle
-    needs: changes
-    if: needs.changes.outputs.bundle == 'true'
-    runs-on: macos-26
-    timeout-minutes: 25
-    # id-token and attestations sign the record of where the published bundle was built.
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
-    env:
-      HOMEBREW_NO_AUTO_UPDATE: '1'
-      HOMEBREW_NO_INSTALL_CLEANUP: '1'
-      HOMEBREW_NO_ENV_HINTS: '1'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0 # tags, for the git describe version stamp
-
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: Install script tests
-        run: |
-          app/Scripts/test-install.sh
-          app/Scripts/test-install-ci-build.sh
-
-      - name: Build prerequisite tests
-        run: app/Scripts/test-build-requirements.sh
-
-      # The build only checks that tmux is there (check-build-requirements.sh) and nothing here runs it, so a
-      # stand-in saves the brew install, which pays for publishing the bundle below.
-      - name: Stand in for tmux
-        run: |
-          if ! command -v tmux >/dev/null 2>&1; then
-            mkdir "$RUNNER_TEMP/stand-in"
-            printf '#!/bin/sh\necho "CI has no tmux here" >&2\nexit 1\n' >"$RUNNER_TEMP/stand-in/tmux"
-            chmod +x "$RUNNER_TEMP/stand-in/tmux"
-            echo "$RUNNER_TEMP/stand-in" >>"$GITHUB_PATH"
-          fi
-
-      - name: Cache SwiftPM binary artifacts
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/Library/Caches/org.swift.swiftpm/artifacts
-          key: ${{ runner.os }}-swiftpm-artifacts-${{ hashFiles('app/Package.swift', 'app/Package.resolved') }}
-
-      - name: Resolve Swift packages
-        run: |
-          for attempt in 1 2 3; do
-            if swift package resolve --package-path app; then
-              exit 0
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "::error::Swift package resolution failed after 3 attempts"
-              exit 1
-            fi
-            echo "Swift package resolution attempt $attempt failed; retrying in $((attempt * 10)) seconds"
-            sleep "$((attempt * 10))"
-          done
-
-      # build-app.sh does the release build itself, once: no separate build step.
-      # HOME, the state root and the install path are all temporary, as on a developer's machine:
-      # the script refuses a mix, and --isolated skips LaunchServices and the daemon nudge.
-      - name: Build and install the bundle
-        run: |
-          export GOCACHE="$(go env GOCACHE)" GOMODCACHE="$(go env GOMODCACHE)"
-          mkdir -p "$RUNNER_TEMP/home" "$RUNNER_TEMP/Applications"
-          HOME="$RUNNER_TEMP/home" QUESTMASTER_STATE_ROOT="$RUNNER_TEMP/state" \
-            app/Scripts/build-app.sh --install-path "$RUNNER_TEMP/Applications/Questmaster.app" --isolated
-
-      - name: Check the installed bundle
-        run: |
-          app="$RUNNER_TEMP/Applications/Questmaster.app"
-          want="$(git describe --tags --always --dirty --match 'v[0-9]*')"
-          plist="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")"
-          qm="$(QUESTMASTER_STATE_ROOT="$RUNNER_TEMP/state" "$RUNNER_TEMP/state/bin/current/qm" version --json | plutil -extract version raw -o - -)"
-          sdk="$(otool -l "$app/Contents/MacOS/Questmaster" | awk '$1 == "sdk" { print $2; exit }')"
-          echo "git describe $want, Info.plist $plist, stable qm $qm"
-          echo "recorded SDK $sdk, the runner's SDK $(xcrun --sdk macosx --show-sdk-version)"
-          [ "$plist" = "$want" ] && [ "$qm" = "$want" ]
-          skills="$(HOME="$RUNNER_TEMP/home" CLAUDE_CONFIG_DIR="$RUNNER_TEMP/home/.claude" QUESTMASTER_STATE_ROOT="$RUNNER_TEMP/state" "$RUNNER_TEMP/state/bin/current/qm" skills status)"
-          printf '%s\n' "$skills" | grep -Fq questmaster-watch-pr
-          printf '%s\n' "$skills" | grep -Fq questmaster-write-instructions
-          printf '%s\n' "$skills" | grep -Fq questmaster-write-quest
-          codesign --verify --deep --strict "$app"
-
-      # A push to main publishes the bundle just checked, for app/Scripts/install-ci-build.sh. ditto's zip
-      # keeps the framework's links and the file modes, which an artifact upload alone drops.
-      - name: Package the bundle
-        id: package
-        if: github.event_name == 'push'
-        run: |
-          mkdir "$RUNNER_TEMP/publish"
-          ditto -c -k --keepParent "$RUNNER_TEMP/Applications/Questmaster.app" "$RUNNER_TEMP/publish/Questmaster.app.zip"
-          (cd "$RUNNER_TEMP/publish" && shasum -a 256 Questmaster.app.zip >SHA256SUMS)
-          echo "name=Questmaster-$(git describe --tags --always --dirty --match 'v[0-9]*')-$GITHUB_SHA" >>"$GITHUB_OUTPUT"
-
-      - name: Attest the bundle
-        if: github.event_name == 'push'
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: ${{ runner.temp }}/publish/Questmaster.app.zip
-
-      - name: Upload the bundle
-        if: github.event_name == 'push'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ steps.package.outputs.name }}
-          path: ${{ runner.temp }}/publish/
-          compression-level: 0 # already a zip
-          retention-days: 30
-          if-no-files-found: error
