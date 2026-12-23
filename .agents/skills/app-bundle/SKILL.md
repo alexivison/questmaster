@@ -40,7 +40,8 @@ matching SDK needed). It needs only `gh`, logged in to github.com. The bundle jo
 and checked as `Questmaster-<git describe>-<commit>` (`Questmaster.app.zip`, a `ditto` zip, and `SHA256SUMS`), signs a
 build attestation for the zip, and keeps it 30 days. The script picks the newest of the last 20 finished main runs
 that has the artifact, has passed `Native App tests` and has no failed job (a job cancelled for want of a runner does
-not count against it). `--run <id>` or `--commit <sha>` takes that build whatever else happened in its run, with a
+not count against it). When it passes over newer main commits, a note lists each with why (still in CI, no app
+build, a failed job, app tests not passed). `--run <id>` or `--commit <sha>` takes that build whatever else happened in its run, with a
 note. It checks the checksum and the attestation (`ci.yml`, `refs/heads/main`, that commit), removes a quarantine mark
 from the downloaded bundle if there is one, and hands the bundle to `install-app.sh` (`--install-path` and `--isolated`
 as for `build-app.sh`; `install-app.sh --rollback` undoes it). The last line names the run, commit and the macOS SDK
