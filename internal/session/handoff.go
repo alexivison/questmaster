@@ -186,7 +186,8 @@ func (s *Service) handoffMembers(ctx context.Context, master state.Manifest, not
 	return members, nil
 }
 
-// handoffQuiet reports whether the member's agent sits at an idle turn boundary.
+// handoffQuiet reports whether the member's agent sits at an idle turn boundary with
+// nothing left running or scheduled (workAfterTurn).
 // A session that started or was continued and has had no turn since is recorded as
 // starting, and only a client's tracker snapshot folds that to idle. A handoff has
 // to work with no client, so it folds the row itself, as settledActivity does; the
@@ -209,7 +210,11 @@ func (s *Service) handoffQuiet(member state.HandoffMember) (bool, error) {
 		}
 		activity = sessionactivity.FromState(ss, member.Agent)
 	}
-	return (activity.State == "idle" || activity.State == "done") && activity.ActiveSubagents == 0, nil
+	if activity.State != "idle" && activity.State != "done" {
+		return false, nil
+	}
+	busy, err := s.workAfterTurn(member.SessionID)
+	return busy == "" && err == nil, err
 }
 
 func (s *Service) advanceHandoff(ctx context.Context, h state.Handoff) error {
@@ -252,6 +257,13 @@ func (s *Service) beginHandoff(ctx context.Context, h state.Handoff) error {
 		if !quiet {
 			if time.Since(h.QueuedAt) < handoffSettleTimeout {
 				return nil
+			}
+			busy, err := s.workAfterTurn(member.SessionID)
+			if err != nil {
+				return s.rejectHandoff(ctx, h, err)
+			}
+			if busy != "" {
+				return s.rejectHandoff(ctx, h, fmt.Errorf("%s has %s, which a handoff would end; let it finish, or have the agent stop or cancel it, then hand off again", member.SessionID, busy))
 			}
 			return s.rejectHandoff(ctx, h, fmt.Errorf("%s did not reach an idle turn boundary", member.SessionID))
 		}

@@ -33,6 +33,20 @@ func ExpandUserPath(path string) string {
 	return expandUserPath(path)
 }
 
+// AgentBinary returns the CLI a new session of the named built-in agent launches
+// with, or "" when it is not found.
+func AgentBinary(name string) string {
+	provider, err := agent.Resolve(name, nil)
+	if err != nil {
+		return ""
+	}
+	binary, _, ok := resolveAgentBinary(provider, defaultAgentPath())
+	if !ok {
+		return ""
+	}
+	return binary
+}
+
 func resolveAgentBinary(provider agent.Agent, agentPath string) (string, string, bool) {
 	return resolveAgentBinaryForLaunch(provider, "", agentPath)
 }

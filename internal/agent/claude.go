@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"sync"
 
 	"github.com/alexivison/questmaster/internal/config"
 	"github.com/alexivison/questmaster/internal/hooks"
@@ -22,11 +23,15 @@ var claudeSpec = Spec{
 	BinaryEnvVar:   "CLAUDE_BIN",
 	FallbackPath:   "~/.local/bin/claude",
 	Runtime: Runtime{
-		Hook:             HookClaude,
-		Headless:         true,
-		newHookInstaller: func() hooks.Installer { return hooks.NewClaudeInstaller("") },
-		send:             sendClaude,
-		inboxReady:       claudeInboxReady,
+		Hook:     HookClaude,
+		Headless: true,
+		newHookInstaller: func(binary func() string) hooks.Installer {
+			installer := hooks.NewClaudeInstaller("")
+			installer.Version = sync.OnceValue(func() string { return hooks.ClaudeVersion(binary()) })
+			return installer
+		},
+		send:       sendClaude,
+		inboxReady: claudeInboxReady,
 
 		conversationRuntime: claudeConversationRuntime,
 	},

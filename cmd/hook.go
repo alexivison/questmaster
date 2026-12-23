@@ -645,6 +645,13 @@ type claudePayload struct {
 	Index                int                    `json:"index"`
 	Final                bool                   `json:"final"`
 	Delta                string                 `json:"delta"`
+	NotificationType     string                 `json:"notification_type"`
+	Error                string                 `json:"error"`
+	ErrorDetails         string                 `json:"error_details"`
+	ToolResponse         json.RawMessage        `json:"tool_response"`
+	// Nil when the payload has no list, empty when nothing is running or scheduled.
+	BackgroundTasks []claudeBackgroundItem `json:"background_tasks"`
+	SessionCrons    []claudeBackgroundItem `json:"session_crons"`
 }
 
 func decodeClaude(data []byte) claudePayload {
@@ -721,10 +728,16 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 	}
 	payload := decodeClaude(opts.stdin)
 	now := r.Now().UTC()
-	if opts.action == "stopped" && r.switchingToTUI(sessionID, now) {
+	if (opts.action == "stopped" || opts.action == "interrupted") && r.switchingToTUI(sessionID, now) {
 		return
 	}
+	if opts.action == "failed" && r.headless(sessionID) {
+		return // the launcher records it (recordWorkerFailure)
+	}
 	isSubagent := payload.AgentID != ""
+	if isSubagent && (opts.action == "interrupted" || opts.action == "failed") {
+		return // only the main agent's turn moves the row
+	}
 
 	ev := state.StateEvent{
 		Ts:        now,
@@ -748,6 +761,7 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 		clearTool    bool
 		lastKind     string
 		finalMessage string
+		failure      string // the error a failed turn ended with
 		// suppressStateForSubagent controls whether the subagent rule
 		// applies to this action. tool_start / tool_end on a subagent
 		// still update Activity (so the renderer can show what the
@@ -825,6 +839,16 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 			setActivity = truncatePromptLine(finalMessage)
 		}
 		lastKind = "Stop"
+	case "interrupted":
+		// The turn ended with no reply: what the agent said last is not one.
+		setState = "idle"
+		setActivity = interruptedActivity
+		lastKind = "Interrupt"
+	case "failed":
+		failure = redactCredentials(claudeFailureText(payload))
+		setState = "blocked"
+		setActivity = truncatePromptLine("Error: " + failure)
+		lastKind = "StopFailure"
 	case "subagent_start":
 		lastKind = "SubagentStart"
 	case "subagent_stop":
@@ -845,14 +869,11 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 			msg = payload.Text
 		}
 		lastKind = "Notification"
-		// Claude fires Notification for both genuine permission/approval
-		// prompts AND for plain idle-waiting ("Claude is waiting for your
-		// input"). The idle-waiting variant arrives after Stop and would
-		// otherwise clobber state=done with state=blocked, painting the
-		// pane red while the agent is just idle. Treat any message
-		// starting with "Claude is waiting" as informational: only update
-		// LastKind, leave State and Activity alone.
-		if !isIdleWaitingNotification(msg) {
+		// Claude fires Notification for permission and question dialogs AND
+		// for plain news such as idle-waiting, which arrives after Stop and
+		// would otherwise paint a finished pane red. News only updates
+		// LastKind and leaves State and Activity alone.
+		if notificationNeedsUser(payload.NotificationType, msg) {
 			setState = "blocked"
 			setActivity = "Notification: " + truncatePromptLine(msg)
 		}
@@ -904,11 +925,17 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 		isOvertaken := overtaken(now, pane.LastEvent)
 		if isOvertaken {
 			markOvertaken(&ev)
-			if opts.action == "starting" || opts.action == "working" || opts.action == "done" || opts.action == "stopped" {
+			switch opts.action {
+			case "starting", "working", "done", "interrupted", "failed", "stopped":
 				return false
 			}
 			setState, setActivity, setTool, lastKind = "", "", "", ""
 			clearTool, clearStaleNotificationActivity = false, false
+		}
+		if (opts.action == "interrupted" || opts.action == "failed") &&
+			endsPastTurn(payload.PromptID, pane.ClaudePromptID, pane.ClaudePastPromptID) {
+			markOvertaken(&ev)
+			return false
 		}
 		ss.SeenAt = now
 		if !exists {
@@ -937,7 +964,11 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 			clearSubagentWake(&pane)
 		}
 		if !isSubagent {
-			if opts.action == "working" || opts.action == "done" || opts.action == "stopped" {
+			if opts.action == "interrupted" {
+				dismissForegroundSubagents(&pane, &ev)
+			}
+			switch opts.action {
+			case "working", "done", "interrupted", "failed", "stopped":
 				state.ClearRunningTools(&pane)
 			}
 			if opts.action == "tool_start" {
@@ -953,11 +984,15 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 				clearActiveSubagents(&pane)
 			}
 			switch opts.action {
-			case "working", "done", "stopped":
+			case "working", "done", "interrupted", "failed", "stopped":
 				pane.ClaudeOpenChatActions = nil
 			case "tool_end":
 				closeClaudeOpenChatAction(&pane, payload.ToolUseID)
 			}
+		}
+
+		if !isOvertaken {
+			trackClaudeBackground(&pane, opts.action, payload)
 		}
 
 		if opts.action == "say" {
@@ -1035,6 +1070,13 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 				pane.ClaudeLastSayTranscript = ""
 				pane.ClaudeLastStopPromptID = payload.PromptID
 				pane.ClaudeLastStopTranscript = payload.TranscriptPath
+			} else if opts.action == "interrupted" || opts.action == "failed" {
+				// Text the turn was still showing arrives late, and is not a reply.
+				clearClaudeDisplay(&pane)
+				pane.ClaudeLastStopPromptID = payload.PromptID
+				pane.ClaudeLastStopTranscript = payload.TranscriptPath
+				// The next turn's own status entry must not be skipped as a repeat.
+				pane.LastChatStatus = ""
 			} else if opts.action == "tool_start" {
 				// A background task can wake a stopped turn without a
 				// UserPromptSubmit; its narration keeps the stopped prompt id.
@@ -1042,7 +1084,7 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 				pane.ClaudeLastStopTranscript = ""
 			} else if opts.action == "working" {
 				clearClaudeDisplay(&pane)
-				pane.ClaudePromptID = payload.PromptID
+				pane.ClaudePromptID, pane.ClaudePastPromptID = startTurn(payload.PromptID, pane.ClaudePromptID, pane.ClaudePastPromptID)
 				seedClaudeNarration(&pane, payload.TranscriptPath)
 				pane.ClaudeLastSayMessage = ""
 				pane.ClaudeLastSayPromptID = ""
@@ -1140,6 +1182,9 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 					addChatEntry(&ev, &pane, "message", finalMessage)
 				}
 			}
+			if opts.action == "failed" {
+				addErrorEntry(&ev, &pane, failure, time.Time{})
+			}
 			if opts.action == "tool_start" && payload.ToolName != "" {
 				if pane.State != prev.State {
 					addVisibleStatus(&ev, &pane, pane.State)
@@ -1176,6 +1221,8 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 			pane.Narration == prevNarration &&
 			maps.Equal(pane.ActiveSubagents, prevActiveSubagents) &&
 			slices.Equal(pane.RunningTools, prevRunningTools) &&
+			slices.Equal(pane.BackgroundTasks, prevClaude.BackgroundTasks) &&
+			slices.Equal(pane.SessionCrons, prevClaude.SessionCrons) &&
 			!claudeDisplayStateChanged(prevClaude, pane) {
 			return false
 		}
@@ -2089,6 +2136,7 @@ type codexPayload struct {
 	Permission           string                 `json:"permission"`
 	Command              string                 `json:"command"`
 	SessionID            string                 `json:"session_id"`
+	TurnID               string                 `json:"turn_id"`
 	Source               string                 `json:"source"`
 	ThreadID             string                 `json:"thread_id"`
 	ConversationID       string                 `json:"conversation_id"`
@@ -2458,6 +2506,11 @@ func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Wr
 			setActivity = truncatePromptLine(finalMessage)
 		}
 		lastKind = "Stop"
+	case "interrupted":
+		// The turn ended with no reply: what the agent said last is not one.
+		setState = "idle"
+		setActivity = interruptedActivity
+		lastKind = "Interrupt"
 	case "subagent_start":
 		lastKind = "SubagentStart"
 	case "subagent_stop":
@@ -2503,11 +2556,15 @@ func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Wr
 		isOvertaken := overtaken(now, pane.LastEvent)
 		if isOvertaken {
 			markOvertaken(&ev)
-			if opts.action == "starting" || opts.action == "working" || opts.action == "done" {
+			if opts.action == "starting" || opts.action == "working" || opts.action == "done" || opts.action == "interrupted" {
 				return false
 			}
 			setState, setActivity, setTool, lastKind = "", "", "", ""
 			clearTool = false
+		}
+		if opts.action == "interrupted" && endsPastTurn(payload.TurnID, pane.CodexTurnID, pane.CodexPastTurnID) {
+			markOvertaken(&ev)
+			return false
 		}
 		ss.SeenAt = now
 		if !exists {
@@ -2517,12 +2574,12 @@ func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Wr
 		prev := struct {
 			State, Activity, Tool, LastKind string
 			LastEvent, WorkingSince         time.Time
-			LastChatStatus                  string
+			LastChatStatus, CodexTurnID     string
 			CodexTranscriptPath             string
 			CodexTranscriptOffset           int64
 			CodexTranscriptSkippingLine     bool
 			LastChatAt                      time.Time
-		}{pane.State, pane.Activity, pane.Tool, pane.LastKind, pane.LastEvent, pane.WorkingSince, pane.LastChatStatus, pane.CodexTranscriptPath, pane.CodexTranscriptOffset, pane.CodexTranscriptSkippingLine, pane.LastChatAt}
+		}{pane.State, pane.Activity, pane.Tool, pane.LastKind, pane.LastEvent, pane.WorkingSince, pane.LastChatStatus, pane.CodexTurnID, pane.CodexTranscriptPath, pane.CodexTranscriptOffset, pane.CodexTranscriptSkippingLine, pane.LastChatAt}
 		prevSubagentWake := cloneSubagentWake(pane.SubagentWake)
 		prevRunningTools := slices.Clone(pane.RunningTools)
 		prevActiveSubagents := maps.Clone(pane.ActiveSubagents)
@@ -2548,8 +2605,15 @@ func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Wr
 		clearStaleQuestionActivity := !isOvertaken && !keepOpenQuestion && opts.action == "tool_end" &&
 			isCodexRequestUserInputTool(pane.Tool) && strings.HasPrefix(pane.Activity, "Question: ")
 		if payload.AgentID == "" {
-			if opts.action == "working" || opts.action == "done" {
+			if opts.action == "working" || opts.action == "done" || opts.action == "interrupted" {
 				state.ClearRunningTools(&pane)
+			}
+			if opts.action == "working" {
+				pane.CodexTurnID, pane.CodexPastTurnID = startTurn(payload.TurnID, pane.CodexTurnID, pane.CodexPastTurnID)
+			}
+			if opts.action == "interrupted" {
+				// The next turn's own status entry must not be skipped as a repeat.
+				pane.LastChatStatus = ""
 			}
 			if opts.action == "tool_start" {
 				state.StartRunningTool(&pane, payload.ToolName, payload.ToolUseID, commandKey, now)
@@ -2647,6 +2711,7 @@ func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Wr
 			pane.LastKind == prev.LastKind &&
 			pane.WorkingSince.Equal(prev.WorkingSince) &&
 			pane.LastChatStatus == prev.LastChatStatus &&
+			pane.CodexTurnID == prev.CodexTurnID &&
 			pane.CodexTranscriptPath == prev.CodexTranscriptPath &&
 			pane.CodexTranscriptOffset == prev.CodexTranscriptOffset &&
 			pane.CodexTranscriptSkippingLine == prev.CodexTranscriptSkippingLine &&
@@ -3542,10 +3607,7 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 		if piRunEnded(opts.action) {
 			if !piAgentEndAborted(payload) {
 				if errorMessage := piAgentEndError(payload); errorMessage != "" {
-					// A failed run's error is not something the agent said.
-					lastMessage, lastMessageAt, lastMessageFinal := pane.LastMessage, pane.LastMessageAt, pane.LastMessageFinal
-					addChatEntryAt(ev, &pane, "message", "Error: "+errorMessage, occurredAt)
-					pane.LastMessage, pane.LastMessageAt, pane.LastMessageFinal = lastMessage, lastMessageAt, lastMessageFinal
+					addErrorEntry(ev, &pane, errorMessage, occurredAt)
 				} else if text := piAssistantMessageText(payload); text != "" && pane.State == "done" {
 					addChatEntryAt(ev, &pane, "message", text, occurredAt)
 				}

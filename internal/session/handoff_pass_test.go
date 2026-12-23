@@ -413,3 +413,47 @@ func TestQueueHandoffLimitBoundsMembersNotRegistry(t *testing.T) {
 		})
 	}
 }
+
+// Work left running or scheduled holds a handoff, and the refusal says what it is.
+func TestHandoffRefusesWhileWorkIsLeftRunning(t *testing.T) {
+	for name, tc := range map[string]struct {
+		set  func(*state.PaneState)
+		want string
+	}{
+		"background task": {func(p *state.PaneState) { p.BackgroundTasks = []string{"shell-1"} }, "background tasks still running"},
+		"sub-agent":       {func(p *state.PaneState) { p.ActiveSubagents = map[string]string{"a": "Explore"} }, "sub-agents"},
+		"cron":            {func(p *state.PaneState) { p.SessionCrons = []string{"cron-1"} }, "a scheduled wakeup"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newPassFixture(t)
+			setActivity(t, f.master, "done", "Stop", time.Now().Add(-time.Hour))
+			err := state.UpdateAndLogAt(f.svc.Store.Root(), f.master, &state.StateEvent{Ts: time.Now(), Action: "test"}, func(ss *state.SessionState) bool {
+				pane := ss.Panes["agent"]
+				tc.set(&pane)
+				ss.Panes["agent"] = pane
+				return true
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.svc.QueueHandoff(t.Context(), f.master, map[string]string{f.master: "note"}, false); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.job.advance(t.Context(), f.master); err != nil {
+				t.Fatal(err)
+			}
+			h := f.pending(t)
+			if h.Status != state.HandoffQueued {
+				t.Fatalf("status = %v, want it to wait", h.Status)
+			}
+			h.QueuedAt = time.Now().Add(-handoffSettleTimeout)
+			if err := f.svc.beginHandoff(t.Context(), h); err != nil {
+				t.Fatal(err)
+			}
+			last, err := f.svc.Store.LastHandoff(f.master)
+			if err != nil || last.Status != state.HandoffFailed || !strings.Contains(last.Error, tc.want) || !strings.Contains(last.Error, "cancel it") {
+				t.Fatalf("refusal = %v %q (%v), want it to name %q and the way out", last.Status, last.Error, err, tc.want)
+			}
+		})
+	}
+}

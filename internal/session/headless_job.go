@@ -39,7 +39,8 @@ const (
 //     headless mode: a worker launched before modes existed records none, and
 //     stays a TUI until a relaunch records one (returnCandidate);
 //   - no tmux client is attached to its session (the app or a terminal);
-//   - its state is idle or done;
+//   - its state is idle or done, with no sub-agent, background task or scheduled
+//     wakeup left, which a relaunch would end (workAfterTurn);
 //   - both have held, without a break, for IdleReturnGrace;
 //   - the switch itself, under the session's locks, finds the TUI at rest: no
 //     dialog, an empty input line (SwitchToHeadless, tuiscreen.Refusal).
@@ -170,6 +171,10 @@ func (j *IdleReturnJob) step(ctx context.Context) error {
 			delete(j.quietSince, id)
 			continue
 		}
+		if busy, err := j.service.workAfterTurn(id); err != nil || busy != "" {
+			delete(j.quietSince, id)
+			continue
+		}
 		since, seen := j.quietSince[id]
 		if !seen {
 			since = now
@@ -206,6 +211,13 @@ func (j *IdleReturnJob) returnOne(ctx context.Context, c idleCandidate) error {
 		}
 		if counts[id] > 0 {
 			return refuse("a tmux client is attached to %s", id)
+		}
+		busy, err := routed.workAfterTurn(id)
+		if err != nil {
+			return err
+		}
+		if busy != "" {
+			return refuse("%s has %s", id, busy)
 		}
 		return nil
 	}

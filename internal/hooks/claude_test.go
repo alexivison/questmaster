@@ -12,7 +12,7 @@ import (
 
 func newTestClaudeInstaller(t *testing.T) *ClaudeInstaller {
 	t.Helper()
-	return &ClaudeInstaller{Home: t.TempDir()}
+	return &ClaudeInstaller{Home: t.TempDir(), Version: func() string { return "2.1.356 (Claude Code)" }}
 }
 
 func readSettings(t *testing.T, c *ClaudeInstaller) map[string]interface{} {
@@ -197,6 +197,8 @@ func TestClaudeInstallSkipsCurrentSettingsWithoutReformatting(t *testing.T) {
     "PreCompact": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh compacting", "type": "command"}]}],
     "PostCompact": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh compacted", "type": "command"}]}],
     "Stop": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh done", "type": "command"}]}],
+    "StopFailure": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh failed", "type": "command"}]}],
+    "Interrupt": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh interrupted", "type": "command"}]}],
     "PostToolUse": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh tool_end", "type": "command"}]}],
     "PostToolUseFailure": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh tool_end", "type": "command"}]}],
     "MessageDisplay": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh say", "type": "command", "async": true}]}],

@@ -21,6 +21,7 @@ var codexEvents = []codexEntry{
 	{Event: "PreToolUse", HookKey: "pre_tool_use", Action: "tool_start", Guard: true},
 	{Event: "PostToolUse", HookKey: "post_tool_use", Action: "tool_end"},
 	{Event: "Stop", HookKey: "stop", Action: "done"},
+	{Event: "Interrupt", HookKey: "interrupt", Action: "interrupted"},
 	{Event: "SubagentStart", HookKey: "subagent_start", Action: "subagent_start"},
 	{Event: "SubagentStop", HookKey: "subagent_stop", Action: "subagent_stop"},
 	{Event: "PermissionRequest", HookKey: "permission_request", Action: "permission"},
