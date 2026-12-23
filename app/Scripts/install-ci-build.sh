@@ -59,11 +59,10 @@ artifact_of() {
     --jq "[.artifacts[] | select(.expired | not) | .name | select(startswith(\"Questmaster-\") and endswith(\"-$2\"))][0] // empty"
 }
 
-# shortfall_of RUN_ID: why the run is not one to pick by default, or nothing. A job cancelled for want of a
-# runner says nothing about the build; a failed one does, and so do app tests that never passed.
+# shortfall_of SHA: why commit SHA is not one to pick by default, or nothing when its CI tests passed.
 shortfall_of() {
-  gh api "repos/$REPO/actions/runs/$1/jobs?per_page=100" \
-    --jq '.jobs | if any(.conclusion == "failure") then "a CI job failed" elif any(.name == "Native App tests" and .conclusion == "success") then empty else "its Native App tests did not pass" end'
+  gh run list --repo "$REPO" --workflow ci.yml --branch main --event push --commit "$1" --limit 1 --json conclusion,status \
+    --jq 'if length == 0 then "it has no CI run" elif .[0].status != "completed" then "its CI tests have not finished" elif .[0].conclusion == "success" then empty else "its CI tests did not pass" end'
 }
 
 # no_build_reason_of RUN_ID: why a finished run has no app build, from its bundle job. A job cancelled before any step
@@ -84,26 +83,26 @@ no_build_reason_of() {
   esac
 }
 
-# list_runs ARGS...: "id sha status" for CI's runs of pushes to main, newest first.
+# list_runs ARGS...: "id sha status" for the app bundle runs of main, newest first.
 list_runs() {
-  gh run list --repo "$REPO" --workflow ci.yml --branch main --event push --limit 20 "$@" \
-    --json databaseId,headSha,status --jq '.[] | "\(.databaseId) \(.headSha) \(.status)"'
+  gh run list --repo "$REPO" --workflow app-bundle.yml --branch main --limit 20 "$@" --json databaseId,headSha,status,event \
+    --jq '.[] | select(.event == "push" or .event == "workflow_dispatch") | "\(.databaseId) \(.headSha) \(.status)"'
 }
 
-# A run or commit named by the caller is taken whatever else happened in it: the artifact exists only if the
-# bundle job passed. Unnamed, only a finished run with no shortfall is picked.
+# A run or commit named by the caller is taken whatever its CI tests did: the artifact exists only if the bundle job
+# passed. Unnamed, only a finished run whose commit has no shortfall is picked.
 if [ -n "$RUN" ]; then
-  runs="$(gh api "repos/$REPO/actions/runs/$RUN" --jq 'select(.head_branch == "main" and .event == "push") | "\(.id) \(.head_sha) \(.status)"')" ||
+  runs="$(gh api "repos/$REPO/actions/runs/$RUN" --jq 'select(.head_branch == "main" and (.event == "push" or .event == "workflow_dispatch")) | "\(.id) \(.head_sha) \(.status)"')" ||
     die "could not read run $RUN"
-  [ -n "$runs" ] || die "run $RUN is not a push to main"
+  [ -n "$runs" ] || die "run $RUN is not a build of main"
   none="run $RUN has no app build"
 elif [ -n "$COMMIT" ]; then
   full="$(gh api "repos/$REPO/commits/$COMMIT" --jq .sha)" || die "could not find commit $COMMIT"
-  runs="$(list_runs --commit "$full")" || die "could not list CI runs"
-  none="no push to main of commit $full has an app build"
+  runs="$(list_runs --commit "$full")" || die "could not list the app bundle runs"
+  none="commit $full has no app build of main"
 else
   # Unfinished runs are listed too, only to say why a newer commit was passed over.
-  runs="$(list_runs)" || die "could not list CI runs"
+  runs="$(list_runs)" || die "could not list the app bundle runs"
   none="none of the newest 20 finished main runs has an app build that passed its tests"
 fi
 
@@ -112,7 +111,7 @@ skipped=()
 while read -r id sha status; do
   [ -n "$id" ] || continue
   if [ "$status" != completed ] && [ -z "$RUN$COMMIT" ]; then
-    skipped+=("${sha:0:12} (run $id): still in CI")
+    skipped+=("${sha:0:12} (run $id): its app is still building")
     continue
   fi
   name="$(artifact_of "$id" "$sha")" || die "could not list the artifacts of run $id"
@@ -121,14 +120,14 @@ while read -r id sha status; do
     skipped+=("${sha:0:12} (run $id): $reason")
     continue
   fi
-  shortfall="$(shortfall_of "$id")" || die "could not list the jobs of run $id"
+  shortfall="$(shortfall_of "$sha")" || die "could not read the CI result of commit $sha"
   if [ -z "$shortfall" ] || [ -n "$RUN$COMMIT" ]; then
     found=1
     break
   fi
   skipped+=("${sha:0:12} (run $id): $shortfall")
 done <<<"$runs"
-[ -n "$found" ] || die "$none (a build appears when CI's bundle job passes, and is kept 30 days). Build locally with app/Scripts/build-app.sh"
+[ -n "$found" ] || die "$none (a build appears when the App bundle workflow passes, and is kept 30 days). Build locally with app/Scripts/build-app.sh"
 
 version="${name#Questmaster-}"
 version="${version%-"$sha"}"
@@ -139,8 +138,7 @@ ZIP="$T/download/Questmaster.app.zip"
 APP="$T/bundle/Questmaster.app"
 
 ui_title "Installing Questmaster $version"
-[ "$status" = completed ] || echo "Note: CI run $id is still running; its app bundle job passed." >&2
-[ -z "$shortfall" ] || echo "Note: in CI run $id $shortfall; installing its build as asked." >&2
+[ -z "$shortfall" ] || echo "Note: commit ${sha:0:12}: $shortfall; installing its build as asked." >&2
 # Unnamed, the newest build that qualifies may be older than main: say which newer commits were passed over, and why.
 if [ -z "$RUN$COMMIT" ] && [ "${#skipped[@]}" -gt 0 ]; then
   echo "Note: main has ${#skipped[@]} newer commit(s) without a build to install; installing the newest one that has it:" >&2
@@ -155,9 +153,9 @@ want="$(awk '$2 == "Questmaster.app.zip" { print $1 }' "$T/download/SHA256SUMS")
 got="$(shasum -a 256 "$ZIP" | awk '{ print $1 }')"
 [ "$want" = "$got" ] || die "checksum mismatch: CI recorded ${want:-nothing}, the download is $got"
 
-# The attestation is GitHub's signed record that ci.yml, running on main at this commit, made this file.
+# The attestation is GitHub's signed record that app-bundle.yml, running on main at this commit, made this file.
 ui_step "Checking where it was built" gh attestation verify "$ZIP" --repo "$REPO" \
-  --signer-workflow "$REPO/.github/workflows/ci.yml" --source-ref refs/heads/main --source-digest "$sha" \
+  --signer-workflow "$REPO/.github/workflows/app-bundle.yml" --source-ref refs/heads/main --source-digest "$sha" \
   --deny-self-hosted-runners ||
   die "the build attestation of $name did not verify"
 
