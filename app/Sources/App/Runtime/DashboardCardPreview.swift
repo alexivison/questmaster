@@ -68,7 +68,7 @@ extension RenderPreview {
         )
     }
 
-    /// A card in the design `Collapsed Dashboard List Item`'s content (placeholder names, one master, `workers` workers, `pulls` pull requests, all in `form`), at the design's 1200.
+    /// A card in the v2 collapsed design's content (`Type=Session List Item (v2 - Collapsed)`: placeholder names, one master, `workers` workers, `pulls` pull requests, all in `form`), at the design's 1200.
     @MainActor
     static func collapsedDesignCardView(
         form: DashboardCardForm = .collapsed, workers: Int = 8, pulls: Int = 5, artifacts: Int = 0, listWidth: CGFloat = 1200, lit: Bool = false,
@@ -80,26 +80,21 @@ extension RenderPreview {
         )
     }
 
-    /// A list of collapsed cards as the design's `List.png` draws it: four groups (a master with 2 pull requests and no workers; 5 and 3 workers; 3 and 1; none and 2), in the
-    /// page's own list (`DashboardListView`, in its scroll view: the cards are laid out as the page lays them out), `listWidth` wide, the groups `DashboardLayout.groupGap` apart.
-    /// The cards at the indexes `switched` take the other form by themselves, and `hoveredSwitch` is the card whose chevron has the pointer over it.
+    /// The list of the v2 page (`Dashboard View (Collapsed v2)`): four groups (a master with 2 pull requests and no workers; 3 workers and 5, lit as the shown one; 1 and 3;
+    /// 2 and none, its master mid-turn), in the page's own list (`DashboardListView`, in its scroll view: the cards are laid out as the page lays them out), `listWidth` wide.
+    /// The cards at the indexes `switched` take the other form by themselves.
     @MainActor
-    static func collapsedDesignListView(
-        form: DashboardCardForm = .collapsed, switched: [Int] = [], hoveredSwitch: Int? = nil, listWidth: CGFloat = 1022
-    ) -> some View {
-        let specs: [(String, Int, Int)] = [("Refactor Skills", 0, 2), ("Clean Up Symlinks", 3, 5), ("Memory Feature", 1, 3), ("Performance Tuning", 2, 0)]
+    static func collapsedDesignListView(form: DashboardCardForm = .collapsed, switched: [Int] = [], listWidth: CGFloat = 1022) -> some View {
+        let specs: [(String, Int, Int, String)] = [("Refactor Skills", 0, 2, "done"), ("Clean Up Symlinks", 3, 5, "done"), ("Memory Feature", 1, 3, "done"), ("Performance Tuning", 2, 0, "working")]
         let page = DashboardPage(groups: specs.enumerated().map { index, spec in
-            dashboardCardGroup(workers: spec.1, pulls: spec.2, artifacts: 0, designNames: true, masterTitle: spec.0, idBase: "qm-1234567\(index)")
+            dashboardCardGroup(workers: spec.1, pulls: spec.2, artifacts: 0, designNames: true, masterTitle: spec.0, masterState: spec.3, idBase: "qm-1234567\(index)")
         })
         let navigator = DashboardNavigator()
-        navigator.update(rows: page.navRows, attachedSessionID: nil)
+        navigator.update(rows: page.navRows, attachedSessionID: page.groups[1].id)
         var forms = DashboardCardForms(listWide: form)
         switched.forEach { forms.toggle(page.groups[$0].id) }
-        return DashboardListView(
-            page: page, navigator: navigator, areaFocused: true, modalDrawn: false, listWidth: listWidth, cardForms: forms, onClick: { _, _ in },
-            hoveredSwitch: hoveredSwitch.map { page.groups[$0].id }
-        )
-        .background(AppPalette.window.swiftUI)
+        return DashboardListView(page: page, navigator: navigator, areaFocused: false, modalDrawn: false, listWidth: listWidth, cardForms: forms, onClick: { _, _ in })
+            .background(AppPalette.window.swiftUI)
     }
 
     @MainActor
@@ -131,10 +126,11 @@ extension RenderPreview {
     @MainActor
     static func dashboardCardGroup(
         workers workerCount: Int, pulls pullRequestCount: Int, artifacts artifactCount: Int, pullRequests override: [PullRequestDisplayRow]? = nil,
-        designNames: Bool = false, masterTitle: String = "Session Title", idBase: String = "qm-12345678"
+        designNames: Bool = false, masterTitle: String = "Session Title", masterState: String = "working", idBase: String = "qm-12345678"
     ) -> DashboardGroup {
         let now = Date()
         let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare sollicitudin. Aenean vehicula metus sem, sit amet vulputate ex laoreet id. Praesent mollis porta mauris non congue. Vestibulum luctus orci sit amet arcu blandit, vel consequat libero sollicitudin. Duis ultricies massa quam, vel posuere massa mollis id."
+            + (designNames ? " In nunc ex, vestibulum ac nisl in, egestas consequat arcu. Pellentesque a velit tempus, dignissim urna ut, malesuada sapien." : "")
         func pull(_ number: Int) -> PullRequestDisplayRow {
             let object: [String: Any] = [
                 "key": "example.com/owner/repo#\(number)", "host": "example.com", "owner": "owner", "repo": "repo", "number": number, "watchers": [],
@@ -149,7 +145,7 @@ extension RenderPreview {
         }
         func session(_ id: String, _ title: String, role: String, parent: String = "", state: String, agent: String, model: String, effort: String, health: Double) -> TrackerSession {
             TrackerSession(
-                id: id, title: title, repoIdentity: "/p/dotfiles", repoName: "Dotfiles", displayColor: "green", sessionClass: "wizard", agent: agent, role: role,
+                id: id, title: title, repoIdentity: "/p/dotfiles", repoName: "Dotfiles", displayColor: designNames ? "" : "green", sessionClass: "wizard", agent: agent, role: role,
                 state: state, parentID: parent, elapsedSince: state == "working" ? now.addingTimeInterval(-5400) : nil,
                 lastChatAt: now.addingTimeInterval(-(2 * 86400 + 3 * 3600 + 40 * 60)), narration: lorem,
                 lastMessage: role == "master" ? TrackerMessage(text: lorem, at: now.addingTimeInterval(-600), isFinal: true) : nil,
@@ -169,16 +165,16 @@ extension RenderPreview {
                     line("\(session.id)-1", session.id, .uncut, [WorkerChatSegment("Received status ", .muted), WorkerChatSegment("[Working]", .working)]),
                     line("\(session.id)-2", session.id, .speech, [WorkerChatSegment(String(lorem.prefix(150)), .normal)]),
                 ],
-                message: kind == .master ? lorem : "", messageIsFinal: true, messageTime: kind == .master ? "10:02" : "",
+                message: kind == .master ? lorem : "", messageIsFinal: true, messageTime: kind == .master ? (designNames ? "12:00" : "10:02") : "",
                 runtime: [session.model, session.reasoningEffort], pullRequests: pullRequests, artifacts: artifacts,
                 groupColor: DashboardGroupColor(sessionColor: session.displayColor)
             )
         }
         let master = designNames
-            ? session(idBase, masterTitle, role: "master", state: "done", agent: "claude", model: "model-model-1-2", effort: "xhigh", health: 1.0)
+            ? session(idBase, masterTitle, role: "master", state: masterState, agent: "claude", model: "model-model-1-2", effort: "xhigh", health: 1.0)
             : session(idBase, "Clean Up Symlinks", role: "master", state: "done", agent: "claude", model: "claude-opus-5-5", effort: "high", health: 1.0)
         let workerSpecs: [(String, String, String, String, String, Double, String)] = designNames
-            ? (1...8).map { ("worker-title", "claude", "model-model-1-2", "xhigh", "working", 1.0, "w\($0)") }
+            ? (1...8).map { ("worker-title-of-the-task", "claude", "model-model-1-2", "xhigh", "working", 1.0, "w\($0)") }
             : [
                 ("folder-fix", "claude", "claude-sonnet-5-5", "xhigh", "working", 0.55, "w1"),
                 ("symlink-res-a", "codex", "gpt-5-6-sol", "xhigh", "done", 0.7, "w2"),
@@ -192,7 +188,7 @@ extension RenderPreview {
             )
         }
         return DashboardGroup(
-            projectName: "Dotfiles", master: row(master, .master, pullRequests: masterPulls, artifacts: previewArtifacts(artifactCount)), workers: workers
+            projectName: designNames ? "Project" : "Dotfiles", master: row(master, .master, pullRequests: masterPulls, artifacts: previewArtifacts(artifactCount)), workers: workers
         )
     }
 

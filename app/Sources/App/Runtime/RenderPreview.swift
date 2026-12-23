@@ -44,9 +44,9 @@ enum RenderPreview {
             return true
         }
 
-        // The collapsed Battle Report card (`DashboardCardForm.collapsed`) with the design's content, at the design's 1200, and the same card expanded, with the marks asked for.
-        // RENDER_ONLY=collapsed-card, RENDER_SCALE=1 (the design's PNGs are 1x).
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("collapsed-card") == true {
+        // The collapsed Battle Report card (`DashboardCardForm.collapsed`) with the v2 design's content, at the design's 1200, with the marks asked for; the same card expanded;
+        // and the v2 page's list. RENDER_SCALE=1 (the design's PNGs are 1x); RENDER_ONLY takes each file stem, `collapsed-card` among them.
+        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("collapsed-") == true {
             let size = CGSize(width: 1200, height: 1)
             render(collapsedDesignCardView(), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card.png")
             render(collapsedDesignCardView(form: .expanded), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-expanded.png")
@@ -56,22 +56,23 @@ enum RenderPreview {
             render(collapsedDesignCardView(cursor: "qm-12345678"), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-cursor-master.png")
             render(collapsedDesignCardView(hovered: "qm-12345678"), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-hovered-master.png")
             render(collapsedDesignCardView(artifacts: 6), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-artifacts.png")
-            render(collapsedDesignCardView(workers: 0, pulls: 2), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-no-workers.png")
-            render(collapsedDesignCardView(workers: 3, pulls: 0), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-no-column.png")
-            render(collapsedDesignCardView(content: []), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-content-hidden.png")
-            render(collapsedDesignListView(), size: CGSize(width: 1022, height: 800), to: "\(outputDir)/collapsed-list.png")
-            render(collapsedDesignListView(form: .expanded), size: CGSize(width: 1022, height: 800), to: "\(outputDir)/collapsed-list-expanded.png")
-            // One card switched by itself (the second), its chevron at rest and under the pointer, in an expanded list and in a collapsed one.
-            for (form, name) in [(DashboardCardForm.expanded, "one-collapsed"), (.collapsed, "one-expanded")] {
-                for hovered in [nil, 1] {
-                    render(
-                        collapsedDesignListView(form: form, switched: [1], hoveredSwitch: hovered), size: CGSize(width: 1022, height: 800),
-                        to: "\(outputDir)/collapsed-card-list-\(name)\(hovered == nil ? "" : "-hovered").png"
-                    )
-                }
+            for (workers, pulls) in [(0, 0), (0, 2), (1, 3), (2, 5), (3, 0)] {
+                render(collapsedDesignCardView(workers: workers, pulls: pulls), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-w\(workers)-p\(pulls).png")
             }
-            let narrow = CGSize(width: 700, height: 1)
-            render(collapsedDesignCardView(listWidth: 700), size: narrow, autoHeight: true, to: "\(outputDir)/collapsed-card-narrow.png")
+            render(collapsedDesignCardView(content: []), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-content-hidden.png")
+            let page = CGSize(width: 1022, height: 900)
+            render(collapsedDesignListView(), size: page, to: "\(outputDir)/collapsed-list.png")
+            render(collapsedDesignListView(form: .expanded), size: page, to: "\(outputDir)/collapsed-list-expanded.png")
+            // One card switched by itself (the second), in an expanded list and in a collapsed one.
+            render(collapsedDesignListView(form: .expanded, switched: [1]), size: page, to: "\(outputDir)/collapsed-list-one-collapsed.png")
+            render(collapsedDesignListView(switched: [1]), size: page, to: "\(outputDir)/collapsed-list-one-expanded.png")
+            // Narrow lists: without the right column (the master's chips stand in), and too narrow for the bubble beside the block.
+            for width in [700.0, 500.0] {
+                render(
+                    collapsedDesignCardView(listWidth: width), size: CGSize(width: width, height: 1), autoHeight: true,
+                    to: "\(outputDir)/collapsed-card-narrow-\(Int(width)).png"
+                )
+            }
             return true
         }
         // The group card in each of the design `List Item`'s states, a narrow list, and the master's and a worker's marks.

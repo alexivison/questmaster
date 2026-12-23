@@ -100,19 +100,30 @@ struct DashboardChatEntryView: View, Equatable {
 }
 
 extension View {
-    /// The chat's bubble around a view: the bubble's padding, the role's fill and shape (`DashboardChatDesign`), and an outline in `outline` along
-    /// the same shape (the user's receipt colour) when one is given. It is as wide as its content; the entry puts it at its side, and
-    /// `chatBubbleMargin` stands between its outer edge and that side of the content (the user's right, the agent's left).
-    func chatBubble(role: ConversationRole, outline: Color? = nil) -> some View {
-        padding(DashboardLayout.chatBubblePadding)
-            .background(DashboardChatDesign.bubbleShape(for: role).fill(DashboardChatDesign.bubbleFill(for: role)))
+    /// A bubble around a view: the chat bubble's padding and radius, `fill`, square at `squareCorner` (the one nearest whoever is speaking), and an outline in `outline`
+    /// along the same shape when one is given. It is as wide as its content. The pane's chat and a collapsed card's master message are both this.
+    func bubble(fill: Color, squareCorner: DashboardBubbleCorner, outline: Color? = nil) -> some View {
+        let shape = DashboardChatDesign.bubbleShape(squareCorner: squareCorner)
+        return padding(DashboardLayout.chatBubblePadding)
+            .background(shape.fill(fill))
             .overlay {
                 if let outline {
-                    DashboardChatDesign.bubbleShape(for: role).strokeBorder(outline, lineWidth: Token.Size.divider)
+                    shape.strokeBorder(outline, lineWidth: Token.Size.divider)
                 }
             }
+    }
+
+    /// The chat's bubble: the role's fill, its corner nearest the avatar square, and an outline (the user's receipt colour) when one is given. The entry puts it at its
+    /// side, and `chatBubbleMargin` stands between its outer edge and that side of the content (the user's right, the agent's left).
+    func chatBubble(role: ConversationRole, outline: Color? = nil) -> some View {
+        bubble(fill: DashboardChatDesign.bubbleFill(for: role), squareCorner: role == .user ? .bottomTrailing : .bottomLeading, outline: outline)
             .padding(role == .user ? .trailing : .leading, DashboardLayout.chatBubbleMargin)
     }
+}
+
+/// The corner of a bubble that is square: under the pane's chat bubbles, over their avatar; at the top left of a collapsed card's, beside its master.
+enum DashboardBubbleCorner {
+    case topLeading, bottomLeading, bottomTrailing
 }
 
 /// The user's avatar: the Questmaster Q on the pane's own colour with the soft hairline ring the agent's portrait has.
@@ -178,13 +189,13 @@ enum DashboardChatDesign {
         (role == .user ? AppPalette.well : AppPalette.item).swiftUI
     }
 
-    /// Rounded at every corner but the one nearest the avatar under the bubble, which is square: the user's bottom right, the agent's bottom left.
-    static func bubbleShape(for role: ConversationRole) -> UnevenRoundedRectangle {
+    /// Rounded at every corner but `squareCorner`.
+    static func bubbleShape(squareCorner: DashboardBubbleCorner) -> UnevenRoundedRectangle {
         let radius = DashboardLayout.chatBubbleRadius
         return UnevenRoundedRectangle(
-            topLeadingRadius: radius,
-            bottomLeadingRadius: role == .agent ? 0 : radius,
-            bottomTrailingRadius: role == .user ? 0 : radius,
+            topLeadingRadius: squareCorner == .topLeading ? 0 : radius,
+            bottomLeadingRadius: squareCorner == .bottomLeading ? 0 : radius,
+            bottomTrailingRadius: squareCorner == .bottomTrailing ? 0 : radius,
             topTrailingRadius: radius,
             style: .continuous
         )

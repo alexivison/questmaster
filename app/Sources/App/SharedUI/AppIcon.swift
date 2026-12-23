@@ -51,8 +51,6 @@ enum AppIcon: String, CaseIterable {
     case rowMoveDown = "row-move-down"
     /// A project row's trailing mark: its page opens from the row.
     case rowOpenChevron = "row-open-chevron"
-    /// The open chevron turned down: a Battle Report card that is expanded (a collapsed one's is `rowOpenChevron`).
-    case rowExpandedChevron = "row-expanded-chevron"
     // The dock's top bars.
     case dockFilterFunnel = "dock-filter-funnel"
     case dockCloseCross = "dock-close-cross"
@@ -77,10 +75,10 @@ enum AppIcon: String, CaseIterable {
     case emptyIdleMoon = "empty-idle-moon"
     case emptyNoMatchShrug = "empty-no-match-shrug"
 
-    /// The glyphs with no filled drawing: the dock's close, back and refresh, the Projects page's six, the expanded card's chevron and the viewer's shield.
+    /// The glyphs with no filled drawing: the dock's close, back and refresh, the Projects page's six and the viewer's shield.
     private static let lineOnly: Set<AppIcon> = [
         .dockCloseCross, .dockBackArrow, .dockRefreshCycle,
-        .settingsArrangeArrows, .settingsSaveCheck, .settingsAddPlus, .rowMoveUp, .rowMoveDown, .rowOpenChevron, .rowExpandedChevron,
+        .settingsArrangeArrows, .settingsSaveCheck, .settingsAddPlus, .rowMoveUp, .rowMoveDown, .rowOpenChevron,
         .artifactBlockedShield,
     ]
     private static let bundle = AppSymbolStyle.resourceBundle()

@@ -1,22 +1,23 @@
 import Foundation
 import QuestmasterCore
 
-/// The Battle Report's collapsed card (decided 2026-12-21, the user's design `Collapsed Dashboard List Item`): one list-wide form (`DashboardCardForm`) kept across launches, and the cards switched by themselves (`DashboardCardForms`, decided 2026-12-23),
-/// the layout it asks of `DashboardGroupColumns` (the right column beside the master's message, the workers alone under it) and the geometry of the workers' items
-/// (`DashboardCollapsedItems`), whose numbers are measured on the design's SVG.
+/// The Battle Report's collapsed card (decided 2026-12-21; the v2 design, 2026-12-23): one list-wide form (`DashboardCardForm`) kept across launches, and the cards switched by themselves (`DashboardCardForms`, decided 2026-12-23),
+/// the layout it asks of `DashboardGroupColumns` (the workers as items and the right column beside them) and the geometry of the master's block and bubble
+/// (`DashboardCollapsedMaster`) and the workers' items (`DashboardCollapsedItems`), whose numbers are measured on the v2 design's SVG.
 struct DashboardCollapsedCardTests {
     static func run() {
         theFormIsOneSwitchWithItsTooltipAndMessageLimit()
         thePreferenceKeepsTheFormAndDefaultsToExpanded()
         theStoreSwitchesAndSaves()
         expandedIsTheLayoutThatWasThere()
-        theColumnStandsBesideTheMasterWhateverTheWorkers()
-        theWorkersTakeTheWholeWidthUnderTheMaster()
-        theMasterKeepsTheColumnsRoomWhenItIsEmpty()
+        theColumnStandsBesideTheWorkersOrTheirRoom()
+        noRoomIsKeptForTheColumn()
         aNarrowListDropsTheColumnButKeepsTheItems()
         hiddenContentCountsAsNoneInACollapsedCard()
         theItemsMatchTheDesignsMeasures()
-        theItemsFlowAndWrap()
+        theItemsStandInThreeColumnsWhileTheColumnKeepsItsFloor()
+        theMastersBlockMatchesTheDesign()
+        theBubbleGoesUnderTheBlockWhenNarrow()
         theHeightSignatureFollowsTheForm()
         aCardTakesItsOwnChoiceElseTheListsForm()
         theListWideSwitchClearsTheCardsChoices()
@@ -42,7 +43,7 @@ struct DashboardCollapsedCardTests {
         expect(!DashboardCardForm.expanded.isCollapsed && DashboardCardForm.collapsed.isCollapsed, "collapsed is the one that says so")
         expect(DashboardCardForm.expanded.switchTitle == "Collapse cards" && DashboardCardForm.collapsed.switchTitle == "Expand cards", "the tooltip says what a click does")
         expect(DashboardCardForm.expanded.masterLineLimit == DashboardModel.masterLineLimit, "an expanded master keeps its message's lines")
-        expect(DashboardCardForm.collapsed.masterLineLimit == 6, "a collapsed master's message takes six lines, as the design draws on every card")
+        expect(DashboardCardForm.collapsed.masterLineLimit == 5, "a collapsed master's message takes five lines, as the design's bubbles do")
         expect(DashboardCardForm.iconName == "view-card-collapse", "the switch's icon")
     }
 
@@ -81,55 +82,38 @@ struct DashboardCollapsedCardTests {
             for shown in [true, false] {
                 let old = DashboardGroupColumns(workerCount: workers, pullRequestCount: pulls, artifactCount: artifacts, columnShown: shown)
                 expect(old == columns(workers, pulls, artifacts, shown: shown, form: .expanded), "the expanded form changes nothing for \(workers), \(pulls), \(artifacts), column shown \(shown)")
-                expect(!old.rightBesideMaster, "an expanded card's column is under the master, never beside its message")
             }
         }
     }
 
-    /// The design: the column (pull requests, then artifacts) stands beside the master's message, with or without workers, and the artifacts are lines, never the grid.
-    private static func theColumnStandsBesideTheMasterWhateverTheWorkers() {
+    /// The design: the column (pull requests, then artifacts) stands beside the workers, at the same place with none, and the artifacts are lines, never the grid.
+    private static func theColumnStandsBesideTheWorkersOrTheirRoom() {
         for workers in [0, 1, 8] {
             let c = columns(workers, 5, 3)
-            expect(c.rightPullRequests && c.rightArtifacts && c.rightBesideMaster, "\(workers) workers: the pull requests and the artifacts stand in the column beside the master's message")
+            expect(c.rightPullRequests && c.rightArtifacts && c.hasRight && c.hasLower, "\(workers) workers: the pull requests and the artifacts stand in the column under the master")
+            expect(c.left == (workers == 0 ? .nothing : .workers), "\(workers) workers: only workers stand at the left")
             expect(c.artifactLayout == .column && c.artifactGridColumns == 0 && c.shownArtifacts == 3 && c.hiddenArtifacts == 0, "\(workers) workers: the artifacts are lines of the column")
         }
         let many = columns(0, 5, 9)
         expect(many.artifactLayout == .column && many.shownArtifacts == 3 && many.hiddenArtifacts == 6 && many.artifactCells == 4, "no workers, nine artifacts: three and a +6, as the column beside workers is")
-        expect(columns(0, 0, 4).rightBesideMaster && !columns(0, 0, 4).rightPullRequests, "artifacts alone make a column too")
+        expect(columns(0, 0, 4).hasRight && !columns(0, 0, 4).rightPullRequests, "artifacts alone make a column too")
         expect(columns(8, 5, 0).rightPullRequests && !columns(8, 5, 0).rightArtifacts, "pull requests alone make a column too")
-        expect(!columns(8, 0, 0).hasRight && !columns(8, 0, 0).rightBesideMaster, "nothing to list: no column")
+        expect(!columns(8, 0, 0).hasRight && columns(8, 0, 0).hasLower, "nothing to list: no column, the workers alone")
+        expect(!columns(0, 0, 0).hasLower, "nothing to list and no workers: the card is its master's row")
     }
 
-    /// The workers are the only thing under the master: no room is kept for a column beside them.
-    private static func theWorkersTakeTheWholeWidthUnderTheMaster() {
-        let withColumn = columns(8, 5, 3)
-        expect(withColumn.left == .workers && withColumn.hasLower, "workers stand under the master")
-        expect(!withColumn.hasColumnRoom && !withColumn.reservesColumnRoom, "and take the card's width: the column stands beside the message, not beside them")
-        let noColumn = columns(3, 0, 0)
-        expect(noColumn.left == .workers && !noColumn.hasColumnRoom && !noColumn.reservesColumnRoom, "with nothing for the column the workers keep no room empty either (an expanded card does)")
+    /// The master's message takes the card's width, so nothing is kept empty for a column the group has nothing for (an expanded card keeps it beside its workers).
+    private static func noRoomIsKeptForTheColumn() {
+        for (pulls, artifacts) in [(0, 0), (5, 3)] {
+            let c = columns(8, pulls, artifacts)
+            expect(!c.hasColumnRoom && !c.reservesColumnRoom, "\(pulls) pull requests, \(artifacts) artifacts: a collapsed card reserves nothing")
+        }
         expect(columns(3, 0, 0, form: .expanded).reservesColumnRoom, "the expanded card still does")
-        for (pulls, artifacts) in [(0, 0), (2, 0), (5, 5), (0, 9)] {
-            let alone = columns(0, pulls, artifacts)
-            expect(!alone.hasLower && alone.left == .nothing, "no workers, \(pulls) pull requests, \(artifacts) artifacts: nothing stands under the master, the card is its row")
-        }
-    }
-
-    /// The design wraps the master's message at one width on every card: a wide list keeps the column's room beside it when the group has nothing for the column.
-    private static func theMasterKeepsTheColumnsRoomWhenItIsEmpty() {
-        for workers in [0, 3] {
-            let empty = columns(workers, 0, 0)
-            expect(empty.masterReservesColumnRoom && empty.hasMasterColumnRoom && !empty.rightBesideMaster && !empty.hasRight, "\(workers) workers and nothing for the column: its room stays empty beside the message")
-            expect(columns(workers, 2, 0).hasMasterColumnRoom && !columns(workers, 2, 0).masterReservesColumnRoom, "\(workers) workers and a pull request: the column stands there, nothing is only reserved")
-            expect(!columns(workers, 0, 0, shown: false).hasMasterColumnRoom, "a narrow list has no column and keeps no room")
-            expect(!columns(workers, 5, 5, content: []).hasMasterColumnRoom, "with both kinds hidden the message takes the width")
-            expect(columns(workers, 5, 5, content: [.artifacts]).hasMasterColumnRoom && columns(workers, 0, 0, content: [.artifacts]).masterReservesColumnRoom, "one kind shown keeps the room")
-            expect(!columns(workers, 0, 0, form: .expanded).masterReservesColumnRoom, "an expanded card keeps none beside its master")
-        }
     }
 
     private static func aNarrowListDropsTheColumnButKeepsTheItems() {
         let narrow = columns(8, 5, 5, shown: false)
-        expect(!narrow.hasRight && !narrow.rightBesideMaster && narrow.shownArtifacts == 0, "a narrow list has no column and lists no artifacts")
+        expect(!narrow.hasRight && narrow.shownArtifacts == 0, "a narrow list has no column and lists no artifacts")
         expect(narrow.left == .workers && narrow.hasLower, "the workers still stand, as items")
         expect(narrow.showsPullRequestChips, "and the chips stand in for the pull requests")
         expect(!columns(0, 5, 5, shown: false).hasLower, "no workers in a narrow list: the master's row alone")
@@ -137,37 +121,49 @@ struct DashboardCollapsedCardTests {
 
     private static func hiddenContentCountsAsNoneInACollapsedCard() {
         let noPulls = columns(8, 5, 3, content: [.artifacts])
-        expect(!noPulls.rightPullRequests && noPulls.rightArtifacts && noPulls.rightBesideMaster, "pull requests hidden: the artifacts stand alone beside the message")
+        expect(!noPulls.rightPullRequests && noPulls.rightArtifacts, "pull requests hidden: the artifacts stand alone in the column")
         let neither = columns(8, 5, 3, content: [])
-        expect(!neither.hasRight && !neither.rightBesideMaster && neither.left == .workers && !neither.hasColumnRoom, "both hidden: the master's row and the items, no column")
+        expect(!neither.hasRight && neither.left == .workers && !neither.hasColumnRoom, "both hidden: the master's row and the items, no column")
     }
 
-    /// Measured on the design's SVG (1200 wide): the portrait is 40, the frame 5 round it (50 high, pitch 50), the text column starts 5 after the portrait and is 144.83 wide
-    /// (the model, the dot and the effort at 11pt: 15 + 5 characters of 6.6, and the dot with 5 each side), the frames 209.83 apart: 5 to a row.
+    /// Measured on the v2 design's SVG (1200 wide): the portrait is 40, the frame 5 round it (50 high, pitch 50) and 10 from the card's edge, the text column starts 5 after the
+    /// portrait and is 155 wide (the health bar), the frames 210 apart in three columns, and the pull request lines' boxes start at 650.
     private static func theItemsMatchTheDesignsMeasures() {
         typealias I = DashboardCollapsedItems
-        expect(I.portrait == 40 && I.padding == 5 && I.portraitToText == 5 && I.gap == 10, "the portrait, the padding, the gap to the text and the gap between items")
-        let runtime = I.runtimeWidth(partWidths: [15 * 6.6, 5 * 6.6])
-        expect(abs(runtime - 144.8) < 0.05, "model-model-1-2 • xhigh is the design's 144.8, got \(runtime)")
-        expect(I.runtimeWidth(partWidths: [99]) == 99 && I.runtimeWidth(partWidths: []) == 0, "a lone part has no dot")
-        expect(I.textWidth(widestRuntime: runtime) == 145, "the column is the floor when the line is shorter, which the design's is, rounded")
-        expect(I.textWidth(widestRuntime: 100) == 145 && I.textWidth(widestRuntime: 170) == 170 && I.textWidth(widestRuntime: 500) == 200, "the floor, the widest line, and the ceiling")
-        expect(I.itemWidth(textWidth: 145) == 200, "a frame is 200 wide: padding, portrait, gap, text, padding (the design's 199.83)")
-        expect(I.itemWidth(textWidth: 145) + I.gap == 210, "and the frames are 210 apart (the design's 209.83)")
-        expect(I.areaWidth(listWidth: 1200) == 1190, "the frames flow across the card's width less the inset each side")
+        expect(I.portrait == 40 && I.padding == 5 && I.portraitToText == 5 && I.inset == 10, "the portrait, the padding, the gap to the text and the inset")
+        expect(I.textWidth == 155 && I.titleToTime == 10 && I.dotGap == 5, "the text column is the design's health bar")
+        expect(I.itemWidth == 210, "a frame is 210 wide whatever it says, the design's pitch: padding, portrait, gap, text, padding")
+        expect(I.sideColumnX(columns: 3) == 650, "the right column starts 10 after the three frames, at the design's 650")
+        expect(I.sideColumnWidth(listWidth: 1200, columns: 3) == 540, "and runs to the card's padding, at 1190")
+        expect(I.sideColumnX(columns: 2) == 440, "and follows the columns")
     }
 
-    private static func theItemsFlowAndWrap() {
+    private static func theItemsStandInThreeColumnsWhileTheColumnKeepsItsFloor() {
         typealias I = DashboardCollapsedItems
-        let width = I.itemWidth(textWidth: 145)
-        expect(I.columns(areaWidth: I.areaWidth(listWidth: 1200), itemWidth: width) == 5, "five to a row at the design's 1200")
-        expect(I.columns(areaWidth: I.areaWidth(listWidth: 1122), itemWidth: width) == 5, "and at the 1122 list")
-        expect(I.columns(areaWidth: I.areaWidth(listWidth: 1002), itemWidth: width) == 4, "four at 1002")
-        expect(I.columns(areaWidth: I.areaWidth(listWidth: 700), itemWidth: width) == 3, "three at 700")
-        expect(I.columns(areaWidth: 1040, itemWidth: width) == 5 && I.columns(areaWidth: 1039, itemWidth: width) == 4, "a row takes a frame only while its gap and frame fit: five frames and four gaps are 1040")
-        expect(I.columns(areaWidth: 100, itemWidth: width) == 1, "a card narrower than a frame still draws one to a row")
-        expect(I.rows(count: 8, columns: 5) == [[0, 1, 2, 3, 4], [5, 6, 7]], "eight workers are two rows, filled row by row, as the design's")
-        expect(I.rows(count: 3, columns: 5) == [[0, 1, 2]] && I.rows(count: 0, columns: 5).isEmpty, "fewer fill one row, none draw none")
+        expect(I.maxColumns == 3 && I.sideColumnFloor == 300, "three columns, and the right column's floor")
+        func beside(_ list: Double) -> Int { I.columns(listWidth: list, besideColumn: true) }
+        func alone(_ list: Double) -> Int { I.columns(listWidth: list, besideColumn: false) }
+        expect(beside(2000) == 3 && beside(1200) == 3 && beside(1002) == 3, "three at the design's width and the page's")
+        expect(beside(960) == 3 && beside(959) == 2, "the third frame only while the column keeps 300")
+        expect(beside(DashboardPageGeometry.groupColumnMinListWidth) == 2, "two at the narrowest list with the column")
+        expect(alone(650) == 3 && alone(649) == 2 && alone(440) == 2 && alone(439) == 1, "with no column the frames take the card less its inset each side")
+        expect(alone(100) == 1, "a card narrower than a frame still draws one to a row")
+        expect(I.rows(count: 8, columns: 3) == [[0, 1, 2], [3, 4, 5], [6, 7]], "eight workers are three rows, filled row by row, as the design's")
+        expect(I.rows(count: 1, columns: 3) == [[0]] && I.rows(count: 0, columns: 3).isEmpty, "one fills one, none draw none")
+    }
+
+    /// The design: a 50 portrait, 10 to a text column as wide as its health bar (190), the bubble 10 after the block, at 270 in the card.
+    private static func theMastersBlockMatchesTheDesign() {
+        typealias M = DashboardCollapsedMaster
+        expect(M.portrait == 50 && M.portraitToText == 10 && M.textWidth == 190 && M.blockWidth == 250 && M.bubbleGap == 10, "the block and its gap to the bubble")
+        expect(10 + M.blockWidth + M.bubbleGap == 270, "the bubble's left edge is the design's 270")
+    }
+
+    private static func theBubbleGoesUnderTheBlockWhenNarrow() {
+        typealias M = DashboardCollapsedMaster
+        expect(M.bubbleMinWidth == 300, "the bubble's floor")
+        expect(M.bubbleBesideBlock(listWidth: 1200) && M.bubbleBesideBlock(listWidth: 805), "beside at the design's width and the narrowest list with the column")
+        expect(M.bubbleBesideBlock(listWidth: 580) && !M.bubbleBesideBlock(listWidth: 579), "beside while the card leaves it 300: 580 less 280")
     }
 
     private static func theHeightSignatureFollowsTheForm() {
@@ -213,7 +209,6 @@ struct DashboardCollapsedCardTests {
             forms.toggle("m1")
             expect(forms == DashboardCardForms(listWide: form), "\(form): switched back it is a card with no choice")
         }
-        expect(DashboardCardForm.expanded.cardSwitchTitle == "Collapse card" && DashboardCardForm.collapsed.cardSwitchTitle == "Expand card", "the chevron's tooltip says what a click does")
     }
 
     private static func theListWideSwitchClearsTheCardsChoices() {
@@ -255,7 +250,7 @@ struct DashboardCollapsedCardTests {
         _ = store.handle(key("c"))
         expect(intents == [.revealGroup(first: "m1", last: "w2")], "the key brings the whole card into view, got \(intents)")
         store.toggleCardForm(of: "m2")
-        expect(intents.count == 1, "a click on a chevron scrolls nothing: the card is under the pointer")
+        expect(intents.count == 1, "switching a card without the key scrolls nothing")
     }
 
     private static func theKeyDoesNothingFromTheSidebarOrThePane() {

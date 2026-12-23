@@ -57,6 +57,7 @@ struct DashboardItemSection: View {
 /// request in the browser); they are no stops of the cursor and carry no owner mark.
 struct DashboardPullRequestColumnView: View {
     let column: DashboardPullRequestColumn
+    let width: CGFloat
     let onOpen: (URL) -> Void
 
     var body: some View {
@@ -66,7 +67,7 @@ struct DashboardPullRequestColumnView: View {
                     .transition(.opacity)
             }
         }
-        .frame(width: DashboardLayout.groupColumnWidth, alignment: .topLeading)
+        .frame(width: width, alignment: .topLeading)
     }
 }
 
@@ -194,10 +195,11 @@ struct DashboardRuntimeLine: View {
     }
 }
 
-/// A collapsed card's item's `model • effort` line (the design's): the parts in the meta grey at 11pt with the header's small diamond between them, `itemDotGap` each side. The model gives way
-/// first when the column is short: it is cut at its tail, and the effort stays whole.
+/// A collapsed card's `model • effort` line (the design's): the parts in the meta grey, 11pt in a worker's item and 12pt in the master's block, with the header's small diamond
+/// between them, `itemDotGap` each side. The model gives way first when the column is short: it is cut at its tail, and the effort stays whole.
 struct DashboardItemRuntimeLine: View {
     let parts: [String]
+    var font = AppFonts.dashboardChat
 
     var body: some View {
         HStack(spacing: DashboardLayout.itemDotGap) {
@@ -212,7 +214,7 @@ struct DashboardItemRuntimeLine: View {
                     .layoutPriority(index > 0 ? 1 : 0)
             }
         }
-        .font(AppFonts.dashboardChat.swiftUI)
+        .font(font.swiftUI)
         .foregroundStyle(AppPalette.textMeta.swiftUI)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(parts.joined(separator: ", "))

@@ -57,7 +57,7 @@ public final class DashboardStore {
     /// Log's Full transcript. The cards, their height signature and the narrow list's chips follow it; the pane does not.
     public private(set) var cardContent: Set<DashboardCardContent>
     /// The form each of the list's cards takes, expanded or collapsed: the list-wide one (the summary bar's switch), kept across launches (`saveCardForm`), and the cards switched
-    /// by themselves (`c`, the chevron in a master's header), kept for the app's run. The cards and their height signature follow it; the pane does not.
+    /// by themselves (`c`), kept for the app's run. The cards and their height signature follow it; the pane does not.
     public private(set) var cardForms: DashboardCardForms
     /// The list-wide form, which the summary bar's switch shows.
     public var cardForm: DashboardCardForm { cardForms.listWide }
