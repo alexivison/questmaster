@@ -315,7 +315,7 @@ struct DashboardPaneCursorTests {
         expect(nav.area == .detail, "⇧⌘L from the pane stays")
         let esc = key(nil, keyCode: 53)
         expect(nav.handle(esc) == .none && nav.area == .sessions && nav.cursorID == "m", "Esc in the pane returns the keys to the list, not out of the page")
-        expect(nav.handle(esc) == .leave, "Esc on the list leaves the page")
+        expect(nav.handle(esc) == .cancel && nav.area == .sessions, "Esc on the list is the store's cancel, which stays on the page")
         _ = nav.handle(key("a"))
         nav.moveArea(.left)
         expect(nav.area == .sessions, "⇧⌘H from the pane still returns to the list")

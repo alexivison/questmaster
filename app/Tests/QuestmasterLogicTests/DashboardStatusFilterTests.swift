@@ -160,7 +160,7 @@ struct DashboardStatusFilterTests {
         _ = store.clickSidebar(.status(.done), count: 1)
         store.toggleProjectFilter("a")
         expect(store.handle(key(nil, keyCode: 53)) == .none && store.statusFilter.isEmpty && store.projectFilter.isEmpty, "Esc with the keys on the sidebar clears both filters and stays on the page")
-        expect(store.handle(key(nil, keyCode: 53)) == .leave, "and the next Esc leaves the page")
+        expect(store.handle(key(nil, keyCode: 53)) == .none && store.navigator.area == .sidebar, "and the next Esc does nothing: Esc never leaves the page")
         store.toggleStatusFilter(.idle)
         store.navigator.focus(.sidebar)
         expect(store.handle(key(nil, keyCode: 53)) == .none && store.statusFilter.isEmpty, "a status filter alone is cleared by Esc as well")

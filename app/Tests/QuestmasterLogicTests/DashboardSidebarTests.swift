@@ -208,7 +208,7 @@ struct DashboardSidebarTests {
         expect(nav.sidebarCursor == .project("a"), "the down arrow is j")
         expect(nav.cursorID == "m1" && nav.area == .sidebar, "the list's cursor does not move")
         expect(nav.handle(key("x")) == .none && nav.handle(key("i")) == .none && nav.area == .sidebar, "any other key is taken and does nothing, i included: there is no session to write to")
-        expect(nav.handle(key(nil, keyCode: 53)) == .leave, "Esc leaves the page")
+        expect(nav.handle(key(nil, keyCode: 53)) == .cancel && nav.area == .sidebar, "Esc is the store's cancel, and the keys stay on the sidebar")
     }
 
     @Test static func spaceTogglesAProjectAndReturnJumpsToAnAttentionMaster() {
@@ -380,7 +380,7 @@ struct DashboardSidebarTests {
         _ = store.handle(key("j"))
         expect(store.handle(key(" ")) == .none && store.projectFilter == ["a", "b"], "Space on another project adds it")
         expect(store.handle(key(nil, keyCode: 53)) == .none && store.projectFilter.isEmpty, "Esc with the keys on the sidebar clears the whole set and stays on the page")
-        expect(store.handle(key(nil, keyCode: 53)) == .leave, "with none set, Esc leaves the page")
+        expect(store.handle(key(nil, keyCode: 53)) == .none && store.navigator.area == .sidebar, "with none set, Esc does nothing: it never leaves the page")
         expect(store.clickSidebar(.project("b"), count: 1) == .none && store.projectFilter == ["b"], "a click on a project filters too")
         expect(store.clickSidebar(.project("a"), count: 1) == .none && store.projectFilter == ["a", "b"], "and another click adds a project")
         expect(store.clickSidebar(.project("b"), count: 1) == .none && store.projectFilter == ["a"], "clicking an active one takes it out")

@@ -8,7 +8,7 @@ import Foundation
 ///     detail ── toggleArtifacts ──▶ artifacts (list, or the viewer it left)
 ///     artifacts ── toggleArtifacts ──▶ detail
 ///     any ── openViewer(id) ──▶ artifacts, viewer(id)   (a click on the pane's Artifacts section)
-///     viewer ── stepBack ──▶ list ── stepBack ──▶ detail ── stepBack ──▶ not taken (Esc then leaves the page)
+///     viewer ── stepBack ──▶ list ── stepBack ──▶ detail ── stepBack ──▶ not taken (Esc then returns the keys to the list)
 public struct DashboardColumn: Equatable, Sendable {
     public enum Panel: Equatable, Sendable {
         case detail

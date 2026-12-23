@@ -430,7 +430,7 @@ struct DashboardTests {
         expect(nav.handle(key(nil, keyCode: 36)) == .jump("w1"), "Return jumps to the cursor row")
         expect(nav.handle(key(nil, keyCode: 76)) == .jump("w1"), "and so does the keypad's Enter")
         expect(nav.handle(key("x")) == .none && nav.cursorID == "w1", "any other key is taken and does nothing")
-        expect(nav.handle(key(nil, keyCode: 53)) == .leave, "Esc leaves the page")
+        expect(nav.handle(key(nil, keyCode: 53)) == .cancel && nav.area == .sessions, "Esc is the store's cancel: the keys stay on the list")
         expect(nav.handle(key("/")) == .none && nav.area == .sessions, "/ is no key of the page: there is no filter to go to")
         let empty = navigator([])
         expect(empty.handle(key(nil, keyCode: 36)) == .none && empty.handle(key("j")) == .none, "an empty page has nothing to move or jump to")
@@ -1005,8 +1005,8 @@ struct DashboardTests {
         expect(store.handle(key("f")) == .none && !store.filterMenu.isOpen, "and closes it again")
         expect(store.navigator.cursorID == "m", "the cursor stays where it was")
         _ = store.handle(key("f"))
-        expect(store.handle(key(nil, keyCode: 53)) == .none && !store.filterMenu.isOpen, "Esc closes an open menu before it leaves the page")
-        expect(store.handle(key(nil, keyCode: 53)) == .leave, "and leaves once it is closed")
+        expect(store.handle(key(nil, keyCode: 53)) == .none && !store.filterMenu.isOpen, "Esc closes an open menu")
+        expect(store.handle(key(nil, keyCode: 53)) == .none && !store.filterMenu.isOpen, "and once it is closed Esc does nothing: it never leaves the page")
         _ = store.sync(repos: group(masters: ["m", "n"], workers: []), isVisible: true)
         _ = store.handle(key("f"))
         expect(store.handle(key("j")) == .none && store.filterMenu.cursor == 1, "j moves the open menu's cursor")
@@ -1197,7 +1197,7 @@ struct DashboardTests {
             expect(nav.composeKey(key(letter)) == .type && nav.area == .compose, "\(letter) types in the field")
         }
         expect(nav.composeKey(key(nil, keyCode: 53)) == .leave && nav.area == .sessions, "Esc leaves the field, not the page")
-        expect(nav.handle(key(nil, keyCode: 53)) == .leave, "and the next Esc leaves the page")
+        expect(nav.handle(key(nil, keyCode: 53)) == .cancel && nav.area == .sessions, "and the next Esc is the store's cancel, which stays on the page")
 
         let store = DashboardStore(calendar: tokyo)
         _ = store.sync(repos: group(masters: ["m"], workers: ["w1"]), isVisible: true)

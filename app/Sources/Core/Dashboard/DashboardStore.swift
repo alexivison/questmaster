@@ -291,13 +291,14 @@ public final class DashboardStore {
             // The card grows or shrinks round the cursor's row, which may leave the viewport with it.
             navigator.revealCursorGroup()
             return .none
-        case .leave where filterMenu.isOpen || viewMenu.isOpen:
-            closeFilterMenu()
-            closeViewMenu()
-            return .none
-        case .leave where navigator.area == .sidebar && (!projectFilter.isEmpty || !statusFilter.isEmpty):
-            // Esc with the keys on the sidebar clears both filters before it would leave the page.
-            clearFilters()
+        case .cancel:
+            // Esc closes an open menu, or with the keys on the sidebar clears both filters; it never leaves the page.
+            if filterMenu.isOpen || viewMenu.isOpen {
+                closeFilterMenu()
+                closeViewMenu()
+            } else if navigator.area == .sidebar && (!projectFilter.isEmpty || !statusFilter.isEmpty) {
+                clearFilters()
+            }
             return .none
         case let action:
             return action

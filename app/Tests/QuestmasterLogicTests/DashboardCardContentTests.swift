@@ -177,7 +177,7 @@ struct DashboardCardContentTests {
         let again = self.store()
         again.toggleViewMenu()
         expect(again.handle(key(nil, keyCode: 53)) == .none && !again.viewMenu.isOpen, "Esc closes an open View menu first")
-        expect(again.handle(key(nil, keyCode: 53)) == .leave, "and leaves the page once it is closed")
+        expect(again.handle(key(nil, keyCode: 53)) == .none, "and once it is closed Esc does nothing: it never leaves the page")
         again.toggleViewMenu()
         again.toggleViewMenu()
         again.toggleViewMenu()

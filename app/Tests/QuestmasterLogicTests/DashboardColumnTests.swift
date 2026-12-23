@@ -75,9 +75,9 @@ struct DashboardColumnTests {
         expect(nav.handle(esc) == .none && nav.column.route == .list, "Esc in the viewer steps back and does not leave")
         expect(nav.handle(esc) == .none && nav.column.showsDetail, "Esc in the list goes to the pane")
         expect(nav.handle(esc) == .none && nav.area == .sessions, "Esc in the pane returns the keys to the list")
-        expect(nav.handle(esc) == .leave, "and Esc on the list leaves the page")
+        expect(nav.handle(esc) == .cancel && nav.area == .sessions, "and Esc on the list is the store's cancel, which stays on the page")
         nav.toggleArtifacts()
-        expect(nav.handle(esc) == .leave, "Esc from the sessions list leaves the page even while the panel shows")
+        expect(nav.handle(esc) == .cancel && nav.area == .sessions, "Esc from the sessions list stays on the list even while the panel shows")
     }
 
     @Test static func aVanishedArtifactSendsTheViewerBackToTheList() {
