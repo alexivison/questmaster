@@ -391,12 +391,12 @@ struct DashboardChatTests {
         let silent = try DashboardChat.live(of: master())
         expect(silent == DashboardLiveEntry(text: "", word: "Pondering"), "a working master that has said nothing has the line alone, pondering, got \(String(describing: silent))")
         expect(try DashboardChat.live(of: master(message: mid)) == DashboardLiveEntry(text: "Checking the links.", word: "Pondering"), "with a message: its text and the word")
-        let table: [(String?, String)] = [("Read", "Studying"), ("Edit", "Inscribing"), ("Bash", "Channelling"), ("WebFetch", "Scrying"), ("Task", "Invoking")]
+        let table: [(String?, String)] = [("Read", "Studying"), ("Edit", "Inscribing"), ("Bash", "Channelling"), ("WebFetch", "Scrying"), ("Task", "Scrying"), ("TodoWrite", "Invoking")]
         for (tool, word) in table {
             expect(try DashboardChat.live(of: master(tool: tool))?.word == word, try "\(tool ?? "") reads \(word), got \(String(describing: DashboardChat.live(of: master(tool: tool))?.word))")
         }
         expect(try DashboardChat.live(of: master(tool: "Bash", activity: "Bash: questmaster worker spawn x"))?.word == "Summoning", "a worker spawn summons")
-        expect(try DashboardChat.live(of: master(subagents: 2))?.word == "Invoking", "sub-agents running is spellsong")
+        expect(try DashboardChat.live(of: master(subagents: 2))?.word == "Scrying", "sub-agents running is scrying")
         expect(try DashboardChat.live(of: master(tool: "Read", sessionClass: nil))?.word == "Studying", "a master with no class art still names its activity")
         // The word is the sprite's pose, from the one derivation.
         let session = try master(tool: "Edit")

@@ -11,7 +11,7 @@ public enum DashboardThinkingDots {
     public static let dotCount = 3
 
     /// The word for the master's pose: the activity the sprite shows, as a gerund. Calling out (blocked or needing input) is "Calling out", as
-    /// the sprite calls out. Spellsong, the pose of sub-agents, a plan or an unnamed tool, is "Invoking". Idle, the one-shots (release, catching,
+    /// the sprite calls out. Spellsong, the pose of a plan or an unnamed tool, is "Invoking". Idle, the one-shots (release, catching,
     /// bow) and the familiar's working pose are not activities a running master has, so they read as the fallback, "Pondering".
     public static func word(for pose: TrackerAvatarPose) -> String {
         switch pose {

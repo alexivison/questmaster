@@ -37,7 +37,8 @@ struct TrackerAvatarPoseTests {
             ("apply_patch", .inscribing), ("patch", .inscribing),
             ("Bash", .channelling), ("shell", .channelling), ("exec_command", .channelling), ("local_shell", .channelling),
             ("WebFetch", .scrying), ("WebSearch", .scrying), ("web_search", .scrying),
-            ("Task", .spellsong), ("TodoWrite", .spellsong), ("update_plan", .spellsong), ("mcp__linear__save_issue", .spellsong),
+            ("Task", .scrying), ("Agent", .scrying),
+            ("TodoWrite", .spellsong), ("update_plan", .spellsong), ("mcp__linear__save_issue", .spellsong),
         ]
         for (tool, expected) in table {
             let got = try pose(tool: tool)
@@ -67,10 +68,10 @@ struct TrackerAvatarPoseTests {
 
     /// Sub-agents run while the session is working, idle or done, and come after a running tool's own pose and before the
     /// pondering; calling out still comes first.
-    @Test static func subagentsStrumUnlessCalledOut() {
-        expect(try pose(state: "working", subagents: 1) == .spellsong, "a working bard with a sub-agent running should strum")
-        expect(try pose(state: "idle", subagents: 1) == .spellsong, "an idle bard with a sub-agent running should strum")
-        expect(try pose(state: "done", subagents: 1) == .spellsong, "a done bard with a sub-agent running should strum")
+    @Test static func subagentsScryUnlessCalledOut() {
+        expect(try pose(state: "working", subagents: 1) == .scrying, "a working bard with a sub-agent running should scry")
+        expect(try pose(state: "idle", subagents: 1) == .scrying, "an idle bard with a sub-agent running should scry")
+        expect(try pose(state: "done", subagents: 1) == .scrying, "a done bard with a sub-agent running should scry")
         expect(try pose(state: "working", tool: "Bash", subagents: 1) == .channelling, "a running tool's pose should come before the sub-agents")
         expect(try pose(state: "blocked", subagents: 1) == .callingOut, "calling out should come before the sub-agents")
         expect(try pose(state: "stopped", subagents: 1) == .idle, "a stopped bard should idle even with a sub-agent")
