@@ -172,13 +172,13 @@ struct DashboardGroupView: View, Equatable {
         }
     }
 
-    /// The items' rows, filled row by row, with no room between two across or down.
+    /// The items' rows, filled row by row, `collapsedItemGap` apart across and `collapsedItemRowGap` down.
     private func collapsedItems(_ workers: [DashboardRowEntry], columns: DashboardGroupColumns) -> some View {
         // The list's answer, not the card's: a card with nothing for the column keeps the same workers' columns as its neighbours.
         let perRow = DashboardCollapsedItems.columns(listWidth: Double(listWidth), besideColumn: columns.besideColumn)
-        return VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: DashboardLayout.collapsedItemRowGap) {
             ForEach(DashboardCollapsedItems.rows(count: workers.count, columns: perRow), id: \.self) { indexes in
-                HStack(alignment: .top, spacing: 0) {
+                HStack(alignment: .top, spacing: DashboardLayout.collapsedItemGap) {
                     ForEach(indexes, id: \.self) { index in
                         rowView(workers[index], flushBottom: false)
                             .transition(.opacity)
