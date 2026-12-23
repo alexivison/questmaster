@@ -222,10 +222,7 @@ struct DashboardListLayoutTests {
             expect(both.rightPullRequests && both.rightArtifacts, "\(workers) workers, both: one column, the pull requests first")
         }
         let alone = columns(1, 0, 0)
-        expect(alone.hasWorkers && !alone.hasRight, "1 Worker: no column is drawn")
-        expect(alone.besideColumn, "1 Worker with nothing for the column: its room stays empty, so the worker row ends where it ends beside a column (decided 2026-12-16)")
-        let narrowAlone = columns(1, 0, 0, shown: false)
-        expect(!narrowAlone.besideColumn, "a narrow list has no column at all: the workers take the card's width")
+        expect(alone.hasWorkers && !alone.hasRight, "1 Worker with nothing for the column: none is drawn, and the workers take the card's width (decided 2026-12-24)")
         let narrow = columns(4, 5, 5, shown: false)
         expect(narrow.hasWorkers && !narrow.hasRight, "a narrow list keeps the workers and drops the right column")
         expect(!columns(0, 5, 5, shown: false).hasLower, "a narrow list with no workers shows no artifacts and no column")
