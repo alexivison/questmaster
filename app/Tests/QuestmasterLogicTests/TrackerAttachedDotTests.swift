@@ -1,16 +1,8 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct TrackerAttachedDotTests {
-    static func run() {
-        theAttachedMasterCarriesTheDot()
-        aWorkerPutsTheDotOnItsMaster()
-        anAttachedShellHasNoDot()
-        nothingAttachedHasNoDot()
-        anUnlistedSessionHasNoDot()
-        print("TrackerAttachedDotTests: all tests passed")
-    }
-
     /// The plates of a small tracker: `a` shows its workers `a-w1` and `a-w2` as circles, `b` has none. `sh` is a
     /// shell, which has no plate.
     private static let plates: [(id: String, workerIDs: [String])] = [
@@ -25,36 +17,29 @@ struct TrackerAttachedDotTests {
         }.map(\.id)
     }
 
-    private static func theAttachedMasterCarriesTheDot() {
+    @Test static func theAttachedMasterCarriesTheDot() {
         expect(carriers("a") == ["a"], "an attached master should carry the dot, got \(carriers("a"))")
         expect(carriers("b") == ["b"], "an attached master with no workers should carry the dot, got \(carriers("b"))")
     }
 
-    private static func aWorkerPutsTheDotOnItsMaster() {
+    @Test static func aWorkerPutsTheDotOnItsMaster() {
         expect(carriers("a-w1") == ["a"], "a worker's dot should go on its master, got \(carriers("a-w1"))")
         expect(carriers("a-w2") == ["a"], "a worker's dot should go on its master, got \(carriers("a-w2"))")
     }
 
-    private static func anAttachedShellHasNoDot() {
+    @Test static func anAttachedShellHasNoDot() {
         expect(carriers("sh").isEmpty, "an attached shell should have no dot, got \(carriers("sh"))")
     }
 
-    private static func nothingAttachedHasNoDot() {
+    @Test static func nothingAttachedHasNoDot() {
         expect(carriers(nil).isEmpty, "nothing attached should show no dot")
         expect(carriers("").isEmpty, "an empty id should show no dot")
         expect(carriers("  \n").isEmpty, "a blank id should show no dot")
     }
 
-    private static func anUnlistedSessionHasNoDot() {
+    @Test static func anUnlistedSessionHasNoDot() {
         expect(carriers("gone").isEmpty, "a session the tracker doesn't list should show no dot, got \(carriers("gone"))")
         // A padded id is the same id: ids are cleaned the way the rest of the tracker cleans them.
         expect(carriers(" a-w1\n") == ["a"], "an attached id should be cleaned before matching, got \(carriers(" a-w1\n"))")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("TrackerAttachedDotTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

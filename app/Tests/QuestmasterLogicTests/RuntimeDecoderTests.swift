@@ -1,18 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct RuntimeDecoderTests {
-    static func run() {
-        serveContractDecodesTrackerTopic()
-        runtimeUpdateDecodesNestedPayload()
-        trackerSessionDecodesCanonicalKeysAndDurations()
-        trackerSessionRoleComesFromAgentAndParent()
-        serveContractRejectsProtocolVersionMismatch()
-        serveErrorNamingTheVersionIsNoMismatch()
-        print("RuntimeDecoderTests: all tests passed")
-    }
-
-    private static func serveContractDecodesTrackerTopic() {
+    @Test static func serveContractDecodesTrackerTopic() {
         let trackerLine = """
         {"protocol_version":4,"type":"event","topic":"tracker","data":{"observed_at":"tracker-observed","sessions":[{"id":"s-1","title":"Tracker row","status":"active","state":"working","elapsed_ms":0,"worker_count":0,"repo":{"identity":"repo-1","name":"Repo One"}}]}}
         """
@@ -26,7 +17,7 @@ struct RuntimeDecoderTests {
         }
     }
 
-    private static func runtimeUpdateDecodesNestedPayload() {
+    @Test static func runtimeUpdateDecodesNestedPayload() {
         let raw = """
         {"type":"event","data":{"observed_at":"nested-observed","tracker":{"sessions":[]}}}
         """
@@ -40,7 +31,7 @@ struct RuntimeDecoderTests {
         }
     }
 
-    private static func trackerSessionDecodesCanonicalKeysAndDurations() {
+    @Test static func trackerSessionDecodesCanonicalKeysAndDurations() {
         let raw = """
         {"id":"s-canonical","title":"Canonical row","repo":{"identity":"repo-id","name":"Repo Name","path":"/repo","color":"repo-blue"},"display_color":"session-pink","worktree_path":"/worktree","agent":"codex","session_type":"worker","status":"stopped","latest_activity":"Waiting","last_kind":"waiting_for_user","parent_id":"parent-1","worker_count":3,"elapsed_ms":125000,"elapsed_since":"2026-06-19T04:20:00Z","last_chat_at":"2026-06-19T04:21:00Z","is_current":true}
         """
@@ -67,7 +58,7 @@ struct RuntimeDecoderTests {
             expect(session.duration == "0:02:05", "elapsed_ms should format initial duration")
 
             guard let now = ISO8601DateFormatter().date(from: "2026-06-19T04:22:10Z") else {
-                fail("failed to build fixed clock")
+                return fail("failed to build fixed clock")
             }
             expect(session.duration(at: now) == "0:02:10", "elapsed_since should tick duration from fixed date")
         } catch {
@@ -75,7 +66,7 @@ struct RuntimeDecoderTests {
         }
     }
 
-    private static func trackerSessionRoleComesFromAgentAndParent() {
+    @Test static func trackerSessionRoleComesFromAgentAndParent() {
         let oldRoot = """
         {"id":"old-root","agent":"codex","status":"active","worker_count":0,"elapsed_ms":0,"is_current":false}
         """
@@ -103,7 +94,7 @@ struct RuntimeDecoderTests {
         }
     }
 
-    private static func serveContractRejectsProtocolVersionMismatch() {
+    @Test static func serveContractRejectsProtocolVersionMismatch() {
         let line = """
         {"protocol_version":1,"type":"event","topic":"tracker","data":{"observed_at":"tracker-observed","sessions":[]}}
         """
@@ -120,7 +111,7 @@ struct RuntimeDecoderTests {
 
     /// The mismatch is the error's type, not its text: a backend error that only mentions protocol_version is an
     /// ordinary protocol error.
-    private static func serveErrorNamingTheVersionIsNoMismatch() {
+    @Test static func serveErrorNamingTheVersionIsNoMismatch() {
         let line = """
         {"protocol_version":\(ServeContract.protocolVersion),"type":"response","ok":false,"error":"bad protocol_version in request"}
         """
@@ -136,31 +127,12 @@ struct RuntimeDecoderTests {
 
     private static func requireUpdate(_ line: String) throws -> RuntimeUpdate {
         guard let update = try ServeContract.update(fromLine: Data(line.utf8)) else {
-            throw RuntimeDecoderTestFailure("serve line produced no update")
+            throw TestFailure("serve line produced no update")
         }
         return update
     }
 
     private static func decode<T: Decodable>(_ type: T.Type, _ raw: String) throws -> T {
         try JSONDecoder().decode(T.self, from: Data(raw.utf8))
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fail(message)
-        }
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("RuntimeDecoderTests failed: \(message)\n", stderr)
-        Foundation.exit(1)
-    }
-}
-
-private struct RuntimeDecoderTestFailure: Error, CustomStringConvertible {
-    var description: String
-
-    init(_ description: String) {
-        self.description = description
     }
 }

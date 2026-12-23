@@ -1,34 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct TrackerRendererTests {
-    static func run() {
-        statusClassificationEmitsNeedsInput()
-        statusClassificationKeepsErrorDistinctFromBlocked()
-        statusClassificationMapsWorkingToWorking()
-        statusClassificationLabelsStartingAsIdle()
-        statusClassificationKeepsActiveShellIdleDespiteStaleState()
-        statusClassificationKeepsStoppedShellsResumable()
-        elapsedFormatShowsHoursAndTwoDigitMinutes()
-        plateTimeReadsInUnits()
-        selectionMovementWraps()
-        repoListSelectionHandlesMissingCurrent()
-        jumpToNextNeedsInputCyclesInOrder()
-        nextActiveAfterDeletePrefersActiveThenStoppedThenNone()
-        switchBeforeDeleteUsesAppTrackedCurrentSession()
-        activationIntentContinuesResumableSessionsAndSwitchesLiveSessions()
-        activationActionFocusesAlreadyCurrentTerminalSession()
-        activationActionSwitchesWhenAppCurrentIsCleared()
-        activationTargetUsesOpenedRowBeforeStoredSelection()
-        terminalSessionActivationDecisionUsesEmbeddedTerminalState()
-        shellRowsUseEmptySnippetAndHideMetadata()
-        shellSessionsGroupAsUngroupedUntilAgentAdopts()
-        groupingKeepsTheDaemonsProjectOrder()
-        selectionFollowsCurrentSessionOnlyWhenItActuallyChanges()
-        print("TrackerRendererTests: all tests passed")
-    }
-
-    private static func statusClassificationEmitsNeedsInput() {
+    @Test static func statusClassificationEmitsNeedsInput() {
         let session = trackerSession(id: "needs", state: "blocked", lastKind: "waiting_for_user")
 
         let status = TrackerStatusClassifier.classify(session)
@@ -36,7 +11,7 @@ struct TrackerRendererTests {
         expect(status.kind == .needsInput, "needs-input state classified as \(status.kind)")
     }
 
-    private static func statusClassificationKeepsErrorDistinctFromBlocked() {
+    @Test static func statusClassificationKeepsErrorDistinctFromBlocked() {
         let error = TrackerStatusClassifier.classify(trackerSession(id: "error", state: "error"))
         let blocked = TrackerStatusClassifier.classify(trackerSession(id: "blocked", state: "blocked"))
 
@@ -44,21 +19,21 @@ struct TrackerRendererTests {
         expect(blocked.kind == .blocked, "blocked state classified as \(blocked.kind)")
     }
 
-    private static func statusClassificationMapsWorkingToWorking() {
+    @Test static func statusClassificationMapsWorkingToWorking() {
         let working = TrackerStatusClassifier.classify(trackerSession(id: "working", state: "working"))
 
         expect(working.kind == .working, "working state classified as \(working.kind)")
         expect(working.label == "working", "working label was \(working.label)")
     }
 
-    private static func statusClassificationLabelsStartingAsIdle() {
+    @Test static func statusClassificationLabelsStartingAsIdle() {
         let starting = TrackerStatusClassifier.classify(trackerSession(id: "starting", state: "starting"))
 
         expect(starting.kind == .idle, "starting classified as \(starting.kind)")
         expect(starting.label == "idle (started)", "starting label was \(starting.label)")
     }
 
-    private static func statusClassificationKeepsActiveShellIdleDespiteStaleState() {
+    @Test static func statusClassificationKeepsActiveShellIdleDespiteStaleState() {
         for agent in ["", "shell"] {
             for staleState in ["stopped", "exited", "done", "unknown"] {
                 let shell = TrackerStatusClassifier.classify(trackerSession(id: "shell", state: staleState, agent: agent))
@@ -69,7 +44,7 @@ struct TrackerRendererTests {
         }
     }
 
-    private static func statusClassificationKeepsStoppedShellsResumable() {
+    @Test static func statusClassificationKeepsStoppedShellsResumable() {
         let stoppedShell = TrackerStatusClassifier.classify(trackerSession(id: "stopped-shell", state: "unknown", lifecycle: "stopped", agent: ""))
         let exitedShell = TrackerStatusClassifier.classify(trackerSession(id: "exited-shell", state: "done", lifecycle: "exited", agent: ""))
 
@@ -77,7 +52,7 @@ struct TrackerRendererTests {
         expect(exitedShell.kind == .stopped, "exited shell should remain resumable")
     }
 
-    private static func plateTimeReadsInUnits() {
+    @Test static func plateTimeReadsInUnits() {
         let cases: [(duration: String, expected: String)] = [
             ("0:01:20", "01m20s"),
             ("0:00:05", "00m05s"),
@@ -92,7 +67,7 @@ struct TrackerRendererTests {
         }
     }
 
-    private static func elapsedFormatShowsHoursAndTwoDigitMinutes() {
+    @Test static func elapsedFormatShowsHoursAndTwoDigitMinutes() {
         let cases: [(milliseconds: Int, expected: String)] = [
             (5_420_000, "1:30:20"),
             (1_825_000, "0:30:25"),
@@ -109,7 +84,7 @@ struct TrackerRendererTests {
         expect(TrackerSession.formatElapsed(0) == nil, "a zero elapsed time should have no label")
     }
 
-    private static func selectionMovementWraps() {
+    @Test static func selectionMovementWraps() {
         let rows = ["one", "two", "three"].map { trackerSession(id: $0) }
 
         expect(TrackerSelection.nextSelectionID(currentID: "one", sessions: rows, delta: 1) == "two", "one + 1 did not select two")
@@ -117,7 +92,7 @@ struct TrackerRendererTests {
         expect(TrackerSelection.nextSelectionID(currentID: "three", sessions: rows, delta: 1) == "one", "three + 1 did not wrap to one")
     }
 
-    private static func repoListSelectionHandlesMissingCurrent() {
+    @Test static func repoListSelectionHandlesMissingCurrent() {
         let ids = ["one", "two", "three"]
 
         expect(RepoListSelection.validSelectionID(currentID: "missing", ids: ids) == "one", "missing current did not fall back to first")
@@ -126,7 +101,7 @@ struct TrackerRendererTests {
         expect(RepoListSelection.nextSelectionID(currentID: "missing", ids: ids, delta: 1) == "one", "missing + 1 did not start at first")
     }
 
-    private static func jumpToNextNeedsInputCyclesInOrder() {
+    @Test static func jumpToNextNeedsInputCyclesInOrder() {
         let rows = [
             trackerSession(id: "one"),
             trackerSession(id: "two", state: "needs-input"),
@@ -139,7 +114,7 @@ struct TrackerRendererTests {
         expect(TrackerSelection.nextNeedsInputID(currentID: "four", sessions: rows) == "two", "jump from four did not wrap to two")
     }
 
-    private static func nextActiveAfterDeletePrefersActiveThenStoppedThenNone() {
+    @Test static func nextActiveAfterDeletePrefersActiveThenStoppedThenNone() {
         let rows = [
             trackerSession(id: "qm-master", role: "master"),
             trackerSession(id: "qm-worker", role: "worker", parentID: "qm-master"),
@@ -195,7 +170,7 @@ struct TrackerRendererTests {
         )
     }
 
-    private static func switchBeforeDeleteUsesAppTrackedCurrentSession() {
+    @Test static func switchBeforeDeleteUsesAppTrackedCurrentSession() {
         let rows = [
             trackerSession(id: "qm-master", role: "master"),
             trackerSession(id: "qm-worker", role: "worker", parentID: "qm-master"),
@@ -241,7 +216,7 @@ struct TrackerRendererTests {
         )
     }
 
-    private static func activationIntentContinuesResumableSessionsAndSwitchesLiveSessions() {
+    @Test static func activationIntentContinuesResumableSessionsAndSwitchesLiveSessions() {
         expect(
             TrackerActivationDecision.intent(for: trackerSession(id: "stopped", state: "stopped")) == .continueSession,
             "stopped session should continue"
@@ -260,7 +235,7 @@ struct TrackerRendererTests {
         )
     }
 
-    private static func activationActionFocusesAlreadyCurrentTerminalSession() {
+    @Test static func activationActionFocusesAlreadyCurrentTerminalSession() {
         expect(
             TrackerActivationDecision.action(
                 for: trackerSession(id: "current", state: "working"),
@@ -284,7 +259,7 @@ struct TrackerRendererTests {
         )
     }
 
-    private static func activationActionSwitchesWhenAppCurrentIsCleared() {
+    @Test static func activationActionSwitchesWhenAppCurrentIsCleared() {
         expect(
             TrackerActivationDecision.action(
                 for: trackerSession(id: "detached", state: "working"),
@@ -294,7 +269,7 @@ struct TrackerRendererTests {
         )
     }
 
-    private static func activationTargetUsesOpenedRowBeforeStoredSelection() {
+    @Test static func activationTargetUsesOpenedRowBeforeStoredSelection() {
         let rows = [
             trackerSession(id: "stale-selected"),
             trackerSession(id: "clicked-stopped", state: "stopped"),
@@ -327,7 +302,7 @@ struct TrackerRendererTests {
         )
     }
 
-    private static func terminalSessionActivationDecisionUsesEmbeddedTerminalState() {
+    @Test static func terminalSessionActivationDecisionUsesEmbeddedTerminalState() {
         expect(
             TerminalSessionActivationDecision.action(
                 disableTmux: false,
@@ -354,7 +329,7 @@ struct TrackerRendererTests {
         )
     }
 
-    private static func shellRowsUseEmptySnippetAndHideMetadata() {
+    @Test static func shellRowsUseEmptySnippetAndHideMetadata() {
         let shell = TrackerSession(
             id: "shell",
             title: "Shell",
@@ -378,7 +353,7 @@ struct TrackerRendererTests {
 
     /// The daemon sends sessions in the user's project order (ungrouped last); the groups keep that order rather than
     /// sorting by identity path.
-    private static func groupingKeepsTheDaemonsProjectOrder() {
+    @Test static func groupingKeepsTheDaemonsProjectOrder() {
         func agent(_ id: String, repo: String) -> TrackerSession {
             TrackerSession(id: id, title: id, repoIdentity: repo, repoName: repo, worktreePath: "/\(repo)", agent: "codex")
         }
@@ -394,7 +369,7 @@ struct TrackerRendererTests {
         expect(repos.first?.sessions.map(\.id) == ["z1", "z2"], "a group keeps its sessions in order")
     }
 
-    private static func shellSessionsGroupAsUngroupedUntilAgentAdopts() {
+    @Test static func shellSessionsGroupAsUngroupedUntilAgentAdopts() {
         let repos = TrackerRepo.grouping([
             TrackerSession(
                 id: "empty-shell",
@@ -432,7 +407,7 @@ struct TrackerRendererTests {
         )
     }
 
-    private static func selectionFollowsCurrentSessionOnlyWhenItActuallyChanges() {
+    @Test static func selectionFollowsCurrentSessionOnlyWhenItActuallyChanges() {
         let rows = [trackerSession(id: "one"), trackerSession(id: "two"), trackerSession(id: "three")]
 
         // A shortcut/menu switch changes the active session -- the highlight should follow.
@@ -482,12 +457,5 @@ struct TrackerRendererTests {
             lastKind: lastKind,
             parentID: parentID
         )
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("TrackerRendererTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

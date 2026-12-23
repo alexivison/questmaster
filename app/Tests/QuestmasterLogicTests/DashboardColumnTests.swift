@@ -1,27 +1,12 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 /// The Battle Report's right column: its state machine (closed, the detail pane, the Artifacts list and viewer, Esc stepping back), the
 /// navigator's areas and keys around it, the Artifacts panel's list following the cursor, and the page geometry with the column closed.
+/// On the main actor with `DashboardTests`, whose `DashboardGrid.fit` changes the widths these tests read.
+@MainActor
 struct DashboardColumnTests {
-    static func run() {
-        theColumnStartsOpenOnTheDetailPane()
-        theColumnsOwnButtonClosesAndReopensOnTheSamePanel()
-        theArtifactsButtonSwitchesPanelsAndOpensAClosedColumn()
-        aClickOnAPaneArtifactOpensItsViewer()
-        escStepsBackFromTheViewerToTheListToThePaneThenLeaves()
-        aVanishedArtifactSendsTheViewerBackToTheList()
-        theStateIsKeptAcrossPageOpens()
-        shiftCommandLStopsAtTheListUnlessAnArtifactsPanelShows()
-        closingTheColumnUnderTheKeysReturnsThemToTheList()
-        theMessageFieldIsOnlyInTheDetailPane()
-        theArtifactsListKeysMoveOpenAndAskForActions()
-        theViewerKeysScrollAndStepBack()
-        theArtifactsListFollowsTheCursorSession()
-        theStoreListsTheWholeGroupAndFindsTheViewersArtifact()
-        aClosedColumnLeavesItsRoomToTheListAndTheSidebarShowsSooner()
-    }
-
     private static func key(_ character: String?, _ modifiers: Set<Keymap.Modifier> = [], keyCode: UInt16 = 0) -> Keymap.KeyPress {
         Keymap.KeyPress(keyCode: keyCode, character: character, modifiers: modifiers)
     }
@@ -37,13 +22,13 @@ struct DashboardColumnTests {
         return navigator
     }
 
-    private static func theColumnStartsOpenOnTheDetailPane() {
+    @Test static func theColumnStartsOpenOnTheDetailPane() {
         let column = DashboardColumn()
         expect(column.isOpen && column.panel == .detail && column.route == .list, "open, on the detail pane, with the list route")
         expect(column.showsDetail && !column.showsArtifacts && column.viewerArtifactID == nil, "so it shows the pane")
     }
 
-    private static func theColumnsOwnButtonClosesAndReopensOnTheSamePanel() {
+    @Test static func theColumnsOwnButtonClosesAndReopensOnTheSamePanel() {
         var column = DashboardColumn()
         column.toggleOpen()
         expect(!column.isOpen && !column.showsDetail && !column.showsArtifacts, "the button closes it: no panel shows")
@@ -55,7 +40,7 @@ struct DashboardColumnTests {
         expect(column.showsArtifacts, "closed on Artifacts, it reopens on Artifacts")
     }
 
-    private static func theArtifactsButtonSwitchesPanelsAndOpensAClosedColumn() {
+    @Test static func theArtifactsButtonSwitchesPanelsAndOpensAClosedColumn() {
         var column = DashboardColumn()
         column.toggleArtifacts()
         expect(column.showsArtifacts && column.route == .list, "the pane gives way to the Artifacts list")
@@ -69,13 +54,13 @@ struct DashboardColumnTests {
         expect(onArtifacts.showsArtifacts, "a closed column that had Artifacts opens on them, not on the pane")
     }
 
-    private static func aClickOnAPaneArtifactOpensItsViewer() {
+    @Test static func aClickOnAPaneArtifactOpensItsViewer() {
         var column = DashboardColumn(isOpen: false)
         column.openViewer("a2")
         expect(column.showsArtifacts && column.viewerArtifactID == "a2", "even a closed column opens, on that artifact's viewer")
     }
 
-    private static func escStepsBackFromTheViewerToTheListToThePaneThenLeaves() {
+    @Test static func escStepsBackFromTheViewerToTheListToThePaneThenLeaves() {
         var column = DashboardColumn()
         column.openViewer("a1")
         expect(column.stepBack() && column.route == .list && column.showsArtifacts, "Esc: the viewer gives way to the list")
@@ -95,7 +80,7 @@ struct DashboardColumnTests {
         expect(nav.handle(esc) == .leave, "Esc from the sessions list leaves the page even while the panel shows")
     }
 
-    private static func aVanishedArtifactSendsTheViewerBackToTheList() {
+    @Test static func aVanishedArtifactSendsTheViewerBackToTheList() {
         let nav = navigator()
         nav.openArtifact("gone")
         nav.viewerGone()
@@ -104,7 +89,7 @@ struct DashboardColumnTests {
         expect(nav.column.route == .list, "and nothing more happens")
     }
 
-    private static func theStateIsKeptAcrossPageOpens() {
+    @Test static func theStateIsKeptAcrossPageOpens() {
         let nav = navigator()
         nav.toggleArtifacts()
         nav.openArtifact("a3")
@@ -115,7 +100,7 @@ struct DashboardColumnTests {
         expect(!nav.column.isOpen, "and a closed column stays closed")
     }
 
-    private static func shiftCommandLStopsAtTheListUnlessAnArtifactsPanelShows() {
+    @Test static func shiftCommandLStopsAtTheListUnlessAnArtifactsPanelShows() {
         let nav = navigator()
         nav.moveArea(.right)
         expect(nav.area == .sessions, "with the detail pane showing ⇧⌘L does not move into it (decided 2026-12-16)")
@@ -137,7 +122,7 @@ struct DashboardColumnTests {
         expect(nav.area == .detail, "reopened, it takes the keys again")
     }
 
-    private static func closingTheColumnUnderTheKeysReturnsThemToTheList() {
+    @Test static func closingTheColumnUnderTheKeysReturnsThemToTheList() {
         let nav = navigator()
         nav.focus(.detail)
         nav.toggleColumn()
@@ -148,7 +133,7 @@ struct DashboardColumnTests {
         expect(nav.area == .detail && nav.column.showsArtifacts, "switching its panel keeps the keys in it")
     }
 
-    private static func theMessageFieldIsOnlyInTheDetailPane() {
+    @Test static func theMessageFieldIsOnlyInTheDetailPane() {
         let nav = navigator()
         expect(nav.handle(key("i")) == .focusCompose && nav.area == .compose, "i enters the field on the pane")
         nav.toggleArtifacts()
@@ -161,7 +146,7 @@ struct DashboardColumnTests {
         expect(!nav.enterCompose(), "nor with the column closed")
     }
 
-    private static func theArtifactsListKeysMoveOpenAndAskForActions() {
+    @Test static func theArtifactsListKeysMoveOpenAndAskForActions() {
         let nav = navigator()
         nav.toggleArtifacts()
         nav.moveArea(.right)
@@ -188,7 +173,7 @@ struct DashboardColumnTests {
         expect(empty.artifactCursor == nil && empty.handle(enter) == .none && empty.handle(key("y", keyCode: 16)) == .none && empty.handle(key("j")) == .none, "an empty list has nothing to move or open")
     }
 
-    private static func theViewerKeysScrollAndStepBack() {
+    @Test static func theViewerKeysScrollAndStepBack() {
         let nav = navigator()
         nav.openArtifact("a1")
         let before = nav.viewerScroll
@@ -204,7 +189,7 @@ struct DashboardColumnTests {
         expect(nav.handle(key("h", keyCode: 4)) == .none && nav.column.route == .list, "h steps back to the list, as in the dock's viewer")
     }
 
-    private static func theArtifactsListFollowsTheCursorSession() {
+    @Test static func theArtifactsListFollowsTheCursorSession() {
         let nav = navigator(artifacts: ["a1", "a2"])
         nav.toggleArtifacts()
         nav.moveArea(.right)
@@ -217,7 +202,7 @@ struct DashboardColumnTests {
         expect(nav.artifactCursor == nil, "a group with none leaves no cursor")
     }
 
-    private static func theStoreListsTheWholeGroupAndFindsTheViewersArtifact() {
+    @Test static func theStoreListsTheWholeGroupAndFindsTheViewersArtifact() {
         func artifact(_ id: String, _ day: String) -> ArtifactReference {
             ArtifactReference(kind: "html", path: "/tmp/\(id).html", label: id, sessionID: "m", projectID: "p", addedAt: "2026-04-\(day)T10:00:00Z", id: id, sessionIDs: ["m"])
         }
@@ -229,7 +214,7 @@ struct DashboardColumnTests {
         expect(DashboardPaneArtifacts.none.listed.isEmpty, "none lists none")
     }
 
-    private static func aClosedColumnLeavesItsRoomToTheListAndTheSidebarShowsSooner() {
+    @Test static func aClosedColumnLeavesItsRoomToTheListAndTheSidebarShowsSooner() {
         typealias G = DashboardPageGeometry
         let open = G.listWidth(pageWidth: 1962, sidebarShown: true)
         let closed = G.listWidth(pageWidth: 1962, sidebarShown: true, columnShown: false)
@@ -244,12 +229,5 @@ struct DashboardColumnTests {
         let minimum = G.groupColumnMinListWidth
         expect(G.groupColumnShown(listWidth: G.listWidth(pageWidth: 1050, sidebarShown: false, columnShown: false)) == (1050 - 40 >= minimum), "the column's rule reads the list's width")
         expect(G.workerLogWidth(listWidth: closed, columnPresent: true) >= G.workerLogFloor && G.masterMessageWidth(listWidth: closed, timeShown: true) >= G.masterMessageFloor, "the text columns keep their floors in the wider list")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("DashboardColumnTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

@@ -1,23 +1,8 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct TrackerCastTests {
-    static func run() {
-        castAndNarrationDecodeFromASession()
-        missingCastAndNarrationDecodeAsNone()
-        unknownTypicalDurationShimmers()
-        fillReachesFullAtTypicalAndHolds()
-        timeToFullCountsDownToTheTypicalDuration()
-        phaseOpensFinishesAndReplaces()
-        labelIsTheChatsCallLabel()
-        snippetPrefersNarrationOnOneLine()
-        portraitRingFollowsTheStatus()
-        sameCallIgnoresTheLearnedDuration()
-        barHoldsItsFinishWhileTheRowCloses()
-        iconNamesCoverEachAgentsTools()
-        print("TrackerCastTests: all tests passed")
-    }
-
     private static func session(_ extra: String) throws -> TrackerSession {
         let json = """
         {"id": "qm-1", "title": "Review PRs", "status": "active", "worker_count": 0, "elapsed_ms": 0, "is_current": false, "agent": "codex"\(extra)}
@@ -25,13 +10,13 @@ struct TrackerCastTests {
         return try JSONDecoder().decode(TrackerSession.self, from: Data(json.utf8))
     }
 
-    private static func castAndNarrationDecodeFromASession() {
+    @Test static func castAndNarrationDecodeFromASession() {
         do {
             let decoded = try session("""
             , "narration": "It seems that something is still failing.", "cast": {"tool": "Bash", "started_at": "2026-10-20T07:33:48.529Z", "typical_ms": 6000}
             """)
             expect(decoded.narration == "It seems that something is still failing.", "narration should decode, got \(decoded.narration)")
-            guard let cast = decoded.cast else { fail("cast should decode") }
+            guard let cast = decoded.cast else { return fail("cast should decode") }
             expect(cast.tool == "Bash" && cast.typicalMS == 6000, "cast fields should decode, got \(cast)")
             let expected = Date(timeIntervalSince1970: 1_792_481_628.529)
             expect(abs(cast.startedAt.timeIntervalSince(expected)) < 0.001, "started_at should keep its milliseconds, got \(cast.startedAt)")
@@ -41,7 +26,7 @@ struct TrackerCastTests {
         }
     }
 
-    private static func missingCastAndNarrationDecodeAsNone() {
+    @Test static func missingCastAndNarrationDecodeAsNone() {
         do {
             let plain = try session("")
             expect(plain.cast == nil && plain.narration.isEmpty, "a session without the fields should have no cast and no narration")
@@ -52,12 +37,12 @@ struct TrackerCastTests {
         }
     }
 
-    private static func unknownTypicalDurationShimmers() {
+    @Test static func unknownTypicalDurationShimmers() {
         let unknown = TrackerCast(tool: "mcp__linear__save_issue", startedAt: Date(), typicalMS: 0)
         expect(unknown.typicalDuration == nil, "typical_ms 0 means no learned duration, so the bar shimmers")
     }
 
-    private static func fillReachesFullAtTypicalAndHolds() {
+    @Test static func fillReachesFullAtTypicalAndHolds() {
         let typical = 6.0
         expect(TrackerCastFill.fraction(elapsed: 0, typical: typical) == 0, "the bar starts empty")
         expect(TrackerCastFill.fraction(elapsed: -2, typical: typical) == 0, "a start in the future reads as empty")
@@ -66,13 +51,13 @@ struct TrackerCastTests {
         expect(TrackerCastFill.fraction(elapsed: 10 * typical, typical: typical) == 1, "an overrunning tool holds the bar full")
     }
 
-    private static func timeToFullCountsDownToTheTypicalDuration() {
+    @Test static func timeToFullCountsDownToTheTypicalDuration() {
         expect(TrackerCastFill.timeToFull(elapsed: 2, typical: 6) == 4, "2s into a 6s tool the bar fills in 4s")
         expect(TrackerCastFill.timeToFull(elapsed: -1, typical: 6) == 6, "a start in the future fills over the whole duration")
         expect(TrackerCastFill.timeToFull(elapsed: 9, typical: 6) == 0, "an overrunning tool is already full")
     }
 
-    private static func phaseOpensFinishesAndReplaces() {
+    @Test static func phaseOpensFinishesAndReplaces() {
         let bash = TrackerCast(tool: "Bash", startedAt: Date(timeIntervalSince1970: 100), typicalMS: 6000)
         let edit = TrackerCast(tool: "Edit", startedAt: Date(timeIntervalSince1970: 200), typicalMS: 1000)
         let hidden = TrackerCastPhase.hidden
@@ -92,14 +77,14 @@ struct TrackerCastTests {
         expect(TrackerCastPhase.finishing(bash).cast == bash && hidden.cast == nil, "the row shows its own cast until hidden")
     }
 
-    private static func labelIsTheChatsCallLabel() {
+    @Test static func labelIsTheChatsCallLabel() {
         let bash = TrackerCast(tool: "Bash", startedAt: Date(), typicalMS: 6000)
         let mcp = TrackerCast(tool: "mcp__linear__save_issue", startedAt: Date(), typicalMS: 0)
         expect(bash.label == "[Bash]", "the label should be the chat's, got \(bash.label)")
         expect(mcp.label == WorkerChatLineBuilder.callLabel(name: "mcp__linear__save_issue"), "the label should come from the chat's function")
     }
 
-    private static func snippetPrefersNarrationOnOneLine() {
+    @Test static func snippetPrefersNarrationOnOneLine() {
         var session = TrackerSession(id: "a", title: "A", repoName: "R", agent: "codex", role: "master", snippet: "Bash: npm test")
         expect(TrackerRowText.snippet(for: session) == "Bash: npm test", "without narration the snippet is the latest activity")
         session.narration = "It seems that\n\nsomething   is still failing."
@@ -110,7 +95,7 @@ struct TrackerCastTests {
         expect(TrackerRowText.snippet(for: session).isEmpty, "a shell shows no snippet")
     }
 
-    private static func portraitRingFollowsTheStatus() {
+    @Test static func portraitRingFollowsTheStatus() {
         expect(TrackerPortraitRing.ring(status: .working) == .spinning, "a working session spins the ring")
         for status in [TrackerStatusKind.blocked, .needsInput, .error] {
             expect(TrackerPortraitRing.ring(status: status) == .steady, "\(status) shows a still ring")
@@ -122,7 +107,7 @@ struct TrackerCastTests {
         expect(!TrackerPortraitRing.steady.isWorking && !TrackerPortraitRing.none.isWorking, "steady and no ring are not")
     }
 
-    private static func sameCallIgnoresTheLearnedDuration() {
+    @Test static func sameCallIgnoresTheLearnedDuration() {
         let started = Date(timeIntervalSince1970: 100)
         let bash = TrackerCast(tool: "Bash", startedAt: started, typicalMS: 6000)
         expect(bash.isSameCall(as: TrackerCast(tool: "Bash", startedAt: started, typicalMS: 9000)), "a new typical is the same call")
@@ -132,7 +117,7 @@ struct TrackerCastTests {
         expect(!bash.isSameCall(as: nil), "no cast is not the same call")
     }
 
-    private static func barHoldsItsFinishWhileTheRowCloses() {
+    @Test static func barHoldsItsFinishWhileTheRowCloses() {
         let bash = TrackerCast(tool: "Bash", startedAt: Date(timeIntervalSince1970: 100), typicalMS: 6000)
         let finishing = TrackerCastPhase.casting(bash).next(cast: nil, status: .working)
         let finishBar = TrackerCastPhase.bar(after: finishing, holding: nil)
@@ -143,7 +128,7 @@ struct TrackerCastTests {
         expect(TrackerCastPhase.bar(after: .casting(bash), holding: finishBar) == TrackerCastBar(cast: bash, isFinishing: false), "a cast replaces the held bar")
     }
 
-    private static func iconNamesCoverEachAgentsTools() {
+    @Test static func iconNamesCoverEachAgentsTools() {
         let table: [(String, String)] = [
             ("Bash", "cast-shell-wand"), ("exec_command", "cast-shell-wand"), ("local_shell", "cast-shell-wand"), ("shell", "cast-shell-wand"),
             ("Edit", "cast-edit-quill"), ("MultiEdit", "cast-edit-quill"), ("apply_patch", "cast-edit-quill"), ("patch", "cast-edit-quill"),
@@ -157,16 +142,5 @@ struct TrackerCastTests {
             let got = TrackerCast(tool: tool, startedAt: Date(), typicalMS: 0).iconName
             expect(got == iconName, "\(tool) should show \(iconName), got \(got)")
         }
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fail(message)
-        }
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("TrackerCastTests failed: \(message)\n", stderr)
-        Foundation.exit(1)
     }
 }

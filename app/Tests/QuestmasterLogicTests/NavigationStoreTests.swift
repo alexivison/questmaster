@@ -1,27 +1,16 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct NavigationStoreTests {
-    static func run() {
-        forwardsStateFromWrappedValue()
-        mutatingMethodsUpdateStateAndReturnOutcome()
-        showDockPreservingFocusUpdatesVisibilityOnly()
-        settleDockUpdatesStateAndPreservesFocus()
-        dockPanelKeysAreTheDocksAloneWithBothPanelsShown()
-        commandChordsRouteToTheModalBeforeTheShell()
-        appCommandsRespectModalOwnershipAndExceptions()
-        zenModeKeepsTerminalFocusAndRestoresTheLayout()
-        print("NavigationStoreTests: all tests passed")
-    }
-
-    private static func forwardsStateFromWrappedValue() {
+    @Test static func forwardsStateFromWrappedValue() {
         let store = NavigationStore()
         expect(store.focusedRegion == .terminal, "default focus should be terminal")
         expect(store.trackerVisible, "tracker should be visible by default")
         expect(!store.dockVisible, "dock should be hidden by default")
     }
 
-    private static func mutatingMethodsUpdateStateAndReturnOutcome() {
+    @Test static func mutatingMethodsUpdateStateAndReturnOutcome() {
         let store = NavigationStore()
 
         expect(store.focusDockPanel(.bottom) == .focused(.dock), "focusDockPanel should focus dock")
@@ -39,7 +28,7 @@ struct NavigationStoreTests {
         expect(store.focusedRegion == .terminal, "focus should be terminal after native control")
     }
 
-    private static func showDockPreservingFocusUpdatesVisibilityOnly() {
+    @Test static func showDockPreservingFocusUpdatesVisibilityOnly() {
         let store = NavigationStore(state: AppNavigationState(focusedRegion: .terminal, trackerVisible: true, dockVisible: false))
 
         expect(store.showDockPreservingFocus() == .unchanged, "showDockPreservingFocus outcome mismatch")
@@ -47,7 +36,7 @@ struct NavigationStoreTests {
         expect(store.focusedRegion == .terminal, "showDockPreservingFocus should keep terminal focus")
     }
 
-    private static func settleDockUpdatesStateAndPreservesFocus() {
+    @Test static func settleDockUpdatesStateAndPreservesFocus() {
         // Show keeps current focus.
         var store = NavigationStore(state: AppNavigationState(focusedRegion: .terminal, trackerVisible: true, dockVisible: false))
         expect(store.settleDock(DockPanels(bottom: true)) == .unchanged, "settleDock(bottom) outcome mismatch")
@@ -63,7 +52,7 @@ struct NavigationStoreTests {
 
     /// ⇧⌘K and ⇧⌘J act only while the dock has the keys and both its panels show; every other press goes on to whoever
     /// has the focus. Pressing the key of the panel that already has the keys does nothing.
-    private static func dockPanelKeysAreTheDocksAloneWithBothPanelsShown() {
+    @Test static func dockPanelKeysAreTheDocksAloneWithBothPanelsShown() {
         let both = DockPanels(top: true, bottom: true)
         func store(_ region: FocusRegion, panel: DockPanel = .bottom, modal: Bool = false) -> NavigationStore {
             let store = NavigationStore(state: AppNavigationState(focusedRegion: region, dockVisible: true, focusedDockPanel: panel))
@@ -95,7 +84,7 @@ struct NavigationStoreTests {
         }
     }
 
-    private static func commandChordsRouteToTheModalBeforeTheShell() {
+    @Test static func commandChordsRouteToTheModalBeforeTheShell() {
         let both = DockPanels(top: true, bottom: true)
         let modal = NavigationStore(state: AppNavigationState(focusedRegion: .dock, dockVisible: true))
         modal.setModalDrawn(true)
@@ -114,7 +103,7 @@ struct NavigationStoreTests {
         expect(dock.commandChordRoute(.down, panels: both) == .dock(.alreadyFocused), "⇧⌘J should stay on the focused bottom dock panel")
     }
 
-    private static func appCommandsRespectModalOwnershipAndExceptions() {
+    @Test static func appCommandsRespectModalOwnershipAndExceptions() {
         let modal = NavigationStore()
         modal.setModalDrawn(true)
         for binding in [Keymap.Command.toggleWatcherDock, Keymap.Command.widenDock] {
@@ -141,7 +130,7 @@ struct NavigationStoreTests {
         )
     }
 
-    private static func zenModeKeepsTerminalFocusAndRestoresTheLayout() {
+    @Test static func zenModeKeepsTerminalFocusAndRestoresTheLayout() {
         let original = AppNavigationState(focusedRegion: .dock, dockVisible: true, focusedDockPanel: .top)
         let store = NavigationStore(state: original)
         store.setModalDrawn(true)
@@ -158,12 +147,5 @@ struct NavigationStoreTests {
 
         expect(store.toggleZenMode(), "Zen Mode should be reversible")
         expect(store.state == original && store.hasKeys(.top), "exiting Zen Mode should restore the previous layout and dock focus")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("NavigationStoreTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

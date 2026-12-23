@@ -1,18 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct DestructiveConfirmationTests {
-    static func run() {
-        deleteSessionCopyIsExplicit()
-        deleteArtifactRemovesFileAndLinks()
-        deleteArtifactsRemoveFilesAndLinks()
-        deleteQuestsCopyIsExplicit()
-        deleteProjectNamesItAndSaysWhatIsKept()
-        removeInstructionsNamesTheSlotAndWhatIsLeft()
-        print("DestructiveConfirmationTests: all tests passed")
-    }
-
-    private static func removeInstructionsNamesTheSlotAndWhatIsLeft() {
+    @Test static func removeInstructionsNamesTheSlotAndWhatIsLeft() {
         let reset = DestructiveConfirmation.removeInstructions(row: InstructionsSlotRow(audience: .master, scope: .general, hasFile: true), projectName: nil)
         expect(reset.action == .resetInstructions, "a general master slot should reset")
         expect(reset.title == "Reset the general master instructions?", "general reset title mismatch: \(reset.title)")
@@ -25,7 +16,7 @@ struct DestructiveConfirmationTests {
         expect(clear.confirmLabel == "Clear", "clear label mismatch")
     }
 
-    private static func deleteProjectNamesItAndSaysWhatIsKept() {
+    @Test static func deleteProjectNamesItAndSaysWhatIsKept() {
         let spec = DestructiveConfirmation.deleteProject(name: " Questmaster ", projectID: " /tmp/example-app/.git ")
         expect(spec.action == .deleteProject, "project delete action mismatch")
         expect(spec.subjectID == "/tmp/example-app/.git", "project delete subject should be the trimmed project ID")
@@ -35,7 +26,7 @@ struct DestructiveConfirmationTests {
         expect(spec.confirmLabel == "Delete" && spec.cancelLabel == "Cancel", "project delete labels mismatch")
     }
 
-    private static func deleteSessionCopyIsExplicit() {
+    @Test static func deleteSessionCopyIsExplicit() {
         let spec = DestructiveConfirmation.deleteSession(sessionID: " qm-worker ")
         expect(spec.action == .deleteSession, "action mismatch")
         expect(spec.subjectID == "qm-worker", "subject should be trimmed")
@@ -44,7 +35,7 @@ struct DestructiveConfirmationTests {
         expect(spec.confirmLabel == "Banish", "confirm label mismatch")
     }
 
-    private static func deleteArtifactRemovesFileAndLinks() {
+    @Test static func deleteArtifactRemovesFileAndLinks() {
         let spec = DestructiveConfirmation.deleteArtifact(ArtifactReference(
             kind: "html",
             path: "/tmp/plan.html",
@@ -60,7 +51,7 @@ struct DestructiveConfirmationTests {
         expect(spec.confirmLabel == "Delete", "confirm label mismatch")
     }
 
-    private static func deleteArtifactsRemoveFilesAndLinks() {
+    @Test static func deleteArtifactsRemoveFilesAndLinks() {
         let paths = ["/tmp/plan.html", "/tmp/diagram.png"]
         let spec = DestructiveConfirmation.deleteArtifacts(paths.map {
             ArtifactReference(kind: "html", path: $0, label: "", addedAt: "")
@@ -74,22 +65,11 @@ struct DestructiveConfirmationTests {
         expect(spec.confirmLabel == "Delete", "confirm label mismatch")
     }
 
-    private static func deleteQuestsCopyIsExplicit() {
+    @Test static func deleteQuestsCopyIsExplicit() {
         let spec = DestructiveConfirmation.deleteQuests(count: 2)
         expect(spec.action == .deleteQuests, "action mismatch")
         expect(spec.title == "Delete 2 quests?", "title mismatch: \(spec.title)")
         expect(spec.message == "This can't be undone.", "message mismatch: \(spec.message)")
         expect(spec.confirmLabel == "Delete", "confirm label mismatch")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fail(message)
-        }
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("DestructiveConfirmationTests failed: \(message)\n", stderr)
-        Foundation.exit(1)
     }
 }

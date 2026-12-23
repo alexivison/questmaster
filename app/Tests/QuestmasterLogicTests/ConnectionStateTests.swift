@@ -1,21 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct ConnectionStateTests {
-    static func run() {
-        theWaitForAFirstTrackerOutlastsItsWindow()
-        aLostConnectionAfterATrackerReconnects()
-        anIncompatibleBackendHoldsUntilATrackerDecodes()
-        eachStateTellsTheTrackerWhatToDraw()
-        anOversizedLineIsRecordedApartFromADroppedConnection()
-        aReconnectKeepsTheLastTracker()
-        anIncompatibleBackendEmptiesTheTracker()
-        aLocalEditKeepsTheConnectionState()
-        aStoreFedDirectlyStartsConnected()
-        print("ConnectionStateTests: all tests passed")
-    }
-
-    private static func theWaitForAFirstTrackerOutlastsItsWindow() {
+    @Test static func theWaitForAFirstTrackerOutlastsItsWindow() {
         var machine = ConnectionStateMachine()
         expect(machine.state == .connecting, "a new connection should start connecting")
         machine.lost(after: 4.9)
@@ -24,7 +12,7 @@ struct ConnectionStateTests {
         expect(machine.state == .unavailable, "a failure past the waiting window should read as unavailable")
     }
 
-    private static func aLostConnectionAfterATrackerReconnects() {
+    @Test static func aLostConnectionAfterATrackerReconnects() {
         var machine = ConnectionStateMachine()
         machine.receivedTracker()
         expect(machine.state == .connected, "a tracker should make the connection live")
@@ -36,7 +24,7 @@ struct ConnectionStateTests {
         expect(machine.state == .connected, "a fresh tracker should make the connection live again")
     }
 
-    private static func anIncompatibleBackendHoldsUntilATrackerDecodes() {
+    @Test static func anIncompatibleBackendHoldsUntilATrackerDecodes() {
         var machine = ConnectionStateMachine()
         machine.receivedTracker()
         machine.incompatible("expected protocol_version 4, got 1")
@@ -48,7 +36,7 @@ struct ConnectionStateTests {
         expect(machine.state == .connected && !machine.isIncompatible, "a tracker that decodes should end the mismatch")
     }
 
-    private static func anOversizedLineIsRecordedApartFromADroppedConnection() {
+    @Test static func anOversizedLineIsRecordedApartFromADroppedConnection() {
         var machine = ConnectionStateMachine()
         expect(machine.lastLoss == nil && machine.lineTooLargeCount == 0, "nothing is lost before the first loss")
         machine.lost(after: 0.1)
@@ -63,14 +51,14 @@ struct ConnectionStateTests {
         expect(machine.lastLoss == .dropped, "a later drop should replace the recorded cause")
     }
 
-    private static func eachStateTellsTheTrackerWhatToDraw() {
+    @Test static func eachStateTellsTheTrackerWhatToDraw() {
         let states: [ConnectionState] = [.connecting, .unavailable, .connected, .reconnecting, .incompatible("got 1")]
         expect(states.filter(\.awaitsFirstTracker) == [.connecting, .unavailable], "only the wait for a first tracker draws the skeleton")
         expect(states.filter(\.showsLastTracker) == [.reconnecting], "only a reconnect shows the last tracker")
         expect(states.compactMap(\.blockingMessage) == ["incompatible backend: got 1"], "only an incompatible backend blocks the tracker with a message")
     }
 
-    private static func aReconnectKeepsTheLastTracker() {
+    @Test static func aReconnectKeepsTheLastTracker() {
         var snapshot = RuntimeSnapshot.empty(sourceLabel: "test")
         snapshot.apply(RuntimeUpdate(tracker: tracker("qm-old"), connection: .connected))
         let tick = snapshot.tick
@@ -83,7 +71,7 @@ struct ConnectionStateTests {
         expect(sessionIDs(snapshot) == ["qm-new"] && snapshot.connection == .connected, "a fresh tracker should replace the last one")
     }
 
-    private static func anIncompatibleBackendEmptiesTheTracker() {
+    @Test static func anIncompatibleBackendEmptiesTheTracker() {
         var snapshot = RuntimeSnapshot.empty(sourceLabel: "test")
         snapshot.apply(RuntimeUpdate(tracker: tracker("qm-old"), connection: .connected))
         snapshot.apply(RuntimeUpdate(connection: .incompatible("got 1")))
@@ -91,7 +79,7 @@ struct ConnectionStateTests {
         expect(snapshot.connection.blockingMessage == "incompatible backend: got 1", "the tracker should show the incompatible message")
     }
 
-    private static func aLocalEditKeepsTheConnectionState() {
+    @Test static func aLocalEditKeepsTheConnectionState() {
         let store = RuntimeStore(sourceLabel: "test")
         store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [], quests: [QuestItem(id: "qst-1", content: "One")]), connection: .connected))
         store.apply(RuntimeUpdate(connection: .reconnecting))
@@ -100,7 +88,7 @@ struct ConnectionStateTests {
         expect(store.snapshot.connection == .reconnecting, "a local edit should not make the connection live")
     }
 
-    private static func aStoreFedDirectlyStartsConnected() {
+    @Test static func aStoreFedDirectlyStartsConnected() {
         let store = RuntimeStore(sourceLabel: "test")
         expect(store.snapshot.connection == .connected, "a store without a runtime connection should draw what it is given")
     }
@@ -113,12 +101,5 @@ struct ConnectionStateTests {
 
     private static func sessionIDs(_ snapshot: RuntimeSnapshot) -> [String] {
         snapshot.tracker.repos.flatMap(\.sessions).map(\.id)
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("ConnectionStateTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

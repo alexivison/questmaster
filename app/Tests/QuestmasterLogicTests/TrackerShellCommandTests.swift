@@ -1,20 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct TrackerShellCommandTests {
-    static func run() {
-        readingCommandsStudy()
-        writingCommandsInscribe()
-        networkCommandsScry()
-        everythingElseChannels()
-        leadInsAndPipesDoNotChangeTheCommand()
-        setupLinesAreSkipped()
-        spawnsSummon()
-        otherQuestmasterCommandsStillChannel()
-        print("TrackerShellCommandTests: all tests passed")
-    }
-
-    private static func readingCommandsStudy() {
+    @Test static func readingCommandsStudy() {
         for command in [
             "ls -la", "cat README.md", "head -n 5 f", "tail -f log", "rg foo", "grep -r x .", "find . -name x", "fd x", "tree",
             "wc -l f", "sed -n 10,20p f.go", "git status", "git status -sb", "git log --oneline", "git diff HEAD",
@@ -24,7 +13,7 @@ struct TrackerShellCommandTests {
         }
     }
 
-    private static func writingCommandsInscribe() {
+    @Test static func writingCommandsInscribe() {
         for command in [
             "sed -i 's/a/b/' f", "mv a b", "cp a b", "mkdir -p d", "touch f", "rm f", "apply_patch", "gofmt -w f.go",
             "git add .", "git commit -m msg", "git mv a b", "git rm f", "git worktree add ../wt -b x origin/main",
@@ -34,7 +23,7 @@ struct TrackerShellCommandTests {
         }
     }
 
-    private static func networkCommandsScry() {
+    @Test static func networkCommandsScry() {
         for command in [
             "curl https://example.com", "wget https://example.com/f", "gh api repos/a/b", "git fetch origin", "git pull",
             "git push origin main", "git clone https://example.com/r.git", "gh pr create --draft", "gh pr merge 3",
@@ -46,7 +35,7 @@ struct TrackerShellCommandTests {
     }
 
     /// A worker spawn summons, whether it is `questmaster` or `qm`, and whatever lead-ins, env assignments, rtk or pipe come with it.
-    private static func spawnsSummon() {
+    @Test static func spawnsSummon() {
         for command in [
             "questmaster worker spawn --title x", "qm worker spawn --title x", "qm worker spawn", "cd /repo && questmaster worker spawn --title x",
             "cd a && cd b && qm worker spawn x", "rtk questmaster worker spawn x", "FOO=1 questmaster worker spawn x", "questmaster worker spawn x | tee out",
@@ -56,7 +45,7 @@ struct TrackerShellCommandTests {
     }
 
     /// Only the spawn summons: the other questmaster commands, and a word that only begins with spawn, channel as before.
-    private static func otherQuestmasterCommandsStillChannel() {
+    @Test static func otherQuestmasterCommandsStillChannel() {
         for command in ["questmaster send master hi", "questmaster session ls", "qm session ls", "qm send qm-1 hi", "questmaster", "questmaster worker spawnx x", "questmaster spawn x"] {
             expect(TrackerShellCommand.pose(for: command) == .channelling, "\(command) should channel, got \(TrackerShellCommand.pose(for: command))")
         }
@@ -64,7 +53,7 @@ struct TrackerShellCommandTests {
 
     /// Builds, tests, scripts, questmaster, and the variants the table leaves out (`gofmt -l`, plain `sed`, other git
     /// subcommands) all channel.
-    private static func everythingElseChannels() {
+    @Test static func everythingElseChannels() {
         for command in [
             "go test ./...", "make build", "./scripts/build.sh", "questmaster send master hi", "npm test", "swift build",
             "python3 -I script.py", "python3 - <<'EOF'\nprint(1)\nEOF", "gofmt -l .", "sed s/a/b/ f", "git -C dir status",
@@ -75,7 +64,7 @@ struct TrackerShellCommandTests {
     }
 
     /// A leading `cd dir &&`, env assignments, the rtk proxy and a pipeline's first command decide the command.
-    private static func leadInsAndPipesDoNotChangeTheCommand() {
+    @Test static func leadInsAndPipesDoNotChangeTheCommand() {
         expect(TrackerShellCommand.pose(for: "cd /repo && git status") == .studying, "a cd lead-in should be skipped")
         expect(TrackerShellCommand.pose(for: "cd a && cd b && rg x") == .studying, "several cd lead-ins should be skipped")
         expect(TrackerShellCommand.pose(for: "cd /repo && go test ./...") == .channelling, "the command after a cd should decide")
@@ -87,7 +76,7 @@ struct TrackerShellCommandTests {
 
     /// Lines that only prepare the shell (a cd, an export, bare env assignments, a comment, a blank line) are skipped,
     /// whether `&&`, `;` or a line break ends them.
-    private static func setupLinesAreSkipped() {
+    @Test static func setupLinesAreSkipped() {
         for (command, pose) in [
             ("S=/tmp/x; cat $S/f", TrackerAvatarPose.studying),
             ("F=a D=b; rm f", .inscribing),
@@ -99,13 +88,6 @@ struct TrackerShellCommandTests {
             ("cd /repo\nS=/tmp/x\ngo test ./...", .channelling),
         ] {
             expect(TrackerShellCommand.pose(for: command) == pose, "\(command) should be \(pose), got \(TrackerShellCommand.pose(for: command))")
-        }
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("TrackerShellCommandTests failed: \(message)\n", stderr)
-            exit(1)
         }
     }
 }

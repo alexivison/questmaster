@@ -1,8 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct TrackerSpriteSizeTests {
-    static func run() {
+    @Test static func sizesDrawWholeBackingPixels() {
         let cases: [(role: TrackerSpriteRole, displayScale: CGFloat, pixels: [CGFloat])] = [
             (.master, 2, [2, 3, 4]),
             (.worker, 2, [1, 2, 3]),
@@ -19,13 +20,5 @@ struct TrackerSpriteSizeTests {
                "height limits should step down to the largest whole pixel block that fits")
         expect(TrackerSpriteSize.small.stepped(by: -1) == .small && TrackerSpriteSize.large.stepped(by: 1) == .large,
                "the arrow keys should stop at the ends of the size range")
-        print("TrackerSpriteSizeTests: all tests passed")
-    }
-
-    private static func expect(_ condition: Bool, _ message: String) {
-        if !condition {
-            fputs("TrackerSpriteSizeTests failed: \(message)\n", stderr)
-            exit(1)
-        }
     }
 }

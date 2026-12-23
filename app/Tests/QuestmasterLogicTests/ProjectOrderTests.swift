@@ -1,33 +1,22 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct ProjectOrderTests {
-    static func run() {
-        ordersByTheSnapshotsProjectOrder()
-        unlistedAndEmptyIDsRankLast()
-        firstListingOfAnIDWins()
-        sortedItemsFollowTheOrderThenTitle()
-        questTabsFollowTheProjectOrder()
-        questTabsUseTheProjectsEffectiveName()
-        questTabsFallBackToTheStoredNameForAnUnlistedProject()
-        projectDecodesDefaultNameAndDefaultsToName()
-        print("ProjectOrderTests: all tests passed")
-    }
-
     private static let projects = [
         TrackerProject(id: "repo-b", name: "Beta"),
         TrackerProject(id: "repo-a", name: "Alpha"),
         TrackerProject(id: "repo-c", name: "Gamma"),
     ]
 
-    private static func ordersByTheSnapshotsProjectOrder() {
+    @Test static func ordersByTheSnapshotsProjectOrder() {
         let order = ProjectOrder(projects: projects)
         expect(order.rank(of: "repo-b") == 0, "the first listed project should rank first")
         expect(order.rank(of: "repo-a") == 1 && order.rank(of: "repo-c") == 2, "listed projects should rank by position")
         expect(order.project(for: "repo-a")?.name == "Alpha", "project(for:) should return the listed project")
     }
 
-    private static func unlistedAndEmptyIDsRankLast() {
+    @Test static func unlistedAndEmptyIDsRankLast() {
         let order = ProjectOrder(projects: projects)
         expect(order.rank(of: "repo-missing") == Int.max, "an unlisted project should rank last")
         expect(order.rank(of: "") == Int.max, "the empty ID should rank last")
@@ -35,7 +24,7 @@ struct ProjectOrderTests {
         expect(ProjectOrder(projects: []).rank(of: "repo-a") == Int.max, "with no projects every ID ranks last")
     }
 
-    private static func firstListingOfAnIDWins() {
+    @Test static func firstListingOfAnIDWins() {
         let order = ProjectOrder(projects: [
             TrackerProject(id: "repo-a", name: "First"),
             TrackerProject(id: "repo-b", name: "Second"),
@@ -45,7 +34,7 @@ struct ProjectOrderTests {
         expect(order.project(for: "repo-a")?.name == "First", "a repeated ID should keep its first listing")
     }
 
-    private static func sortedItemsFollowTheOrderThenTitle() {
+    @Test static func sortedItemsFollowTheOrderThenTitle() {
         let items: [(id: String, title: String)] = [
             (id: "repo-z", title: "Aardvark"),
             (id: "repo-c", title: "Zebra"),
@@ -60,7 +49,7 @@ struct ProjectOrderTests {
         )
     }
 
-    private static func questTabsFollowTheProjectOrder() {
+    @Test static func questTabsFollowTheProjectOrder() {
         let quests = [
             QuestItem(id: "qst-a", content: "A", projectID: "repo-a", projectName: "Alpha", updatedAt: "2026-07-03T01:00:00Z"),
             QuestItem(id: "qst-x", content: "X", projectID: "repo-x", projectName: "Xray", updatedAt: "2026-07-03T02:00:00Z"),
@@ -78,7 +67,7 @@ struct ProjectOrderTests {
         )
     }
 
-    private static func questTabsUseTheProjectsEffectiveName() {
+    @Test static func questTabsUseTheProjectsEffectiveName() {
         let quests = [
             QuestItem(id: "qst-a", content: "A", projectID: "repo-a", projectName: "Old Name", updatedAt: "2026-07-03T01:00:00Z"),
         ]
@@ -93,7 +82,7 @@ struct ProjectOrderTests {
         expect(tabs.first?.title == "Renamed", "a section should show the project's effective name; got \(tabs.first?.title ?? "nil")")
     }
 
-    private static func questTabsFallBackToTheStoredNameForAnUnlistedProject() {
+    @Test static func questTabsFallBackToTheStoredNameForAnUnlistedProject() {
         let quests = [
             QuestItem(id: "qst-x", content: "X", projectID: "repo-x", projectName: "Stored Name", updatedAt: "2026-07-03T01:00:00Z"),
         ]
@@ -101,7 +90,7 @@ struct ProjectOrderTests {
         expect(tabs.first?.title == "Stored Name", "an unlisted project should show the quest's stored name; got \(tabs.first?.title ?? "nil")")
     }
 
-    private static func projectDecodesDefaultNameAndDefaultsToName() {
+    @Test static func projectDecodesDefaultNameAndDefaultsToName() {
         do {
             let withDefault = try JSONDecoder().decode(TrackerProject.self, from: Data(#"""
             {"id":"repo-a","name":"Renamed","default_name":"alpha","path":"/tmp/alpha","color":"green"}
@@ -116,16 +105,5 @@ struct ProjectOrderTests {
         } catch {
             fail("project decode threw \(error)")
         }
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fail(message)
-        }
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("ProjectOrderTests failed: \(message)\n", stderr)
-        Foundation.exit(1)
     }
 }

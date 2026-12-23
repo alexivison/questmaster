@@ -1,27 +1,8 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct HeadlessJumpTests {
-    static func run() {
-        theRowDecodesItsModeModelAndEffort()
-        aRowWithoutModeDecodesEmpty()
-        onlyAHeadlessRowNeedsTheTUI()
-        anExplicitJumpToARunningHeadlessWorkerSwitchesItToTheTUI()
-        aStoppedHeadlessWorkerSwitchesToTheTUIToo()
-        onlyAStoppedHeadlessWorkerRestartsOnTheSwitch()
-        otherJumpsKeepTheirAction()
-        recoveryAndRestoreKeepTheSwitchIntent()
-        theTrackerActivatesAHeadlessWorkerThroughTheTUISwitch()
-        theGateWaitsForTheRowAfterTheMutationSucceeds()
-        theGateLiftsWhenTheRowReportsItsTUI()
-        theRowOutranksAFailedMutation()
-        aFailedMutationLiftsTheGateAndShowsTheSession()
-        theTimeoutLiftsTheGateAndShowsTheSession()
-        aDeletedWorkerLiftsTheGateWithNothingToShow()
-        theTUIRequestNamesTheSession()
-        print("HeadlessJumpTests: all tests passed")
-    }
-
     private static func session(
         _ id: String,
         mode: String,
@@ -35,29 +16,29 @@ struct HeadlessJumpTests {
         )
     }
 
-    private static func theRowDecodesItsModeModelAndEffort() {
+    @Test static func theRowDecodesItsModeModelAndEffort() {
         let json = """
         {"id": "qm-w", "status": "active", "worker_count": 0, "elapsed_ms": 0, "agent": "claude", "parent_id": "qm-m",
          "mode": "headless", "model": "claude-sonnet-5-5", "reasoning_effort": "medium"}
         """
         guard let row = try? JSONDecoder().decode(TrackerSession.self, from: Data(json.utf8)) else {
-            fail("a headless row should decode")
+            return fail("a headless row should decode")
         }
         expect(row.mode == "headless", "mode did not decode, got \(row.mode)")
         expect(row.model == "claude-sonnet-5-5", "model did not decode, got \(row.model)")
         expect(row.reasoningEffort == "medium", "reasoning_effort did not decode, got \(row.reasoningEffort)")
     }
 
-    private static func aRowWithoutModeDecodesEmpty() {
+    @Test static func aRowWithoutModeDecodesEmpty() {
         let json = #"{"id": "qm-sh", "status": "active", "worker_count": 0, "elapsed_ms": 0}"#
         guard let row = try? JSONDecoder().decode(TrackerSession.self, from: Data(json.utf8)) else {
-            fail("a plain terminal row should decode")
+            return fail("a plain terminal row should decode")
         }
         expect(row.mode.isEmpty && row.model.isEmpty && row.reasoningEffort.isEmpty, "omitted mode, model and effort should decode empty")
         expect(!HeadlessJump.needsTUI(row) && !HeadlessJump.runsAsTUI(row), "a plain terminal is neither headless nor a TUI")
     }
 
-    private static func onlyAHeadlessRowNeedsTheTUI() {
+    @Test static func onlyAHeadlessRowNeedsTheTUI() {
         expect(HeadlessJump.needsTUI(session("w", mode: "headless")), "a headless row needs the TUI")
         expect(!HeadlessJump.needsTUI(session("w", mode: "tui")), "a TUI row does not")
         expect(!HeadlessJump.needsTUI(session("m", mode: "", role: "master")), "a row without a mode does not")
@@ -65,7 +46,7 @@ struct HeadlessJumpTests {
         expect(!HeadlessJump.runsAsTUI(session("w", mode: "headless")), "a headless row does not")
     }
 
-    private static func anExplicitJumpToARunningHeadlessWorkerSwitchesItToTheTUI() {
+    @Test static func anExplicitJumpToARunningHeadlessWorkerSwitchesItToTheTUI() {
         let headless = session("qm-w", mode: "headless")
         expect(
             TrackerActivationDecision.action(for: headless, currentTerminalSessionID: "qm-other") == .switchToTUI,
@@ -88,7 +69,7 @@ struct HeadlessJumpTests {
     }
 
     /// The backend continues a stopped headless worker directly as a TUI, so its jump ends in a TUI like any other.
-    private static func aStoppedHeadlessWorkerSwitchesToTheTUIToo() {
+    @Test static func aStoppedHeadlessWorkerSwitchesToTheTUIToo() {
         for (state, lifecycle) in [("stopped", "stopped"), ("exited", "exited"), ("idle", "stopped")] {
             let stopped = session("qm-w", mode: "headless", state: state, lifecycle: lifecycle)
             for current in [nil, "qm-other", "qm-w"] {
@@ -100,7 +81,7 @@ struct HeadlessJumpTests {
         }
     }
 
-    private static func onlyAStoppedHeadlessWorkerRestartsOnTheSwitch() {
+    @Test static func onlyAStoppedHeadlessWorkerRestartsOnTheSwitch() {
         expect(HeadlessJump.restartsOnSwitch(session("w", mode: "headless", state: "stopped", lifecycle: "stopped")), "a stopped headless worker restarts")
         expect(HeadlessJump.restartsOnSwitch(session("w", mode: "headless", state: "exited", lifecycle: "exited")), "an exited headless worker restarts")
         expect(!HeadlessJump.restartsOnSwitch(session("w", mode: "headless")), "a running headless worker is switched in place")
@@ -108,7 +89,7 @@ struct HeadlessJumpTests {
         expect(!HeadlessJump.restartsOnSwitch(session("m", mode: "", state: "stopped", lifecycle: "stopped", role: "master")), "a stopped master is not a headless worker")
     }
 
-    private static func otherJumpsKeepTheirAction() {
+    @Test static func otherJumpsKeepTheirAction() {
         let tui = session("qm-w", mode: "tui")
         expect(TrackerActivationDecision.action(for: tui, currentTerminalSessionID: "qm-other") == .switchSession, "a TUI worker should switch")
         expect(TrackerActivationDecision.action(for: tui, currentTerminalSessionID: "qm-w") == .focusCurrentSession, "the attached TUI worker should focus")
@@ -122,7 +103,7 @@ struct HeadlessJumpTests {
 
     /// Delete recovery and the launch restore pick a session without a jump, so they ask for the intent, which a headless
     /// worker leaves as a plain switch. Delete recovery never picks a worker at all.
-    private static func recoveryAndRestoreKeepTheSwitchIntent() {
+    @Test static func recoveryAndRestoreKeepTheSwitchIntent() {
         expect(
             TrackerActivationDecision.intent(for: session("qm-w", mode: "headless")) == .switchSession,
             "a headless worker's intent stays a plain switch, so recovery and restore never switch it to its TUI"
@@ -140,7 +121,7 @@ struct HeadlessJumpTests {
         )
     }
 
-    private static func theTrackerActivatesAHeadlessWorkerThroughTheTUISwitch() {
+    @Test static func theTrackerActivatesAHeadlessWorkerThroughTheTUISwitch() {
         let rows = [session("qm-master", mode: "tui", role: "master"), session("qm-w", mode: "headless"), session("qm-t", mode: "tui")]
         var state = TrackerCommandState(selectedID: "qm-master")
         expect(
@@ -159,7 +140,7 @@ struct HeadlessJumpTests {
     private static let rows = [session("qm-w", mode: "headless")]
     private static let tuiRows = [session("qm-w", mode: "tui")]
 
-    private static func theGateWaitsForTheRowAfterTheMutationSucceeds() {
+    @Test static func theGateWaitsForTheRowAfterTheMutationSucceeds() {
         var gate = HeadlessJumpGate(sessionID: "qm-w")
         expect(gate.outcome(in: rows) == .waiting, "a fresh gate waits")
         gate.mutationSucceeded()
@@ -167,7 +148,7 @@ struct HeadlessJumpTests {
         expect(gate.outcome(in: rows).failureDescription == nil && !gate.outcome(in: rows).showsSession, "waiting logs nothing and shows nothing yet")
     }
 
-    private static func theGateLiftsWhenTheRowReportsItsTUI() {
+    @Test static func theGateLiftsWhenTheRowReportsItsTUI() {
         var gate = HeadlessJumpGate(sessionID: "qm-w")
         expect(gate.outcome(in: tuiRows) == .ready, "the row reporting its TUI lifts the gate even while the mutation is in flight")
         gate.mutationSucceeded()
@@ -176,13 +157,13 @@ struct HeadlessJumpTests {
         expect(ready.failureDescription == nil && ready.showsSession, "ready logs nothing and shows the session")
     }
 
-    private static func theRowOutranksAFailedMutation() {
+    @Test static func theRowOutranksAFailedMutation() {
         var gate = HeadlessJumpGate(sessionID: "qm-w")
         gate.mutationFailed("reply lost to the exec")
         expect(gate.outcome(in: tuiRows) == .ready, "a worker that is a TUI is ready whatever the mutation said")
     }
 
-    private static func aFailedMutationLiftsTheGateAndShowsTheSession() {
+    @Test static func aFailedMutationLiftsTheGateAndShowsTheSession() {
         var gate = HeadlessJumpGate(sessionID: "qm-w")
         gate.mutationFailed("no launcher is listening")
         let outcome = gate.outcome(in: rows)
@@ -190,7 +171,7 @@ struct HeadlessJumpTests {
         expect(outcome.failureDescription == "no launcher is listening" && outcome.showsSession, "a failure is logged and the session shows as usual")
     }
 
-    private static func theTimeoutLiftsTheGateAndShowsTheSession() {
+    @Test static func theTimeoutLiftsTheGateAndShowsTheSession() {
         var gate = HeadlessJumpGate(sessionID: "qm-w")
         gate.mutationSucceeded()
         gate.expire()
@@ -204,7 +185,7 @@ struct HeadlessJumpTests {
         expect(HeadlessJumpGate.timeout <= ServeMutationTimeout.tui, "the veil gives up no later than the client's wait for the reply")
     }
 
-    private static func aDeletedWorkerLiftsTheGateWithNothingToShow() {
+    @Test static func aDeletedWorkerLiftsTheGateWithNothingToShow() {
         var gate = HeadlessJumpGate(sessionID: "qm-w")
         let outcome = gate.outcome(in: [session("qm-other", mode: "headless")])
         expect(outcome == .gone, "a worker missing from the tracker should lift the gate, got \(outcome)")
@@ -218,7 +199,7 @@ struct HeadlessJumpTests {
         expect(gate.outcome(in: rows) == .failed("session qm-w not found"), "a failed mutation on a worker still listed is a failure")
     }
 
-    private static func theTUIRequestNamesTheSession() {
+    @Test static func theTUIRequestNamesTheSession() {
         do {
             let request = try ServeMutationRequests.tui(sessionID: " qm-w ")
             let object = request.jsonObject(id: "tui") as NSDictionary
@@ -231,16 +212,5 @@ struct HeadlessJumpTests {
         } catch {
             fail("tui request threw \(error)")
         }
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fail(message)
-        }
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("HeadlessJumpTests failed: \(message)\n", stderr)
-        Foundation.exit(1)
     }
 }

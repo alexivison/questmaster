@@ -1,29 +1,14 @@
 import Foundation
 import Observation
 import QuestmasterCore
+import Testing
 
 struct WorkerTagTests {
     private static let now = Date(timeIntervalSince1970: 1_780_000_000)
 
-    static func run() {
-        aSelectedTabNamesItsWorker()
-        theOnlyWorkerHasATagWithoutATab()
-        theAllTabAndAMissingRowHaveNoTag()
-        theTagKeepsTheWholeTitle()
-        runtimeIsWhatTheHarnessReportedElseWhatWasRequested()
-        onlyATUIWorkerCarriesTheBadge()
-        theTagTakesItsPortraitFromTheWorkersClass()
-        theTagCarriesTheWorkersHealthScore()
-        theStoreFollowsTabsAndRows()
-        theStoreHasNoTagUnattachedOrWithoutWorkers()
-        theTagIsEqualUntilWhatItDrawsChanges()
-        aPushThatChangesOnlyUndrawnFieldsDoesNotNotifyTheTag()
-        print("WorkerTagTests: all tests passed")
-    }
-
     // MARK: - Which worker
 
-    private static func aSelectedTabNamesItsWorker() {
+    @Test static func aSelectedTabNamesItsWorker() {
         let rows = [row("w1", title: "First worker"), row("w2", title: "Second worker")]
         let workers = rows.map { WorkerLogWorker(id: $0.id, name: $0.title) }
         let tag = WorkerTag.resolve(workers: workers, selectedID: "w2", rows: rows)
@@ -32,13 +17,13 @@ struct WorkerTagTests {
         expect(other?.worker.id == "w1", "another tab should name another worker")
     }
 
-    private static func theOnlyWorkerHasATagWithoutATab() {
+    @Test static func theOnlyWorkerHasATagWithoutATab() {
         let only = row("w1", title: "Only worker")
         let tag = WorkerTag.resolve(workers: [WorkerLogWorker(id: "w1", name: "Only worker")], selectedID: nil, rows: [only])
         expect(tag?.worker.id == "w1", "a master's only worker has a tag although there is no tab to select")
     }
 
-    private static func theAllTabAndAMissingRowHaveNoTag() {
+    @Test static func theAllTabAndAMissingRowHaveNoTag() {
         let rows = [row("w1", title: "First"), row("w2", title: "Second")]
         let workers = rows.map { WorkerLogWorker(id: $0.id, name: $0.title) }
         expect(WorkerTag.resolve(workers: workers, selectedID: nil, rows: rows) == nil, "the All tab shows no tag")
@@ -49,7 +34,7 @@ struct WorkerTagTests {
     }
 
     /// The tabs and the log's lines cap a name; the tag has the room, so it names the worker by its whole title.
-    private static func theTagKeepsTheWholeTitle() {
+    @Test static func theTagKeepsTheWholeTitle() {
         let long = row("w1", title: "  Implement ABC-123 in the billing service  ")
         let tag = WorkerTag.resolve(workers: [WorkerLogWorker(id: "w1", name: "Implement ABC…")], selectedID: nil, rows: [long])
         expect(tag?.title == "Implement ABC-123 in the billing service", "the tag should carry the whole trimmed title, got \(String(describing: tag?.title))")
@@ -60,7 +45,7 @@ struct WorkerTagTests {
 
     // MARK: - Model and effort
 
-    private static func runtimeIsWhatTheHarnessReportedElseWhatWasRequested() {
+    @Test static func runtimeIsWhatTheHarnessReportedElseWhatWasRequested() {
         func runtime(_ model: String, _ effort: String, requested requestedModel: String = "", _ requestedEffort: String = "") -> [String] {
             WorkerTag(
                 worker: row("w1", model: model, effort: effort, requestedModel: requestedModel, requestedEffort: requestedEffort),
@@ -80,7 +65,7 @@ struct WorkerTagTests {
 
     /// The badge follows the row's mode, whatever the worker is doing: a headless row, a row that reports no mode and an
     /// unknown mode show none, and a TUI worker keeps it while idle, stopped or working.
-    private static func onlyATUIWorkerCarriesTheBadge() {
+    @Test static func onlyATUIWorkerCarriesTheBadge() {
         expect(tag(row("w1", mode: "tui")).runsAsTUI, "a TUI row should carry the badge")
         for mode in ["headless", "", "future"] {
             expect(!tag(row("w1", mode: mode)).runsAsTUI, "a row in mode \"\(mode)\" should not carry the badge")
@@ -90,14 +75,14 @@ struct WorkerTagTests {
         }
     }
 
-    private static func theTagTakesItsPortraitFromTheWorkersClass() {
+    @Test static func theTagTakesItsPortraitFromTheWorkersClass() {
         expect(tag(row("w1", sessionClass: "wizard")).portrait == .familiar(.wizard), "a worker of a wizard's company shows the wizard's familiar")
         expect(tag(row("w1", sessionClass: "")).portrait == nil, "a worker with no known class has no portrait, so the tag draws its agent's logo")
     }
 
     // MARK: - The store
 
-    private static func theStoreFollowsTabsAndRows() {
+    @Test static func theStoreFollowsTabsAndRows() {
         let store = WorkerChatStore()
         let first = row("w1", title: "First worker", state: "working", since: now.addingTimeInterval(-60))
         let second = row("w2", title: "Second worker", state: "idle", model: "claude-haiku-5-5", effort: "max")
@@ -124,7 +109,7 @@ struct WorkerTagTests {
         expect(store.tag?.worker.id == "w1", "with one worker left the tabs go and the tag names the worker that remains")
     }
 
-    private static func theStoreHasNoTagUnattachedOrWithoutWorkers() {
+    @Test static func theStoreHasNoTagUnattachedOrWithoutWorkers() {
         let store = WorkerChatStore()
         _ = store.sync(selectedSessionID: "m", sessions: [master, row("w1", title: "Only worker")], isVisible: true)
         expect(store.tag?.worker.id == "w1" && !store.showsTabs, "a master's only worker has a tag and no tabs")
@@ -143,7 +128,7 @@ struct WorkerTagTests {
     /// Equal tags draw the same, and a tag differs as soon as one drawn field differs. A snippet, a repo path, or an
     /// elapsed text that a known turn start makes unread, leaves the tag equal.
     /// The pips under the title follow the worker's health score: a row with none has none, and a new score is a change the tag draws.
-    private static func theTagCarriesTheWorkersHealthScore() {
+    @Test static func theTagCarriesTheWorkersHealthScore() {
         let base = row("w1", state: "working", since: now)
         expect(tag(base).healthScore == nil, "a worker with no health score has none on its tag")
         var scored = base
@@ -158,7 +143,7 @@ struct WorkerTagTests {
         expect(tag(scored) == tag(reason), "a reason the tag does not draw leaves it equal")
     }
 
-    private static func theTagIsEqualUntilWhatItDrawsChanges() {
+    @Test static func theTagIsEqualUntilWhatItDrawsChanges() {
         let base = row("w1", title: "Worker", state: "working", since: now, model: "claude-haiku-5-5", effort: "max", mode: "headless")
         let tag = WorkerTag(worker: base, title: "Worker")
         var unseen = base
@@ -205,7 +190,7 @@ struct WorkerTagTests {
 
     /// The store replaces the tag only when it would draw something else. A push that changes only fields the tag does
     /// not draw notifies nothing observing the tag, and a push that changes a drawn field does.
-    private static func aPushThatChangesOnlyUndrawnFieldsDoesNotNotifyTheTag() {
+    @Test static func aPushThatChangesOnlyUndrawnFieldsDoesNotNotifyTheTag() {
         let store = WorkerChatStore()
         let first = row("w1", title: "Only worker", state: "working", since: now)
         _ = store.sync(selectedSessionID: "m", sessions: [master, first], isVisible: true)
@@ -255,12 +240,5 @@ struct WorkerTagTests {
             lifecycle: lifecycle, parentID: "m", elapsedSince: since, mode: mode, model: model, reasoningEffort: effort,
             requestedModel: requestedModel, requestedReasoningEffort: requestedEffort
         )
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("WorkerTagTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

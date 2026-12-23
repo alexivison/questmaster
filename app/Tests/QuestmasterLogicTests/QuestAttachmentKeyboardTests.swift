@@ -1,21 +1,13 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct QuestAttachmentKeyboardTests {
-    static func run() {
-        formCursorRemovesStoredAndPendingFiles()
-        formNavigationReturnsToTheDropArea()
-        logCursorOpensAndRemovesOnlyTheFocusedFile()
-        logCursorSurvivesRemovalAndReturnsToTheList()
-        removalRequestPreservesOtherQuestFields()
-        print("QuestAttachmentKeyboardTests: all tests passed")
-    }
-
     private static func file(_ id: String) -> QuestAttachment {
         QuestAttachment(id: id, name: "\(id).png", path: "/tmp/example-app/\(id).png", size: 4)
     }
 
-    private static func formCursorRemovesStoredAndPendingFiles() {
+    @Test static func formCursorRemovesStoredAndPendingFiles() {
         let first = file("att-first"), second = file("att-second")
         var form = NewQuestFormModel(content: "Example", isEditing: true, attachments: [first, second])
         form.focusAttachment(.chooseFiles)
@@ -43,7 +35,7 @@ struct QuestAttachmentKeyboardTests {
         expect(form.focusedField == .content, "Ctrl+J should return to the body")
     }
 
-    private static func formNavigationReturnsToTheDropArea() {
+    @Test static func formNavigationReturnsToTheDropArea() {
         for editing in [false, true] {
             let stored = file("att-example")
             let pending = "/tmp/example-app/draft.png"
@@ -71,7 +63,7 @@ struct QuestAttachmentKeyboardTests {
         }
     }
 
-    private static func logCursorOpensAndRemovesOnlyTheFocusedFile() {
+    @Test static func logCursorOpensAndRemovesOnlyTheFocusedFile() {
         let attachment = file("att-first")
         let first = QuestItem(id: "qst-first", content: "First", attachments: [attachment])
         let marked = QuestItem(id: "qst-marked", content: "Marked")
@@ -93,7 +85,7 @@ struct QuestAttachmentKeyboardTests {
         expect(store.handle(.close) == .close, "Esc in the quest list should close the modal")
     }
 
-    private static func logCursorSurvivesRemovalAndReturnsToTheList() {
+    @Test static func logCursorSurvivesRemovalAndReturnsToTheList() {
         let first = file("att-first"), second = file("att-second")
         var quest = QuestItem(id: "qst-example", content: "Example", attachments: [first, second])
         let store = QuestLogStore()
@@ -117,7 +109,7 @@ struct QuestAttachmentKeyboardTests {
         expect(!store.attachmentsFocused && store.focusedAttachmentID == nil, "j/k should return to quest navigation")
     }
 
-    private static func removalRequestPreservesOtherQuestFields() {
+    @Test static func removalRequestPreservesOtherQuestFields() {
         do {
             let request = try ServeMutationRequests.questDetachAttachment(questID: "qst-example", attachmentID: "att-example")
             expect(request.method == "quest.edit" && request.data == ["quest_id": "qst-example"], "attachment removal should leave content, project and tags out of the mutation")
@@ -126,12 +118,5 @@ struct QuestAttachmentKeyboardTests {
             expect(confirmation.action == .removeQuestAttachment && confirmation.subjectID == "att-example", "confirmation should identify the attachment")
             expect(confirmation.message.contains("stored copy") && confirmation.message.contains("original file"), "confirmation should explain which file will be removed")
         } catch { expect(false, "attachment removal request threw \(error)") }
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("QuestAttachmentKeyboardTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

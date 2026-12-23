@@ -1,25 +1,16 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct DisplayClassificationTests {
-    static func run() {
-        agentKindParsesKnownNamesAndFallsBack()
-        agentDisplayNameCapitalizesKnownAndUnknown()
-        agentKindParsesShellSessions()
-        sessionRoleKindParsesAliasesAndFallsBack()
-        sessionActivityStatusKindParsesKnownStatuses()
-        classificationIsCaseAndWhitespaceInsensitive()
-        print("DisplayClassificationTests: all tests passed")
-    }
-
-    private static func agentKindParsesKnownNamesAndFallsBack() {
+    @Test static func agentKindParsesKnownNamesAndFallsBack() {
         expect(AgentKind(name: "claude") == .claude, "claude mismatch")
         expect(AgentKind(name: "codex") == .codex, "codex mismatch")
         expect(AgentKind(name: "pi") == .pi, "pi mismatch")
         expect(AgentKind(name: "gemini") == .unknown, "unknown agent should fall back")
     }
 
-    private static func agentDisplayNameCapitalizesKnownAndUnknown() {
+    @Test static func agentDisplayNameCapitalizesKnownAndUnknown() {
         expect(AgentKind.displayName(for: "claude") == "Claude", "claude display mismatch")
         expect(AgentKind.displayName(for: "codex") == "Codex", "codex display mismatch")
         expect(AgentKind.displayName(for: "pi") == "Pi", "pi display mismatch")
@@ -28,13 +19,13 @@ struct DisplayClassificationTests {
         expect(AgentKind.displayName(for: "") == "Shell", "empty agent should display as Shell")
     }
 
-    private static func agentKindParsesShellSessions() {
+    @Test static func agentKindParsesShellSessions() {
         expect(AgentKind(name: "") == .shell, "empty agent should be shell")
         expect(AgentKind(name: " shell ") == .shell, "shell agent should parse")
         expect(AgentKind.displayName(for: "shell") == "Shell", "shell display mismatch")
     }
 
-    private static func sessionRoleKindParsesAliasesAndFallsBack() {
+    @Test static func sessionRoleKindParsesAliasesAndFallsBack() {
         expect(SessionRoleKind(role: "master") == .master, "master mismatch")
         expect(SessionRoleKind(role: "worker") == .worker, "worker mismatch")
         expect(SessionRoleKind(role: "tmux") == .tmux, "tmux mismatch")
@@ -43,7 +34,7 @@ struct DisplayClassificationTests {
         expect(SessionRoleKind(role: "freeform") == .shell, "unknown role should default to shell")
     }
 
-    private static func sessionActivityStatusKindParsesKnownStatuses() {
+    @Test static func sessionActivityStatusKindParsesKnownStatuses() {
         expect(SessionActivityStatusKind(status: "working") == .working, "working mismatch")
         expect(SessionActivityStatusKind(status: "starting") == .working, "starting should map to working")
         expect(SessionActivityStatusKind(status: "checking") == .working, "checking should map to working")
@@ -61,16 +52,9 @@ struct DisplayClassificationTests {
         expect(SessionActivityStatusKind(status: " Working ") == .working, "status should trim and lowercase")
     }
 
-    private static func classificationIsCaseAndWhitespaceInsensitive() {
+    @Test static func classificationIsCaseAndWhitespaceInsensitive() {
         expect(AgentKind(name: "  Claude ") == .claude, "agent should trim and lowercase")
         expect(SessionRoleKind(role: "WORKER") == .worker, "role should lowercase")
         expect(SessionActivityStatusKind(status: " Working ") == .working, "status should trim and lowercase")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("DisplayClassificationTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

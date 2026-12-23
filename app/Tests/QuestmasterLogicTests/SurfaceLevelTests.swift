@@ -1,18 +1,11 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct SurfaceLevelTests {
-    static func run() {
-        theLadderRisesFromTheWindowToTheTopBorder()
-        contentStepsUpWithItsSurface()
-        aFillRaisesTheSurfaceItIsDrawnOn()
-        theShownRowWearsTheFillAndHoverAndCursorOnlyTheOutline()
-        print("SurfaceLevelTests: all tests passed")
-    }
-
-    private static func theLadderRisesFromTheWindowToTheTopBorder() {
+    @Test static func theLadderRisesFromTheWindowToTheTopBorder() {
         let hexes = SurfaceRung.allCases.map(\.hex)
-        expect(hexes.first == ThemePalette.window && hexes[1] == ThemePalette.panel, "the ladder starts at the window, then the panel")
+        expect(try hexes.first == ThemePalette.window && hexes.at(1) == ThemePalette.panel, "the ladder starts at the window, then the panel")
         expect(hexes.last == StateColor.controlBorder.rawValue, "the ladder ends at the control border")
         let luminances = SurfaceRung.allCases.map { StateColor(rawValue: $0.hex)?.luminance }
         let known = luminances.compactMap { $0 }
@@ -21,7 +14,7 @@ struct SurfaceLevelTests {
         expect(lightnesses == lightnesses.sorted() && Set(lightnesses).count == lightnesses.count, "and so is every rung by its measured lightness")
     }
 
-    private static func contentStepsUpWithItsSurface() {
+    @Test static func contentStepsUpWithItsSurface() {
         let highlight = SurfaceLevel(rungs: SurfaceRung.lineSoftSubtle.rawValue)
         let pieces: [SurfaceRung] = [.panel, .lineSoftSubtle, .line]
         for rung in SurfaceRung.allCases {
@@ -50,14 +43,14 @@ struct SurfaceLevelTests {
         expect(SurfaceLevel.onPanel.rung(.item) == .item && SurfaceLevel.onPanel.rung(.controlBorder) == .controlBorder, "a rung that is not a piece stays")
     }
 
-    private static func aFillRaisesTheSurfaceItIsDrawnOn() {
+    @Test static func aFillRaisesTheSurfaceItIsDrawnOn() {
         expect(SurfaceLevel.onWindow.under(fill: nil) == .onWindow && SurfaceLevel.onPanel.under(fill: nil) == .onPanel, "no fill leaves the surface as it is")
         expect(SurfaceLevel.onPanel.under(fill: .item) == .onItem && SurfaceLevel.onWindow.under(fill: .item) == .onItem, "an item fill is the item level")
         expect(SurfaceLevel.onItem.under(fill: .well) == .onItem, "a lower fill never lowers the surface")
         expect(SurfaceLevel(rungs: -3) == .onWindow, "a level is never below the window")
     }
 
-    private static func theShownRowWearsTheFillAndHoverAndCursorOnlyTheOutline() {
+    @Test static func theShownRowWearsTheFillAndHoverAndCursorOnlyTheOutline() {
         let fill = DashboardLook.highlightFill
         // The shown row's highlight is a fill, one colour on the window and on a lit card, not stepped by the surface.
         expect(fill.rawValue == SurfaceRung.lineSoftSubtle.hex, "the highlight is the rung above `item`")
@@ -81,12 +74,5 @@ struct SurfaceLevelTests {
             expect(row.rungs == SurfaceRung.lineSoftSubtle.rawValue, "a highlighted row is on the fill's rung whatever its card (lit: \(lit))")
         }
         expect(DashboardLook.rowSurface(group: .onPanel, look: .rest) == .onPanel, "a row with no fill is on its card")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("SurfaceLevelTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

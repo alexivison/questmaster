@@ -1,29 +1,8 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct InstructionsEditorTests {
-    static func run() {
-        aFreshStateShowsNothingUntilRead()
-        aReadLoadsTheFilesText()
-        typingMakesAnUnsavedDraftAndTypingItBackClearsIt()
-        anUntouchedDefaultIsNotADraft()
-        saveSendsTheDraftOverItsBaseRevAndLoadsTheReply()
-        aSaveIsRefusedWhileOverTheLimitOrWithControlCharacters()
-        partsOfferRevertSaveRemoveAndOpenInEditor()
-        aChangedFileRefreshesACleanFieldAndRaisesAConflictOverADraft()
-        aConflictIsSettledByLoadingTheFileOrOverwriting()
-        aConflictingSaveAsksForAReadNotAnError()
-        aRefusedSaveKeepsTheDraftAndShowsItsReason()
-        aFailedReadIsNotRetriedUntilTheRevMoves()
-        aSnapshotThatLagsTheFileDoesNotReadInALoop()
-        removingAFileDropsTheDraftAndReadsAgain()
-        counterReadsBytesAgainstTheLimit()
-        buildersSendTextVerbatimAndNameTheProject()
-        decodersReadTheReplyShapes()
-        aCodedErrorCarriesItsCodeAndIsADefiniteRejection()
-        print("InstructionsEditorTests: all tests passed")
-    }
-
     private static let file = InstructionsContent(text: "Be brief.\n", exists: true, isDefault: false, rev: "aaaaaaaaaaaaaaaa")
     private static let defaultText = InstructionsContent(text: "Built-in default.\n", exists: false, isDefault: true, rev: "")
 
@@ -34,21 +13,21 @@ struct InstructionsEditorTests {
         return state
     }
 
-    private static func aFreshStateShowsNothingUntilRead() {
+    @Test static func aFreshStateShowsNothingUntilRead() {
         let state = InstructionsEditorState()
         expect(state.text.isEmpty && !state.isLoaded && state.hasFile == nil, "a fresh state should have read nothing")
         expect(state.needsRead(initial: true), "a slot that was never read should read when it is first shown")
         expect(!state.needsRead(initial: false), "a snapshot change alone should not read a slot that was never shown")
     }
 
-    private static func aReadLoadsTheFilesText() {
+    @Test static func aReadLoadsTheFilesText() {
         let state = loaded()
         expect(state.text == "Be brief.\n" && state.isLoaded && state.hasFile == true, "a read should load the file's text")
         expect(!state.isDirty && state.pendingLabel == nil, "a loaded field is clean")
         expect(!state.needsRead(initial: true), "a loaded slot is not read again when shown")
     }
 
-    private static func typingMakesAnUnsavedDraftAndTypingItBackClearsIt() {
+    @Test static func typingMakesAnUnsavedDraftAndTypingItBackClearsIt() {
         var state = loaded()
         state.edit("Be brief.\nBe kind.\n")
         expect(state.isDirty && state.pendingLabel == "unsaved" && state.text == "Be brief.\nBe kind.\n", "typing should make an unsaved draft")
@@ -59,7 +38,7 @@ struct InstructionsEditorTests {
         expect(unread.text.isEmpty, "text typed before the first read has nothing to differ from and is ignored")
     }
 
-    private static func anUntouchedDefaultIsNotADraft() {
+    @Test static func anUntouchedDefaultIsNotADraft() {
         var state = loaded(defaultText)
         expect(state.text == "Built-in default.\n" && state.hasFile == false && !state.isDirty, "an untouched default shows its text and is clean")
         expect(state.parts(hasFile: false, canOpenEditor: false) == [.field], "a clean default offers no Save and no Reset")
@@ -68,12 +47,12 @@ struct InstructionsEditorTests {
         expect(state.beginSave()?.baseRev == "", "the first save of a default is based on no file")
     }
 
-    private static func saveSendsTheDraftOverItsBaseRevAndLoadsTheReply() {
+    @Test static func saveSendsTheDraftOverItsBaseRevAndLoadsTheReply() {
         var state = loaded()
         expect(state.beginSave() == nil, "a clean field has nothing to save")
         state.edit("New.\n")
         guard let request = state.beginSave() else {
-            fail("a draft should start a save")
+            return fail("a draft should start a save")
         }
         expect(request == InstructionsSaveRequest(text: "New.\n", baseRev: "aaaaaaaaaaaaaaaa"), "a save should carry the draft and the rev it was read at")
         expect(state.isSaving && state.beginSave() == nil, "a save in flight cannot start another")
@@ -87,7 +66,7 @@ struct InstructionsEditorTests {
         expect(!state.needsRead(initial: false), "the observed rev equal to the loaded one needs no read")
     }
 
-    private static func aSaveIsRefusedWhileOverTheLimitOrWithControlCharacters() {
+    @Test static func aSaveIsRefusedWhileOverTheLimitOrWithControlCharacters() {
         var state = loaded()
         state.edit(String(repeating: "x", count: 8193))
         expect(state.isOverLimit && !state.canSave && state.validationError?.contains("1 bytes over") == true, "text over the limit cannot be saved, got \(String(describing: state.validationError))")
@@ -102,7 +81,7 @@ struct InstructionsEditorTests {
         expect(loaded().validationError == nil, "a clean field has nothing to validate")
     }
 
-    private static func partsOfferRevertSaveRemoveAndOpenInEditor() {
+    @Test static func partsOfferRevertSaveRemoveAndOpenInEditor() {
         var state = loaded()
         expect(state.parts(hasFile: true, canOpenEditor: true) == [.field, .remove, .openEditor], "a clean slot with a file offers Clear and Open in editor")
         expect(loaded(defaultText).parts(hasFile: false, canOpenEditor: true) == [.field, .openEditor], "a slot with no file offers no Clear")
@@ -111,7 +90,7 @@ struct InstructionsEditorTests {
         expect(InstructionsEditorState().parts(hasFile: true, canOpenEditor: false) == [.field, .remove], "before the first read the snapshot's presence decides Clear")
     }
 
-    private static func aChangedFileRefreshesACleanFieldAndRaisesAConflictOverADraft() {
+    @Test static func aChangedFileRefreshesACleanFieldAndRaisesAConflictOverADraft() {
         let other = InstructionsContent(text: "Elsewhere.\n", exists: true, isDefault: false, rev: "cccccccccccccccc")
         var clean = loaded()
         clean.observe(rev: "cccccccccccccccc")
@@ -139,7 +118,7 @@ struct InstructionsEditorTests {
         expect(!same.isConflicted && !same.isDirty && same.loaded?.rev == "cccccccccccccccc", "a draft equal to the file's new text is no conflict")
     }
 
-    private static func aConflictIsSettledByLoadingTheFileOrOverwriting() {
+    @Test static func aConflictIsSettledByLoadingTheFileOrOverwriting() {
         let other = InstructionsContent(text: "Elsewhere.\n", exists: true, isDefault: false, rev: "cccccccccccccccc")
         func conflicted() -> InstructionsEditorState {
             var state = loaded()
@@ -163,22 +142,22 @@ struct InstructionsEditorTests {
         expect(!plain.isDirty, "loading with no conflict does nothing")
     }
 
-    private static func aConflictingSaveAsksForAReadNotAnError() {
+    @Test static func aConflictingSaveAsksForAReadNotAnError() {
         var state = loaded()
         state.edit("Mine.\n")
         guard let request = state.beginSave() else {
-            fail("a draft should save")
+            return fail("a draft should save")
         }
         let refused = ServeClientError.coded(message: "file changed", code: instructionsConflictCode)
         expect(state.finishSave(request, result: .failure(refused)), "a conflict reply should ask for a read")
         expect(state.error == nil && state.draft == "Mine.\n" && !state.isSaving, "a conflict keeps the draft and shows no error of its own")
     }
 
-    private static func aRefusedSaveKeepsTheDraftAndShowsItsReason() {
+    @Test static func aRefusedSaveKeepsTheDraftAndShowsItsReason() {
         var state = loaded()
         state.edit("Mine.\n")
         guard let request = state.beginSave() else {
-            fail("a draft should save")
+            return fail("a draft should save")
         }
         let refused = ServeClientError.coded(message: "too large", code: "instructions_too_large")
         expect(!state.finishSave(request, result: .failure(refused)), "another refusal asks for no read")
@@ -187,7 +166,7 @@ struct InstructionsEditorTests {
         expect(state.error == nil, "typing again clears the refusal")
     }
 
-    private static func aFailedReadIsNotRetriedUntilTheRevMoves() {
+    @Test static func aFailedReadIsNotRetriedUntilTheRevMoves() {
         var state = loaded()
         state.observe(rev: "dddddddddddddddd")
         state.beginLoad()
@@ -202,7 +181,7 @@ struct InstructionsEditorTests {
         expect(first.needsRead(initial: true), "a slot never loaded reads again when shown again")
     }
 
-    private static func aSnapshotThatLagsTheFileDoesNotReadInALoop() {
+    @Test static func aSnapshotThatLagsTheFileDoesNotReadInALoop() {
         let ahead = InstructionsContent(text: "Newer.\n", exists: true, isDefault: false, rev: "ffffffffffffffff")
         var state = loaded()
         state.edit("Mine.\n")
@@ -217,7 +196,7 @@ struct InstructionsEditorTests {
         expect(state.needsRead(initial: false), "the file moving again reads again")
     }
 
-    private static func removingAFileDropsTheDraftAndReadsAgain() {
+    @Test static func removingAFileDropsTheDraftAndReadsAgain() {
         var state = loaded()
         state.edit("Mine.\n")
         state.didRemove()
@@ -225,7 +204,7 @@ struct InstructionsEditorTests {
         expect(state.needsRead(initial: true), "a removed slot is read again for its default")
     }
 
-    private static func counterReadsBytesAgainstTheLimit() {
+    @Test static func counterReadsBytesAgainstTheLimit() {
         var state = loaded(InstructionsContent(text: "", exists: false, isDefault: false, rev: ""))
         expect(state.counterText == "0 / 8 KiB", "an empty field reads 0, got \(state.counterText)")
         state.edit(String(repeating: "a", count: 1229))
@@ -236,7 +215,7 @@ struct InstructionsEditorTests {
         expect(small.limitBytes == 4096 && small.counterText == "0 / 4 KiB", "the limit comes from the read")
     }
 
-    private static func buildersSendTextVerbatimAndNameTheProject() {
+    @Test static func buildersSendTextVerbatimAndNameTheProject() {
         do {
             let read = try ServeMutationRequests.instructionsRead(audience: "master", projectID: nil)
             expect(read.method == "instructions.read" && read.data == ["audience": "master"], "a general read names the audience alone")
@@ -255,15 +234,15 @@ struct InstructionsEditorTests {
         }
     }
 
-    private static func decodersReadTheReplyShapes() {
+    @Test static func decodersReadTheReplyShapes() throws {
         let json = #"{"audience": "master", "text": "Hi\n", "exists": false, "default": true, "rev": "", "bytes": 3, "limit_bytes": 8192}"#
-        let content = decode(InstructionsContent.self, json)
+        let content = try decode(InstructionsContent.self, json)
         expect(content == InstructionsContent(text: "Hi\n", exists: false, isDefault: true, rev: ""), "a read reply should decode")
-        expect(decode(InstructionsWriteReply.self, #"{"audience": "master", "rev": "0123456789abcdef"}"#).rev == "0123456789abcdef", "a write reply should decode its rev")
-        expect(decode(InstructionsContent.self, "{}").limitBytes == 8192, "a reply without a limit takes the default")
+        expect(try decode(InstructionsWriteReply.self, #"{"audience": "master", "rev": "0123456789abcdef"}"#).rev == "0123456789abcdef", "a write reply should decode its rev")
+        expect(try decode(InstructionsContent.self, "{}").limitBytes == 8192, "a reply without a limit takes the default")
     }
 
-    private static func aCodedErrorCarriesItsCodeAndIsADefiniteRejection() {
+    @Test static func aCodedErrorCarriesItsCodeAndIsADefiniteRejection() {
         let error = ServeClientError.coded(message: "changed", code: instructionsConflictCode)
         expect(error.code == instructionsConflictCode, "a coded error should expose its code")
         expect(ServeClientError.protocolError("x").code == nil, "other errors have no code")
@@ -271,22 +250,7 @@ struct InstructionsEditorTests {
         expect(error.localizedDescription.contains("changed"), "a coded error reads as its message, got \(error.localizedDescription)")
     }
 
-    private static func decode<T: Decodable>(_ type: T.Type, _ json: String) -> T {
-        do {
-            return try JSONDecoder().decode(type, from: Data(json.utf8))
-        } catch {
-            fail("could not decode \(T.self): \(error)")
-        }
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fail(message)
-        }
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("InstructionsEditorTests failed: \(message)\n", stderr)
-        Foundation.exit(1)
+    private static func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
+        try JSONDecoder().decode(type, from: Data(json.utf8))
     }
 }

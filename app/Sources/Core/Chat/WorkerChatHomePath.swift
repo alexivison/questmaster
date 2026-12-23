@@ -32,14 +32,33 @@ public enum WorkerChatHomePath {
         var home = home
         var text = text
         let found: Bool? = text.withUTF8 { haystack in
-            home.withUTF8 { needle in
+            home.withUTF8 { needle -> Bool? in
                 guard haystack.allSatisfy({ $0 < 0x80 }), needle.allSatisfy({ $0 < 0x80 }) else {
                     return nil
                 }
-                return memmem(haystack.baseAddress, haystack.count, needle.baseAddress, needle.count) != nil
+                return contains(needle, in: haystack)
             }
         }
         return found ?? text.contains(home)
+    }
+
+    /// Whether `needle` occurs in `haystack`. `memmem` is not in Linux's Foundation. The search looks for the needle's second byte, not its
+    /// first: a home path starts with `/`, which a line full of paths holds far more often than the letter after it.
+    private static func contains(_ needle: UnsafeBufferPointer<UInt8>, in haystack: UnsafeBufferPointer<UInt8>) -> Bool {
+        guard let needleStart = needle.baseAddress, let haystackStart = haystack.baseAddress, haystack.count >= needle.count else {
+            return needle.isEmpty
+        }
+        let anchor = min(1, needle.count - 1)
+        var next = haystackStart + anchor
+        let end = haystackStart + (haystack.count - needle.count + anchor + 1)
+        while next < end, let match = memchr(next, Int32(needleStart[anchor]), end - next) {
+            let found = UnsafePointer(match.assumingMemoryBound(to: UInt8.self))
+            if memcmp(found - anchor, needleStart, needle.count) == 0 {
+                return true
+            }
+            next = found + 1
+        }
+        return false
     }
 
     /// The index just past `home` when it occurs at `index`.

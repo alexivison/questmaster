@@ -1,14 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct BoundedCacheTests {
-    static func run() {
-        holdsAValueAndComputesItOnce()
-        dropsEverythingOnReachingTheLimit()
-        print("BoundedCacheTests: all tests passed")
-    }
-
-    private static func holdsAValueAndComputesItOnce() {
+    @Test static func holdsAValueAndComputesItOnce() {
         let cache = BoundedCache<String, Int>(limit: 3)
         var computed = 0
         for _ in 0..<5 {
@@ -22,7 +17,7 @@ struct BoundedCacheTests {
         expect(cache.value(for: "b") { 8 } == 8 && cache.count == 2, "another key is held beside it")
     }
 
-    private static func dropsEverythingOnReachingTheLimit() {
+    @Test static func dropsEverythingOnReachingTheLimit() {
         let cache = BoundedCache<Int, Int>(limit: 3)
         for key in 0..<3 {
             _ = cache.value(for: key) { key * 10 }
@@ -43,12 +38,5 @@ struct BoundedCacheTests {
             _ = cache.value(for: key) { key }
         }
         expect(cache.count <= 3, "the cache never holds more than its limit")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("BoundedCacheTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

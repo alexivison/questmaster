@@ -1,20 +1,22 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
-/// Run with `QM_LOG_PERF_BENCH=1 swift run -c release --package-path app QuestmasterLogicTests`.
+/// Skipped unless asked for: `QM_LOG_PERF_BENCH=1 swift test -c release --package-path app --filter LogPerformanceBenchmark`.
 /// Inputs and timed operations stay in memory; no app instance or live state is used.
-enum LogPerformanceBenchmark {
+struct LogPerformanceBenchmark {
     private static let workerCount = 8
     private static let receiveIterations = 15
     private static let questIterations = 21
 
-    static func run() {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["QM_LOG_PERF_BENCH"] == "1", "set QM_LOG_PERF_BENCH=1 to run it"))
+    static func printsMedians() throws {
         let entries = syntheticEntries(count: 3_200)
         let boundedEntries = Array(entries.suffix(WorkerChatStore.maxRecords))
         let fractionalEntries = Array(syntheticEntries(count: 3_200, fractional: true).suffix(WorkerChatStore.maxRecords))
-        let fullSamples = receiveSamples(entries: entries)
-        let boundedSamples = receiveSamples(entries: boundedEntries)
-        let fractionalSamples = receiveSamples(entries: fractionalEntries)
+        let fullSamples = try receiveSamples(entries: entries)
+        let boundedSamples = try receiveSamples(entries: boundedEntries)
+        let fractionalSamples = try receiveSamples(entries: fractionalEntries)
         let questSamples = questSyncSamples()
         print("WorkerChatStore.receive, 3200 synthetic entries: median \(milliseconds(fullSamples)) ms, n=\(fullSamples.count)")
         print("WorkerChatStore.receive, newest 400 of those entries: median \(milliseconds(boundedSamples)) ms, n=\(boundedSamples.count)")
@@ -22,19 +24,19 @@ enum LogPerformanceBenchmark {
         print("QuestLogStore.sync, 500 synthetic 1 KiB quests, unchanged no-match filter: median \(milliseconds(questSamples)) ms, n=\(questSamples.count)")
     }
 
-    private static func receiveSamples(entries: [WorkerFeedEntry]) -> [Double] {
-        for _ in 0..<3 { _ = receiveOnce(entries: entries) }
-        return (0..<receiveIterations).map { _ in receiveOnce(entries: entries) }
+    private static func receiveSamples(entries: [WorkerFeedEntry]) throws -> [Double] {
+        for _ in 0..<3 { _ = try receiveOnce(entries: entries) }
+        return try (0..<receiveIterations).map { _ in try receiveOnce(entries: entries) }
     }
 
-    private static func receiveOnce(entries: [WorkerFeedEntry]) -> Double {
+    private static func receiveOnce(entries: [WorkerFeedEntry]) throws -> Double {
         let store = WorkerChatStore(calendar: Calendar(identifier: .gregorian))
         let sessions = [TrackerSession(id: "synthetic-master", title: "Synthetic Master", repoName: "example-app", agent: "claude", role: "master")]
             + (0..<workerCount).map { index in
                 TrackerSession(id: "synthetic-worker-\(index)", title: "Synthetic Worker \(index)", repoName: "example-app", agent: "codex", role: "worker", parentID: "synthetic-master")
             }
         guard let request = store.sync(selectedSessionID: "synthetic-master", sessions: sessions, isVisible: true) else {
-            fatalError("synthetic Worker Log setup did not produce a request")
+            throw TestFailure("synthetic Worker Log setup did not produce a request")
         }
         let started = DispatchTime.now().uptimeNanoseconds
         _ = store.receive(WorkerFeedPayload(entries: entries), for: request)

@@ -1,5 +1,6 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 /// What the Worker Log reads again when the visible worker set changes while a pull is in flight (a spawn burst). The fake
 /// backend answers as `workerfeed` does: a worker with no cursor is read from the start, the visible workers read that way
@@ -8,20 +9,11 @@ struct WorkerLogBurstReadTests {
     private static let visibleLimit = 400
     private static let hiddenLimit = 150
 
-    static func run() {
-        burstGivesWhatAColdReadGives()
-        shortHistoriesAreReadOncePerWorker()
-        workerReadHiddenThenShownIsReadAgainOnce()
-        workerReadHiddenThatStaysHiddenIsReadAgainWhenShown()
-        workerLeavingTheSetKeepsItsResultsAndIsNotReread()
-        print("WorkerLogBurstReadTests: all tests passed")
-    }
-
     // MARK: scenarios
 
     /// Four workers join one at a time, each while the previous pull is in flight, and their logs hold 660 entries between
     /// them, more than the visible cap. The lines are those of one cold read of the final set.
-    private static func burstGivesWhatAColdReadGives() {
+    @Test static func burstGivesWhatAColdReadGives() {
         let ids = ["w1", "w2", "w3", "w4"]
         let backend = FakeBackend(logs: blockLogs(ids: ids, rounds: 3, blockSize: 55))
         let burst = Drive(backend: backend)
@@ -33,7 +25,7 @@ struct WorkerLogBurstReadTests {
     }
 
     /// Histories under the hidden cap lose nothing when read as hidden, so the burst reads each worker from the start once.
-    private static func shortHistoriesAreReadOncePerWorker() {
+    @Test static func shortHistoriesAreReadOncePerWorker() {
         let ids = (1...12).map { "w\($0)" }
         let backend = FakeBackend(logs: roundRobinLogs(ids: ids, count: 10))
         let burst = Drive(backend: backend)
@@ -45,7 +37,7 @@ struct WorkerLogBurstReadTests {
 
     /// A worker the backend lists before the tracker shows it is read under the hidden cap. Shown by the time the response
     /// arrives, with its history cut by that cap, it is read once more, and only it.
-    private static func workerReadHiddenThenShownIsReadAgainOnce() {
+    @Test static func workerReadHiddenThenShownIsReadAgainOnce() {
         var logs = roundRobinLogs(ids: ["w1", "w2"], count: 160)
         logs["w1"] = Array(logs["w1"]!.prefix(30))
         let backend = FakeBackend(logs: logs)
@@ -61,7 +53,7 @@ struct WorkerLogBurstReadTests {
     }
 
     /// A worker read as hidden that the tracker shows only after the response was merged is read again on the next pull.
-    private static func workerReadHiddenThatStaysHiddenIsReadAgainWhenShown() {
+    @Test static func workerReadHiddenThatStaysHiddenIsReadAgainWhenShown() {
         let backend = FakeBackend(logs: roundRobinLogs(ids: ["w1", "w2"], count: 20))
         let drive = Drive(backend: backend)
         drive.join(["w1"], overlapped: false)
@@ -81,7 +73,7 @@ struct WorkerLogBurstReadTests {
 
     /// A worker that leaves the set before its response keeps its first result, which the client trims as hidden, and no
     /// worker is read again.
-    private static func workerLeavingTheSetKeepsItsResultsAndIsNotReread() {
+    @Test static func workerLeavingTheSetKeepsItsResultsAndIsNotReread() {
         let backend = FakeBackend(logs: roundRobinLogs(ids: ["w1", "w2"], count: 30))
         let drive = Drive(backend: backend)
         for id in ["w1", "w2"] {
@@ -270,13 +262,6 @@ struct WorkerLogBurstReadTests {
 
         private static func newest(_ entries: [WorkerFeedEntry], _ limit: Int) -> [WorkerFeedEntry] {
             Array(entries.sorted { $0.timestamp < $1.timestamp }.suffix(limit))
-        }
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("WorkerLogBurstReadTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
         }
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import Testing
 
 /// Keeps the app on the spacing rules (.agents/skills/app-ui/references/spacing.md) by scanning app/Sources/App, beside the
 /// interaction-state scan. Three rules:
@@ -55,20 +56,15 @@ struct SpacingRulesScanTests {
     private static let literal = regex(#"(?<![\w.])\d+(?:\.\d+)?(?![\w.])"#)
     private static let metricsEnum = regex(#"\benum\s+\w*(?:Metrics|Layout|Design)\b"#)
     private static let constant = regex(#"\b(?:let|var)\s+(\w+)\s*(?::\s*CGFloat)?\s*=\s*(-?\d+(?:\.\d+)?)\s*(?://.*)?$"#)
+    private static let matchesNothing = try! NSRegularExpression(pattern: "(?!)")
     static let nameWord = regex(#"[A-Z]?[a-z]+|[A-Z]+(?![a-z])"#)
 
     private static let lengthWords: Set = ["gap", "spacing", "margin", "padding", "gutter", "pitch", "indent", "inset", "clearance", "offset", "height", "width", "side", "size", "lead", "trail", "nudge", "origin", "x", "y"]
     private static let spacingWords: Set = ["gap", "spacing", "margin", "padding", "gutter", "inset"]
     private static let notSpacingWords: Set = ["baseline", "radius", "stroke", "border", "ring", "glow", "point", "font", "glyph", "svg"]
 
-    static func run() {
-        scannerCatchesEachRule()
-        appSourcesFollowTheRules()
-        print("SpacingRulesScanTests: all tests passed")
-    }
-
     /// Each rule fires on its deliberate break, and spares comments, metrics enums and the exempt names.
-    private static func scannerCatchesEachRule() {
+    @Test static func scannerCatchesEachRule() {
         let breaks = """
         Text("x").padding(.top, 21)
         static let rowGap: CGFloat = 10
@@ -117,9 +113,9 @@ struct SpacingRulesScanTests {
         expect(violations(in: clean, file: "Quest/Example.swift").isEmpty, "steps, spacers, metrics enums and exempt names are no break: \(violations(in: clean, file: "Quest/Example.swift"))")
     }
 
-    private static func appSourcesFollowTheRules() {
+    @Test static func appSourcesFollowTheRules() throws {
         var failures: [String] = []
-        for (file, source) in StateRulesScanTests.appSources(except: exempt) {
+        for (file, source) in try StateRulesScanTests.appSources(except: exempt) {
             for (rule, lines) in violations(in: source, file: file).sorted(by: { $0.key < $1.key }) {
                 failures.append("\(rule) \(file): line(s) \(lines.map(String.init).joined(separator: ", "))")
             }
@@ -212,20 +208,16 @@ struct SpacingRulesScanTests {
         return nil
     }
 
+    /// A pattern that does not compile fails the test that uses it first, and matches nothing.
     static func regex(_ pattern: String) -> NSRegularExpression {
         guard let regex = try? NSRegularExpression(pattern: pattern) else {
-            fatalError("bad pattern \(pattern)")
+            fail("bad pattern \(pattern)")
+            return matchesNothing
         }
         return regex
     }
 
     static func matches(_ regex: NSRegularExpression, _ text: String) -> Bool {
         regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fatalError(message)
-        }
     }
 }

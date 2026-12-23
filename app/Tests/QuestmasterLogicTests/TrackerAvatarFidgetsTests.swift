@@ -1,20 +1,12 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct TrackerAvatarFidgetsTests {
-    static func run() {
-        gapsAreEightToFifteenSeconds()
-        aFidgetPlaysItsFramesWithItsTimings()
-        aFidgetNeverFollowsItself()
-        aFidgetPlaysItsEffectLayersOnItsOwnClock()
-        aFidgetWithMissingArtIsSkipped()
-        anyOtherPoseStopsAFidgetAtOnce()
-        noFidgetsUnderReduceMotion()
-        print("TrackerAvatarFidgetsTests: all tests passed")
-    }
-
     /// The bard's fidgets, as his file gives them: the hat and the yawn.
-    private static let bardFidgets = AvatarAnimationFixture.bard().fidgets
+    private static func bardFidgets() throws -> [TrackerAvatarIdleFidget] {
+        try AvatarAnimationFixture.bard().fidgets
+    }
 
     /// A generator with a fixed seed, so the gaps and picks repeat exactly.
     private struct SeededGenerator: RandomNumberGenerator {
@@ -56,25 +48,25 @@ struct TrackerAvatarFidgetsTests {
         return played
     }
 
-    private static func gapsAreEightToFifteenSeconds() {
+    @Test static func gapsAreEightToFifteenSeconds() throws {
         for seed: UInt64 in 1...20 {
-            var fidgets = TrackerAvatarFidgets(available: bardFidgets, reducesMotion: false, random: SeededGenerator(state: seed))
+            var fidgets = try TrackerAvatarFidgets(available: bardFidgets(), reducesMotion: false, random: SeededGenerator(state: seed))
             let first = fidgets.frame(pose: .idle, at: 0)
             expect(first.artFrame == nil, "he should breathe at rest before his first fidget")
             guard let due = first.nextChange else {
-                fail("the first fidget should be due")
+                return fail("the first fidget should be due")
             }
             expect(TrackerAvatarFidgetTiming.gapSeconds.contains(due), "the first gap should be 8 to 15 s, got \(due) for seed \(seed)")
         }
     }
 
     /// Each fidget plays its frames in the table's order, each for the table's time.
-    private static func aFidgetPlaysItsFramesWithItsTimings() {
+    @Test static func aFidgetPlaysItsFramesWithItsTimings() throws {
         let table: [[Shown]] = [
             [Shown(frame: 2, centiseconds: 20), Shown(frame: 3, centiseconds: 20), Shown(frame: 2, centiseconds: 20)],
             [Shown(frame: 7, centiseconds: 60)],
         ]
-        var fidgets = TrackerAvatarFidgets(available: bardFidgets, reducesMotion: false, random: SeededGenerator(state: 3))
+        var fidgets = try TrackerAvatarFidgets(available: bardFidgets(), reducesMotion: false, random: SeededGenerator(state: 3))
         let played = fidgetsPlayed(&fidgets, until: 400)
         expect(played.count >= 10, "a few hundred seconds should hold several fidgets, got \(played.count)")
         for fidget in played {
@@ -84,14 +76,14 @@ struct TrackerAvatarFidgetsTests {
 
     /// A fidget's effect tracks start with it and run on its clock: each shows its own frame at each instant, a change in any of the three
     /// tracks is a change of the art, and everything ends when the fidget does.
-    private static func aFidgetPlaysItsEffectLayersOnItsOwnClock() {
-        func track(_ steps: [(Int, TimeInterval)]) -> TrackerAvatarTrack {
+    @Test static func aFidgetPlaysItsEffectLayersOnItsOwnClock() throws {
+        func track(_ steps: [(Int, TimeInterval)]) throws -> TrackerAvatarTrack {
             guard let track = TrackerAvatarTrack(steps: steps.map { TrackerAvatarStep(frame: $0.0, seconds: $0.1) }) else {
-                fail("the test track should be valid")
+                throw TestFailure("the test track should be valid")
             }
             return track
         }
-        let spark = TrackerAvatarIdleFidget(
+        let spark = try TrackerAvatarIdleFidget(
             name: "spark",
             track: track([(4, 0.1), (5, 0.2), (6, 0.1)]),
             behind: track([(1, 0.4)]),
@@ -112,7 +104,7 @@ struct TrackerAvatarFidgetsTests {
         }
         let after = fidgets.frame(pose: .idle, at: due + 0.5)
         expect(after.art == nil, "the effects should end with the fidget")
-        var plain = TrackerAvatarFidgets(
+        var plain = try TrackerAvatarFidgets(
             available: [TrackerAvatarIdleFidget(name: "plain", track: track([(2, 0.2)]))], reducesMotion: false, random: SeededGenerator(state: 4)
         )
         let start = plain.frame(pose: .idle, at: 0).nextChange ?? 0
@@ -122,8 +114,8 @@ struct TrackerAvatarFidgetsTests {
     }
 
     /// No two fidgets in a row are the same one. Each fidget starts on its own first frame, so the first frame tells them apart.
-    private static func aFidgetNeverFollowsItself() {
-        var fidgets = TrackerAvatarFidgets(available: bardFidgets, reducesMotion: false, random: SeededGenerator(state: 11))
+    @Test static func aFidgetNeverFollowsItself() throws {
+        var fidgets = try TrackerAvatarFidgets(available: bardFidgets(), reducesMotion: false, random: SeededGenerator(state: 11))
         let played = fidgetsPlayed(&fidgets, until: 3000)
         expect(played.count >= 100, "a long stretch should hold many fidgets, got \(played.count)")
         for (earlier, later) in zip(played, played.dropFirst()) {
@@ -135,8 +127,8 @@ struct TrackerAvatarFidgetsTests {
 
     /// A fidget whose art is missing is skipped. With only the yawn's art in, the yawn plays, then its slot is empty, and it plays
     /// again on a later gap. With no art at all, nothing plays.
-    private static func aFidgetWithMissingArtIsSkipped() {
-        var yawnOnly = TrackerAvatarFidgets(available: bardFidgets.filter { $0.name == "yawn" }, reducesMotion: false, random: SeededGenerator(state: 5))
+    @Test static func aFidgetWithMissingArtIsSkipped() throws {
+        var yawnOnly = try TrackerAvatarFidgets(available: bardFidgets().filter { $0.name == "yawn" }, reducesMotion: false, random: SeededGenerator(state: 5))
         let yawns = fidgetsPlayed(&yawnOnly, until: 600)
         expect(yawns.count >= 5, "the yawn should keep coming back, got \(yawns.count)")
         expect(yawns.allSatisfy { $0 == [Shown(frame: 7, centiseconds: 60)] }, "only the yawn should play, got \(yawns)")
@@ -146,8 +138,8 @@ struct TrackerAvatarFidgetsTests {
     }
 
     /// A cast, calling out or any other pose stops the fidget where it is, and the idle gap starts again once he is idle.
-    private static func anyOtherPoseStopsAFidgetAtOnce() {
-        var fidgets = TrackerAvatarFidgets(available: bardFidgets, reducesMotion: false, random: SeededGenerator(state: 2))
+    @Test static func anyOtherPoseStopsAFidgetAtOnce() throws {
+        var fidgets = try TrackerAvatarFidgets(available: bardFidgets(), reducesMotion: false, random: SeededGenerator(state: 2))
         let due = fidgets.frame(pose: .idle, at: 0).nextChange ?? 0
         let playing = fidgets.frame(pose: .idle, at: due)
         expect(playing.artFrame != nil, "a fidget should be playing when it is due")
@@ -158,20 +150,8 @@ struct TrackerAvatarFidgetsTests {
         expect(TrackerAvatarFidgetTiming.gapSeconds.contains((idle.nextChange ?? 0) - (due + 1)), "his idle gap should start again, got \(String(describing: idle.nextChange))")
     }
 
-    private static func noFidgetsUnderReduceMotion() {
-        var fidgets = TrackerAvatarFidgets(available: bardFidgets, reducesMotion: true, random: SeededGenerator(state: 9))
+    @Test static func noFidgetsUnderReduceMotion() throws {
+        var fidgets = try TrackerAvatarFidgets(available: bardFidgets(), reducesMotion: true, random: SeededGenerator(state: 9))
         expect(fidgetsPlayed(&fidgets, until: 600).isEmpty, "no fidget should play under Reduce Motion")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("TrackerAvatarFidgetsTests failed: \(message)\n", stderr)
-            exit(1)
-        }
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("TrackerAvatarFidgetsTests failed: \(message)\n", stderr)
-        exit(1)
     }
 }

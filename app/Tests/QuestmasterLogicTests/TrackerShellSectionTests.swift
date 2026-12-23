@@ -1,22 +1,13 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct TrackerShellSectionTests {
-    static func run() {
-        onlyPlainShellsTmuxAndOrphansAreShellRows()
-        shellsLeaveTheirReposAndKeepTheirOrder()
-        aRepoOfOnlyShellsHasNoPlateRows()
-        aShellRowTakesItsLookFromViewingAndTheCursor()
-        theShellLooksFollowTheStateRules()
-        aShellTitleTakesItsOwnDisplayColourOnly()
-        print("TrackerShellSectionTests: all tests passed")
-    }
-
     private static func session(_ id: String, role: String, parent: String = "", displayColor: String = "") -> TrackerSession {
         TrackerSession(id: id, title: id, repoName: "repo", displayColor: displayColor, role: role, parentID: parent)
     }
 
-    private static func onlyPlainShellsTmuxAndOrphansAreShellRows() {
+    @Test static func onlyPlainShellsTmuxAndOrphansAreShellRows() {
         for role in ["shell", "tmux", "orphan"] {
             expect(TrackerShellSection.isShellRow(session("s", role: role)), "a \(role) row belongs to the shell section")
         }
@@ -26,7 +17,7 @@ struct TrackerShellSectionTests {
     }
 
     /// Shells go under every master and worker, repo by repo, each repo's own order kept.
-    private static func shellsLeaveTheirReposAndKeepTheirOrder() {
+    @Test static func shellsLeaveTheirReposAndKeepTheirOrder() {
         let repos = [
             TrackerRepo(id: "a", name: "alpha", sessions: [
                 session("a-shell-1", role: "shell"), session("a-master", role: "master"),
@@ -44,7 +35,7 @@ struct TrackerShellSectionTests {
         expect(TrackerShellSection.plateSessions(in: repos[1]).map(\.id) == ["b-master"], "beta keeps its master")
     }
 
-    private static func aRepoOfOnlyShellsHasNoPlateRows() {
+    @Test static func aRepoOfOnlyShellsHasNoPlateRows() {
         let repo = TrackerRepo(id: "ungrouped", name: "ungrouped", sessions: [session("s1", role: "shell"), session("s2", role: "shell")])
         expect(TrackerShellSection.plateSessions(in: repo).isEmpty, "a repo of only shells draws no plates")
         expect(TrackerShellSection.rows(in: [repo]).count == 2, "and both its shells are in the section")
@@ -53,7 +44,7 @@ struct TrackerShellSectionTests {
 
     /// Shell Session.svg's four states: rest; the cursor alone, outlined with no fill; the viewed shell, filled and bold (the
     /// lasting selection, the only bold row); the cursor on the viewed shell, fill, bold and outline.
-    private static func aShellRowTakesItsLookFromViewingAndTheCursor() {
+    @Test static func aShellRowTakesItsLookFromViewingAndTheCursor() {
         expect(ShellRowStyle.look(viewed: false, cursor: false) == .shellRest, "a shell nobody views or points at rests")
         expect(ShellRowStyle.look(viewed: false, cursor: true) == .shellCursor, "the cursor alone outlines a shell")
         expect(ShellRowStyle.look(viewed: true, cursor: false) == .selected, "the viewed shell is selected")
@@ -65,7 +56,7 @@ struct TrackerShellSectionTests {
         expect(looks.map { $0.outline != nil } == [false, true, false, true], "the cursor is the outline")
     }
 
-    private static func theShellLooksFollowTheStateRules() {
+    @Test static func theShellLooksFollowTheStateRules() {
         let rest = RowLook.shellRest
         expect(rest.fill == nil && rest.outline == nil, "a resting shell row has no fill and no outline")
         expect(rest.text == .textMeta && rest.icon == .textMeta, "its title and glyph are meta text")
@@ -96,19 +87,12 @@ struct TrackerShellSectionTests {
         }
     }
 
-    private static func aShellTitleTakesItsOwnDisplayColourOnly() {
+    @Test static func aShellTitleTakesItsOwnDisplayColourOnly() {
         expect(ShellRowStyle.tintName(displayColor: "green") == "green", "a shell's colour tints its title")
         expect(ShellRowStyle.tintName(displayColor: " Green ") == "Green", "the colour is trimmed")
         expect(ShellRowStyle.tintName(displayColor: "#44aa88") == "#44aa88", "a hex colour tints too")
         expect(ShellRowStyle.tintName(displayColor: "") == nil, "no colour leaves the state's own text colour")
         expect(ShellRowStyle.tintName(displayColor: "  ") == nil, "a blank colour is none")
         expect(ShellRowStyle.tintName(displayColor: "none") == nil && ShellRowStyle.tintName(displayColor: "NONE") == nil, "the none colour is none")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("TrackerShellSectionTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

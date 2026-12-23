@@ -1,69 +1,14 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
+/// On the main actor: a `DashboardStore` rebuilds on the main queue, and a test holds that queue until it is done. `DashboardGrid.fit` also changes
+/// widths that every suite reading the page's geometry shares.
+@MainActor
 struct DashboardTests {
-    static func run() {
-        plainTextDropsMarkdownSyntaxAndKeepsTheWords()
-        plainTextRunsBlocksTogetherAndLeavesPlainTextAlone()
-        lastMessageDecodesOptionally()
-        groupsFollowTheTrackerOrderWithWorkersUnderTheirMaster()
-        aPullRequestShowsOnceOnItsNewestWatcher()
-        pullRequestsOnlyShowOnSessionsOnThePage()
-        pullRequestsSortLikeTheWatcher()
-        masterTextIsTheLatestMessageThenTheNarration()
-        workerRowHoldsItsNewestFourEntries()
-        runtimeComesFromTheWorkerTagsSource()
-        ageReadsInDaysHoursAndMinutes()
-        recentLinesFoldOneWorkersRunsApartFromTheOthers()
-        storeReadsOncePerMasterOnlyWhileShown()
-        storeBuildsWorkerLinesFromTheFeedThinkingIncluded()
-        storeAssignsPullRequestsFromItsReads()
-        storeDropsAMasterThatLeavesAndItsLateResponses()
-        navigationDashboardModeIsLikeZenModeButKeepsTheLayout()
-        actionTicksNarrowWorkerLinesAndStayOneSetWithTheWorkerLog()
-        entriesListEveryRowWithItsPlaceInTheGroup()
-        cursorLandsOnTheAttachedRowElseTheFirstAndStaysThroughRebuilds()
-        sessionKeysMoveTheCursorOverMastersAndReturnJumps()
-        sessionActionKeysAskForTheTrackersActionsOnTheCursorRow()
-        aRowThatLeavesHandsTheCursorToItsNeighbour()
-        aSessionDeletedFromTheStoreMovesTheCursorToItsNeighbour()
-        lStepsIntoAGroupJAndKWalkItsWorkersAndHStepsOut()
-        lFromAWorkerOrAMasterWithNoWorkersDoesNothing()
-        afterAClickOnAWorkerJAndKMoveWithinItsGroup()
-        areaChordsJumpBetweenListAndPaneAndMasterChordsStepOverMasters()
-        sidewaysBetweenAreasIsOnlyTheAreaChords()
-        movingIntoAnotherGroupRevealsItAndWithinAGroupRevealsNothing()
-        aJumpBringsTheWholeGroupIntoView()
-        theRowColumnsShareTheListWidthDownToTheirFloors()
-        theRightColumnStandsUnderTheMastersSectionAndTheWorkersBarStaysPut()
-        theGridTakesItsWidthsFromTheMeasuredFont()
-        theListScrollsTheLeastToShowASpan()
-        theListScrollsTheLeastToShowASpan()
-        aGroupThatGrowsPastTheListsBottomIsShownAgain()
-        scrollActivityCoversAGestureAndAMomentAfterIt()
-        theMastersPaneListsEveryPullRequestOfItsGroupTagged()
-        paneKeysScrollAndHDoesNothing()
-        pullRequestCursorLook()
-        fullMessageIsReadOnSelectionAndWhenTheRowMovesOn()
-        rowsShowEveryPullRequestTheyOwn()
-        summaryCountsEverySessionByStatus()
-        fOpensTheFilterMenuAndEscClosesItBeforeLeaving()
-        clicksSelectAtOnceAndDoubleClicksJump()
-        paneFollowsTheCursorAndShowsWhatEachKindShows()
-        plainTextKeepsParagraphsWithoutLeadingSpace()
-        cursorAndHoverLooks()
-        iEntersTheMessageFieldAndEscReturnsTheKeysWhereTheyWere()
-        theFieldTakesReturnToSendAndShiftReturnForALine()
-        aSendClearsTheFieldOnlyWhenTheMessageWent()
-        draftsBelongToTheirSessionAndTheLineToItsSend()
-        theSendReplyReadsAsWhatHappened()
-        sessionSendRequestCarriesTheSessionAndTheText()
-        print("DashboardTests: all tests passed")
-    }
-
     // MARK: - Plain text
 
-    private static func plainTextDropsMarkdownSyntaxAndKeepsTheWords() {
+    @Test static func plainTextDropsMarkdownSyntaxAndKeepsTheWords() {
         let cases: [(String, String)] = [
             ("**Done.** The `build` is _green_ and *fast*.", "Done. The build is green and fast."),
             ("# Plan\n\n## Next\ntext", "Plan Next text"),
@@ -85,7 +30,7 @@ struct DashboardTests {
         }
     }
 
-    private static func plainTextRunsBlocksTogetherAndLeavesPlainTextAlone() {
+    @Test static func plainTextRunsBlocksTogetherAndLeavesPlainTextAlone() {
         expect(DashboardPlainText.strip("first\n\n\nsecond\r\nthird") == "first second third", "paragraphs and line breaks run together")
         expect(DashboardPlainText.strip("   \n\n") == "", "blank text strips to nothing")
         expect(DashboardPlainText.strip("") == "", "empty text strips to nothing")
@@ -94,24 +39,24 @@ struct DashboardTests {
 
     // MARK: - Wire
 
-    private static func lastMessageDecodesOptionally() {
-        func decode(_ message: Any?) -> TrackerSession {
+    @Test static func lastMessageDecodesOptionally() throws {
+        func decode(_ message: Any?) throws -> TrackerSession {
             var object: [String: Any] = ["id": "m", "status": "active", "worker_count": 0, "elapsed_ms": 0]
             if let message { object["last_message"] = message }
-            let data = try! JSONSerialization.data(withJSONObject: object)
-            return try! JSONDecoder().decode(TrackerSession.self, from: data)
+            let data = try JSONSerialization.data(withJSONObject: object)
+            return try JSONDecoder().decode(TrackerSession.self, from: data)
         }
-        let with = decode(["text": "Hello **there**", "at": "2026-12-08T01:02:03Z"])
+        let with = try decode(["text": "Hello **there**", "at": "2026-12-08T01:02:03Z"])
         expect(with.lastMessage?.text == "Hello **there**", "the message text decodes verbatim")
         expect(with.lastMessage?.at == date("2026-12-08T01:02:03Z"), "the message time decodes")
-        expect(decode(nil).lastMessage == nil, "an older daemon sends no message")
-        expect(decode(["text": "x", "at": "not a time"]).lastMessage == nil, "a bad time drops the message instead of failing the row")
-        expect(decode(["text": 5]).lastMessage == nil, "a malformed message drops instead of failing the row")
+        expect(try decode(nil).lastMessage == nil, "an older daemon sends no message")
+        expect(try decode(["text": "x", "at": "not a time"]).lastMessage == nil, "a bad time drops the message instead of failing the row")
+        expect(try decode(["text": 5]).lastMessage == nil, "a malformed message drops instead of failing the row")
     }
 
     // MARK: - Groups
 
-    private static func groupsFollowTheTrackerOrderWithWorkersUnderTheirMaster() {
+    @Test static func groupsFollowTheTrackerOrderWithWorkersUnderTheirMaster() {
         let repos = [
             TrackerRepo(id: "a", name: "A", sessions: [
                 master("m1"), worker("w1a", of: "m1"), master("m2"), worker("w2a", of: "m2"), worker("w1b", of: "m1"),
@@ -121,41 +66,41 @@ struct DashboardTests {
         ]
         let page = DashboardModel.build(repos: repos, pullRequests: [], workerLines: [:], calendar: tokyo)
         expect(page.masterIDs == ["m1", "m2", "m3"], "one group per master, in the tracker's order, got \(page.masterIDs)")
-        expect(page.groups[0].workers.map(\.id) == ["w1a", "w1b"], "a master's workers keep the tracker's order")
-        expect(page.groups[1].workers.map(\.id) == ["w2a"], "workers go to their own master")
+        expect(try page.groups.at(0).workers.map(\.id) == ["w1a", "w1b"], "a master's workers keep the tracker's order")
+        expect(try page.groups.at(1).workers.map(\.id) == ["w2a"], "workers go to their own master")
         expect(page.groups.flatMap(\.rows).map(\.id).contains("sh") == false, "a shell has no row")
         expect(page.groups.flatMap(\.rows).map(\.id).contains("orphan") == false, "a worker whose master isn't listed has no group")
-        expect(page.groups[0].master.kind == .master && page.groups[0].workers[0].kind == .worker, "row kinds")
+        expect(try page.groups.at(0).master.kind == .master && page.groups.at(0).workers.at(0).kind == .worker, "row kinds")
         expect(DashboardModel.build(repos: [], pullRequests: [], workerLines: [:], calendar: tokyo).isEmpty, "no masters is an empty page")
     }
 
     // MARK: - Pull requests
 
-    private static func aPullRequestShowsOnceOnItsNewestWatcher() {
+    @Test static func aPullRequestShowsOnceOnItsNewestWatcher() throws {
         let repos = [TrackerRepo(id: "a", name: "A", sessions: [master("m"), worker("w1", of: "m"), worker("w2", of: "m")])]
-        let rows = [
+        let rows = try [
             pr(1, watchers: [("m", "2026-12-01T10:00:00Z"), ("w1", "2026-12-01T12:00:00Z"), ("w2", "2026-12-01T11:00:00Z")]),
             pr(2, watchers: [("w2", "2026-12-01T09:00:00Z")]),
             pr(3, watchers: [("m", "2026-12-01T09:00:00.500Z"), ("w1", "2026-12-01T09:00:00Z")]),
         ]
         let page = DashboardModel.build(repos: repos, pullRequests: rows, workerLines: [:], calendar: tokyo)
-        func numbers(_ id: String) -> [Int] { page.groups[0].rows.first { $0.id == id }!.pullRequests.map(\.pullRequest.number) }
-        expect(numbers("w1") == [1], "PR 1 goes to its newest watcher, w1, got \(numbers("w1"))")
-        expect(numbers("w2") == [2], "PR 2 goes to its only watcher")
-        expect(numbers("m") == [3], "a fractional-second added_at counts, so m is newer than w1 for PR 3")
+        func numbers(_ id: String) throws -> [Int] { try #require(page.groups.at(0).rows.first { $0.id == id }).pullRequests.map(\.pullRequest.number) }
+        expect(try numbers("w1") == [1], try "PR 1 goes to its newest watcher, w1, got \(numbers("w1"))")
+        expect(try numbers("w2") == [2], "PR 2 goes to its only watcher")
+        expect(try numbers("m") == [3], "a fractional-second added_at counts, so m is newer than w1 for PR 3")
         let all = page.groups.flatMap(\.rows).flatMap(\.pullRequests).map(\.pullRequest.number).sorted()
         expect(all == [1, 2, 3], "each PR shows exactly once, got \(all)")
 
-        let tied = DashboardModel.build(repos: repos, pullRequests: [pr(4, watchers: [("w2", "2026-12-01T09:00:00Z"), ("m", "2026-12-01T09:00:00Z")])], workerLines: [:], calendar: tokyo)
-        expect(tied.groups[0].rows.first { $0.id == "w2" }!.pullRequests.count == 1, "a tie goes to the watcher listed first")
+        let tied = try DashboardModel.build(repos: repos, pullRequests: [pr(4, watchers: [("w2", "2026-12-01T09:00:00Z"), ("m", "2026-12-01T09:00:00Z")])], workerLines: [:], calendar: tokyo)
+        expect(try #require(tied.groups.at(0).rows.first { $0.id == "w2" }).pullRequests.count == 1, "a tie goes to the watcher listed first")
     }
 
-    private static func pullRequestsOnlyShowOnSessionsOnThePage() {
+    @Test static func pullRequestsOnlyShowOnSessionsOnThePage() throws {
         let repos = [
             TrackerRepo(id: "a", name: "A", sessions: [master("m1"), worker("w1", of: "m1")]),
             TrackerRepo(id: "b", name: "B", sessions: [master("m2")]),
         ]
-        let rows = [
+        let rows = try [
             pr(1, watchers: [("ghost", "2026-12-01T12:00:00Z"), ("m1", "2026-12-01T10:00:00Z")]),
             pr(2, watchers: [("ghost", "2026-12-01T12:00:00Z")]),
             // The same PR read through two masters: m1's read lists m1 only, m2's lists m2, newer.
@@ -163,84 +108,84 @@ struct DashboardTests {
             pr(3, watchers: [("m2", "2026-12-01T11:00:00Z")]),
         ]
         let page = DashboardModel.build(repos: repos, pullRequests: rows, workerLines: [:], calendar: tokyo)
-        let m1 = page.groups[0].master.pullRequests.map(\.pullRequest.number)
-        let m2 = page.groups[1].master.pullRequests.map(\.pullRequest.number)
+        let m1 = try page.groups.at(0).master.pullRequests.map(\.pullRequest.number)
+        let m2 = try page.groups.at(1).master.pullRequests.map(\.pullRequest.number)
         expect(m1 == [1], "a watcher off the page doesn't take the PR; PR 2 shows nowhere, got \(m1)")
         expect(m2 == [3], "two reads of one PR count once, on the newest watcher across both, got \(m2)")
     }
 
-    private static func pullRequestsSortLikeTheWatcher() {
+    @Test static func pullRequestsSortLikeTheWatcher() throws {
         let repos = [TrackerRepo(id: "a", name: "A", sessions: [master("m")])]
-        let rows = [
+        let rows = try [
             pr(1, watchers: [("m", "2026-12-01T10:00:00Z")], state: "merged"),
             pr(2, watchers: [("m", "2026-12-01T10:00:00Z")], state: "open"),
             pr(3, watchers: [("m", "2026-12-01T10:00:00Z")], state: "closed"),
         ]
         let page = DashboardModel.build(repos: repos, pullRequests: rows, workerLines: [:], calendar: tokyo)
-        expect(page.groups[0].master.pullRequests.map(\.pullRequest.number) == [2, 3, 1], "open, closed, then merged, as the Watcher orders them")
-        expect(page.groups[0].master.pullRequests.allSatisfy { $0.watcherTags.isEmpty }, "the row owns its PRs, so no watcher tag shows")
+        expect(try page.groups.at(0).master.pullRequests.map(\.pullRequest.number) == [2, 3, 1], "open, closed, then merged, as the Watcher orders them")
+        expect(try page.groups.at(0).master.pullRequests.allSatisfy { $0.watcherTags.isEmpty }, "the row owns its PRs, so no watcher tag shows")
     }
 
     // MARK: - Text
 
-    private static func masterTextIsTheLatestMessageThenTheNarration() {
+    @Test static func masterTextIsTheLatestMessageThenTheNarration() {
         let at = date("2026-12-08T01:02:03Z") // 10:02 in Tokyo
         let chat = date("2026-12-08T00:02:03Z")
-        func message(of session: TrackerSession) -> String {
+        func message(of session: TrackerSession) throws -> String {
             let repos = [TrackerRepo(id: "a", name: "A", sessions: [session])]
-            return DashboardModel.build(repos: repos, pullRequests: [], workerLines: [:], calendar: tokyo).groups[0].master.message
+            return try DashboardModel.build(repos: repos, pullRequests: [], workerLines: [:], calendar: tokyo).groups.at(0).master.message
         }
         var said = master("m", narration: "narration text", lastChatAt: chat)
         said.lastMessage = TrackerMessage(text: "**Merged** the PR.\n\n- tests pass", at: at)
-        expect(message(of: said) == "Merged the PR. tests pass", "the message shows as plain text, got \(message(of: said))")
+        expect(try message(of: said) == "Merged the PR. tests pass", try "the message shows as plain text, got \(message(of: said))")
         expect(DashboardModel.masterLineLimit == 4, "a master's message takes four lines in its row")
         expect(DashboardModel.masterMessage(of: said, calendar: tokyo)?.time == "10:02", "the pane's time is the message's own, in the calendar's zone")
-        expect(message(of: master("m", narration: "Working on `foo`", lastChatAt: chat)) == "Working on foo", "with no message the narration shows, stripped")
+        expect(try message(of: master("m", narration: "Working on `foo`", lastChatAt: chat)) == "Working on foo", "with no message the narration shows, stripped")
         expect(DashboardModel.masterMessage(of: master("m", narration: "x", lastChatAt: chat), calendar: tokyo)?.time == "09:02", "the narration's time is the row's last chat time")
         expect(DashboardModel.masterMessage(of: master("m", narration: "x"), calendar: tokyo)?.time == "", "no time known shows none")
-        func row(of session: TrackerSession) -> DashboardRow {
-            DashboardModel.build(repos: [TrackerRepo(id: "a", name: "A", sessions: [session])], pullRequests: [], workerLines: [:], calendar: tokyo).groups[0].master
+        func row(of session: TrackerSession) throws -> DashboardRow {
+            try DashboardModel.build(repos: [TrackerRepo(id: "a", name: "A", sessions: [session])], pullRequests: [], workerLines: [:], calendar: tokyo).groups.at(0).master
         }
-        expect(row(of: said).messageTime == "10:02", "the row's time is the message's own (last_message.at), in the calendar's zone, not the chat time")
-        expect(row(of: master("m", narration: "x", lastChatAt: chat)).messageTime == "09:02", "the narration fallback takes the session's last chat time")
-        expect(row(of: master("m", narration: "x")).messageTime == "", "no known time leaves the row's time empty: the text draws as before")
-        expect(message(of: master("m")).isEmpty && DashboardModel.masterMessage(of: master("m"), calendar: tokyo) == nil, "no message and no narration shows no text")
+        expect(try row(of: said).messageTime == "10:02", "the row's time is the message's own (last_message.at), in the calendar's zone, not the chat time")
+        expect(try row(of: master("m", narration: "x", lastChatAt: chat)).messageTime == "09:02", "the narration fallback takes the session's last chat time")
+        expect(try row(of: master("m", narration: "x")).messageTime == "", "no known time leaves the row's time empty: the text draws as before")
+        expect(try message(of: master("m")).isEmpty && DashboardModel.masterMessage(of: master("m"), calendar: tokyo) == nil, "no message and no narration shows no text")
         var blank = master("m")
         blank.lastMessage = TrackerMessage(text: " \n ", at: at)
-        expect(message(of: blank).isEmpty, "a message that strips to nothing shows no text")
+        expect(try message(of: blank).isEmpty, "a message that strips to nothing shows no text")
         let full = TrackerMessage(text: "The whole message.\n\nSecond paragraph.", at: at)
         expect(DashboardModel.masterMessage(of: said, full: full, calendar: tokyo)?.paragraphs == ["The whole message.", "Second paragraph."], "the pane takes the whole message when it has it")
     }
 
-    private static func workerRowHoldsItsNewestFourEntries() {
+    @Test static func workerRowHoldsItsNewestFourEntries() {
         func line(_ id: String) -> WorkerChatLine {
             WorkerChatLine(id: id, time: "09:00", agent: "codex", segments: [WorkerChatSegment(id, .normal)], showsName: false)
         }
-        func ids(fed: Int) -> [String] {
+        func ids(fed: Int) throws -> [String] {
             let repos = [TrackerRepo(id: "a", name: "A", sessions: [master("m"), TrackerSession(id: "w", title: "w", repoName: "A", role: "worker", parentID: "m")])]
             let page = DashboardModel.build(repos: repos, pullRequests: [], workerLines: ["w": (0..<fed).map { line("l\($0)") }], calendar: tokyo)
-            return page.groups[0].workers[0].lines.map(\.id)
+            return try page.groups.at(0).workers.at(0).lines.map(\.id)
         }
         expect(DashboardModel.workerEntryLimit == 4, "a worker's row shows four entries, one line each")
-        expect(ids(fed: 0).isEmpty, "no feed lines show no text")
-        expect(ids(fed: 2) == ["l0", "l1"], "fewer than four entries all show")
-        expect(ids(fed: 4) == ["l0", "l1", "l2", "l3"], "four entries all show, oldest first")
-        expect(ids(fed: 7) == ["l3", "l4", "l5", "l6"], "only the newest four show, oldest first, got \(ids(fed: 7))")
+        expect(try ids(fed: 0).isEmpty, "no feed lines show no text")
+        expect(try ids(fed: 2) == ["l0", "l1"], "fewer than four entries all show")
+        expect(try ids(fed: 4) == ["l0", "l1", "l2", "l3"], "four entries all show, oldest first")
+        expect(try ids(fed: 7) == ["l3", "l4", "l5", "l6"], try "only the newest four show, oldest first, got \(ids(fed: 7))")
     }
 
-    private static func runtimeComesFromTheWorkerTagsSource() {
+    @Test static func runtimeComesFromTheWorkerTagsSource() throws {
         let reported = TrackerSession(id: "w", title: "w", repoName: "A", role: "worker", parentID: "m", model: "opus", reasoningEffort: "high", requestedModel: "ignored")
         let requested = TrackerSession(id: "w2", title: "w2", repoName: "A", role: "worker", parentID: "m", requestedModel: "sonnet", requestedReasoningEffort: "low")
         let bare = TrackerSession(id: "w3", title: "w3", repoName: "A", role: "worker", parentID: "m")
         let repos = [TrackerRepo(id: "a", name: "A", sessions: [master("m"), reported, requested, bare])]
         let page = DashboardModel.build(repos: repos, pullRequests: [], workerLines: [:], calendar: tokyo)
-        let workers = page.groups[0].workers
-        expect(workers[0].runtime == ["opus", "high"] && workers[0].runtimeLabel == "opus \u{00B7} high", "the reported model and effort, got \(workers[0].runtime)")
-        expect(workers[1].runtime == ["sonnet", "low"], "the requested ones when none were reported")
-        expect(workers[2].runtime.isEmpty && workers[2].runtimeLabel.isEmpty, "nothing known shows no pill")
+        let workers = try page.groups.at(0).workers
+        expect(try workers.at(0).runtime == ["opus", "high"] && workers.at(0).runtimeLabel == "opus \u{00B7} high", try "the reported model and effort, got \(workers.at(0).runtime)")
+        expect(try workers.at(1).runtime == ["sonnet", "low"], "the requested ones when none were reported")
+        expect(try workers.at(2).runtime.isEmpty && workers.at(2).runtimeLabel.isEmpty, "nothing known shows no pill")
     }
 
-    private static func ageReadsInDaysHoursAndMinutes() {
+    @Test static func ageReadsInDaysHoursAndMinutes() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         func label(_ seconds: Double) -> String { DashboardAge.label(since: now.addingTimeInterval(-seconds), now: now) }
         expect(label(30) == "0m", "under a minute is 0m")
@@ -253,10 +198,10 @@ struct DashboardTests {
 
     // MARK: - Recent lines
 
-    private static func recentLinesFoldOneWorkersRunsApartFromTheOthers() {
+    @Test static func recentLinesFoldOneWorkersRunsApartFromTheOthers() throws {
         let store = WorkerChatStore(calendar: tokyo)
         let sessions = [master("m"), worker("w1", of: "m"), worker("w2", of: "m")]
-        let request = store.sync(selectedSessionID: "m", sessions: sessions, isVisible: true)!
+        let request = try #require(store.sync(selectedSessionID: "m", sessions: sessions, isVisible: true))
         // w1's casts are split by w2's lines in the All view; its own lines fold across them.
         _ = store.receive(WorkerFeedPayload(entries: [
             entry(0, "w1", "action", "Bash"),
@@ -275,7 +220,7 @@ struct DashboardTests {
 
     // MARK: - Store
 
-    private static func storeReadsOncePerMasterOnlyWhileShown() {
+    @Test static func storeReadsOncePerMasterOnlyWhileShown() {
         let store = DashboardStore(calendar: tokyo)
         let repos = group(masters: ["m1", "m2"], rev: "1")
         expect(store.sync(repos: repos, isVisible: false).isEmpty, "a hidden page reads nothing")
@@ -292,51 +237,51 @@ struct DashboardTests {
         expect(shownAgain.feeds.allSatisfy { $0.jsonObject(id: "x")["method"] as? String == "worker_feed" }, "feed requests are the Worker Log's")
     }
 
-    private static func storeBuildsWorkerLinesFromTheFeedThinkingIncluded() {
+    @Test static func storeBuildsWorkerLinesFromTheFeedThinkingIncluded() throws {
         let store = DashboardStore(calendar: tokyo)
         let repos = group(masters: ["m"], workers: ["w1", "w2"])
         let requests = store.sync(repos: repos, isVisible: true)
-        _ = store.receive(WorkerFeedPayload(entries: [
+        _ = try store.receive(WorkerFeedPayload(entries: [
             entry(0, "w1", "status", "working"),
             entry(1, "w1", "say", "on it"),
             entry(2, "w1", "thinking", "hidden"),
             entry(3, "w2", "action", "Bash"),
-        ]), for: requests.feeds[0])
+        ]), for: requests.feeds.at(0))
         store.flushPendingRebuild()
-        let workers = store.page.groups[0].workers
-        expect(workers[0].lines.map(\.time) == ["09:00", "09:00", "09:00"], "w1 shows its status, its message and its thinking, got \(workers[0].lines.map(\.time))")
-        expect(workers[0].lines.map { $0.segments.map(\.text).joined() } == ["Started [Working]", "on it", "hidden"], "with nothing ticked thinking shows as in the Worker Log, and no line names the worker, got \(workers[0].lines.map { $0.segments.map(\.text).joined() })")
-        expect(workers[1].lines.count == 1, "w2 shows its cast")
-        expect(store.page.groups[0].master.lines.isEmpty, "the feed never gives a master text")
+        let workers = try store.page.groups.at(0).workers
+        expect(try workers.at(0).lines.map(\.time) == ["09:00", "09:00", "09:00"], try "w1 shows its status, its message and its thinking, got \(workers.at(0).lines.map(\.time))")
+        expect(try workers.at(0).lines.map { $0.segments.map(\.text).joined() } == ["Started [Working]", "on it", "hidden"], try "with nothing ticked thinking shows as in the Worker Log, and no line names the worker, got \(workers.at(0).lines.map { $0.segments.map(\.text).joined() })")
+        expect(try workers.at(1).lines.count == 1, "w2 shows its cast")
+        expect(try store.page.groups.at(0).master.lines.isEmpty, "the feed never gives a master text")
     }
 
-    private static func storeAssignsPullRequestsFromItsReads() {
+    @Test static func storeAssignsPullRequestsFromItsReads() throws {
         let store = DashboardStore(calendar: tokyo)
         let repos = group(masters: ["m"], workers: ["w1"], rev: "r1")
         let requests = store.sync(repos: repos, isVisible: true)
         expect(requests.pullRequests.count == 1, "one read for the master")
-        _ = store.apply([pr(7, watchers: [("m", "2026-12-01T10:00:00Z"), ("w1", "2026-12-02T10:00:00Z")])], for: requests.pullRequests[0])
+        _ = try store.apply([pr(7, watchers: [("m", "2026-12-01T10:00:00Z"), ("w1", "2026-12-02T10:00:00Z")])], for: requests.pullRequests.at(0))
         store.flushPendingRebuild()
-        expect(store.page.groups[0].workers[0].pullRequests.map(\.pullRequest.number) == [7], "the newest watcher has the PR")
-        expect(store.page.groups[0].master.pullRequests.isEmpty, "and the other has not")
+        expect(try store.page.groups.at(0).workers.at(0).pullRequests.map(\.pullRequest.number) == [7], "the newest watcher has the PR")
+        expect(try store.page.groups.at(0).master.pullRequests.isEmpty, "and the other has not")
     }
 
-    private static func storeDropsAMasterThatLeavesAndItsLateResponses() {
+    @Test static func storeDropsAMasterThatLeavesAndItsLateResponses() throws {
         let store = DashboardStore(calendar: tokyo)
         let both = group(masters: ["m1", "m2"], rev: "1")
         let requests = store.sync(repos: both, isVisible: true)
         _ = store.sync(repos: group(masters: ["m2"], rev: "1"), isVisible: true)
         expect(store.page.masterIDs == ["m2"], "the page follows the tracker")
-        let gone = requests.feeds.first { $0.masterID == "m1" }!
+        let gone = try #require(requests.feeds.first { $0.masterID == "m1" })
         expect(store.receive(WorkerFeedPayload(), for: gone) == nil, "a late feed response for a gone master is dropped")
-        let gonePulls = requests.pullRequests.first { $0.sessionID == "m1" }!
+        let gonePulls = try #require(requests.pullRequests.first { $0.sessionID == "m1" })
         expect(store.apply([], for: gonePulls) == nil, "so is a late pull-request response")
         expect(store.sync(repos: both, isVisible: true).feeds.contains { $0.masterID == "m1" }, "a master that comes back reads afresh")
     }
 
     // MARK: - Navigation
 
-    private static func navigationDashboardModeIsLikeZenModeButKeepsTheLayout() {
+    @Test static func navigationDashboardModeIsLikeZenModeButKeepsTheLayout() {
         let navigation = NavigationStore(state: AppNavigationState(focusedRegion: .tracker, trackerVisible: true, dockVisible: true))
         let before = navigation.state
         expect(navigation.toggleDashboard() && navigation.isDashboardMode, "the Dashboard shows")
@@ -372,10 +317,9 @@ struct DashboardTests {
         expect(!navigation.toggleDashboard(topModal: .questLog) && !navigation.isDashboardMode, "a modal blocks the toggle")
     }
 
-
     // MARK: - Filter
 
-    private static func actionTicksNarrowWorkerLinesAndStayOneSetWithTheWorkerLog() {
+    @Test static func actionTicksNarrowWorkerLinesAndStayOneSetWithTheWorkerLog() throws {
         expect(DashboardModel.excludedActions(ticked: []).isEmpty, "with nothing ticked nothing stays out, thinking included, as in the Worker Log")
         expect(DashboardModel.excludedActions(ticked: [.thinking]) == Set(WorkerLogAction.allCases).subtracting([.thinking]), "Thinking ticked shows thinking alone")
         expect(DashboardModel.excludedActions(ticked: [.cast, .thinking]) == Set(WorkerLogAction.allCases).subtracting([.cast, .thinking]), "ticks name what shows")
@@ -384,22 +328,22 @@ struct DashboardTests {
         let store = DashboardStore(calendar: tokyo, appLog: log)
         let repos = group(masters: ["m"], workers: ["w"])
         let requests = store.sync(repos: repos, isVisible: true)
-        _ = store.receive(WorkerFeedPayload(entries: [
+        _ = try store.receive(WorkerFeedPayload(entries: [
             entry(0, "w", "say", "hello"),
             entry(1, "w", "thinking", "pondering"),
             entry(2, "w", "action", "Bash"),
-        ]), for: requests.feeds[0])
+        ]), for: requests.feeds.at(0))
         store.flushPendingRebuild()
-        func texts() -> [String] { store.page.groups[0].workers[0].lines.map { $0.segments.map(\.text).joined() } }
-        expect(texts().count == 3 && texts()[0] == "hello" && texts()[1] == "pondering", "nothing ticked: the message, the thinking and the cast, got \(texts())")
-        store.toggleAction(at: WorkerLogAction.allCases.firstIndex(of: .thinking)!)
+        func texts() throws -> [String] { try store.page.groups.at(0).workers.at(0).lines.map { $0.segments.map(\.text).joined() } }
+        expect(try texts().count == 3 && texts().at(0) == "hello" && texts().at(1) == "pondering", try "nothing ticked: the message, the thinking and the cast, got \(texts())")
+        try store.toggleAction(at: #require(WorkerLogAction.allCases.firstIndex(of: .thinking)))
         expect(log.filter.actions == [.thinking] && store.actions == [.thinking], "ticking on the page sets the Worker Log's own ticks")
-        expect(texts() == ["pondering"], "Thinking ticked shows the thinking lines alone, got \(texts())")
-        store.toggleAction(at: WorkerLogAction.allCases.firstIndex(of: .message)!)
-        expect(texts() == ["hello", "pondering"], "Message too, in order, got \(texts())")
+        expect(try texts() == ["pondering"], try "Thinking ticked shows the thinking lines alone, got \(texts())")
+        try store.toggleAction(at: #require(WorkerLogAction.allCases.firstIndex(of: .message)))
+        expect(try texts() == ["hello", "pondering"], try "Message too, in order, got \(texts())")
         expect(store.filterMenu.cursor == WorkerLogAction.allCases.firstIndex(of: .message), "the cursor is on the last row ticked")
         log.toggleAction(.message)
-        store.toggleAction(at: WorkerLogAction.allCases.firstIndex(of: .thinking)!)
+        try store.toggleAction(at: #require(WorkerLogAction.allCases.firstIndex(of: .thinking)))
         expect(store.actions.isEmpty, "the Worker Log's ticks change the page's too")
         store.toggleFilterMenu()
         expect(store.filterMenu.isOpen, "the funnel opens the dropdown")
@@ -409,7 +353,7 @@ struct DashboardTests {
 
     // MARK: - Keys
 
-    private static func entriesListEveryRowWithItsPlaceInTheGroup() {
+    @Test static func entriesListEveryRowWithItsPlaceInTheGroup() {
         let page = DashboardModel.build(repos: group(masters: ["m1", "m2"], workers: ["w1", "w2"]), pullRequests: [], workerLines: [:])
         expect(page.rowIDs == ["m1", "w1", "w2", "m2"], "masters and workers in page order, got \(page.rowIDs)")
         let places = page.entries.map { "\($0.isFirstInGroup ? "F" : "-")\($0.isLastInGroup ? "L" : "-")" }
@@ -439,7 +383,7 @@ struct DashboardTests {
         Keymap.KeyPress(keyCode: keyCode, character: character, modifiers: modifiers)
     }
 
-    private static func cursorLandsOnTheAttachedRowElseTheFirstAndStaysThroughRebuilds() {
+    @Test static func cursorLandsOnTheAttachedRowElseTheFirstAndStaysThroughRebuilds() {
         let ids = ["m1", "w1", "m2"]
         expect(navigator(ids).cursorID == "m1" && navigator(ids).area == .sessions, "the page opens on the first row, with the keys on the list")
         expect(navigator(ids, attached: "w1").cursorID == "w1", "or on the attached session's row, a worker's too")
@@ -457,7 +401,7 @@ struct DashboardTests {
         expect(live.openCount == again + 1, "each opening is counted, so the list scrolls to the cursor")
     }
 
-    private static func sessionKeysMoveTheCursorOverMastersAndReturnJumps() {
+    @Test static func sessionKeysMoveTheCursorOverMastersAndReturnJumps() {
         let nav = navigator(["m1", "w1", "w2", "m2", "m3", "w3"])
         expect(nav.handle(key("j")) == .none && nav.cursorID == "m2", "j on a master goes to the next master, past its workers")
         _ = nav.handle(key("j", keyCode: 125))
@@ -493,7 +437,7 @@ struct DashboardTests {
     }
 
     /// `e`, `E`, `d` and `y` are the tracker's keys, asked of the App for the row the cursor is on, a worker's as much as a master's.
-    private static func sessionActionKeysAskForTheTrackersActionsOnTheCursorRow() {
+    @Test static func sessionActionKeysAskForTheTrackersActionsOnTheCursorRow() {
         let nav = navigator(["m1", "w1", "m2"])
         expect(nav.handle(key("e", keyCode: 14)) == .sessionAction(.edit, "m1"), "e edits the cursor's master")
         expect(nav.handle(key("E", [.shift], keyCode: 14)) == .sessionAction(.editRepo, "m1"), "E edits its repo")
@@ -513,7 +457,7 @@ struct DashboardTests {
     }
 
     /// A worker goes to the next worker of its group, else its master; a master (its workers go too) to the next master, else the one before.
-    private static func aRowThatLeavesHandsTheCursorToItsNeighbour() {
+    @Test static func aRowThatLeavesHandsTheCursorToItsNeighbour() {
         func landing(_ before: [String], lost: String, after: [String]) -> String? {
             DashboardCursorRecovery.neighbour(of: lost, before: navRows(before), listed: Set(after))
         }
@@ -532,7 +476,7 @@ struct DashboardTests {
     }
 
     /// The store hands each rebuild's loss to the navigator: a deleted session's neighbour takes the cursor (and the pane follows); a filter does not.
-    private static func aSessionDeletedFromTheStoreMovesTheCursorToItsNeighbour() {
+    @Test static func aSessionDeletedFromTheStoreMovesTheCursorToItsNeighbour() {
         let store = DashboardStore(calendar: tokyo)
         _ = store.sync(repos: group(masters: ["m1", "m2", "m3"], workers: ["w1", "w2"]), isVisible: true, attachedSessionID: "m3")
         store.navigator.select("w1")
@@ -547,7 +491,7 @@ struct DashboardTests {
     }
 
     /// The list is a two-level tree: l steps into a group's workers, j and k walk them, h steps back out to the master.
-    private static func lStepsIntoAGroupJAndKWalkItsWorkersAndHStepsOut() {
+    @Test static func lStepsIntoAGroupJAndKWalkItsWorkersAndHStepsOut() {
         let nav = navigator(["m1", "w1", "w2", "m2", "m3", "w3"])
         expect(nav.handle(key("l")) == .none && nav.cursorID == "w1" && nav.area == .sessions, "l on a master with workers goes to its first worker, and the list keeps the keys")
         _ = nav.handle(key("j"))
@@ -589,7 +533,7 @@ struct DashboardTests {
     }
 
     /// l on a worker, and on a master with no workers, does nothing (decided 2026-12-10: ⇧⌘L is the only way to the pane); ⇧⌘L keeps its meaning on a worker.
-    private static func lFromAWorkerOrAMasterWithNoWorkersDoesNothing() {
+    @Test static func lFromAWorkerOrAMasterWithNoWorkersDoesNothing() {
         let nav = navigator(["m1", "w1", "m2"])
         nav.select("w1")
         expect(nav.handle(key("l")) == .none && nav.area == .sessions && nav.cursorID == "w1", "l on a worker does nothing")
@@ -606,7 +550,7 @@ struct DashboardTests {
     }
 
     /// A click on a worker selects it, and j and k then walk its group; Return and a double click still jump.
-    private static func afterAClickOnAWorkerJAndKMoveWithinItsGroup() {
+    @Test static func afterAClickOnAWorkerJAndKMoveWithinItsGroup() {
         let nav = navigator(["m1", "w1", "w2", "w3", "m2", "w4"])
         expect(nav.click("w2", count: 1) == .none && nav.cursorID == "w2", "a click on a worker selects it")
         _ = nav.handle(key("j"))
@@ -623,7 +567,7 @@ struct DashboardTests {
         expect(sidebarClick.cursorID == "m1", "after a click from another area the same holds")
     }
 
-    private static func areaChordsJumpBetweenListAndPaneAndMasterChordsStepOverMasters() {
+    @Test static func areaChordsJumpBetweenListAndPaneAndMasterChordsStepOverMasters() {
         let nav = navigator(["m1", "w1", "w2", "m2", "m3", "w3"])
         expect(nav.hasKeys(.sessions, modalDrawn: false) && !nav.hasKeys(.detail, modalDrawn: false), "the list has the keys at first")
         expect(!nav.hasKeys(.sessions, modalDrawn: true), "a modal over the page takes them")
@@ -666,7 +610,7 @@ struct DashboardTests {
     }
 
     /// Sideways between the areas is ⇧⌘H and ⇧⌘L only (decided 2026-12-10): h, l and the arrows never cross an area.
-    private static func sidewaysBetweenAreasIsOnlyTheAreaChords() {
+    @Test static func sidewaysBetweenAreasIsOnlyTheAreaChords() {
         let nav = navigator(["m1", "m2"])
         expect(nav.isRowCursor("m1"), "the cursor starts on the row")
         expect(nav.handle(key("l")) == .none && nav.area == .sessions && nav.cursorID == "m1", "l from a master with no workers does not move the keys to the pane")
@@ -692,7 +636,7 @@ struct DashboardTests {
 
     /// The cursor moving into another group brings that whole group into view, whatever moved it (a key, a click, a jump), so its workers
     /// show; moving within a group asks for nothing beyond the cursor's own row, which the list shows after any move.
-    private static func movingIntoAnotherGroupRevealsItAndWithinAGroupRevealsNothing() {
+    @Test static func movingIntoAnotherGroupRevealsItAndWithinAGroupRevealsNothing() {
         let nav = navigator(["m1", "w1", "w2", "m2", "w3", "w4"])
         var intents: [DashboardScrollIntent] = []
         nav.onScrollAnchor = { intents.append($0) }
@@ -745,7 +689,7 @@ struct DashboardTests {
     /// card's right edge (so it stands under the master's section) with 10 between it and the workers' frames; it narrows a worker's log beside it until the log would fall under its floor: then the column
     /// drops from every group at once (the pull requests show as chips in the header). A master's message runs the card's whole width and has no such
     /// switch. The sidebar's threshold is the page that leaves the list the width where every row keeps its floors without the column.
-    private static func theRowColumnsShareTheListWidthDownToTheirFloors() {
+    @Test static func theRowColumnsShareTheListWidthDownToTheirFloors() {
         typealias G = DashboardPageGeometry
         typealias Grid = DashboardGrid
         expect(G.listWidth(pageWidth: 1962, sidebarShown: true) == 1002, "a 1962 page gives the list 1002")
@@ -796,7 +740,7 @@ struct DashboardTests {
 
     /// The right column's left edge is the master's Item Section's (both end `rowPadding` from the card's edge and are as wide as the section). A card of a
     /// wide list has no rule past its workers' health bars: its worker rows end at the bar whether or not the group has a column (its room stays empty).
-    private static func theRightColumnStandsUnderTheMastersSectionAndTheWorkersBarStaysPut() {
+    @Test static func theRightColumnStandsUnderTheMastersSectionAndTheWorkersBarStaysPut() {
         typealias G = DashboardPageGeometry
         defer { DashboardGrid.fit(measured: [:]) }
         for age in [0.0, 156.0] {
@@ -811,7 +755,7 @@ struct DashboardTests {
 
     /// The grid's age cell follows the font the app measured: its widest pill plus the rule's 5 rounded up to the 5 rhythm, never under the designed
     /// 150, so a wider font widens the cell it overflows and nothing else; the project cell cuts its name and the health bar keeps its width.
-    private static func theGridTakesItsWidthsFromTheMeasuredFont() {
+    @Test static func theGridTakesItsWidthsFromTheMeasuredFont() {
         typealias Grid = DashboardGrid
         defer { Grid.fit(measured: [:]) }
         Grid.fit(measured: [.age: 101])
@@ -825,7 +769,7 @@ struct DashboardTests {
     }
 
     /// A programmatic select, the page opening and a project filter bring the whole group into view.
-    private static func aJumpBringsTheWholeGroupIntoView() {
+    @Test static func aJumpBringsTheWholeGroupIntoView() {
         let nav = navigator(["m1", "w1", "m2", "w2", "w3"])
         var intents: [DashboardScrollIntent] = []
         nav.onScrollAnchor = { intents.append($0) }
@@ -861,7 +805,7 @@ struct DashboardTests {
     }
 
     /// Where the list scrolls to show a group: nowhere when it is in view, the least that shows it, and its top at the top when it is taller.
-    private static func theListScrollsTheLeastToShowASpan() {
+    @Test static func theListScrollsTheLeastToShowASpan() {
         func origin(_ top: Double, _ bottom: Double, at offset: Double, viewport: Double = 800) -> Double? {
             DashboardScrollTarget.origin(top: top, bottom: bottom, origin: offset, viewport: viewport, margin: 10)
         }
@@ -877,7 +821,7 @@ struct DashboardTests {
 
     /// The cursor's group growing past the bottom edge scrolls the list to show it again, but only when it was fully in view, only for the
     /// cursor's group, only while the user is not scrolling, and never so far that the cursor's row leaves the view (decided 2026-12-10).
-    private static func aGroupThatGrowsPastTheListsBottomIsShownAgain() {
+    @Test static func aGroupThatGrowsPastTheListsBottomIsShownAgain() {
         func span(_ top: Double, _ bottom: Double, origin: Double = 0, viewport: Double = 800) -> DashboardGroupSpan {
             DashboardGroupSpan(top: top, bottom: bottom, origin: origin, viewport: viewport)
         }
@@ -906,7 +850,7 @@ struct DashboardTests {
     }
 
     /// The user is scrolling during a gesture, with its momentum, and for a moment after the last wheel tick or drag.
-    private static func scrollActivityCoversAGestureAndAMomentAfterIt() {
+    @Test static func scrollActivityCoversAGestureAndAMomentAfterIt() {
         let t = Date(timeIntervalSince1970: 1_000_000)
         var activity = DashboardScrollActivity()
         expect(!activity.isScrolling(at: t), "a list nobody scrolled is at rest")
@@ -920,15 +864,15 @@ struct DashboardTests {
     }
 
     /// A master's pane lists every pull request of its group, the master's and its workers', in the Watcher's order, each tagged with its session.
-    private static func theMastersPaneListsEveryPullRequestOfItsGroupTagged() {
+    @Test static func theMastersPaneListsEveryPullRequestOfItsGroupTagged() throws {
         let store = DashboardStore(calendar: tokyo)
         let requests = store.sync(repos: group(masters: ["m"], workers: ["w1", "w2"], rev: "r1"), isVisible: true)
-        let rows = [
+        let rows = try [
             pr(1, watchers: [("m", "2026-12-01T10:00:00Z")]),
             pr(2, watchers: [("w1", "2026-12-01T10:00:00Z")]),
             pr(3, watchers: [("w2", "2026-12-01T10:00:00Z")]),
         ]
-        _ = store.apply(rows, for: requests.pullRequests[0])
+        _ = try store.apply(rows, for: requests.pullRequests.at(0))
         store.flushPendingRebuild()
         let pane = store.pane
         expect(pane?.pullRequestCount == 3, "the pane counts every pull request of the group, got \(String(describing: pane?.pullRequestCount))")
@@ -940,7 +884,7 @@ struct DashboardTests {
         expect(store.pane?.pullRequests.map(\.pullRequest.number) == [2] && store.pane?.pullRequests.first?.watcherTags.isEmpty == true, "a worker's pane lists its own, untagged")
     }
 
-    private static func paneKeysScrollAndHDoesNothing() {
+    @Test static func paneKeysScrollAndHDoesNothing() {
         // The pane's j and k move its cursor over its stops (`DashboardPaneCursorTests`); with none listed they do nothing, and the page keys scroll.
         let nav = navigator(["m1"])
         expect(nav.paneScroll == nil, "nothing has scrolled")
@@ -961,15 +905,15 @@ struct DashboardTests {
         expect(nav.cursorID == "m1" && nav.area == .sessions, "j and k never leave the list for the pane")
     }
 
-    private static func pullRequestCursorLook() {
-        let row = PullRequestDisplayRow.make(from: [pr(1, watchers: [("m", "2026-12-01T10:00:00Z")])], selectedSessionID: nil, sessions: [])[0]
+    @Test static func pullRequestCursorLook() throws {
+        let row = try PullRequestDisplayRow.make(from: [pr(1, watchers: [("m", "2026-12-01T10:00:00Z")])], selectedSessionID: nil, sessions: []).at(0)
         expect(row.look(isCursor: true, areaFocused: true) == .highlighted, "the pull request under the cursor takes the app's cursor look")
         expect(row.look(isCursor: false, areaFocused: true) == .rest, "the others rest")
         expect(row.look(isCursor: true, areaFocused: false) == .rest, "and the cursor hides when the keys leave the list")
         expect(row.look(isCursor: false, areaFocused: true).underPointer(true) == RowLook.hovered, "hover stays the outline")
     }
 
-    private static func fullMessageIsReadOnSelectionAndWhenTheRowMovesOn() {
+    @Test static func fullMessageIsReadOnSelectionAndWhenTheRowMovesOn() throws {
         let store = DashboardStore(calendar: tokyo)
         var requested: [LastMessageRequest] = []
         store.onMessageRequest = { requested.append($0) }
@@ -979,7 +923,7 @@ struct DashboardTests {
         repos[0].sessions[2].lastMessage = TrackerMessage(text: "preview of two", at: first)
         _ = store.sync(repos: repos, isVisible: true)
         expect(requested.map(\.sessionID) == ["m"], "opening the page reads the selected master's whole message, got \(requested.map(\.sessionID))")
-        let json = requested[0].jsonObject(id: "x")
+        let json = try requested.at(0).jsonObject(id: "x")
         expect(json["method"] as? String == "last_message" && (json["data"] as? [String: Any])?["session_id"] as? String == "m", "the request is last_message with the session id")
         func shown() -> [String]? {
             if case .message(let message)? = store.pane?.body { return message?.paragraphs }
@@ -988,7 +932,7 @@ struct DashboardTests {
         expect(shown() == ["preview of one"], "until it comes back the pane shows the row's preview, got \(String(describing: shown()))")
         _ = store.sync(repos: repos, isVisible: true)
         expect(requested.count == 1, "a pending read is not asked twice")
-        store.receive(LastMessagePayload(sessionID: "m", text: "The whole of one.\n\nMore.", at: "2026-12-01T00:20:00Z"), for: requested[0])
+        try store.receive(LastMessagePayload(sessionID: "m", text: "The whole of one.\n\nMore.", at: "2026-12-01T00:20:00Z"), for: requested.at(0))
         expect(shown() == ["The whole of one.", "More."], "then the pane shows the whole message, got \(String(describing: shown()))")
 
         store.navigator.select("w1")
@@ -1002,7 +946,7 @@ struct DashboardTests {
         _ = store.sync(repos: repos, isVisible: true)
         expect(requested.map(\.sessionID) == ["m", "m2", "m"], "when the row's message moves on the selected master is read again")
         expect(shown() == ["newer preview"], "and the preview shows meanwhile, not the old whole message, got \(String(describing: shown()))")
-        store.fail(requested[2], error: ServeClientError.connect("down"))
+        try store.fail(requested.at(2), error: ServeClientError.connect("down"))
         _ = store.sync(repos: repos, isVisible: true)
         expect(requested.count == 3 && shown() == ["newer preview"], "a failed read is not retried for the same message, and the preview stays")
 
@@ -1010,27 +954,27 @@ struct DashboardTests {
         _ = store.sync(repos: repos, isVisible: false)
         _ = store.sync(repos: repos, isVisible: true)
         expect(requested.count == 4, "showing the page again asks again, got \(requested.count)")
-        store.fail(requested[3], error: ServeClientError.unknownMethod("last_message"))
+        try store.fail(requested.at(3), error: ServeClientError.unknownMethod("last_message"))
         store.navigator.select("m2")
         expect(requested.count == 4 && shown() == ["preview of two"], "an unknown method ends the asking and keeps the previews")
-        store.receive(LastMessagePayload(sessionID: "m2", text: nil, at: nil), for: requested[1])
+        try store.receive(LastMessagePayload(sessionID: "m2", text: nil, at: nil), for: requested.at(1))
         expect(shown() == ["preview of two"], "a reply with no message changes nothing")
     }
 
-    private static func rowsShowEveryPullRequestTheyOwn() {
+    @Test static func rowsShowEveryPullRequestTheyOwn() throws {
         let store = DashboardStore(calendar: tokyo)
         let requests = store.sync(repos: group(masters: ["m"], workers: ["w1"], rev: "r1"), isVisible: true)
-        let rows = (1...5).map { pr($0, watchers: [("m", "2026-12-01T10:00:00Z")]) } + [pr(9, watchers: [("w1", "2026-12-01T10:00:00Z")])]
-        _ = store.apply(rows, for: requests.pullRequests[0])
+        let rows = try (1...5).map { try pr($0, watchers: [("m", "2026-12-01T10:00:00Z")]) } + [pr(9, watchers: [("w1", "2026-12-01T10:00:00Z")])]
+        _ = try store.apply(rows, for: requests.pullRequests.at(0))
         store.flushPendingRebuild()
-        let master = store.page.groups[0].master
+        let master = try store.page.groups.at(0).master
         expect(master.pullRequests.count == 5, "the row keeps every pull request it owns, got \(master.pullRequests.count)")
         expect(store.pane?.pullRequestCount == 6 && store.pane?.pullRequests.count == 6, "the master's pane lists all five and its worker's one")
-        let worker = store.page.groups[0].workers[0]
+        let worker = try store.page.groups.at(0).workers.at(0)
         expect(worker.pullRequests.count == 1, "a worker's row has its own one")
     }
 
-    private static func summaryCountsEverySessionByStatus() {
+    @Test static func summaryCountsEverySessionByStatus() {
         func session(_ id: String, _ state: String, role: String = "worker", parent: String = "m") -> TrackerSession {
             TrackerSession(id: id, title: id, repoName: "A", agent: "claude", role: role, state: state, parentID: role == "master" ? "" : parent)
         }
@@ -1054,7 +998,7 @@ struct DashboardTests {
         expect(page.summary.total == 2 && page.summary.entries.map(\.count) == [1, 1], "the page's summary counts its rows")
     }
 
-    private static func fOpensTheFilterMenuAndEscClosesItBeforeLeaving() {
+    @Test static func fOpensTheFilterMenuAndEscClosesItBeforeLeaving() {
         let store = DashboardStore(calendar: tokyo)
         _ = store.sync(repos: group(masters: ["m"], workers: ["w1"]), isVisible: true)
         expect(store.handle(key("f")) == .none && store.filterMenu.isOpen, "f on the sessions list opens the filter menu")
@@ -1084,7 +1028,7 @@ struct DashboardTests {
         expect(Keymap.Command.toggleDashboard.title == "Battle Report", "the View menu item is named Battle Report")
     }
 
-    private static func clicksSelectAtOnceAndDoubleClicksJump() {
+    @Test static func clicksSelectAtOnceAndDoubleClicksJump() {
         let nav = navigator(["m1", "w1", "m2"])
         expect(nav.click("w1", count: 1) == .none && nav.cursorID == "w1", "the first click selects the row and does not jump")
         expect(nav.click("m2", count: 1) == .none && nav.cursorID == "m2", "another row's click moves the cursor there")
@@ -1098,7 +1042,7 @@ struct DashboardTests {
         expect(nav.area == .sessions, "a jumping double click takes the keys too")
     }
 
-    private static func paneFollowsTheCursorAndShowsWhatEachKindShows() {
+    @Test static func paneFollowsTheCursorAndShowsWhatEachKindShows() throws {
         let store = DashboardStore(calendar: tokyo)
         var repos = group(masters: ["m"], workers: ["w1", "w2"], rev: "r1")
         let said = date("2026-12-01T00:20:00Z")
@@ -1111,9 +1055,9 @@ struct DashboardTests {
         }()
         expect(message?.paragraphs == ["Done.", "Second paragraph with code. one two"], "a master's pane holds its whole message as plain paragraphs, got \(String(describing: message?.paragraphs))")
         expect(message?.time == "09:20", "with the message's own time, got \(String(describing: message?.time))")
-        _ = store.receive(WorkerFeedPayload(entries: (0..<6).flatMap { (index: Int) -> [WorkerFeedEntry] in
+        _ = try store.receive(WorkerFeedPayload(entries: (0..<6).flatMap { (index: Int) -> [WorkerFeedEntry] in
             [entry(TimeInterval(index * 2), "w1", "say", "line \(index)"), entry(TimeInterval(index * 2 + 1), "w1", "thinking", "hidden \(index)")]
-        }), for: requests.feeds[0])
+        }), for: requests.feeds.at(0))
         store.navigator.select("w1")
         expect(store.pane?.entry.id == "w1" && store.pane?.isMaster == false, "the pane follows the cursor onto a worker")
         guard case .workerLog(let lines)? = store.pane?.body else {
@@ -1130,20 +1074,20 @@ struct DashboardTests {
             expect(ticked.allSatisfy { $0.kind == .thinking } && !ticked.isEmpty, "the Action ticks narrow the pane's lines as they do the rows'")
         }
         let before = store.pane
-        _ = store.receive(WorkerFeedPayload(entries: [entry(100, "w1", "thinking", "newer")]), for: requests.feeds[0])
+        _ = try store.receive(WorkerFeedPayload(entries: [entry(100, "w1", "thinking", "newer")]), for: requests.feeds.at(0))
         store.flushPendingRebuild()
         expect(store.pane != before, "a read that lands changes the pane, so it redraws")
         store.navigator.update(rows: [], attachedSessionID: nil)
         expect(store.pane == nil, "an empty page has no pane")
     }
 
-    private static func plainTextKeepsParagraphsWithoutLeadingSpace() {
+    @Test static func plainTextKeepsParagraphsWithoutLeadingSpace() {
         expect(DashboardPlainText.paragraphs("  first line\nsecond\n\n\n  Next one  \n") == ["first line second", "Next one"], "paragraphs split on blank lines, with no space before or after any")
         expect(DashboardPlainText.paragraphs("   \n\n").isEmpty, "blank text has none")
         expect(DashboardPlainText.paragraphs("# Plan\n\n- a\n- b\n\n```\ncode\n```") == ["Plan", "a b", "code"], "markdown is stripped as on the rows")
     }
 
-    private static func cursorAndHoverLooks() {
+    @Test static func cursorAndHoverLooks() {
         let fill = DashboardLook.highlightFill
         expect(DashboardLook.row(isCursor: true, isShown: false, areaFocused: true) == RowLook.hovered, "the cursor row is the hover outline alone, no fill, while the list has the keys")
         expect(DashboardLook.row(isCursor: true, isShown: false, areaFocused: false) == RowLook.rest, "it hides when the keys leave, like every pure cursor")
@@ -1204,7 +1148,7 @@ struct DashboardTests {
         return WorkerFeedEntry(timestamp: formatter.string(from: base.addingTimeInterval(seconds)), workerID: worker, workerTitle: worker, kind: kind, text: text)
     }
 
-    private static func pr(_ number: Int, watchers: [(String, String)], state: String = "open") -> PullRequestRow {
+    private static func pr(_ number: Int, watchers: [(String, String)], state: String = "open") throws -> PullRequestRow {
         let object: [String: Any] = [
             "key": "github.com/owner/repo#\(number)", "host": "github.com", "owner": "owner", "repo": "repo", "number": number,
             "watchers": watchers.map { ["session_id": $0.0, "added_at": $0.1] },
@@ -1213,19 +1157,12 @@ struct DashboardTests {
                 "updated_at": "2026-12-01T00:00:00Z", "review": "none", "ci": "none",
             ] as [String: Any],
         ]
-        return try! JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("DashboardTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
+        return try JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
     }
 
     // MARK: - The message field
 
-    private static func iEntersTheMessageFieldAndEscReturnsTheKeysWhereTheyWere() {
+    @Test static func iEntersTheMessageFieldAndEscReturnsTheKeysWhereTheyWere() {
         let nav = navigator(["m1", "w1", "m2"])
         nav.select("w1")
         expect(nav.handle(key("i")) == .focusCompose && nav.area == .compose && nav.cursorID == "w1", "i on a row puts the keys in the field, the cursor staying")
@@ -1250,7 +1187,7 @@ struct DashboardTests {
         expect(lost.handle(key("j")) == .none && lost.area == .sessions, "a press that reaches the page while the field has the keys means the field lost them: the list takes them back")
     }
 
-    private static func theFieldTakesReturnToSendAndShiftReturnForALine() {
+    @Test static func theFieldTakesReturnToSendAndShiftReturnForALine() {
         let nav = navigator(["m1"])
         _ = nav.handle(key("i"))
         expect(nav.composeKey(key("\r", keyCode: 36)) == .send && nav.area == .compose, "Return sends and the field keeps the keys")
@@ -1276,7 +1213,7 @@ struct DashboardTests {
         expect(store.navigator.area == .sessions, "hiding the page leaves the field")
     }
 
-    private static func aSendClearsTheFieldOnlyWhenTheMessageWent() {
+    @Test static func aSendClearsTheFieldOnlyWhenTheMessageWent() {
         let store = DashboardStore(calendar: tokyo)
         _ = store.sync(repos: group(masters: ["m"], workers: ["w1"]), isVisible: true)
         var sent: [(String, ServeMutationRequest)] = []
@@ -1290,8 +1227,8 @@ struct DashboardTests {
 
         store.compose.setDraft("Please rebase\nonto main.", for: "m")
         store.send()
-        expect(sent.count == 1 && sent[0].0 == "m" && sent[0].1.method == "session.send", "Return sends the pane's session its draft as session.send")
-        expect(sent[0].1.data == ["session_id": "m", "text": "Please rebase\nonto main."], "the text goes as typed, line breaks kept")
+        expect(try sent.count == 1 && sent.at(0).0 == "m" && sent.at(0).1.method == "session.send", "Return sends the pane's session its draft as session.send")
+        expect(try sent.at(0).1.data == ["session_id": "m", "text": "Please rebase\nonto main."], "the text goes as typed, line breaks kept")
         expect(store.compose.draft(for: "m").isEmpty, "the field clears at once")
         store.send()
         expect(sent.count == 1 && store.compose.isSending("m"), "a second Return while the send is out sends nothing")
@@ -1327,7 +1264,7 @@ struct DashboardTests {
         store.send()
         store.compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: "accepted")))
         let first = store.compose.status?.serial ?? -1
-        expect(shown.count == 1 && shown[0].0 == first, "a line asks the app to expire it")
+        expect(try shown.count == 1 && shown.at(0).0 == first, "a line asks the app to expire it")
         store.compose.setDraft("y", for: "m")
         store.send()
         store.compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: "accepted")))
@@ -1337,7 +1274,7 @@ struct DashboardTests {
         expect(store.compose.status == nil, "its own expiry does")
     }
 
-    private static func draftsBelongToTheirSessionAndTheLineToItsSend() {
+    @Test static func draftsBelongToTheirSessionAndTheLineToItsSend() {
         let store = DashboardStore(calendar: tokyo)
         _ = store.sync(repos: group(masters: ["m"], workers: ["w1"]), isVisible: true)
         var sent: [String] = []
@@ -1357,7 +1294,7 @@ struct DashboardTests {
         expect(store.compose.draft(for: "m") == "for the master" && store.compose.status == nil, "a session that leaves takes its line with it, the others keep their drafts")
     }
 
-    private static func theSendReplyReadsAsWhatHappened() {
+    @Test static func theSendReplyReadsAsWhatHappened() {
         func payload(_ json: String) -> SessionSendPayload? {
             try? JSONDecoder().decode(SessionSendPayload.self, from: Data(json.utf8))
         }
@@ -1371,7 +1308,7 @@ struct DashboardTests {
         expect(DashboardSendOutcome.accepted.statusKind == nil && DashboardSendOutcome.failed("x").text == "Not sent: x", "a sent line is plain, a failed one reads not sent")
     }
 
-    private static func sessionSendRequestCarriesTheSessionAndTheText() {
+    @Test static func sessionSendRequestCarriesTheSessionAndTheText() {
         guard let request = try? ServeMutationRequests.sessionSend(sessionID: "qm-demo", text: " Please rebase on main.\n") else {
             expect(false, "a session and a text make a request")
             return

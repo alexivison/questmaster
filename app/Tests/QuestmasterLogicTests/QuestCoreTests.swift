@@ -1,52 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct QuestCoreTests {
-    static func run() {
-        droppedImagesUseTheSameAttachmentDraft()
-        attachmentsStayPendingAndBuildMutationPayloads()
-        flatListIsNewestCreatedFirstAcrossProjects()
-        displayOrdersByCreatedNotUpdated()
-        projectTabsFollowTheUsersOrderAndOnlyListProjectsWithQuests()
-        questRowsResolveProjectNamesAndColors()
-        noProjectQuestsAppearOnlyUnderAll()
-        tabFallsBackToAllWhenItsProjectLosesItsLastQuest()
-        tabsStepWithBracketsAndWrap()
-        tagFiltersMatchAnySelectedTagWithinAGroupAndAllGroups()
-        selectionRecoversAcrossTabAndFilterChanges()
-        questTagChipsNameSizeFirstThenTypesInOrder()
-        displayRecoversDeletedSelectionToPreviousQuest()
-        questLogPageSplitsTitleAndKeepsBodyVerbatim()
-        questLogPageFooterUsesDates()
-        questLogFooterWrapsBetweenParts()
-        questLogPageIsPlainWithoutABody()
-        questLogStoreSyncsThroughTheFilter()
-        questLogStoreUpdatesWhenContentChanges()
-        questLogWrapsGreedilyWithoutPushingWordsDown()
-        questLogStoreSelectsMovesAndRecovers()
-        questLogStoreTargetsMarkedQuestsInListOrder()
-        questLogCopyTextUsesIDsForSelectedAndMarkedTargets()
-        questLogStoreReturnsEffectsAndClosingClearsMarks()
-        questLogStoreScrollsByPagesAndOnlyTakesItsOwnCommands()
-        questLogStoreJumpsToTheEdgesAndAsksForAScroll()
-        questLogStoreMovesRowsWithJAndKOnly()
-        displayEdgeSelectionJumpsToFirstAndLastQuest()
-        newQuestFormBuildsPayload()
-        newQuestFormNeedsAProjectAndContent()
-        newQuestContentKeepsTabAsText()
-        projectSearchRanksByNameThenPath()
-        projectSearchSwitchesToDirectoriesForAPath()
-        projectOptionsDeduplicateAndAbbreviate()
-        editQuestKeepsItsProjectUnlessItChanges()
-        noProjectIsAnExplicitChoice()
-        anAssignedQuestCanBeUnfiled()
-        browsingReachesEveryProject()
-        leavingTheProjectFieldEndsItsSearch()
-        startFromQuestsBuildsIDPromptAndRejectsMixedProjects()
-        print("QuestCoreTests: all tests passed")
-    }
-
-    private static func droppedImagesUseTheSameAttachmentDraft() {
+    @Test static func droppedImagesUseTheSameAttachmentDraft() {
         var form = NewQuestFormModel(content: "Example", isEditing: true)
         let image = URL(fileURLWithPath: "/tmp/example-app/mockup.png")
         expect(form.addAttachmentURLs([image]), "a dropped local image should be accepted")
@@ -58,7 +15,7 @@ struct QuestCoreTests {
         expect(!form.addAttachmentURLs([URL(fileURLWithPath: "/tmp/example-app/second.png")]), "an in-flight form must reject drops")
     }
 
-    private static func attachmentsStayPendingAndBuildMutationPayloads() {
+    @Test static func attachmentsStayPendingAndBuildMutationPayloads() {
         let attachment = QuestAttachment(id: "att-example", name: "design.png", path: "/tmp/example-state/design.png", size: 4)
         let quest = QuestItem(id: "qst-example", content: "Example", attachments: [attachment])
         expect(QuestLogPage(quest: quest, project: "").attachments == [attachment], "the quest page should carry its files")
@@ -68,7 +25,7 @@ struct QuestCoreTests {
         expect(form.attachPaths.count == 2, "reselecting a pending file should not duplicate it")
         form.removeAttachmentPath("/tmp/example/notes.txt")
         form.removeAttachment(id: attachment.id)
-        guard let payload = form.submitPayload() else { fail("attachment edit payload missing") }
+        guard let payload = form.submitPayload() else { return fail("attachment edit payload missing") }
         expect(payload.attachPaths == ["/tmp/example/design.png "] && payload.detachIDs == [attachment.id], "save should carry only attachment changes")
         do {
             let request = try ServeMutationRequests.questEdit(questID: quest.id, payload: payload)
@@ -83,7 +40,7 @@ struct QuestCoreTests {
         expect(form.attachPaths.count == 1, "an in-flight form cannot change attachment selection")
     }
 
-    private static func flatListIsNewestCreatedFirstAcrossProjects() {
+    @Test static func flatListIsNewestCreatedFirstAcrossProjects() {
         // Projects don't group the list: a newer quest in another project sits above an older one.
         let quests = [
             QuestItem(id: "qst-b", content: "Beta", projectID: "repo-b", projectName: "Beta", createdAt: "2026-07-03T01:00:00Z"),
@@ -96,7 +53,7 @@ struct QuestCoreTests {
         expect(QuestDisplayState.movedSelection(current: "qst-none", delta: 1, in: visible) == "qst-a", "selection should move across projects")
     }
 
-    private static func questLogPageSplitsTitleAndKeepsBodyVerbatim() {
+    @Test static func questLogPageSplitsTitleAndKeepsBodyVerbatim() {
         let quest = QuestItem(id: "q", content: "\n# Add more meta data  \n\nThe idea\n\n- one\n- two  \n\n")
         let page = QuestLogPage(quest: quest, project: "dotfiles")
         expect(page.title == "Add more meta data", "title = \(page.title)")
@@ -104,7 +61,7 @@ struct QuestCoreTests {
         expect(QuestLogPage(quest: QuestItem(id: "q", content: "Only a title"), project: "").body.isEmpty, "single-line quest should have no body")
     }
 
-    private static func questLogPageFooterUsesDates() {
+    @Test static func questLogPageFooterUsesDates() {
         let same = QuestItem(id: "q", content: "T", createdAt: "2026-09-08T09:00:00Z", updatedAt: "2026-09-08T10:00:00Z")
         expect(
             QuestLogPage(quest: same, project: "dotfiles").footerParts == ["Created: 2026/09/08", "Updated: 2026/09/08"],
@@ -116,7 +73,7 @@ struct QuestCoreTests {
         expect(QuestLogPage(quest: QuestItem(id: "q", content: "T", createdAt: "soon"), project: "p").footerParts == [], "an unreadable timestamp should leave its date out")
     }
 
-    private static func questLogFooterWrapsBetweenParts() {
+    @Test static func questLogFooterWrapsBetweenParts() {
         let page = QuestLogPage(title: "T", body: "", project: "dotfiles", created: "2026/09/08", updated: "2026/09/08")
         expect(page.footerLines(columns: 65, separatorColumns: 4) == [page.footerParts], "the footer should fit on one line at the page's width")
         expect(
@@ -129,13 +86,13 @@ struct QuestCoreTests {
         )
     }
 
-    private static func questLogPageIsPlainWithoutABody() {
+    @Test static func questLogPageIsPlainWithoutABody() {
         expect(QuestLogPage(quest: QuestItem(id: "q", content: "Restore terminal settings on login"), project: "").layout == .plain, "a title-only quest should be plain")
         expect(QuestLogPage(quest: QuestItem(id: "q", content: "Only a title\n\n   \n"), project: "").layout == .plain, "blank lines alone are not a body")
         expect(QuestLogPage(quest: QuestItem(id: "q", content: "Title\n\nThe idea"), project: "").layout == .titled, "a quest with a body gets the titled page")
     }
 
-    private static func questLogStoreSyncsThroughTheFilter() {
+    @Test static func questLogStoreSyncsThroughTheFilter() {
         let store = QuestLogStore()
         store.sync(quests: logQuests, repos: [], filter: QuestListFilter(text: "one"))
         expect(store.visibleQuests.map(\.id) == ["b1", "a1"], "text should filter the list")
@@ -145,7 +102,7 @@ struct QuestCoreTests {
         expect(store.visibleQuests.isEmpty && store.selectedID == nil, "no matches should leave nothing selected")
     }
 
-    private static func questLogStoreUpdatesWhenContentChanges() {
+    @Test static func questLogStoreUpdatesWhenContentChanges() {
         let store = QuestLogStore()
         let filter = QuestListFilter(text: "new description")
         let original = QuestItem(id: "qst-content", content: "Old description", createdAt: "2026-07-03T01:00:00Z")
@@ -158,7 +115,7 @@ struct QuestCoreTests {
         expect(store.visibleQuests.map(\.id) == [updated.id], "changed quest content should immediately refresh the search result")
     }
 
-    private static func questLogWrapsGreedilyWithoutPushingWordsDown() {
+    @Test static func questLogWrapsGreedilyWithoutPushingWordsDown() {
         let line = "The idea is to make questmaster also work well as a tmux session handler"
         expect(
             QuestLogPage.wrapped(line, columns: 65) == "The idea is to make questmaster also work well as a tmux session\nhandler",
@@ -169,7 +126,7 @@ struct QuestCoreTests {
         expect(QuestLogPage.wrapped("fits", columns: 0) == "fits", "zero columns leaves the text alone")
     }
 
-    private static func projectTabsFollowTheUsersOrderAndOnlyListProjectsWithQuests() {
+    @Test static func projectTabsFollowTheUsersOrderAndOnlyListProjectsWithQuests() {
         let quests = [
             QuestItem(id: "qst-a", content: "A", projectID: "repo-a", projectName: "Alpha", createdAt: "2026-07-03T01:00:00Z"),
             QuestItem(id: "qst-x", content: "X", projectID: "repo-x", projectName: "Xray", createdAt: "2026-07-03T02:00:00Z"),
@@ -186,7 +143,7 @@ struct QuestCoreTests {
         expect(QuestDisplayState.projectTabs(quests: [quests[3]], repos: [], projects: listed).isEmpty, "a quest without a project should give no tab")
     }
 
-    private static func noProjectQuestsAppearOnlyUnderAll() {
+    @Test static func noProjectQuestsAppearOnlyUnderAll() {
         let quests = [
             QuestItem(id: "qst-a", content: "A", projectID: "a", projectName: "alpha", createdAt: "2026-07-03T01:00:00Z"),
             QuestItem(id: "qst-none", content: "None", createdAt: "2026-07-03T02:00:00Z"),
@@ -202,7 +159,7 @@ struct QuestCoreTests {
         expect(store.selectedPage?.project == "No project", "a quest without a project should say so in its footer")
     }
 
-    private static func questRowsResolveProjectNamesAndColors() {
+    @Test static func questRowsResolveProjectNamesAndColors() {
         let quest = QuestItem(id: "qst-example", content: "Example quest", projectID: "example-app", projectName: "Saved name")
         let unfiled = QuestItem(id: "qst-unfiled", content: "Unfiled quest")
         let repos = [TrackerRepo(id: "example-app", name: "Repository name", color: "green", sessions: [])]
@@ -216,7 +173,7 @@ struct QuestCoreTests {
         expect(store.projectName(for: quest) == "Saved name" && store.projectColor(for: quest).isEmpty, "missing projects should retain the saved name without a stale color")
     }
 
-    private static func tabFallsBackToAllWhenItsProjectLosesItsLastQuest() {
+    @Test static func tabFallsBackToAllWhenItsProjectLosesItsLastQuest() {
         let store = QuestLogStore()
         store.sync(quests: logQuests, repos: [])
         store.selectTab(2)
@@ -229,7 +186,7 @@ struct QuestCoreTests {
         expect(store.selectedProjectID == "a", "a tab should stay selected while its project has quests")
     }
 
-    private static func tabsStepWithBracketsAndWrap() {
+    @Test static func tabsStepWithBracketsAndWrap() {
         let store = QuestLogStore()
         store.sync(quests: logQuests, repos: [])
         expect(store.handle(.nextTab) == nil && store.selectedTabIndex == 1, "] should step to the first project tab")
@@ -243,7 +200,7 @@ struct QuestCoreTests {
         expect(store.selectedTabIndex == 2, "a tab index outside the tabs should do nothing")
     }
 
-    private static func tagFiltersMatchAnySelectedTagWithinAGroupAndAllGroups() {
+    @Test static func tagFiltersMatchAnySelectedTagWithinAGroupAndAllGroups() {
         let quests = [
             QuestItem(id: "bug-small", content: "Fix the save button", types: ["bug"], size: "S", projectID: "p", createdAt: "2026-07-03T05:00:00Z"),
             QuestItem(id: "decision-small", content: "Pick a tab order", types: ["decision"], size: "S", createdAt: "2026-07-03T04:00:00Z"),
@@ -266,7 +223,7 @@ struct QuestCoreTests {
         expect(ids(QuestListFilter(types: ["bug"]), projectID: "p") == ["bug-small"], "the tab's own quests should still match")
     }
 
-    private static func selectionRecoversAcrossTabAndFilterChanges() {
+    @Test static func selectionRecoversAcrossTabAndFilterChanges() {
         let store = QuestLogStore()
         store.sync(quests: logQuests, repos: [])
         expect(store.selectedID == "b1", "the newest quest should be selected first, got \(String(describing: store.selectedID))")
@@ -281,7 +238,7 @@ struct QuestCoreTests {
         expect(store.selectedID == nil && store.visibleQuests.isEmpty, "no matches should leave nothing selected")
     }
 
-    private static func questTagChipsNameSizeFirstThenTypesInOrder() {
+    @Test static func questTagChipsNameSizeFirstThenTypesInOrder() {
         let quest = QuestItem(id: "q", content: "T", types: ["cleanup", "bug", "other"], size: "M")
         expect(QuestDisplayState.tagChipNames(for: quest) == ["M", "Bug", "Cleanup"], "size first, then the types in the fixed order, unknown tags left out: \(QuestDisplayState.tagChipNames(for: quest))")
         expect(QuestDisplayState.tagChipNames(for: QuestItem(id: "q", content: "T")).isEmpty, "an untagged quest should have no chips")
@@ -294,7 +251,7 @@ struct QuestCoreTests {
         QuestItem(id: "b1", content: "B one", projectID: "b", projectName: "beta", createdAt: "2026-07-03T03:00:00Z"),
     ]
 
-    private static func questLogStoreSelectsMovesAndRecovers() {
+    @Test static func questLogStoreSelectsMovesAndRecovers() {
         let store = QuestLogStore()
         store.sync(quests: logQuests, repos: [])
         expect(store.selectedID == "b1", "first sync should select the newest quest, got \(String(describing: store.selectedID))")
@@ -316,7 +273,7 @@ struct QuestCoreTests {
         expect(store.selectedID == nil && store.selectedPage == nil, "no quests should leave nothing selected")
     }
 
-    private static func questLogStoreTargetsMarkedQuestsInListOrder() {
+    @Test static func questLogStoreTargetsMarkedQuestsInListOrder() {
         let store = QuestLogStore()
         store.sync(quests: logQuests, repos: [])
         expect(store.targets.map(\.id) == ["b1"], "with nothing marked the selection is the target")
@@ -330,7 +287,7 @@ struct QuestCoreTests {
         expect(store.markedIDs.isEmpty, "marks on removed quests should be dropped")
     }
 
-    private static func questLogCopyTextUsesIDsForSelectedAndMarkedTargets() {
+    @Test static func questLogCopyTextUsesIDsForSelectedAndMarkedTargets() {
         let quests = [
             QuestItem(id: "qst-a", content: "Private quest body A"),
             QuestItem(id: "qst-b id", content: "Private quest body B"),
@@ -345,7 +302,7 @@ struct QuestCoreTests {
         expect(QuestLogCopyText.text(for: store.targets) == "qst-a 'qst-b id'", "copy should quote marked IDs in list order")
     }
 
-    private static func questLogStoreReturnsEffectsAndClosingClearsMarks() {
+    @Test static func questLogStoreReturnsEffectsAndClosingClearsMarks() {
         let store = QuestLogStore()
         expect(store.handle(.start) == nil && store.handle(.edit) == nil, "an empty log has nothing to act on")
         store.sync(quests: logQuests, repos: [])
@@ -367,7 +324,7 @@ struct QuestCoreTests {
         expect(store.selectedID == "b1", "closing should keep the selection for the next open")
     }
 
-    private static func questLogStoreScrollsByPagesAndOnlyTakesItsOwnCommands() {
+    @Test static func questLogStoreScrollsByPagesAndOnlyTakesItsOwnCommands() {
         let store = QuestLogStore()
         expect(store.handle(.page(1)) == nil, "with nothing selected there is no page to scroll")
         store.sync(quests: logQuests, repos: [])
@@ -378,7 +335,7 @@ struct QuestCoreTests {
 
     /// The rows move with the modal keys: j and k, while the arrows, Tab and ⌃J/⌃K take nothing. A lone g still
     /// arms gg, so the list keys see every press.
-    private static func questLogStoreMovesRowsWithJAndKOnly() {
+    @Test static func questLogStoreMovesRowsWithJAndKOnly() {
         let store = QuestLogStore()
         store.sync(quests: logQuests, repos: [])
         func command(_ characters: String?, _ keyCode: UInt16, _ modifiers: Set<Keymap.Modifier> = []) -> ListCommand? {
@@ -392,7 +349,7 @@ struct QuestCoreTests {
         expect(command("g", 5) == .jumpToTopPrefix, "one g should still arm gg in the Quest Log")
     }
 
-    private static func questLogStoreJumpsToTheEdgesAndAsksForAScroll() {
+    @Test static func questLogStoreJumpsToTheEdgesAndAsksForAScroll() {
         let store = QuestLogStore()
         store.sync(quests: logQuests, repos: [])
         let ids = store.visibleQuests.map(\.id)
@@ -405,7 +362,7 @@ struct QuestCoreTests {
         expect(store.selectedID == ids.first && store.scrollNonce == nonce + 3, "gg should select the first quest and ask for a scroll")
     }
 
-    private static func displayEdgeSelectionJumpsToFirstAndLastQuest() {
+    @Test static func displayEdgeSelectionJumpsToFirstAndLastQuest() {
         let quests = [
             QuestItem(id: "qst-b", content: "Beta", projectID: "repo-b", projectName: "Beta", createdAt: "2026-07-03T01:00:00Z"),
             QuestItem(id: "qst-a", content: "Alpha", projectID: "repo-a", projectName: "Alpha", createdAt: "2026-07-03T02:00:00Z"),
@@ -417,7 +374,7 @@ struct QuestCoreTests {
         expect(QuestDisplayState.edgeSelection(atStart: true, in: []) == nil, "edge selection with no quests should be nil")
     }
 
-    private static func displayOrdersByCreatedNotUpdated() {
+    @Test static func displayOrdersByCreatedNotUpdated() {
         let quests = [
             QuestItem(id: "qst-old-edited", content: "Old, just edited", projectID: "p", createdAt: "2026-07-01T00:00:00Z", updatedAt: "2026-07-09T00:00:00Z"),
             QuestItem(id: "qst-new", content: "New", projectID: "p", createdAt: "2026-07-05T00:00:00Z", updatedAt: "2026-07-05T00:00:00Z"),
@@ -428,7 +385,7 @@ struct QuestCoreTests {
         expect(order == ["qst-new", "qst-tie-a", "qst-tie-b", "qst-old-edited"], "quests should sort newest created first, ties by id, edits not moving them: \(order)")
     }
 
-    private static func displayRecoversDeletedSelectionToPreviousQuest() {
+    @Test static func displayRecoversDeletedSelectionToPreviousQuest() {
         let quests = [
             QuestItem(id: "qst-above", content: "Above", createdAt: "2026-07-03T03:00:00Z"),
             QuestItem(id: "qst-deleted", content: "Deleted", createdAt: "2026-07-03T02:00:00Z"),
@@ -455,7 +412,7 @@ struct QuestCoreTests {
         NewQuestProjectOption(projectID: "m", projectPath: "/Users/me/Code/quest-maps", projectName: "maps"),
     ]
 
-    private static func newQuestFormBuildsPayload() {
+    @Test static func newQuestFormBuildsPayload() {
         var model = NewQuestFormModel(content: "  Ship quests  ", initialProject: projects[0], projects: projects, home: home)
         expect(model.focusedField == .project, "a new quest should open on the project field, prefilled or not")
         expect(
@@ -464,7 +421,7 @@ struct QuestCoreTests {
         )
         expect(model.projectText == "questmaster", "the prefill should show the project's name")
         guard let payload = model.submitPayload() else {
-            fail("new quest payload was nil")
+            return fail("new quest payload was nil")
         }
         expect(payload.content == "Ship quests", "content was not trimmed")
         expect(payload.projectID == "q" && payload.projectPath == "/Users/me/Code/questmaster", "an untouched prefill should keep the opening project")
@@ -477,7 +434,7 @@ struct QuestCoreTests {
         expect(picked?.projectPath == "/Users/me/Code/scry" && picked?.projectID == "" && picked?.projectName == "", "a picked project should send its path alone")
     }
 
-    private static func newQuestFormNeedsAProjectAndContent() {
+    @Test static func newQuestFormNeedsAProjectAndContent() {
         var model = NewQuestFormModel(projects: projects, home: home)
         expect(model.focusedField == .project, "no project should open on the project field")
         expect(!model.canSubmit, "Inscribe should wait for a project and content")
@@ -493,14 +450,14 @@ struct QuestCoreTests {
 
     /// The content is a prompt: Tab stays text there, as in New Session's prompt. The project field is a line, where Tab
     /// moves on.
-    private static func newQuestContentKeepsTabAsText() {
+    @Test static func newQuestContentKeepsTabAsText() {
         var model = NewQuestFormModel(projects: projects, home: home)
         expect(model.modalFocus == .line, "the project field should be a line, where Tab moves on")
         model.focusedField = .content
         expect(model.modalFocus == .prompt, "the content should keep Tab as text, as the New Session prompt does")
     }
 
-    private static func projectSearchRanksByNameThenPath() {
+    @Test static func projectSearchRanksByNameThenPath() {
         var model = NewQuestFormModel(projects: projects, home: home)
         model.startProjectSearch(.seed("questm"))
         expect(model.projectSuggestions.map(\.projectName) == ["questmaster", "maps"], "a literal name should rank before a fuzzy path match: \(model.projectSuggestions.map(\.projectName))")
@@ -515,7 +472,7 @@ struct QuestCoreTests {
         expect(model.projectSuggestions.count == NewQuestFormModel.maxProjectSuggestions, "an empty search should browse the projects")
     }
 
-    private static func projectSearchSwitchesToDirectoriesForAPath() {
+    @Test static func projectSearchSwitchesToDirectoriesForAPath() {
         var model = NewQuestFormModel(projects: projects, home: home)
         model.startProjectSearch(.seed("/"))
         expect(model.isPathText && model.showsDirectorySuggestions && !model.showsProjectSuggestions, "a / should switch to the directory suggestions")
@@ -528,7 +485,7 @@ struct QuestCoreTests {
         expect(!model.isPathText && model.showsProjectSuggestions, "a name goes back to the projects")
     }
 
-    private static func projectOptionsDeduplicateAndAbbreviate() {
+    @Test static func projectOptionsDeduplicateAndAbbreviate() {
         let options = NewQuestProjectOption.deduplicated([
             projects[0],
             NewQuestProjectOption(projectID: "q2", projectPath: "/Users/me/Code/questmaster/", projectName: "questmaster"),
@@ -542,7 +499,7 @@ struct QuestCoreTests {
         expect(NewQuestProjectOption(projectID: "", projectPath: "/tmp/scratch", projectName: "").displayName == "scratch", "no name shows the folder")
     }
 
-    private static func noProjectIsAnExplicitChoice() {
+    @Test static func noProjectIsAnExplicitChoice() {
         var model = NewQuestFormModel(content: "Loose note", projects: projects, home: home)
         expect(!model.canSubmit, "an empty field is no choice, not no project")
         model.startProjectSearch(.editCurrent)
@@ -556,22 +513,22 @@ struct QuestCoreTests {
         expect(payload?.projectID == "" && payload?.projectPath == "" && payload?.projectName == "", "a new unfiled quest should send no project")
     }
 
-    private static func anAssignedQuestCanBeUnfiled() {
+    @Test static func anAssignedQuestCanBeUnfiled() throws {
         var edit = NewQuestFormModel(content: "Quest", initialProject: projects[0], isEditing: true, projects: projects, home: home)
         edit.focusedField = .project
         edit.startProjectSearch(.seed("No project"))
         expect(edit.acceptHighlightedProject() && edit.destination == .noProject, "precondition: No project picked")
         let payload = edit.submitPayload()
         expect(payload?.projectChanged == true && payload?.projectPath == "" && payload?.projectID == "", "assigned to unfiled should clear the project")
-        let request = try? ServeMutationRequests.questEdit(questID: "qst-1", payload: payload!)
-        expect(request?.data["project_changed"] == "true" && request?.data["project_path"] == "", "the edit should send project_changed with empty project fields")
+        let request = try ServeMutationRequests.questEdit(questID: "qst-1", payload: #require(payload))
+        expect(request.data["project_changed"] == "true" && request.data["project_path"] == "", "the edit should send project_changed with empty project fields")
 
         var unfiled = NewQuestFormModel(content: "Loose note", isEditing: true, projects: projects, home: home)
         expect(unfiled.projectText == "No project" && unfiled.destination == .noProject, "an unfiled quest should open on No project")
         expect(unfiled.canSubmit && unfiled.submitPayload()?.projectChanged == false, "unfiled staying unfiled should send content only")
     }
 
-    private static func browsingReachesEveryProject() {
+    @Test static func browsingReachesEveryProject() {
         var model = NewQuestFormModel(projects: projects, home: home)
         model.startProjectSearch(.editCurrent)
         expect(model.projectMatches.count == projects.count + 1, "browsing should list No project and every project")
@@ -582,7 +539,7 @@ struct QuestCoreTests {
         expect(model.projectSuggestions == Array(projects[1...3]) && model.visibleProjectHighlightIndex == 2, "the rows should scroll with the highlight")
     }
 
-    private static func leavingTheProjectFieldEndsItsSearch() {
+    @Test static func leavingTheProjectFieldEndsItsSearch() {
         var model = NewQuestFormModel(projects: projects, home: home)
         model.startProjectSearch(.seed("scr"))
         model.moveFocus(1)
@@ -591,7 +548,7 @@ struct QuestCoreTests {
         expect(model.focusedField == .project && model.projectMode == .select, "coming back should be in SELECT")
     }
 
-    private static func editQuestKeepsItsProjectUnlessItChanges() {
+    @Test static func editQuestKeepsItsProjectUnlessItChanges() {
         var unfiled = NewQuestFormModel(content: "Loose note", isEditing: true, projects: projects, home: home)
         expect(unfiled.canSubmit, "an edit can keep a quest that has no project")
         expect(unfiled.submitPayload()?.projectChanged == false, "an untouched project should send content only")
@@ -610,7 +567,7 @@ struct QuestCoreTests {
         expect(!edit.canSubmit, "clearing a filed quest's project needs a new one")
     }
 
-    private static func startFromQuestsBuildsIDPromptAndRejectsMixedProjects() {
+    @Test static func startFromQuestsBuildsIDPromptAndRejectsMixedProjects() {
         let quests = [
             QuestItem(id: "qst-one", content: "First\nline", projectID: "repo", projectPath: "/tmp/repo"),
             QuestItem(id: "-urgent", content: "Urgent", projectID: "repo", projectPath: "/tmp/repo"),
@@ -637,16 +594,5 @@ struct QuestCoreTests {
         } catch {
             fail("mixed project threw wrong error \(error)")
         }
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fail(message)
-        }
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("QuestCoreTests failed: \(message)\n", stderr)
-        Foundation.exit(1)
     }
 }

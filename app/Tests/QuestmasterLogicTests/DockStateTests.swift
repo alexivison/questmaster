@@ -1,23 +1,10 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 /// The dock's state is app-wide: switching sessions leaves it as it was, and only what it lists follows the session.
 struct DockStateTests {
-    static func run() {
-        initialStateOpensWatcherAndWorkerLog()
-        transitionsOpenAndSwapTheDock()
-        sessionSwitchLeavesTheDockStateUnchanged()
-        sessionListFollowsTheSession()
-        newArtifactOpensExceptOverTheWorkerChat()
-        panelsChangeIndependently()
-        panelsFollowTheSession()
-        columnLayoutSplitsOrFills()
-        panelMotionIsShortAndSlidesFromTheEdge()
-        noSessionHidesTheDockAndKeepsItsState()
-        print("DockStateTests: all tests passed")
-    }
-
-    private static func initialStateOpensWatcherAndWorkerLog() {
+    @Test static func initialStateOpensWatcherAndWorkerLog() {
         let state = DockState.initial
         expect(state.topVisible && state.bottomVisible && state.dockContent == .workerChat, "startup should show Watcher and the Worker Log")
         expect(state.panels(hasSession: false, isResolvingStartupSession: true) == DockPanels(top: true, bottom: true), "both panels should be present before startup resolves its session")
@@ -26,7 +13,7 @@ struct DockStateTests {
         expect(state.artifactScope == .session && state.artifactFilterQuery.isEmpty && state.artifactFilterTokens.isEmpty, "the Session tab, no filter")
     }
 
-    private static func transitionsOpenAndSwapTheDock() {
+    @Test static func transitionsOpenAndSwapTheDock() {
         var state = DockState.initial
         state.showArtifact("a")
         expect(state.bottomVisible && state.dockContent == .artifactViewer && state.selectedArtifactID == "a", "opening an artifact shows the viewer")
@@ -40,7 +27,7 @@ struct DockStateTests {
 
     /// A render after a session switch: the viewer stays on its artifact, and the dock stays open, on the same content,
     /// scope, filter and width.
-    private static func sessionSwitchLeavesTheDockStateUnchanged() {
+    @Test static func sessionSwitchLeavesTheDockStateUnchanged() {
         let a1 = artifact("a1", session: "qm-a")
         let b1 = artifact("b1", session: "qm-b")
         let snapshot = snapshot(a: [a1], b: [b1])
@@ -64,7 +51,7 @@ struct DockStateTests {
     }
 
     /// On the Session list a switch moves only the cursor, into the new session's artifacts.
-    private static func sessionListFollowsTheSession() {
+    @Test static func sessionListFollowsTheSession() {
         let a1 = artifact("a1", session: "qm-a")
         let b1 = artifact("b1", session: "qm-b")
         let snapshot = snapshot(a: [a1], b: [b1])
@@ -84,7 +71,7 @@ struct DockStateTests {
 
     /// A new artifact opens the viewer, from a hidden dock too (even one left on the worker chat), but never covers the
     /// worker chat while it shows.
-    private static func newArtifactOpensExceptOverTheWorkerChat() {
+    @Test static func newArtifactOpensExceptOverTheWorkerChat() {
         var hiddenChat = DockState(bottomVisible: false, dockContent: .workerChat)
         expect(hiddenChat.openNewArtifact("a"), "a new artifact should open a hidden dock left on the worker chat")
         expect(hiddenChat.bottomVisible && hiddenChat.dockContent == .artifactViewer && hiddenChat.selectedArtifactID == "a", "it opens in the viewer")
@@ -100,7 +87,7 @@ struct DockStateTests {
 
     /// The two panels are independent: Watcher opens and closes without touching the bottom panel, and the bottom
     /// panel's content changes (an artifact, the worker chat, a scope change) never hide Watcher.
-    private static func panelsChangeIndependently() {
+    @Test static func panelsChangeIndependently() {
         var state = DockState()
         state.topVisible = true
         expect(state.topVisible && !state.bottomVisible, "showing Watcher opens no bottom panel")
@@ -120,7 +107,7 @@ struct DockStateTests {
     }
 
     /// Which panels show follows the two flags and the session: a detached terminal hides both.
-    private static func panelsFollowTheSession() {
+    @Test static func panelsFollowTheSession() {
         let both = DockState(topVisible: true, bottomVisible: true)
         expect(both.panels(hasSession: true) == DockPanels(top: true, bottom: true), "both panels show with a session")
         expect(both.panels(hasSession: false) == DockPanels(), "no session hides both")
@@ -132,7 +119,7 @@ struct DockStateTests {
     }
 
     /// Watcher is a fixed 300 on top with the bottom panel under a 20 gap; a panel alone fills the column.
-    private static func columnLayoutSplitsOrFills() {
+    @Test static func columnLayoutSplitsOrFills() {
         let height = 800.0
         let split = DockColumnLayout.make(height: height, panels: DockPanels(top: true, bottom: true))
         expect(split.top == DockColumnLayout.Slot(offset: 0, height: 300), "Watcher is 300 from the top")
@@ -149,7 +136,7 @@ struct DockStateTests {
 
     /// A panel appearing fades in as it slides 10 in from its edge (the top from above, the bottom from below), a panel going
     /// away runs that back, and one that stays grows or shrinks to its new slot. The motion is short, eased and fixed.
-    private static func panelMotionIsShortAndSlidesFromTheEdge() {
+    @Test static func panelMotionIsShortAndSlidesFromTheEdge() {
         expect(DockPanelMotion.slide == 10, "a panel slides 10 points")
 
         let height = 860.0
@@ -179,7 +166,7 @@ struct DockStateTests {
     }
 
     /// With no session the dock hides, but its state stays, so it comes back as it was when a session attaches.
-    private static func noSessionHidesTheDockAndKeepsItsState() {
+    @Test static func noSessionHidesTheDockAndKeepsItsState() {
         var state = DockState(bottomVisible: true)
         state.showArtifact("a")
         expect(!state.panels(hasSession: false).isShown, "the dock should hide with no session")
@@ -197,11 +184,5 @@ struct DockStateTests {
 
     private static func artifact(_ name: String, session: String) -> ArtifactReference {
         ArtifactReference(kind: "html", path: "/tmp/\(name).html", label: name, sessionID: session, addedAt: "2026-10-22T00:00:00Z")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fatalError(message)
-        }
     }
 }

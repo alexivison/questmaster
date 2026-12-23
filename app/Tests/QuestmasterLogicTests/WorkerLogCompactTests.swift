@@ -1,5 +1,6 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 /// The Worker Log's compact view and its Full transcript switch: the cut each line kind takes, the click that opens a cut
 /// line, the home folder shown as `~`, and the switch's key and saved value.
@@ -13,23 +14,7 @@ struct WorkerLogCompactTests {
         return calendar
     }
 
-    static func run() {
-        compactCutsEachKindToItsLimit()
-        fullTranscriptCutsNoLine()
-        clickOpensAndClosesOneCutLine()
-        clickChangesNothingOnAnUncutLineOrInTheFullTranscript()
-        openedLinesSurviveAPullAndAFold()
-        openedLinesSurviveAFilterChange()
-        openedLinesLeaveWithTheirLines()
-        homeFolderShowsAsTilde()
-        homeFolderRewriteStopsAtPathBoundaries()
-        fullTranscriptSwitchTogglesAndSaves()
-        transcriptKeyIsT()
-        transcriptPreferenceRoundTrips()
-        blocksKeepEveryLineInOrder()
-    }
-
-    private static func blocksKeepEveryLineInOrder() {
+    @Test static func blocksKeepEveryLineInOrder() throws {
         func lines(_ count: Int) -> [WorkerChatLine] {
             (0..<count).map { WorkerChatLine(id: "l\($0)", time: "10:00", agent: "claude", segments: []) }
         }
@@ -52,8 +37,8 @@ struct WorkerLogCompactTests {
             let trimmed = WorkerChatBlock.blocks(of: rest, size: 20)
             expect(trimmed.flatMap(\.lines) == rest, "the blocks should hold every line left after \(dropped) leave")
             guard let firstCut = rest.first(where: { WorkerChatBlock.isCut($0.id, size: 20) }),
-                  let from = blocks.firstIndex(where: { $0.lines[0].id == firstCut.id }) else {
-                fail("400 lines should hold a cut after the first \(dropped)")
+                  let from = blocks.firstIndex(where: { $0.lines.first?.id == firstCut.id }) else {
+                return fail("400 lines should hold a cut after the first \(dropped)")
             }
             let kept = Array(blocks[from...])
             expect(Array(trimmed.suffix(kept.count)) == kept, "dropping \(dropped) head lines should leave every block from the first cut on equal")
@@ -65,7 +50,7 @@ struct WorkerLogCompactTests {
         }
     }
 
-    private static func compactCutsEachKindToItsLimit() {
+    @Test static func compactCutsEachKindToItsLimit() {
         let store = makeStore()
         feed(store, [
             entry(0, "w1", "thinking", long),
@@ -84,54 +69,54 @@ struct WorkerLogCompactTests {
             "each record kind should map to its line kind, with the working status folded into the orders"
         )
         expect(
-            (0..<store.lines.count).map { limit(store, $0) } == [1, 2, 2, 2, 2, nil, nil, nil, nil],
+            try (0..<store.lines.count).map { try limit(store, $0) } == [1, 2, 2, 2, 2, nil, nil, nil, nil],
             "compact should cut thinking to 1 line, speech, reports and orders to 2, and never cut status, cast, summon or mode lines"
         )
     }
 
-    private static func fullTranscriptCutsNoLine() {
+    @Test static func fullTranscriptCutsNoLine() {
         let store = makeStore()
         feed(store, [entry(0, "w1", "thinking", long), entry(1, "w1", "say", long), entry(2, "w1", "report", long)])
         store.toggleFullTranscript()
         expect(store.isFullTranscript, "the switch should turn the full transcript on")
         expect(
-            (0..<store.lines.count).allSatisfy { limit(store, $0) == nil },
+            try (0..<store.lines.count).allSatisfy { try limit(store, $0) == nil },
             "the full transcript should draw every line in full"
         )
     }
 
-    private static func clickOpensAndClosesOneCutLine() {
+    @Test static func clickOpensAndClosesOneCutLine() throws {
         let store = makeStore()
         feed(store, [entry(0, "w1", "say", long), entry(1, "w2", "say", long)])
-        let first = store.lines[0].id
-        let second = store.lines[1].id
+        let first = try store.lines.at(0).id
+        let second = try store.lines.at(1).id
         store.toggleLineOpen(first)
         expect(store.openedLineIDs == [first], "a click should open the line clicked")
-        expect(limit(store, 0) == nil && limit(store, 1) == 2, "opening one line should leave the other cut")
+        expect(try limit(store, 0) == nil && limit(store, 1) == 2, "opening one line should leave the other cut")
         store.toggleLineOpen(second)
         expect(store.openedLineIDs == [first, second], "a click on another cut line should open it as well")
         store.toggleLineOpen(first)
         expect(store.openedLineIDs == [second], "a second click should close the line again")
-        expect(limit(store, 0) == 2, "a closed line should be cut again")
+        expect(try limit(store, 0) == 2, "a closed line should be cut again")
     }
 
-    private static func clickChangesNothingOnAnUncutLineOrInTheFullTranscript() {
+    @Test static func clickChangesNothingOnAnUncutLineOrInTheFullTranscript() throws {
         let store = makeStore()
         feed(store, [entry(0, "w1", "status", "working"), entry(1, "w1", "say", long)])
         let compactRevision = store.revision
-        store.toggleLineOpen(store.lines[0].id)
+        try store.toggleLineOpen(store.lines.at(0).id)
         expect(store.openedLineIDs.isEmpty && store.revision == compactRevision, "a click on a line that is never cut should change nothing")
         store.toggleFullTranscript()
         let fullRevision = store.revision
-        store.toggleLineOpen(store.lines[1].id)
+        try store.toggleLineOpen(store.lines.at(1).id)
         expect(store.openedLineIDs.isEmpty && store.revision == fullRevision, "a click in the full transcript should change nothing")
     }
 
-    private static func openedLinesSurviveAPullAndAFold() {
+    @Test static func openedLinesSurviveAPullAndAFold() throws {
         let store = makeStore()
         feed(store, [entry(0, "w1", "say", long), entry(1, "w1", "instructions", "Investigate the build")])
-        let say = store.lines[0].id
-        let orders = store.lines[1].id
+        let say = try store.lines.at(0).id
+        let orders = try store.lines.at(1).id
         store.toggleLineOpen(say)
         store.toggleLineOpen(orders)
         // A later pull brings the turn's working status, which folds into the orders line and keeps its id.
@@ -140,23 +125,23 @@ struct WorkerLogCompactTests {
         expect(store.openedLineIDs == [say, orders], "opened lines should survive a pull and a fold")
     }
 
-    private static func openedLinesSurviveAFilterChange() {
+    @Test static func openedLinesSurviveAFilterChange() throws {
         let store = makeStore()
         feed(store, [entry(0, "w1", "say", long), entry(1, "w1", "action", "Bash")])
-        let say = store.lines[0].id
+        let say = try store.lines.at(0).id
         store.toggleLineOpen(say)
-        store.toggleAction(at: WorkerLogAction.allCases.firstIndex(of: .cast)!)
+        try store.toggleAction(at: #require(WorkerLogAction.allCases.firstIndex(of: .cast)))
         expect(store.lines.allSatisfy { $0.action == .cast }, "the Cast filter should hide the say line")
         store.clearActions()
         expect(store.lines.first?.id == say, "clearing the filter should show the say line again")
         expect(store.openedLineIDs == [say], "a filter should hide a line without closing it")
     }
 
-    private static func openedLinesLeaveWithTheirLines() {
+    @Test static func openedLinesLeaveWithTheirLines() throws {
         let store = makeStore()
         feed(store, (0..<150).map { entry($0, "w1", "say", "line \($0) " + long) })
-        let oldest = store.lines[0].id
-        let newest = store.lines[149].id
+        let oldest = try store.lines.at(0).id
+        let newest = try store.lines.at(149).id
         store.toggleLineOpen(oldest)
         store.toggleLineOpen(newest)
         // Sixty more lines take the history past its cap, which trims it back to the newest 150.
@@ -166,19 +151,19 @@ struct WorkerLogCompactTests {
         expect(store.openedLineIDs == [newest], "a trimmed line should leave the opened set, and a line still shown should stay in it")
     }
 
-    private static func homeFolderShowsAsTilde() {
+    @Test static func homeFolderShowsAsTilde() {
         let store = makeStore(home: "/Users/name")
         feed(store, [entry(0, "w1", "say", "Edited /Users/name/x.swift and /Users/namesake/y.swift")])
         expect(
-            lastText(store.lines[0]) == " Edited ~/x.swift and /Users/namesake/y.swift",
+            try lastText(store.lines.at(0)) == " Edited ~/x.swift and /Users/namesake/y.swift",
             "the home folder should show as ~ in a line's text, and a namesake should keep its path"
         )
         let verbatim = makeStore(home: "")
         feed(verbatim, [entry(0, "w1", "say", "Edited /Users/name/x.swift")])
-        expect(lastText(verbatim.lines[0]) == " Edited /Users/name/x.swift", "an empty home should rewrite nothing")
+        expect(try lastText(verbatim.lines.at(0)) == " Edited /Users/name/x.swift", "an empty home should rewrite nothing")
     }
 
-    private static func homeFolderRewriteStopsAtPathBoundaries() {
+    @Test static func homeFolderRewriteStopsAtPathBoundaries() {
         let cases: [(text: String, expected: String)] = [
             ("/Users/name/x", "~/x"),
             ("/Users/name", "~"),
@@ -203,7 +188,7 @@ struct WorkerLogCompactTests {
         expect(accented == "~/x", "a home folder spelled with a combining accent should still read ~, got \(accented)")
     }
 
-    private static func fullTranscriptSwitchTogglesAndSaves() {
+    @Test static func fullTranscriptSwitchTogglesAndSaves() {
         var saved: [Bool] = []
         let store = WorkerChatStore(calendar: calendar, homeDirectory: "/Users/name", isFullTranscript: false, saveFullTranscript: { saved.append($0) })
         expect(!store.isFullTranscript, "compact should be the default")
@@ -216,7 +201,7 @@ struct WorkerLogCompactTests {
         expect(!detached.handle(.toggleTranscript) && !detached.isFullTranscript, "t should pass through with no master attached")
     }
 
-    private static func transcriptKeyIsT() {
+    @Test static func transcriptKeyIsT() {
         let t = Keymap.KeyPress(keyCode: 17, character: "t")
         expect(Keymap.matches(t, .toggleTranscript), "t should be the Full transcript key")
         expect(Keymap.badgeCharacter(for: .toggleTranscript) == "T", "the tooltip should name the key T")
@@ -230,10 +215,10 @@ struct WorkerLogCompactTests {
         )
     }
 
-    private static func transcriptPreferenceRoundTrips() {
+    @Test static func transcriptPreferenceRoundTrips() {
         let suite = "questmaster.worker-log-compact-tests.\(UUID().uuidString)"
         guard let defaults = UserDefaults(suiteName: suite) else {
-            fail("test preferences should be available")
+            return fail("test preferences should be available")
         }
         defer { defaults.removePersistentDomain(forName: suite) }
         expect(!WorkerLogTranscriptPreference.isOn(in: defaults), "compact should be the saved default")
@@ -281,29 +266,18 @@ struct WorkerLogCompactTests {
     /// One pull: opens the master's dock (or pulls again when `lastChat` moves) and applies `entries`.
     private static func feed(_ store: WorkerChatStore, _ entries: [WorkerFeedEntry], lastChat: Int? = nil) {
         guard let request = store.sync(selectedSessionID: "m", sessions: group(lastChat: lastChat), isVisible: true) else {
-            fail("the dock should pull")
+            return fail("the dock should pull")
         }
         _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
     }
 
     /// The most lines line `index` draws, given the store's mode and opened lines.
-    private static func limit(_ store: WorkerChatStore, _ index: Int) -> Int? {
-        let line = store.lines[index]
+    private static func limit(_ store: WorkerChatStore, _ index: Int) throws -> Int? {
+        let line = try store.lines.at(index)
         return line.visibleLineLimit(fullTranscript: store.isFullTranscript, isOpened: store.openedLineIDs.contains(line.id))
     }
 
     private static func lastText(_ line: WorkerChatLine) -> String {
         line.segments.last?.text ?? ""
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("WorkerLogCompactTests failed: \(message)\n", stderr)
-        Foundation.exit(1)
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fail(message)
-        }
     }
 }

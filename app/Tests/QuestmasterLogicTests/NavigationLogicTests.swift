@@ -1,25 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct NavigationLogicTests {
-    static func run() {
-        directionParsingAcceptsVimAndCanonicalNames()
-        defaultStateShowsTrackerAndHidesDock()
-        directionalRegionTargetsFollowRegionOrder()
-        directionalRegionFocusSkipsHiddenRegions()
-        nativeHorizontalControlsReturnFromSideRegions()
-        verticalNativeControlsStayInRegion()
-        regionToggleShowKeepsFocus()
-        showDockPreservingFocusDoesNotMoveFocus()
-        settleDockPreservesFocusAndReappliesInvariant()
-        regionToggleHideFallsBackToTerminal()
-        dockPanelsTakeFocusOneAtATime()
-        settleDockMovesFocusOffAHiddenPanel()
-        paneClickFocusesClickedRegion()
-        print("NavigationLogicTests: all tests passed")
-    }
-
-    private static func directionParsingAcceptsVimAndCanonicalNames() {
+    @Test static func directionParsingAcceptsVimAndCanonicalNames() {
         expect(NavigationDirection.parse("h") == .left, "h did not parse left")
         expect(NavigationDirection.parse(" left ") == .left, "left did not parse left")
         expect(NavigationDirection.parse("j") == .down, "j did not parse down")
@@ -29,7 +13,7 @@ struct NavigationLogicTests {
         expect(NavigationDirection.parse("north") == nil, "invalid direction parsed")
     }
 
-    private static func defaultStateShowsTrackerAndHidesDock() {
+    @Test static func defaultStateShowsTrackerAndHidesDock() {
         let state = AppNavigationState()
 
         expect(state.focusedRegion == .terminal, "default focus should start on terminal")
@@ -37,7 +21,7 @@ struct NavigationLogicTests {
         expect(!state.dockVisible, "dock should be hidden by default")
     }
 
-    private static func directionalRegionTargetsFollowRegionOrder() {
+    @Test static func directionalRegionTargetsFollowRegionOrder() {
         expect(AppNavigationState.directionalRegionTarget(from: .terminal, direction: .left) == .tracker, "terminal left target mismatch")
         expect(AppNavigationState.directionalRegionTarget(from: .terminal, direction: .right) == .dock, "terminal right target mismatch")
         expect(AppNavigationState.directionalRegionTarget(from: .tracker, direction: .right) == .terminal, "tracker right target mismatch")
@@ -46,7 +30,7 @@ struct NavigationLogicTests {
         expect(AppNavigationState.directionalRegionTarget(from: .dock, direction: .right) == .dock, "dock right should stay put")
     }
 
-    private static func directionalRegionFocusSkipsHiddenRegions() {
+    @Test static func directionalRegionFocusSkipsHiddenRegions() {
         var state = AppNavigationState(trackerVisible: false, dockVisible: false)
         expect(state.directionalRegionFocus(.left) == .unchanged, "terminal left should no-op when tracker is hidden")
         expect(state.focusedRegion == .terminal, "hidden tracker left changed focus")
@@ -66,7 +50,7 @@ struct NavigationLogicTests {
         expect(!state.dockVisible, "visible tracker left should not show hidden dock")
     }
 
-    private static func nativeHorizontalControlsReturnFromSideRegions() {
+    @Test static func nativeHorizontalControlsReturnFromSideRegions() {
         var state = AppNavigationState(focusedRegion: .tracker, dockVisible: false)
 
         expect(state.nativeControl(.right) == .focused(.terminal), "tracker right should focus terminal")
@@ -91,7 +75,7 @@ struct NavigationLogicTests {
         expect(state.focusedRegion == .terminal, "terminal right changed focus")
     }
 
-    private static func verticalNativeControlsStayInRegion() {
+    @Test static func verticalNativeControlsStayInRegion() {
         var state = AppNavigationState(focusedRegion: .tracker, dockVisible: false)
 
         expect(state.nativeControl(.down) == .intraRegion(.tracker), "tracker down was not intra-region")
@@ -104,7 +88,7 @@ struct NavigationLogicTests {
         expect(state.focusedRegion == .dock, "dock down changed focus")
     }
 
-    private static func regionToggleShowKeepsFocus() {
+    @Test static func regionToggleShowKeepsFocus() {
         var state = AppNavigationState(trackerVisible: false, dockVisible: false)
 
         expect(state.toggleTracker() == .unchanged, "showing the tracker should not move focus")
@@ -122,7 +106,7 @@ struct NavigationLogicTests {
         expect(state.focusedRegion == .dock, "hiding an unfocused tracker should leave the dock focused")
     }
 
-    private static func showDockPreservingFocusDoesNotMoveFocus() {
+    @Test static func showDockPreservingFocusDoesNotMoveFocus() {
         var state = AppNavigationState(focusedRegion: .terminal, trackerVisible: false, dockVisible: false)
 
         expect(state.showDockPreservingFocus() == .unchanged, "showDockPreservingFocus should not request focus")
@@ -135,7 +119,7 @@ struct NavigationLogicTests {
         expect(state.focusedRegion == .tracker, "showDockPreservingFocus should preserve tracker focus")
     }
 
-    private static func settleDockPreservesFocusAndReappliesInvariant() {
+    @Test static func settleDockPreservesFocusAndReappliesInvariant() {
         // Hide while focused on dock -> focus falls back to terminal.
         var state = AppNavigationState(focusedRegion: .dock, dockVisible: true)
         expect(state.settleDock(DockPanels()) == .focused(.terminal), "hiding focused dock should focus terminal")
@@ -176,7 +160,7 @@ struct NavigationLogicTests {
         expect(state.focusedRegion == .terminal, "hiding non-focused dock should preserve terminal focus")
     }
 
-    private static func regionToggleHideFallsBackToTerminal() {
+    @Test static func regionToggleHideFallsBackToTerminal() {
         var state = AppNavigationState(focusedRegion: .tracker)
 
         expect(state.toggleTracker() == .focused(.terminal), "hiding focused tracker should focus terminal")
@@ -204,7 +188,7 @@ struct NavigationLogicTests {
         expect(state.focusedRegion == .tracker, "hiding dock while tracker focused moved focus")
     }
 
-    private static func dockPanelsTakeFocusOneAtATime() {
+    @Test static func dockPanelsTakeFocusOneAtATime() {
         var state = AppNavigationState(dockVisible: true)
         expect(state.focusedDockPanel == .bottom, "the bottom panel is the dock's default")
         expect(state.focusDockPanel(.top) == .focused(.dock), "focusing the top panel focuses the dock")
@@ -221,7 +205,7 @@ struct NavigationLogicTests {
         expect(!store.hasKeys(.top) && !store.hasKeys(.bottom), "a modal takes the keys from both panels")
     }
 
-    private static func settleDockMovesFocusOffAHiddenPanel() {
+    @Test static func settleDockMovesFocusOffAHiddenPanel() {
         var state = AppNavigationState(focusedRegion: .dock, dockVisible: true, focusedDockPanel: .top)
         expect(state.settleDock(DockPanels(top: true, bottom: true)) == .unchanged, "both panels showing leaves the focused one")
         expect(state.settleDock(DockPanels(bottom: true)) == .focused(.dock), "hiding the focused top panel hands the keys to the bottom one")
@@ -239,7 +223,7 @@ struct NavigationLogicTests {
         expect(state.focusedRegion == .tracker && state.focusedDockPanel == .bottom, "but the remembered panel follows the dock")
     }
 
-    private static func paneClickFocusesClickedRegion() {
+    @Test static func paneClickFocusesClickedRegion() {
         var state = AppNavigationState(focusedRegion: .terminal, trackerVisible: false, dockVisible: false)
 
         expect(state.focus(.tracker) == .focused(.tracker), "tracker click did not focus tracker")
@@ -254,12 +238,5 @@ struct NavigationLogicTests {
         state = AppNavigationState(focusedRegion: .dock, trackerVisible: true, dockVisible: true)
         expect(state.focus(.terminal) == .focused(.terminal), "terminal click did not focus terminal")
         expect(state.focusedRegion == .terminal, "terminal click focus mismatch")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("NavigationLogicTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

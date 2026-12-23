@@ -1,24 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct InteractionLookTests {
-    static func run() {
-        rowsPickTheirLook()
-        tabsFieldsTogglesAndBandsPickTheirLook()
-        hoverNeverEqualsAnotherState()
-        eachStateStepIsBrighterThanTheOneBelow()
-        boldGoldAndBrassStayInTheirPlace()
-        thePointerShowsTheHoverLookAndMovesNoCursor()
-        aCursorThePointerMovedDoesNotScroll()
-        aRegionHasTheKeysOnlyWithoutAModal()
-        missingFilesAndMarksKeepTheirColours()
-        rowsOnARaisedSurfaceStepUpFromItsFill()
-        scoopedListItemsKeepHoverApartFromTheCursor()
-        textTabsFollowThePillTabsAndLightUnderThePointer()
-        print("InteractionLookTests: all tests passed")
-    }
-
-    private static func rowsPickTheirLook() {
+    @Test static func rowsPickTheirLook() {
         expect(RowLook.pick(highlighted: false, areaFocused: true) == .rest, "an unhighlighted pick row should rest")
         expect(RowLook.pick(highlighted: false, areaFocused: false) == .rest, "an unhighlighted pick row should rest unfocused too")
         expect(RowLook.pick(highlighted: true, areaFocused: true) == .highlighted, "the highlight in a focused area should be full strength")
@@ -27,7 +12,7 @@ struct InteractionLookTests {
         expect(RowLook.lasting(selected: false) == .rest, "an unselected lasting row should rest")
     }
 
-    private static func scoopedListItemsKeepHoverApartFromTheCursor() {
+    @Test static func scoopedListItemsKeepHoverApartFromTheCursor() {
         let rest = RowLook.rest.listItem(underPointer: false)
         let hover = RowLook.rest.listItem(underPointer: true)
         expect(rest.fill == .item && rest.outline == .line, "a list card should keep its fill and border at rest")
@@ -41,7 +26,7 @@ struct InteractionLookTests {
         expect(RowLook.rest.missingFile.listItem(underPointer: true).icon == .warn, "hover should keep a missing artifact's warning")
     }
 
-    private static func tabsFieldsTogglesAndBandsPickTheirLook() {
+    @Test static func tabsFieldsTogglesAndBandsPickTheirLook() {
         expect(OutlineLook.tab(selected: false, areaFocused: true) == .tabRest, "a plain tab should rest")
         expect(OutlineLook.tab(selected: true, areaFocused: true) == .tabSelected, "a selected tab in a focused row")
         expect(OutlineLook.tab(selected: true, areaFocused: false) == .tabSelectedUnfocused, "a selected tab in an unfocused row dims")
@@ -78,7 +63,7 @@ struct InteractionLookTests {
 
     /// The hover look reads apart from rest, from the cursor and highlight (focused or not) and from a lasting
     /// selection; the plate's hover band apart from the cursor's and the recolour hint's.
-    private static func hoverNeverEqualsAnotherState() {
+    @Test static func hoverNeverEqualsAnotherState() {
         // Not by the icon, which some rows lack: by the outline against rest, and by the fill against every lit look.
         expect(RowLook.hovered.outline == .controlBorder && RowLook.rest.outline == nil, "hover adds an outline to the resting row")
         for lit in [RowLook.highlighted, .highlightedUnfocused, .selected] {
@@ -107,7 +92,7 @@ struct InteractionLookTests {
         expect(ActionBarButtonLook.of(active: true, on: false, hovered: true) != raisedRest, "a raised button under the pointer should differ from its rest")
     }
 
-    private static func eachStateStepIsBrighterThanTheOneBelow() {
+    @Test static func eachStateStepIsBrighterThanTheOneBelow() {
         expectBrighter([RowLook.rest, .highlightedUnfocused, .highlighted].map(levels), "pick rows")
         expectBrighter([RowLook.rest, .selected].map(levels), "lasting rows")
         expectBrighter([RowLook.shellRest, .shellCursor, .shellSelectedCursor].map(levels), "shell rows: rest, the cursor, the viewed shell under it")
@@ -128,7 +113,7 @@ struct InteractionLookTests {
 
     /// Bold means selected, so only a lasting selection is bold. Gold marks the recolour band only; brass means a
     /// toggle is on and nothing else.
-    private static func boldGoldAndBrassStayInTheirPlace() {
+    @Test static func boldGoldAndBrassStayInTheirPlace() {
         let rows = [RowLook.rest, .hovered, .highlighted, .highlightedUnfocused, .selected, .shellRest, .shellCursor, .shellSelectedCursor]
         expect(rows.filter(\.bold) == [.selected, .shellSelectedCursor], "only a lasting selection (the viewed shell, under the cursor or not) should be bold")
         let rowColors = rows.flatMap { [$0.fill, $0.outline, $0.text, $0.meta, $0.icon, $0.iconBorder].compactMap { $0 } }
@@ -141,7 +126,7 @@ struct InteractionLookTests {
     }
 
     /// The pointer only shows the hover look on a resting row; a highlighted or selected row keeps its look.
-    private static func thePointerShowsTheHoverLookAndMovesNoCursor() {
+    @Test static func thePointerShowsTheHoverLookAndMovesNoCursor() {
         expect(RowLook.rest.underPointer(true) == .hovered, "a resting row under the pointer shows the hover look")
         expect(RowLook.rest.underPointer(false) == .rest, "a resting row away from the pointer rests")
         for look in [RowLook.highlighted, .highlightedUnfocused, .selected, .shellCursor, .shellSelectedCursor] {
@@ -154,7 +139,7 @@ struct InteractionLookTests {
 
     /// The raised surface is `item`: a cursor filled with `item` would vanish on it, and a `line` hover outline barely
     /// shows. So the cursor steps up to `line`, and the hover outline to `controlBorder`, still an outline and never a fill.
-    private static func rowsOnARaisedSurfaceStepUpFromItsFill() {
+    @Test static func rowsOnARaisedSurfaceStepUpFromItsFill() {
         expect(RowLook.raisedPick(highlighted: false) == .raisedRest && RowLook.raisedPick(highlighted: true) == .raisedHighlighted, "raised rows pick rest or the highlight")
         expect(RowLook.raisedHighlighted.fill == .line && RowLook.raisedHighlighted.fill != .item, "the raised cursor is filled one step above the surface")
         expectBrighter([[StateColor.item.luminance], [RowLook.raisedHighlighted.fill?.luminance ?? 0]], "raised surface, then its cursor")
@@ -171,7 +156,7 @@ struct InteractionLookTests {
 
     /// The Worker Log's text tabs: meta text at rest, body text under the pointer, and the selected tab bold in a selected pill
     /// tab's label colour, which dims while the panel has no keys. The pointer adds nothing to the selected tab.
-    private static func textTabsFollowThePillTabsAndLightUnderThePointer() {
+    @Test static func textTabsFollowThePillTabsAndLightUnderThePointer() {
         let rest = TextTabLook.tab(selected: false, areaFocused: true, underPointer: false)
         let hovered = TextTabLook.tab(selected: false, areaFocused: true, underPointer: true)
         let selected = TextTabLook.tab(selected: true, areaFocused: true, underPointer: false)
@@ -190,7 +175,7 @@ struct InteractionLookTests {
         }
     }
 
-    private static func missingFilesAndMarksKeepTheirColours() {
+    @Test static func missingFilesAndMarksKeepTheirColours() {
         for look in [RowLook.rest, .highlighted, .highlightedUnfocused] {
             expect(look.missingFile.icon == .warn, "a missing file's icon should warn in every state")
             expect(look.missingFile.text == look.text && look.missingFile.fill == look.fill, "only the icon should change for a missing file")
@@ -211,7 +196,7 @@ struct InteractionLookTests {
     /// Mouse movement doesn't stop the keys scrolling: only the change the pointer itself made is skipped, once, and it
     /// drops a key scroll still queued (j, then the pointer onto a plate within the debounce: the queued scroll would
     /// slide that plate out from under the pointer).
-    private static func aCursorThePointerMovedDoesNotScroll() {
+    @Test static func aCursorThePointerMovedDoesNotScroll() {
         var cursor = PointerCursor()
         expect(cursor.scrollStep(to: "b") == .scroll, "after mouse movement alone, j to the row below the edge should scroll")
         cursor.pointerMoved(to: "a")
@@ -222,7 +207,7 @@ struct InteractionLookTests {
     }
 
     /// A region's focus looks follow whether it has the keys: focused, and no modal drawn.
-    private static func aRegionHasTheKeysOnlyWithoutAModal() {
+    @Test static func aRegionHasTheKeysOnlyWithoutAModal() {
         let navigation = NavigationStore(state: AppNavigationState(focusedRegion: .tracker))
         expect(navigation.hasKeys(.tracker) && !navigation.hasKeys(.dock), "the focused region has the keys")
         navigation.setModalDrawn(true)
@@ -246,12 +231,6 @@ struct InteractionLookTests {
             let noneDarker = zip(lower, upper).allSatisfy { $0 <= $1 }
             let someBrighter = zip(lower, upper).contains { $0 < $1 }
             expect(noneDarker && someBrighter, "\(name): \(upper) should be one step brighter than \(lower)")
-        }
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fatalError(message)
         }
     }
 }

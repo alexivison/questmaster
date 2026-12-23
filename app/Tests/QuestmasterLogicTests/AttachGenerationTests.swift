@@ -1,8 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct AttachGenerationTests {
-    static func run() {
+    @Test static func onlyTheNewestLiveRequestIsAccepted() {
         var generation = AttachGeneration()
         let first = generation.request()
         let second = generation.request()
@@ -14,9 +15,5 @@ struct AttachGenerationTests {
         let third = generation.request()
         generation.detach()
         expect(!generation.accepts(third), "detach must invalidate pending work")
-    }
-
-    private static func expect(_ condition: Bool, _ message: String) {
-        precondition(condition, message)
     }
 }

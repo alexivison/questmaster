@@ -74,7 +74,7 @@ internal/            # all backend logic (see below)
 app/                 # the macOS Swift package (Questmaster.app)
   Sources/Core/      # QuestmasterCore: pure logic (Foundation + Observation only)
   Sources/App/       # Questmaster: SwiftUI views, sockets, subprocesses
-  Tests/             # QuestmasterLogicTests (Core-only, custom runner)
+  Tests/             # QuestmasterLogicTests (Core-only, Swift Testing)
 scripts/, app/Scripts/   # bench-hook.sh, build-app.sh, install-app.sh (+ test-install.sh)
 .agents/skills/      # project skills (real files); .claude/skills/ symlinks to them
 ```
@@ -90,11 +90,12 @@ go vet ./...
 go test ./...
 ```
 
-**macOS app** (macOS only; needs AppKit and a fetched GhosttyKit `xcframework`):
+**macOS app** (needs AppKit and a fetched GhosttyKit `xcframework`):
 
 ```sh
-swift build --package-path app                          # compile
-swift run --package-path app QuestmasterLogicTests      # Core + app self-tests
+swift build --package-path app  # compile
+swift test --package-path app   # Core tests (Linux too)
+app/Scripts/run-self-tests.sh   # app self-tests, after a build
 ```
 
 State lives at `~/.questmaster-state` (override with `QUESTMASTER_STATE_ROOT`).
@@ -240,8 +241,7 @@ Building, installing and branch-running the app bundle, and CI path gating: `app
 
 ### UI scan tests
 
-`swift run --package-path app QuestmasterLogicTests` runs three source scans of
-`app/Sources/App`, and a break fails it:
+`swift test` runs three source scans of `app/Sources/App`, and a break fails it:
 
 - `StateRulesScanTests`: a raw colour or hand-picked state colour outside `Theme.swift`, a hand-rolled dropdown or field.
 - `SpacingRulesScanTests`: a raw layout number or non-multiple-of-5 length outside `*Metrics`/`*Layout`/`*Design`.
@@ -264,12 +264,10 @@ buttons are the shared components; an empty list is one icon; every modal follow
   `tmux.Server` rejects named `-L` selections in test binaries. Tests never reach the
   network, real harnesses or the real Codex cache: disable the models.dev catalog (or
   inject a fetcher) and inject effort-source fixtures.
-- **Swift:** Core-only, via a custom runner in
-  `app/Tests/QuestmasterLogicTests/main.swift` (no XCTest). Add a pure-Core suite
-  by appending `XxxTests.run()` there. The runner also spawns
-  `Questmaster --run-logic-tests` and asserts a non-zero
-  `Questmaster self-tests: ... passed` line. **UI is not unit-tested**; verify it
-  by building and by manual/bench checks.
+- **Swift:** Swift Testing, Core only, in parallel. Check with `expect`, and take a value
+  with `#require` or `.at(i)`: a trap ends the whole run. A suite using `DashboardStore`
+  is `@MainActor`.
+  **UI is not unit-tested**; verify it by building and by manual/bench checks.
 - `internal/agentdocs` keeps this file under its size cap and checks that every
   skill, symlink and pointer below resolves. Keep the root short; put detail in a skill.
 

@@ -1,65 +1,19 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct TrackerAvatarAnimationTests {
-    static func run() {
-        decodesTheBardsFile()
-        decodesTheWizardsFile()
-        decodesThePaladinsFile()
-        decodesTheDruidsBlinkSetting()
-        thePaladinsBlocksPlayAtTheirTimes()
-        decodesTheClericsFile()
-        theClericsBlocksPlayAtTheirTimes()
-        decodesTheRangersFile()
-        decodesTheNecromancersFile()
-        decodesTheSorcerersFile()
-        decodesTheFightersFile()
-        aFidgetMayPlayEffectLayersOnItsOwnClock()
-        aFidgetEffectMustRunAsLongAsTheFigure()
-        anIdleMayPlayEffectLayersOnTheirOwnClock()
-        anIdleEffectRejectsBadTracksAndOrigins()
-        aCatchHoldsItsClosedHandPastTheRecoil()
-        aLoopCyclesEachTrackOnItsOwnClock()
-        aSummoningEntersLoopsAndFinishes()
-        aFinishLastsItsLongestTrackAndHoldsItsLastFrame()
-        aMissingOptionalTrackStillDecodes()
-        aBubbleAnchorBelongsToCallingOut()
-        aPoseWithBehindAndFrontOfDifferentLengthsPlaysEachOnItsOwnClock()
-        aBehindAndFrontOfDifferentLengthsEachKeepTheirOwnLength()
-        aFinishChangesAtItsOwnSteps()
-        aPoseWithAnEnterReadsItsBlock()
-        anEnterPlaysOnceAndTheLoopKeepsItsOwnClock()
-        anEnterNeedsALoopAndACharacterTrack()
-        everyLoopPoseMayCarryAFinish()
-        aFinishNeedsALoopAndACharacterTrack()
-        aStrikeFrameReadsFromAReleaseOrACatch()
-        aStrikeFrameNeedsAStrikingPoseAndAFrameOfItsCharacterTrack()
-        aLoopingIdleIgnoresLayeredIdleData()
-        aStillIdleUsesLegacyEyeColumnsWithoutLegRows()
-        aStillIdleMayUseAnAuthoredLidStencil()
-        aBreathingTrackReadsSparseFilesAndFrameStencils()
-        aBreathingTrackRejectsMalformedData()
-        aSpeedDividesEveryAuthoredDuration()
-        everyClassBreathesAndLoopsOnOneRhythm()
-        aLoopingIdleTakesNoEnterFinishOrOnce()
-        aBadFileThrows()
-        aCatalogShowsAnAvatarOnlyForAMasterWhoseClassHasArt()
-        aCatalogShowsEachClassWithArtAndNoOthers()
-        aLidColourIsRequiredAndReadsAsHexRGB()
-        print("TrackerAvatarAnimationTests: all tests passed")
-    }
-
-    private static func bardJSON() -> [String: Any] {
-        AvatarAnimationFixture.bardJSON()
+    private static func bardJSON() throws -> [String: Any] {
+        try AvatarAnimationFixture.bardJSON()
     }
 
     private static func decode(_ json: [String: Any]) throws -> TrackerAvatarAnimation {
         try AvatarAnimationFixture.decode(json)
     }
 
-    private static func decodesTheBardsFile() {
+    @Test static func decodesTheBardsFile() {
         guard let animation = try? decode(AvatarAnimationFixture.classJSON("bard")) else {
-            fail("the bard's file should decode")
+            return fail("the bard's file should decode")
         }
         expect(animation.animation(for: .idle)?.loop == nil, "the bard's idle should be layered, with no loop")
         expect(animation.idle?.blink == true && animation.idle?.lidColour == TrackerAvatarColour(rgb: 0xd28149), "the bard should blink with his mid skin as the eyelid colour")
@@ -82,18 +36,18 @@ struct TrackerAvatarAnimationTests {
 
     /// A catch hovers on f1, then closes on f3 at the catch. The hand holds f3 through the recoil's return at 0.54 s, which is a step
     /// of its own, so the move returns on a step boundary.
-    private static func aCatchHoldsItsClosedHandPastTheRecoil() {
+    @Test static func aCatchHoldsItsClosedHandPastTheRecoil() {
         guard let once = (try? decode(bardJSON()))?.animation(for: .catching)?.once else {
-            fail("catching should have a one-shot")
+            return fail("catching should have a one-shot")
         }
         expect(once.character.starts == [0, 0.18, 0.54], "a catch should hover on f1, close on f3 at 0.18 s, and hold f3 to 0.54 s, got \(once.character.starts)")
         expect(once.character.steps.map(\.frame) == [1, 3, 3], "a catch should show f1 then f3, got \(once.character.steps.map(\.frame))")
         expect(near(once.seconds, 1), "a catch should last one second")
     }
 
-    private static func aLoopCyclesEachTrackOnItsOwnClock() {
+    @Test static func aLoopCyclesEachTrackOnItsOwnClock() {
         guard let loop = (try? decode(bardJSON()))?.animation(for: .studying)?.loop else {
-            fail("studying should have a loop")
+            return fail("studying should have a loop")
         }
         expect(near(loop.character.seconds, 1.2), "a studying loop should be three frames of 0.4 s, got \(loop.character.seconds)")
         expect(loop.character.frame(at: 0.1, looping: true) == 1, "the first 0.4 s should show f1")
@@ -103,10 +57,10 @@ struct TrackerAvatarAnimationTests {
 
     /// A summoning casts: its enter leads in on f2 and strikes on f1, and holds f1 past its end, while its ground circle strikes with
     /// the figure. Its loop holds f3 for one cycle, and its finish strikes on f1 and settles on f3. A bow still lasts its two seconds.
-    private static func aSummoningEntersLoopsAndFinishes() {
+    @Test static func aSummoningEntersLoopsAndFinishes() {
         guard let summoning = (try? decode(bardJSON()))?.animation(for: .summoning),
               let enter = summoning.enter, let loop = summoning.loop, let finish = summoning.finish else {
-            fail("summoning should have an enter, a loop and a finish")
+            return fail("summoning should have an enter, a loop and a finish")
         }
         expect(near(enter.seconds, 0.54), "a summoning's enter should last 0.54 s, got \(enter.seconds)")
         expect(enter.character.starts == [0, 0.18], "a summoning should lead in on f2 and strike on f1 at 0.18 s, got \(enter.character.starts)")
@@ -121,10 +75,10 @@ struct TrackerAvatarAnimationTests {
         expect(near((try? decode(bardJSON()))?.animation(for: .bow)?.once?.seconds ?? 0, 2), "a bow should last two seconds")
     }
 
-    private static func aFinishLastsItsLongestTrackAndHoldsItsLastFrame() {
+    @Test static func aFinishLastsItsLongestTrackAndHoldsItsLastFrame() {
         guard let animation = try? decode(bardJSON()), let studying = animation.animation(for: .studying)?.finish,
               let inscribing = animation.animation(for: .inscribing)?.finish else {
-            fail("studying and inscribing should have finishes")
+            return fail("studying and inscribing should have finishes")
         }
         expect(studying.seconds == 0.75, "a studying finish should last f4 and f5, 0.75 s, got \(studying.seconds)")
         expect(studying.character.frame(at: 0.1, looping: false) == 4, "a finish should open on f4")
@@ -134,7 +88,7 @@ struct TrackerAvatarAnimationTests {
         expect(inscribing.character.frame(at: 0.7, looping: false) == 4, "inscribing should hold f4 for its finish")
     }
 
-    private static func aMissingOptionalTrackStillDecodes() {
+    @Test static func aMissingOptionalTrackStillDecodes() {
         let animation = try? AvatarAnimationFixture.bard(editing: "11-calling-out") { pose in
             var loop = pose["loop"] as? [String: Any] ?? [:]
             loop.removeValue(forKey: "front")
@@ -144,7 +98,7 @@ struct TrackerAvatarAnimationTests {
     }
 
     /// A 1-frame character and an 8-frame front each cycle on their own clock, and neither waits for the other.
-    private static func aPoseWithBehindAndFrontOfDifferentLengthsPlaysEachOnItsOwnClock() {
+    @Test static func aPoseWithBehindAndFrontOfDifferentLengthsPlaysEachOnItsOwnClock() {
         let eightFrames = (1...8).map { [$0, 0.125] as [Any] }
         let animation = try? AvatarAnimationFixture.bard(editing: "11-calling-out") { pose in
             pose["loop"] = [
@@ -153,7 +107,7 @@ struct TrackerAvatarAnimationTests {
             ]
         }
         guard let loop = animation?.animation(for: .callingOut)?.loop else {
-            fail("a loop with a 1-frame character and an 8-frame front should decode")
+            return fail("a loop with a 1-frame character and an 8-frame front should decode")
         }
         expect(loop.character.seconds == 0.25 && loop.front?.seconds == 1, "each track should keep its own length")
         expect(loop.seconds == 1, "the loop should last as long as its longest track")
@@ -165,7 +119,7 @@ struct TrackerAvatarAnimationTests {
     }
 
     /// A pose's effects on both sides, each with its own length: the behind layer stays on its track while the front cycles its own.
-    private static func aBehindAndFrontOfDifferentLengthsEachKeepTheirOwnLength() {
+    @Test static func aBehindAndFrontOfDifferentLengthsEachKeepTheirOwnLength() {
         let animation = try? AvatarAnimationFixture.bard(editing: "11-calling-out") { pose in
             pose["loop"] = [
                 "character": [[1, 0.25]],
@@ -174,7 +128,7 @@ struct TrackerAvatarAnimationTests {
             ]
         }
         guard let loop = animation?.animation(for: .callingOut)?.loop else {
-            fail("a loop with behind and front tracks of different lengths should decode")
+            return fail("a loop with behind and front tracks of different lengths should decode")
         }
         expect(near(loop.behind?.seconds ?? 0, 1) && near(loop.front?.seconds ?? 0, 1), "the behind and front tracks should each keep their own length")
         expect(loop.behind?.frame(at: 0.75, looping: true) == 3, "the behind track should cycle its own two steps")
@@ -183,7 +137,7 @@ struct TrackerAvatarAnimationTests {
     }
 
     /// A finish changes frame at its own steps, so the director can wake at each one.
-    private static func aFinishChangesAtItsOwnSteps() {
+    @Test static func aFinishChangesAtItsOwnSteps() {
         let finish = try? decode(bardJSON()).animation(for: .studying)?.finish
         expect(finish?.changes == [0.25], "a studying finish should change once, at 0.25 s, got \(String(describing: finish?.changes))")
         let finishWithEffect = try? AvatarAnimationFixture.bard(editing: "03-studying") { pose in
@@ -196,12 +150,12 @@ struct TrackerAvatarAnimationTests {
     }
 
     /// A steady pose's enter reads as its own block, with its tracks on their own clocks, and a pose without one has none.
-    private static func aPoseWithAnEnterReadsItsBlock() {
+    @Test static func aPoseWithAnEnterReadsItsBlock() {
         let animation = try? AvatarAnimationFixture.bard(editing: "02-pondering") { pose in
             pose["enter"] = ["character": [[4, 0.25], [5, 0.5]], "front": [[1, 1]]]
         }
         guard let enter = animation?.animation(for: .pondering)?.enter else {
-            fail("pondering should read its enter")
+            return fail("pondering should read its enter")
         }
         expect(enter.character.steps == [TrackerAvatarStep(frame: 4, seconds: 0.25), TrackerAvatarStep(frame: 5, seconds: 0.5)],
                "the enter's character should play f4 then f5, got \(enter.character.steps)")
@@ -212,12 +166,12 @@ struct TrackerAvatarAnimationTests {
 
     /// An enter plays once and holds its last frame. The loop under it is the same block as before, so it still cycles from its own
     /// first frame once the enter has played.
-    private static func anEnterPlaysOnceAndTheLoopKeepsItsOwnClock() {
+    @Test static func anEnterPlaysOnceAndTheLoopKeepsItsOwnClock() {
         let animation = try? AvatarAnimationFixture.bard(editing: "02-pondering") { pose in
             pose["enter"] = ["character": [[4, 0.25], [5, 0.5]]]
         }
         guard let pondering = animation?.animation(for: .pondering), let enter = pondering.enter, let loop = pondering.loop else {
-            fail("pondering should read its enter and its loop")
+            return fail("pondering should read its enter and its loop")
         }
         expect(enter.character.frame(at: 0.1, looping: false) == 4, "an enter should open on f4")
         expect(enter.character.frame(at: 0.3, looping: false) == 5, "an enter should move to f5 when f4 has shown")
@@ -226,7 +180,7 @@ struct TrackerAvatarAnimationTests {
     }
 
     /// An enter opens a steady pose's loop, so one without a loop, or with no character track, is a bad file.
-    private static func anEnterNeedsALoopAndACharacterTrack() {
+    @Test static func anEnterNeedsALoopAndACharacterTrack() throws {
         expectThrows(TrackerAvatarAnimationError.misplacedBlock("10-catching"), "an enter on a one-shot, which has no loop") {
             _ = try AvatarAnimationFixture.bard(editing: "10-catching") { pose in
                 pose["enter"] = ["character": [[1, 0.25]]]
@@ -252,7 +206,7 @@ struct TrackerAvatarAnimationTests {
 
     /// Every pose with a loop may carry a finish, not only the casts: it plays when the pose leaves. The finish is its own block, with
     /// tracks on their own clocks, and the loop beside it is untouched.
-    private static func everyLoopPoseMayCarryAFinish() {
+    @Test static func everyLoopPoseMayCarryAFinish() {
         let loopPoses = TrackerAvatarPose.masterPoses.filter { $0.playKind == .loop }
         expect(loopPoses.contains(.pondering) && loopPoses.contains(.callingOut), "pondering and calling out should be loop poses")
         for pose in loopPoses {
@@ -261,7 +215,7 @@ struct TrackerAvatarAnimationTests {
                 json["finish"] = ["character": [[4, 0.25], [5, 0.5]], "front": [[1, 1]]]
             }
             guard let placement = animation?.animation(for: pose), let finish = placement.finish, let loop = placement.loop else {
-                fail("\(name) should read a finish beside its loop")
+                return fail("\(name) should read a finish beside its loop")
             }
             expect(finish.character.steps == [TrackerAvatarStep(frame: 4, seconds: 0.25), TrackerAvatarStep(frame: 5, seconds: 0.5)],
                    "\(name)'s finish should play f4 then f5, got \(finish.character.steps)")
@@ -274,7 +228,7 @@ struct TrackerAvatarAnimationTests {
 
     /// A finish plays as a pose leaves, so a pose with no loop has nothing to finish: a one-shot, idle, or a pose whose loop is
     /// removed is a bad file. A finish with no character track is a bad block, as any block is.
-    private static func aFinishNeedsALoopAndACharacterTrack() {
+    @Test static func aFinishNeedsALoopAndACharacterTrack() throws {
         expectThrows(TrackerAvatarAnimationError.misplacedBlock("10-catching"), "a finish on a one-shot, which has no loop") {
             _ = try AvatarAnimationFixture.bard(editing: "10-catching") { pose in
                 pose["finish"] = ["character": [[1, 0.25]]]
@@ -300,7 +254,7 @@ struct TrackerAvatarAnimationTests {
 
     /// A release or a catch names the frame of its one-shot where it strikes, on the pose beside its `once` block. The director's
     /// fixture names none, so it reads as before; the PixelLab classes name their peaks.
-    private static func aStrikeFrameReadsFromAReleaseOrACatch() {
+    @Test static func aStrikeFrameReadsFromAReleaseOrACatch() {
         let entrance: [[Any]] = [[1, 0.1], [2, 0.1], [3, 0.2], [4, 0.1]]
         guard let edited = try? AvatarAnimationFixture.bard(editing: [
             "08-release": { pose in
@@ -312,29 +266,29 @@ struct TrackerAvatarAnimationTests {
                 pose["strike_frame"] = 4
             },
         ]) else {
-            fail("a strike frame on a release and a catch should decode")
+            return fail("a strike frame on a release and a catch should decode")
         }
         expect(edited.animation(for: .release)?.strikeFrame == 3, "a release should carry its strike frame")
         expect(edited.animation(for: .catching)?.strikeFrame == 4, "a catch should carry its strike frame")
         expect(edited.animation(for: .bow)?.strikeFrame == nil, "a pose without the key should name no strike frame")
         guard let fixture = try? decode(bardJSON()) else {
-            fail("the director's fixture should decode")
+            return fail("the director's fixture should decode")
         }
         expect(TrackerAvatarPose.masterPoses.allSatisfy { fixture.animation(for: $0)?.strikeFrame == nil }, "the director's fixture should name no strike frame")
         for (classID, releaseFrame, catchFrame) in [("bard", 5, 3), ("wizard", 6, 4)] {
             guard let animation = try? decode(AvatarAnimationFixture.classJSON(classID)) else {
-                fail("the \(classID)'s file should decode")
+                return fail("the \(classID)'s file should decode")
             }
             expect(animation.animation(for: .release)?.strikeFrame == releaseFrame, "the \(classID)'s release should strike on its peak, f\(releaseFrame)")
             expect(animation.animation(for: .catching)?.strikeFrame == catchFrame, "the \(classID)'s catch should strike on its peak, f\(catchFrame)")
         }
         guard let paladin = try? decode(AvatarAnimationFixture.classJSON("paladin")) else {
-            fail("the paladin's file should decode")
+            return fail("the paladin's file should decode")
         }
         expect(paladin.animation(for: .release)?.strikeFrame == 5, "the paladin's release should strike on its peak, f5")
         expect(paladin.animation(for: .catching)?.strikeFrame == 6, "the paladin's catch should strike on its peak, f6")
         guard let cleric = try? decode(AvatarAnimationFixture.classJSON("cleric")) else {
-            fail("the cleric's file should decode")
+            return fail("the cleric's file should decode")
         }
         expect(cleric.animation(for: .release)?.strikeFrame == 4, "the cleric's release should strike on its peak, f4")
         expect(cleric.animation(for: .catching)?.strikeFrame == 3, "the cleric's catch should strike on its peak, f3")
@@ -342,7 +296,7 @@ struct TrackerAvatarAnimationTests {
 
     /// Only a release and a catch move, so only they may name a strike, and the frame must be one the character shows: a frame only
     /// an effect shows, or one the track lacks, would leave the move on no step.
-    private static func aStrikeFrameNeedsAStrikingPoseAndAFrameOfItsCharacterTrack() {
+    @Test static func aStrikeFrameNeedsAStrikingPoseAndAFrameOfItsCharacterTrack() throws {
         expectThrows(TrackerAvatarAnimationError.misplacedStrike("12-bow"), "a strike frame on a one-shot that doesn't move") {
             _ = try AvatarAnimationFixture.bard(editing: "12-bow") { pose in
                 pose["strike_frame"] = 1
@@ -379,7 +333,7 @@ struct TrackerAvatarAnimationTests {
 
     /// The bard's file with `01-idle` given a loop (a character and a front track), and with whatever `edit` does to the file.
     private static func bardWithIdleLoop(_ edit: (inout [String: Any]) -> Void = { _ in }) throws -> TrackerAvatarAnimation {
-        var json = bardJSON()
+        var json = try bardJSON()
         var poses = json["poses"] as? [String: Any] ?? [:]
         var idle = poses["01-idle"] as? [String: Any] ?? [:]
         idle["loop"] = ["character": [[1, 0.1], [2, 0.1], [3, 0.2]], "front": [[1, 0.2], [2, 0.2]]]
@@ -390,12 +344,12 @@ struct TrackerAvatarAnimationTests {
     }
 
     /// Authored idle loops do not read layered idle settings or fidgets.
-    private static func aLoopingIdleIgnoresLayeredIdleData() {
+    @Test static func aLoopingIdleIgnoresLayeredIdleData() {
         guard let bare = try? bardWithIdleLoop({ json in
             json.removeValue(forKey: "idle")
             json.removeValue(forKey: "fidgets")
         }) else {
-            fail("a looping idle with no layered idle keys should decode")
+            return fail("a looping idle with no layered idle keys should decode")
         }
         let loop = bare.animation(for: .idle)?.loop
         expect(loop?.character.steps.map(\.frame) == [1, 2, 3], "idle should cycle its authored frames")
@@ -404,16 +358,16 @@ struct TrackerAvatarAnimationTests {
             json["idle"] = ["lid_colour": "not a colour", "blink": true]
             json["fidgets"] = ["invalid": [[0, -1]]] as [String: Any]
         }) else {
-            fail("an authored idle loop should ignore layered idle keys and fidgets")
+            return fail("an authored idle loop should ignore layered idle keys and fidgets")
         }
         expect(kept.idle == nil && kept.fidgets.isEmpty, "an authored idle loop should keep neither layered settings nor fidgets")
-        expect(AvatarAnimationFixture.bard().animation(for: .idle)?.loop == nil, "the fixture's layered idle should remain layered")
+        expect(try AvatarAnimationFixture.bard().animation(for: .idle)?.loop == nil, "the fixture's layered idle should remain layered")
     }
 
     /// A still idle no longer needs leg_rows. The old eye shorthand remains a two-endpoint inclusive range.
-    private static func aStillIdleUsesLegacyEyeColumnsWithoutLegRows() {
+    @Test static func aStillIdleUsesLegacyEyeColumnsWithoutLegRows() throws {
         guard let animation = try? bardWithIdle({ $0.removeValue(forKey: "leg_rows") }) else {
-            fail("an idle without legacy leg_rows should decode")
+            return fail("an idle without legacy leg_rows should decode")
         }
         expect(animation.idle?.blink == true, "legacy eye metadata should keep blinking enabled")
         expect(animation.idle?.stillLidPixels == (56...63).map { TrackerAvatarPixel(x: $0, y: 48) },
@@ -423,22 +377,22 @@ struct TrackerAvatarAnimationTests {
                 _ = try bardWithIdle { $0.removeValue(forKey: key) }
             }
         }
-        var noIdle = bardJSON()
+        var noIdle = try bardJSON()
         noIdle.removeValue(forKey: "idle")
         guard let rested = try? decode(noIdle) else {
-            fail("a layered idle with no animation metadata should rest on its still art")
+            return fail("a layered idle with no animation metadata should rest on its still art")
         }
         expect(rested.idle?.blink == false && rested.idle?.breathing == nil,
                "an idle with no metadata should have no breathing loop or blink")
     }
 
-    private static func aStillIdleMayUseAnAuthoredLidStencil() {
+    @Test static func aStillIdleMayUseAnAuthoredLidStencil() {
         guard let animation = try? bardWithIdle({ idle in
             idle.removeValue(forKey: "eye_row")
             idle.removeValue(forKey: "eye_columns")
             idle["lid_pixels"] = [[4, 8], [5, 8], [5, 9]]
         }) else {
-            fail("an idle with lid_pixels should decode without the old eye shorthand")
+            return fail("an idle with lid_pixels should decode without the old eye shorthand")
         }
         expect(animation.idle?.stillLidPixels == [
             TrackerAvatarPixel(x: 4, y: 8), TrackerAvatarPixel(x: 5, y: 8), TrackerAvatarPixel(x: 5, y: 9),
@@ -448,8 +402,8 @@ struct TrackerAvatarAnimationTests {
 
     /// A speed divides every authored duration as the file is read: a pose's steps and a breath's frames alike. A speed that is not a
     /// finite number above 0 is refused.
-    private static func aSpeedDividesEveryAuthoredDuration() {
-        var json = bardJSON()
+    @Test static func aSpeedDividesEveryAuthoredDuration() throws {
+        var json = try bardJSON()
         var idle = json["idle"] as? [String: Any] ?? [:]
         idle["breathing"] = [
             "resume_frame": "01-idle-breath-f1.png",
@@ -458,7 +412,7 @@ struct TrackerAvatarAnimationTests {
         json["idle"] = idle
         guard let authored = try? decode(json),
               let doubled = try? TrackerAvatarAnimation(data: JSONSerialization.data(withJSONObject: json), speed: 2) else {
-            fail("the file should decode at both speeds")
+            return fail("the file should decode at both speeds")
         }
         let loop = { (animation: TrackerAvatarAnimation) in animation.animation(for: .pondering)?.loop?.seconds ?? 0 }
         expect(abs(loop(doubled) - loop(authored) / 2) < 1e-9, "at speed 2 a pose loop should take half its authored time")
@@ -473,10 +427,10 @@ struct TrackerAvatarAnimationTests {
     /// Every class breathes and loops on one rhythm: each pose loop and each idle breath lasts 1.2 s as authored. The bard's redo keeps
     /// the lengths it was authored and fitted with (0.9 to 1.0 s loops, its breath 1.2 s), so his loops are not held to the 1.2 s rhythm.
     /// The Necromancer's pondering keeps its authored 0.9 s loop, the one other exception.
-    private static func everyClassBreathesAndLoopsOnOneRhythm() {
+    @Test static func everyClassBreathesAndLoopsOnOneRhythm() {
         for sessionClass in SessionClass.allCases {
             guard let animation = try? decode(AvatarAnimationFixture.classJSON(sessionClass.rawValue)) else {
-                fail("the \(sessionClass.rawValue)'s file should decode")
+                return fail("the \(sessionClass.rawValue)'s file should decode")
             }
             let breath = animation.idle?.breathing?.period ?? animation.animation(for: .idle)?.loop?.seconds ?? 0
             expect(abs(breath - 1.2) < 1e-9, "the \(sessionClass.rawValue)'s breath should last 1.2 s, got \(breath)")
@@ -495,7 +449,7 @@ struct TrackerAvatarAnimationTests {
         }
     }
 
-    private static func aBreathingTrackReadsSparseFilesAndFrameStencils() {
+    @Test static func aBreathingTrackReadsSparseFilesAndFrameStencils() {
         let animation = try? bardWithIdle { idle in
             idle["blink"] = true
             idle["breathing"] = [
@@ -507,21 +461,21 @@ struct TrackerAvatarAnimationTests {
             ]
         }
         guard let breathing = animation?.idle?.breathing else {
-            fail("the authored breathing track should decode")
+            return fail("the authored breathing track should decode")
         }
         expect(breathing.frames.map(\.file) == ["01-idle-breath-f1.png", "01-idle-breath-f3.png"],
                "breathing should keep sparse filenames in their written order")
         expect(abs(breathing.period - 0.6) < 1e-9, "the loop period should be the sum of its authored frame times")
         expect(breathing.framesFromResume.map(\.file) == ["01-idle-breath-f3.png", "01-idle-breath-f1.png"],
                "the resume frame should lead the next cycle")
-        expect(breathing.frames[1].lidPixels == [TrackerAvatarPixel(x: 3, y: 8), TrackerAvatarPixel(x: 4, y: 8), TrackerAvatarPixel(x: 4, y: 9)],
+        expect(try breathing.frames.at(1).lidPixels == [TrackerAvatarPixel(x: 3, y: 8), TrackerAvatarPixel(x: 4, y: 8), TrackerAvatarPixel(x: 4, y: 9)],
                "lid_pixels should override the one-row landmarks and preserve multi-row eyes")
         expect(breathing.frame(at: 0)?.frame.file == "01-idle-breath-f3.png", "the resume frame should show at elapsed zero")
         expect(breathing.frame(at: 0.4)?.frame.file == "01-idle-breath-f1.png", "the next frame should follow its authored duration")
         expect(breathing.frame(at: 0.6)?.frame.file == "01-idle-breath-f3.png", "the ordered list should wrap after its full duration")
     }
 
-    private static func aBreathingTrackRejectsMalformedData() {
+    @Test static func aBreathingTrackRejectsMalformedData() throws {
         expectRejected("a resume filename not listed in frames") {
             _ = try bardWithIdle { idle in
                 idle["breathing"] = ["resume_frame": "01-idle-breath-f2.png", "frames": [["file": "01-idle-breath-f1.png", "seconds": 0.2]]]
@@ -592,7 +546,7 @@ struct TrackerAvatarAnimationTests {
 
     /// Idle's loop is all it takes: it comes on screen with no enter and leaves with no finish of its own, and a one-shot has no place
     /// on it.
-    private static func aLoopingIdleTakesNoEnterFinishOrOnce() {
+    @Test static func aLoopingIdleTakesNoEnterFinishOrOnce() throws {
         for (block, tracks) in [("enter", ["character": [[1, 0.25]]]), ("finish", ["character": [[1, 0.25]]]), ("once", ["character": [[1, 0.25]]])] {
             expectThrows(TrackerAvatarAnimationError.misplacedBlock("01-idle"), "a looping idle with a \(block)") {
                 _ = try bardWithIdleLoop { json in
@@ -608,11 +562,11 @@ struct TrackerAvatarAnimationTests {
 
     /// Calling out's bubble anchor is read from its pose, and only calling out may carry one: a file that puts one on another pose
     /// doesn't read, since no other pose would draw it.
-    private static func aBubbleAnchorBelongsToCallingOut() {
+    @Test static func aBubbleAnchorBelongsToCallingOut() throws {
         guard let edited = try? AvatarAnimationFixture.bard(editing: "11-calling-out", { pose in
             pose["bubble"] = ["x": 56, "y": 27]
         }) else {
-            fail("a calling-out bubble anchor should decode")
+            return fail("a calling-out bubble anchor should decode")
         }
         expect(edited.animation(for: .callingOut)?.bubble == TrackerAvatarPixel(x: 56, y: 27), "calling out should carry its bubble anchor")
         expect(edited.animation(for: .pondering)?.bubble == nil, "a pose without a bubble key should draw none")
@@ -635,21 +589,21 @@ struct TrackerAvatarAnimationTests {
         }
     }
 
-    private static func aBadFileThrows() {
+    @Test static func aBadFileThrows() throws {
         expectThrows(TrackerAvatarAnimationError.unsupportedVersion(2), "a version the build doesn't read") {
-            var json = bardJSON()
+            var json = try bardJSON()
             json["version"] = 2
             _ = try decode(json)
         }
         expectThrows(TrackerAvatarAnimationError.missingPose("12-bow"), "a file that leaves out a pose") {
-            var json = bardJSON()
+            var json = try bardJSON()
             var poses = json["poses"] as? [String: Any] ?? [:]
             poses.removeValue(forKey: "12-bow")
             json["poses"] = poses
             _ = try decode(json)
         }
         expectThrows(TrackerAvatarAnimationError.unknownPose("13-fizzle"), "a pose the avatar doesn't play") {
-            var json = bardJSON()
+            var json = try bardJSON()
             var poses = json["poses"] as? [String: Any] ?? [:]
             poses["13-fizzle"] = poses["12-bow"]
             json["poses"] = poses
@@ -687,7 +641,7 @@ struct TrackerAvatarAnimationTests {
             }
         }
         expectThrows(TrackerAvatarAnimationError.invalidEyeColumns, "eye columns that aren't a first and a last column") {
-            var json = bardJSON()
+            var json = try bardJSON()
             var idle = json["idle"] as? [String: Any] ?? [:]
             idle["eye_columns"] = [56, 60, 63]
             json["idle"] = idle
@@ -697,7 +651,7 @@ struct TrackerAvatarAnimationTests {
 
     /// The bard's file with its idle block edited.
     private static func bardWithIdle(_ edit: (inout [String: Any]) -> Void) throws -> TrackerAvatarAnimation {
-        var json = bardJSON()
+        var json = try bardJSON()
         var idle = json["idle"] as? [String: Any] ?? [:]
         edit(&idle)
         json["idle"] = idle
@@ -705,7 +659,7 @@ struct TrackerAvatarAnimationTests {
     }
 
     /// The lids' colour is required with the eyes, and reads only as `#rrggbb`.
-    private static func aLidColourIsRequiredAndReadsAsHexRGB() {
+    @Test static func aLidColourIsRequiredAndReadsAsHexRGB() throws {
         expect(TrackerAvatarColour(hex: "#f5b47b")?.rgb == 0xf5b47b, "a #rrggbb colour should read as its RGB value")
         expect(TrackerAvatarColour(hex: "#F5B47B")?.rgb == 0xf5b47b, "upper-case hex digits should read too")
         for text in ["f5b47b", "#f5b47", "#f5b47bff", "#f5b4zb", "#+5b47b", "#", ""] {
@@ -719,22 +673,22 @@ struct TrackerAvatarAnimationTests {
         }
     }
 
-    private static func aCatalogShowsAnAvatarOnlyForAMasterWhoseClassHasArt() {
+    @Test static func aCatalogShowsAnAvatarOnlyForAMasterWhoseClassHasArt() throws {
         guard let animation = try? decode(bardJSON()) else {
-            fail("the bard's file should decode")
+            return fail("the bard's file should decode")
         }
         let catalog = AvatarAnimationFixture.catalog(animation)
-        let bard = AvatarSessionFixture.session(sessionClass: "bard")
+        let bard = try AvatarSessionFixture.session(sessionClass: "bard")
         expect(catalog.classID(for: bard) == "bard", "a bard master should show the bard's avatar")
         expect(catalog.animation(for: bard) == animation, "a bard master should get the bard's animation")
-        expect(catalog.classID(for: AvatarSessionFixture.session(sessionClass: "wizard")) == nil, "a class with no art should show no avatar")
-        expect(catalog.classID(for: AvatarSessionFixture.session(sessionClass: "bard", parentID: "qm-1")) == nil, "a worker should show no avatar")
+        expect(try catalog.classID(for: AvatarSessionFixture.session(sessionClass: "wizard")) == nil, "a class with no art should show no avatar")
+        expect(try catalog.classID(for: AvatarSessionFixture.session(sessionClass: "bard", parentID: "qm-1")) == nil, "a worker should show no avatar")
         expect(catalog.classID(for: nil) == nil, "no attached session should show no avatar")
     }
 
-    private static func decodesTheWizardsFile() {
+    @Test static func decodesTheWizardsFile() {
         guard let animation = try? decode(AvatarAnimationFixture.classJSON("wizard")) else {
-            fail("the wizard's file should decode")
+            return fail("the wizard's file should decode")
         }
         expect(animation.idle?.blink == true, "the wizard should blink")
         expect(animation.idle?.lidColour == TrackerAvatarColour(rgb: 0x8a6e60), "the wizard should keep the eyelid colour")
@@ -752,9 +706,9 @@ struct TrackerAvatarAnimationTests {
         expect(animation.animation(for: .summoning)?.enter?.behind != nil, "the wizard's summoning should have a ground effect")
     }
 
-    private static func decodesThePaladinsFile() {
+    @Test static func decodesThePaladinsFile() {
         guard let animation = try? decode(AvatarAnimationFixture.classJSON("paladin")) else {
-            fail("the paladin's file should decode")
+            return fail("the paladin's file should decode")
         }
         expect(animation.idle?.blink == false, "the paladin wears a closed helm, so he should not blink")
         expect(animation.idle?.breathing?.resumeFrame == "01-idle-breath-f1.png", "the paladin should resume at the authored rest frame")
@@ -767,9 +721,9 @@ struct TrackerAvatarAnimationTests {
         expect(animation.animation(for: .channelling)?.finish != nil, "the paladin's channelling should finish")
     }
 
-    private static func decodesTheDruidsBlinkSetting() {
+    @Test static func decodesTheDruidsBlinkSetting() {
         guard let animation = try? decode(AvatarAnimationFixture.classJSON("druid")) else {
-            fail("the druid's file should decode")
+            return fail("the druid's file should decode")
         }
         expect(animation.animation(for: .callingOut)?.bubble == TrackerAvatarPixel(x: 18, y: 50), "the druid's bubble should sit left of her antlers")
         expect(animation.animation(for: .callingOut)?.bubbleTail == .right, "the druid's bubble tail should point right, at her")
@@ -781,11 +735,11 @@ struct TrackerAvatarAnimationTests {
 
     /// The paladin's frames at given times, read from his file: the summoning's entrance moves him while its ground circle opens
     /// below the figure, its loop plays forward, and the channelling's finish plays its entrance backwards, from f3 down to f1.
-    private static func thePaladinsBlocksPlayAtTheirTimes() {
+    @Test static func thePaladinsBlocksPlayAtTheirTimes() {
         guard let animation = try? decode(AvatarAnimationFixture.classJSON("paladin")),
               let summoning = animation.animation(for: .summoning), let enter = summoning.enter, let loop = summoning.loop,
               let finish = summoning.finish, let channellingFinish = animation.animation(for: .channelling)?.finish else {
-            fail("the paladin's summoning and channelling should have their blocks")
+            return fail("the paladin's summoning and channelling should have their blocks")
         }
         expect(enter.character.frame(at: 0.35, looping: false) == 4, "a summoning's enter should reach the paladin's f4 at 0.35 s")
         expect(enter.behind?.frame(at: 0.35, looping: false) == 4, "the ground circle should reach frame 4 at 0.35 s of its enter")
@@ -796,11 +750,8 @@ struct TrackerAvatarAnimationTests {
         expect(channellingFinish.character.frame(at: 9, looping: false) == 1, "the channelling's finish should end on the paladin's f1")
     }
 
-    private static func decodesTheClericsFile() {
-        let animation: TrackerAvatarAnimation
-        do { animation = try decode(AvatarAnimationFixture.classJSON("cleric")) } catch {
-            fail("the cleric's file should decode: \(error)")
-        }
+    @Test static func decodesTheClericsFile() throws {
+        let animation = try decode(AvatarAnimationFixture.classJSON("cleric"))
         expect(animation.idle?.blink == true, "the cleric should blink")
         expect(animation.idle?.lidColour == TrackerAvatarColour(rgb: 0xd89364), "the cleric should keep the eyelid colour")
         expect(animation.idle?.stillLidPixels.count == 4, "the cleric's four eye-ink pixels should take four lid pixels")
@@ -816,9 +767,9 @@ struct TrackerAvatarAnimationTests {
         expect(animation.animation(for: .channelling)?.finish != nil, "the cleric's channelling should finish")
     }
 
-    private static func decodesTheRangersFile() {
+    @Test static func decodesTheRangersFile() {
         guard let animation = try? decode(AvatarAnimationFixture.classJSON("ranger")) else {
-            fail("the ranger's file should decode")
+            return fail("the ranger's file should decode")
         }
         expect(animation.idle?.blink == false, "the ranger should never blink")
         expect(animation.idle?.lidColour == TrackerAvatarColour(rgb: 0xf0ac76), "the ranger should keep the eyelid colour")
@@ -832,9 +783,9 @@ struct TrackerAvatarAnimationTests {
         expect(animation.animation(for: .channelling)?.finish != nil, "the ranger's channelling should finish")
     }
 
-    private static func decodesTheSorcerersFile() {
+    @Test static func decodesTheSorcerersFile() {
         guard let animation = try? decode(AvatarAnimationFixture.classJSON("sorcerer")) else {
-            fail("the sorcerer's file should decode")
+            return fail("the sorcerer's file should decode")
         }
         expect(animation.idle?.blink == true, "the sorcerer should blink")
         expect(animation.idle?.lidColour == TrackerAvatarColour(rgb: 0xdcac85), "the sorcerer should keep her eyelid colour")
@@ -869,7 +820,7 @@ struct TrackerAvatarAnimationTests {
         expect(animation.animation(for: .catching)?.strikeFrame == 3, "the sorcerer's catch should strike on f3")
         for pose in TrackerAvatarPose.masterPoses where pose != .idle {
             guard let poseAnimation = animation.animation(for: pose) else {
-                fail("the sorcerer should name \(pose)")
+                return fail("the sorcerer should name \(pose)")
             }
             for block in [poseAnimation.enter, poseAnimation.loop, poseAnimation.finish, poseAnimation.once].compactMap({ $0 }) {
                 for layer in [TrackerAvatarLayer.behind, .front] {
@@ -883,14 +834,14 @@ struct TrackerAvatarAnimationTests {
 
     /// A fidget is its figure's steps, or an object that adds `behind` and `front` tracks of its own. The plain list reads as before, and an
     /// effect track starts and ends with the fidget.
-    private static func aFidgetMayPlayEffectLayersOnItsOwnClock() {
-        var json = AvatarAnimationFixture.classJSON("sorcerer")
+    @Test static func aFidgetMayPlayEffectLayersOnItsOwnClock() throws {
+        var json = try AvatarAnimationFixture.classJSON("sorcerer")
         json["fidgets"] = [
             "plain": [[2, 0.1], [3, 0.2]],
             "spark": ["character": [[4, 0.1], [5, 0.2]], "front": [[1, 0.1], [2, 0.1], [3, 0.1]], "behind": [[1, 0.3]]],
         ] as [String: Any]
         guard let animation = try? decode(json) else {
-            fail("a fidget with its own effect tracks should decode")
+            return fail("a fidget with its own effect tracks should decode")
         }
         let plain = animation.fidgets.first { $0.name == "plain" }
         expect(plain?.frames == [2, 3] && plain?.behind == nil && plain?.front == nil, "the plain list should read as a fidget with no effect")
@@ -900,27 +851,27 @@ struct TrackerAvatarAnimationTests {
         expect(spark?.effect(.front) == spark?.front && spark?.effect(.behind) == spark?.behind && spark?.effect(.character) == nil,
                "an effect is looked up by layer, and the figure is not one")
         guard let fast = try? TrackerAvatarAnimation(data: JSONSerialization.data(withJSONObject: json), speed: 2) else {
-            fail("the fidget should decode at speed 2")
+            return fail("the fidget should decode at speed 2")
         }
         let quick = fast.fidgets.first { $0.name == "spark" }
         expect(abs((quick?.front?.seconds ?? 0) - 0.15) < 1e-9 && abs((quick?.track.seconds ?? 0) - 0.15) < 1e-9,
                "the speed should divide the effect's seconds like the figure's")
     }
 
-    private static func aFidgetEffectMustRunAsLongAsTheFigure() {
+    @Test static func aFidgetEffectMustRunAsLongAsTheFigure() throws {
         let fidgets: [(String, [String: Any])] = [
             ("front", ["character": [[2, 0.1], [3, 0.2]], "front": [[1, 0.1]]]),
             ("behind", ["character": [[2, 0.1], [3, 0.2]], "behind": [[1, 0.1], [2, 0.3]]]),
             ("front", ["character": [[2, 0.1]], "front": []]),
         ]
         for (layer, fidget) in fidgets {
-            var json = AvatarAnimationFixture.classJSON("sorcerer")
+            var json = try AvatarAnimationFixture.classJSON("sorcerer")
             json["fidgets"] = ["spark": fidget] as [String: Any]
             expectThrows(TrackerAvatarAnimationError.invalidTrack("fidget spark \(layer)"), "a \(layer) track that is not as long as the figure's") {
                 _ = try decode(json)
             }
         }
-        var noFigure = AvatarAnimationFixture.classJSON("sorcerer")
+        var noFigure = try AvatarAnimationFixture.classJSON("sorcerer")
         noFigure["fidgets"] = ["spark": ["front": [[1, 0.1]]]] as [String: Any]
         do {
             _ = try decode(noFigure)
@@ -930,9 +881,9 @@ struct TrackerAvatarAnimationTests {
         }
     }
 
-    private static func decodesTheFightersFile() {
+    @Test static func decodesTheFightersFile() {
         guard let animation = try? decode(AvatarAnimationFixture.classJSON("fighter")) else {
-            fail("the fighter's file should decode")
+            return fail("the fighter's file should decode")
         }
         expect(animation.idle?.blink == true, "the fighter should blink")
         expect(animation.idle?.lidColour == TrackerAvatarColour(rgb: 0x7a4a3a), "the fighter should keep his eyelid colour")
@@ -953,20 +904,20 @@ struct TrackerAvatarAnimationTests {
 
     /// An idle may carry `front` and `behind` tracks: each loops on its own clock, and `character_at` says where the figure's canvas sits
     /// on the effects' canvas. A file without the keys reads exactly as before.
-    private static func anIdleMayPlayEffectLayersOnTheirOwnClock() {
+    @Test static func anIdleMayPlayEffectLayersOnTheirOwnClock() throws {
         guard let bare = try? decode(AvatarAnimationFixture.classJSON("wizard")) else {
-            fail("the wizard's file should decode")
+            return fail("the wizard's file should decode")
         }
         expect(bare.idle?.front == nil && bare.idle?.behind == nil, "a file without the keys should have no idle effect")
         expect(bare.idle?.characterAt == TrackerAvatarPixel(x: 0, y: 0), "a file without the key should place the figure at the origin")
-        var json = AvatarAnimationFixture.classJSON("wizard")
+        var json = try AvatarAnimationFixture.classJSON("wizard")
         var idle = json["idle"] as? [String: Any] ?? [:]
         idle["front"] = [[1, 0.3], [2, 0.3], [3, 0.2]]
         idle["behind"] = [[4, 0.5]]
         idle["character_at"] = ["x": 48, "y": 24]
         json["idle"] = idle
         guard let animation = try? decode(json), let front = animation.idle?.front, let behind = animation.idle?.behind else {
-            fail("an idle with effect tracks should decode")
+            return fail("an idle with effect tracks should decode")
         }
         expect(front.steps.map(\.frame) == [1, 2, 3] && abs(front.seconds - 0.8) < 1e-9, "the front effect should read its own steps")
         expect(front.frame(at: 0.65, looping: true) == 3 && front.frame(at: 0.85, looping: true) == 1, "the front effect should loop on its own length")
@@ -977,14 +928,14 @@ struct TrackerAvatarAnimationTests {
         expect(animation.idle?.breathing == bare.idle?.breathing && animation.fidgets == bare.fidgets, "effects should leave breathing and fidgets as they were")
     }
 
-    private static func anIdleEffectRejectsBadTracksAndOrigins() {
+    @Test static func anIdleEffectRejectsBadTracksAndOrigins() throws {
         for (name, edit) in [
             ("an empty front track", { (idle: inout [String: Any]) in idle["front"] = [[Int]]() }),
             ("a step that isn't a frame", { idle in idle["behind"] = [[0, 0.3]] }),
             ("a step with no time", { idle in idle["front"] = [[1, 0]] }),
             ("a negative origin", { idle in idle["front"] = [[1, 0.3]]; idle["character_at"] = ["x": -1, "y": 0] }),
         ] as [(String, (inout [String: Any]) -> Void)] {
-            var json = AvatarAnimationFixture.classJSON("wizard")
+            var json = try AvatarAnimationFixture.classJSON("wizard")
             var idle = json["idle"] as? [String: Any] ?? [:]
             edit(&idle)
             json["idle"] = idle
@@ -992,9 +943,9 @@ struct TrackerAvatarAnimationTests {
         }
     }
 
-    private static func decodesTheNecromancersFile() {
+    @Test static func decodesTheNecromancersFile() {
         guard let animation = try? decode(AvatarAnimationFixture.classJSON("necromancer")) else {
-            fail("the necromancer's file should decode")
+            return fail("the necromancer's file should decode")
         }
         expect(animation.idle?.blink == false, "the necromancer should never blink")
         expect(animation.idle?.lidColour == TrackerAvatarColour(rgb: 0x4b5c67), "the necromancer should keep the eyelid colour")
@@ -1022,37 +973,31 @@ struct TrackerAvatarAnimationTests {
 
     /// The cleric's frames at given times, read from her file: the summoning's ground circle is drawn by the end of its 0.3 s enter,
     /// and the studying's finish plays from f17 to its last frame, f24.
-    private static func theClericsBlocksPlayAtTheirTimes() {
+    @Test static func theClericsBlocksPlayAtTheirTimes() {
         guard let animation = try? decode(AvatarAnimationFixture.classJSON("cleric")),
               let summoning = animation.animation(for: .summoning), let enter = summoning.enter,
               let studyingFinish = animation.animation(for: .studying)?.finish else {
-            fail("the cleric's summoning and studying should have their blocks")
+            return fail("the cleric's summoning and studying should have their blocks")
         }
         expect(enter.behind?.frame(at: 0.25, looping: false) == 3, "the effect should reach its last enter frame, f3, by 0.25 s of the summoning's 0.3 s enter")
         expect(studyingFinish.character.frame(at: 0, looping: false) == 17, "the studying's finish should start on its generated f17")
         expect(studyingFinish.character.frame(at: 9, looping: false) == 24, "the studying's finish should end on its f24")
     }
 
-    private static func aCatalogShowsEachClassWithArtAndNoOthers() {
+    @Test static func aCatalogShowsEachClassWithArtAndNoOthers() {
         guard let bard = try? decode(bardJSON()), let wizard = try? decode(AvatarAnimationFixture.classJSON("wizard")) else {
-            fail("the bard's and the wizard's files should decode")
+            return fail("the bard's and the wizard's files should decode")
         }
         let catalog = TrackerAvatarCatalog(animations: ["bard": bard, "wizard": wizard])
-        expect(catalog.classID(for: AvatarSessionFixture.session(sessionClass: "wizard")) == "wizard", "a wizard master should show the wizard's avatar")
-        expect(catalog.classID(for: AvatarSessionFixture.session(sessionClass: "bard")) == "bard", "a bard master should still show the bard's avatar")
-        expect(catalog.classID(for: AvatarSessionFixture.session(sessionClass: "wizard", parentID: "qm-1")) == nil, "a wizard worker should show no avatar")
-        expect(catalog.classID(for: AvatarSessionFixture.session(sessionClass: "paladin")) == nil, "a class with no art should show no avatar")
+        expect(try catalog.classID(for: AvatarSessionFixture.session(sessionClass: "wizard")) == "wizard", "a wizard master should show the wizard's avatar")
+        expect(try catalog.classID(for: AvatarSessionFixture.session(sessionClass: "bard")) == "bard", "a bard master should still show the bard's avatar")
+        expect(try catalog.classID(for: AvatarSessionFixture.session(sessionClass: "wizard", parentID: "qm-1")) == nil, "a wizard worker should show no avatar")
+        expect(try catalog.classID(for: AvatarSessionFixture.session(sessionClass: "paladin")) == nil, "a class with no art should show no avatar")
     }
 
     /// Sums of the file's decimal seconds carry rounding, so durations compare within a nanosecond.
     private static func near(_ value: TimeInterval, _ expected: TimeInterval) -> Bool {
         abs(value - expected) < 1e-9
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fail(message)
-        }
     }
 
     private static func expectThrows(_ expected: TrackerAvatarAnimationError, _ message: String, _ body: () throws -> Void) {
@@ -1064,10 +1009,5 @@ struct TrackerAvatarAnimationTests {
         } catch {
             fail("\(message) should throw \(expected), got \(error)")
         }
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("TrackerAvatarAnimationTests failed: \(message)\n", stderr)
-        exit(1)
     }
 }

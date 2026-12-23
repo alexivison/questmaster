@@ -1,18 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct PageVisibilityTests {
-    static func run() {
-        observersRunAfterTheFlagChangesAndOnlyOnShow()
-        observationTokensUnsubscribe()
-        switchingPagesSetsBothFlagsBeforeCatchUpRuns()
-        clockGateFollowsAppearanceAndPage()
-        docksReadOnlyWhileTheTerminalPageShows()
-        heldDocksAskNothingAndCatchUpWithTheirCursors()
-        print("PageVisibilityTests: all tests passed")
-    }
-
-    private static func observersRunAfterTheFlagChangesAndOnlyOnShow() {
+    @Test static func observersRunAfterTheFlagChangesAndOnlyOnShow() {
         let page = PageVisibility(isShowing: false)
         var seen: [Bool] = []
         let token = page.onShow { seen.append(page.isShowing) }
@@ -29,7 +20,7 @@ struct PageVisibilityTests {
         _ = token
     }
 
-    private static func observationTokensUnsubscribe() {
+    @Test static func observationTokensUnsubscribe() {
         let page = PageVisibility(isShowing: false)
         var runs = 0
         var token: PageVisibilityObservation? = page.onShow { runs += 1 }
@@ -44,7 +35,7 @@ struct PageVisibilityTests {
         expect(PageVisibility.alwaysShowing.isShowing, "a view outside the shell sees a page that shows")
     }
 
-    private static func switchingPagesSetsBothFlagsBeforeCatchUpRuns() {
+    @Test static func switchingPagesSetsBothFlagsBeforeCatchUpRuns() {
         let pages = ShellPages()
         expect(pages.terminal.isShowing && !pages.dashboard.isShowing, "the terminal page shows first")
         var atCatchUp: [(terminal: Bool, dashboard: Bool)] = []
@@ -54,12 +45,12 @@ struct PageVisibilityTests {
         expect(atCatchUp.isEmpty, "showing the Battle Report catches the terminal page up on nothing")
         pages.show(.dashboard)
         pages.show(.terminal)
-        expect(atCatchUp.count == 1 && atCatchUp[0].terminal && !atCatchUp[0].dashboard,
+        expect(try atCatchUp.count == 1 && atCatchUp.at(0).terminal && !atCatchUp.at(0).dashboard,
                "the Battle Report is already held when the terminal page catches up")
         _ = token
     }
 
-    private static func clockGateFollowsAppearanceAndPage() {
+    @Test static func clockGateFollowsAppearanceAndPage() {
         var gate = ClockSubscriptionGate()
         expect(gate.update(wantsClock: true, onScreen: false, pageShows: true) == nil, "a view not on screen holds no clock")
         expect(gate.update(wantsClock: true, onScreen: true, pageShows: true) == .subscribe, "on screen on a page that shows subscribes")
@@ -71,7 +62,7 @@ struct PageVisibilityTests {
         expect(gate.update(wantsClock: false, onScreen: true, pageShows: true) == nil, "a view with no live time never subscribes")
     }
 
-    private static func docksReadOnlyWhileTheTerminalPageShows() {
+    @Test static func docksReadOnlyWhileTheTerminalPageShows() {
         let pages = ShellPages()
         expect(pages.dockReads(panelOpen: true), "an open panel reads while the terminal page shows")
         expect(!pages.dockReads(panelOpen: false), "a closed panel reads nothing")
@@ -83,7 +74,7 @@ struct PageVisibilityTests {
 
     /// The wiring `AppDelegate` runs: each sync of the Worker Log and the Watcher passes `dockReads`, and the terminal page's
     /// show runs both again. Counts every request the two docks' stores ask for.
-    private static func heldDocksAskNothingAndCatchUpWithTheirCursors() {
+    @Test static func heldDocksAskNothingAndCatchUpWithTheirCursors() throws {
         let pages = ShellPages()
         let log = WorkerChatStore(calendar: Calendar(identifier: .gregorian))
         let watcher = PullRequestStore()
@@ -111,8 +102,8 @@ struct PageVisibilityTests {
         sync()
         expect(feedRequests.count == 1 && pullRequests.count == 1, "the first sync reads each once")
         let cursor = WorkerFeedCursor(offset: 100, fileID: "f1")
-        _ = log.receive(WorkerFeedPayload(entries: [entry(1, "first")], cursors: ["w1": cursor], hasMore: ["w1": false]), for: feedRequests[0])
-        _ = watcher.apply(response: [], for: pullRequests[0])
+        _ = try log.receive(WorkerFeedPayload(entries: [entry(1, "first")], cursors: ["w1": cursor], hasMore: ["w1": false]), for: feedRequests.at(0))
+        _ = try watcher.apply(response: [], for: pullRequests.at(0))
 
         pages.show(.dashboard)
         for step in 1...20 {
@@ -125,12 +116,12 @@ struct PageVisibilityTests {
         pages.show(.terminal)
         expect(feedRequests.count == 2, "showing the terminal page asks the Worker Log once, got \(feedRequests.count)")
         expect(pullRequests.count == 2, "showing the terminal page asks the Watcher once, got \(pullRequests.count)")
-        expect(feedRequests[1].cursors["w1"] == cursor, "the Worker Log reads on from the cursor it kept")
-        expect(pullRequests[1].revision == "\(revision)", "the Watcher asks for the latest revision")
+        expect(try feedRequests.at(1).cursors["w1"] == cursor, "the Worker Log reads on from the cursor it kept")
+        expect(try pullRequests.at(1).revision == "\(revision)", "the Watcher asks for the latest revision")
         sync()
         expect(feedRequests.count == 2 && pullRequests.count == 2, "a sync while those reads are out asks for nothing more")
 
-        _ = log.receive(WorkerFeedPayload(entries: [entry(2, "held entry")], cursors: ["w1": WorkerFeedCursor(offset: 200, fileID: "f1")], hasMore: ["w1": false]), for: feedRequests[1])
+        _ = try log.receive(WorkerFeedPayload(entries: [entry(2, "held entry")], cursors: ["w1": WorkerFeedCursor(offset: 200, fileID: "f1")], hasMore: ["w1": false]), for: feedRequests.at(1))
         expect(log.lines.count == 2, "the entry that came while held is in the log, with the one before it, got \(log.lines.count)")
         token.cancel()
     }
@@ -140,9 +131,5 @@ struct PageVisibilityTests {
             timestamp: ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: 1_800_000_000 + seconds)),
             workerID: "w1", workerTitle: "Worker", kind: "say", text: text
         )
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        precondition(condition(), message)
     }
 }

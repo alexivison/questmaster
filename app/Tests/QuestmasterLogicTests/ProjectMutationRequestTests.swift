@@ -1,22 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct ProjectMutationRequestTests {
-    static func run() {
-        projectAddEncodesPathNameAndColor()
-        projectAddOmitsBlankNameAndColor()
-        projectAddRequiresPath()
-        projectUpdateOmitsUnchangedFields()
-        projectUpdateSendsEmptyStringToClear()
-        projectUpdateRequiresProjectID()
-        projectReorderEncodesIDsAsAnArray()
-        projectReorderRequiresIDs()
-        projectDeleteEncodesTheProjectID()
-        projectDeleteRequiresProjectID()
-        print("ProjectMutationRequestTests: all tests passed")
-    }
-
-    private static func projectDeleteEncodesTheProjectID() {
+    @Test static func projectDeleteEncodesTheProjectID() {
         do {
             let request = try ServeMutationRequests.projectDelete(projectID: " /tmp/example-app/.git ")
             let object = request.jsonObject(id: "project-delete") as NSDictionary
@@ -29,7 +16,7 @@ struct ProjectMutationRequestTests {
         }
     }
 
-    private static func projectDeleteRequiresProjectID() {
+    @Test static func projectDeleteRequiresProjectID() {
         do {
             _ = try ServeMutationRequests.projectDelete(projectID: "   ")
             fail("a blank project ID should not build a project delete request")
@@ -38,7 +25,7 @@ struct ProjectMutationRequestTests {
         }
     }
 
-    private static func projectAddEncodesPathNameAndColor() {
+    @Test static func projectAddEncodesPathNameAndColor() {
         do {
             let request = try ServeMutationRequests.projectAdd(path: " ~/Code/alpha ", name: " Alpha ", color: " Violet ")
             let object = request.jsonObject(id: "project-add") as NSDictionary
@@ -53,7 +40,7 @@ struct ProjectMutationRequestTests {
         }
     }
 
-    private static func projectAddOmitsBlankNameAndColor() {
+    @Test static func projectAddOmitsBlankNameAndColor() {
         do {
             let request = try ServeMutationRequests.projectAdd(path: "/tmp/alpha", name: "   ", color: nil)
             let data = request.jsonObject(id: "project-add-bare")["data"] as? NSDictionary
@@ -65,7 +52,7 @@ struct ProjectMutationRequestTests {
         }
     }
 
-    private static func projectAddRequiresPath() {
+    @Test static func projectAddRequiresPath() {
         do {
             _ = try ServeMutationRequests.projectAdd(path: "  ")
             fail("a blank project add path should throw")
@@ -76,7 +63,7 @@ struct ProjectMutationRequestTests {
         }
     }
 
-    private static func projectUpdateOmitsUnchangedFields() {
+    @Test static func projectUpdateOmitsUnchangedFields() {
         do {
             let request = try ServeMutationRequests.projectUpdate(projectID: " repo-a ")
             let object = request.jsonObject(id: "project-update-none") as NSDictionary
@@ -90,7 +77,7 @@ struct ProjectMutationRequestTests {
         }
     }
 
-    private static func projectUpdateSendsEmptyStringToClear() {
+    @Test static func projectUpdateSendsEmptyStringToClear() {
         do {
             let renamed = try ServeMutationRequests.projectUpdate(projectID: "repo-a", name: " Renamed ", color: "")
             let renamedData = renamed.jsonObject(id: "project-rename")["data"] as? NSDictionary
@@ -111,7 +98,7 @@ struct ProjectMutationRequestTests {
         }
     }
 
-    private static func projectUpdateRequiresProjectID() {
+    @Test static func projectUpdateRequiresProjectID() {
         do {
             _ = try ServeMutationRequests.projectUpdate(projectID: " ", name: "Renamed")
             fail("a blank project update id should throw")
@@ -122,7 +109,7 @@ struct ProjectMutationRequestTests {
         }
     }
 
-    private static func projectReorderEncodesIDsAsAnArray() {
+    @Test static func projectReorderEncodesIDsAsAnArray() {
         do {
             let request = try ServeMutationRequests.projectReorder(projectIDs: [" repo-b ", "repo-a"])
             let object = request.jsonObject(id: "project-reorder") as NSDictionary
@@ -143,7 +130,7 @@ struct ProjectMutationRequestTests {
         }
     }
 
-    private static func projectReorderRequiresIDs() {
+    @Test static func projectReorderRequiresIDs() {
         do {
             _ = try ServeMutationRequests.projectReorder(projectIDs: [])
             fail("an empty project reorder should throw")
@@ -161,16 +148,5 @@ struct ProjectMutationRequestTests {
         } catch {
             fail("blank project id in reorder threw wrong error \(error)")
         }
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fail(message)
-        }
-    }
-
-    private static func fail(_ message: String) -> Never {
-        fputs("ProjectMutationRequestTests failed: \(message)\n", stderr)
-        Foundation.exit(1)
     }
 }

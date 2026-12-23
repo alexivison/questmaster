@@ -1,20 +1,10 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 /// What a Dashboard rebuild keeps and when it runs: the worker lines and the stripped messages are kept until their inputs change,
 /// replies that change nothing cost nothing, and replies landing in one run-loop turn share one rebuild.
 struct DashboardRebuildTests {
-    static func run() {
-        linesAreRebuiltOnlyWhenTheirInputsChange()
-        aDayChangeRebuildsTheLines()
-        strippedMessagesAreKeptByTheirSourceText()
-        aReplyThatChangedNothingRebuildsNothing()
-        repliesInOneTurnShareOneRebuild()
-        aFilterChangeStillUpdatesTheRows()
-        recordsOnlyStoresKeepRecordsButBuildNoHistory()
-        everyWorkerReadsItsNewestLinesAndPullRequestsRebuildNone()
-    }
-
     /// One store over `masters` masters with two workers each, with every feed and pull-request read it handed out kept, and its rebuild
     /// turns held in `scheduled` until a test runs them.
     private final class Rig {
@@ -44,16 +34,16 @@ struct DashboardRebuildTests {
             requests.pullRequests += next.pullRequests
         }
 
-        func feedRequest(_ master: String) -> WorkerFeedRequest {
-            requests.feeds.last { $0.masterID == master }!
+        func feedRequest(_ master: String) throws -> WorkerFeedRequest {
+            try #require(requests.feeds.last { $0.masterID == master })
         }
 
-        func pullRequest(_ master: String) -> PullRequestsRequest {
-            requests.pullRequests.last { $0.sessionID == master }!
+        func pullRequest(_ master: String) throws -> PullRequestsRequest {
+            try #require(requests.pullRequests.last { $0.sessionID == master })
         }
 
-        func receive(_ entries: [WorkerFeedEntry], master: String) {
-            _ = store.receive(WorkerFeedPayload(entries: entries), for: feedRequest(master))
+        func receive(_ entries: [WorkerFeedEntry], master: String) throws {
+            _ = try store.receive(WorkerFeedPayload(entries: entries), for: feedRequest(master))
         }
 
         func runScheduled() {
@@ -63,7 +53,7 @@ struct DashboardRebuildTests {
         }
     }
 
-    private static func linesAreRebuiltOnlyWhenTheirInputsChange() {
+    @Test static func linesAreRebuiltOnlyWhenTheirInputsChange() throws {
         let rig = Rig(masters: ["m1", "m2"])
         let store = rig.store!
         let opened = store.lineBuildCount
@@ -72,11 +62,11 @@ struct DashboardRebuildTests {
         rig.sync()
         expect(store.lineBuildCount == opened, "a runtime update that changes nothing builds no lines, got \(store.lineBuildCount - opened)")
 
-        rig.receive([entry(0, "m1-w0", "say", "hello")], master: "m1")
+        try rig.receive([entry(0, "m1-w0", "say", "hello")], master: "m1")
         rig.runScheduled()
         expect(store.lineBuildCount == opened + 2, "entries for one master rebuild its two workers' lines and no other's, got \(store.lineBuildCount - opened)")
-        expect(store.page.groups[0].workers[0].lines.map { $0.segments.map(\.text).joined() } == ["hello"], "and the row shows the new line")
-        expect(store.page.groups[1].workers.allSatisfy { $0.lines.isEmpty }, "the other master's workers have none")
+        expect(try store.page.groups.at(0).workers.at(0).lines.map { $0.segments.map(\.text).joined() } == ["hello"], "and the row shows the new line")
+        expect(try store.page.groups.at(1).workers.allSatisfy { $0.lines.isEmpty }, "the other master's workers have none")
 
         let afterEntry = store.lineBuildCount
         rig.sessions[1].title = "renamed"
@@ -84,11 +74,11 @@ struct DashboardRebuildTests {
         expect(store.lineBuildCount == afterEntry + 2, "a worker's new name rebuilds its master's lines, got \(store.lineBuildCount - afterEntry)")
 
         let afterName = store.lineBuildCount
-        store.toggleAction(at: WorkerLogAction.allCases.firstIndex(of: .message)!)
+        try store.toggleAction(at: #require(WorkerLogAction.allCases.firstIndex(of: .message)))
         expect(store.lineBuildCount == afterName + 4, "the Action filter changing rebuilds every worker's lines, got \(store.lineBuildCount - afterName)")
-        expect(store.page.groups[0].workers[0].lines.count == 1, "the ticked action still shows its line")
-        store.toggleAction(at: WorkerLogAction.allCases.firstIndex(of: .message)!)
-        expect(store.page.groups[0].workers[0].lines.count == 1, "and unticking it shows it again")
+        expect(try store.page.groups.at(0).workers.at(0).lines.count == 1, "the ticked action still shows its line")
+        try store.toggleAction(at: #require(WorkerLogAction.allCases.firstIndex(of: .message)))
+        expect(try store.page.groups.at(0).workers.at(0).lines.count == 1, "and unticking it shows it again")
 
         let beforeGone = store.lineBuildCount
         rig.sessions = rig.sessions.filter { $0.id != "m2" && $0.parentID != "m2" }
@@ -100,26 +90,26 @@ struct DashboardRebuildTests {
 
     /// A worker reads its four newest entries whatever pull requests it owns (the row draws lines, not logs), so a pull request change builds no lines;
     /// a worker reads them whatever its status (a done one has its full row too).
-    private static func everyWorkerReadsItsNewestLinesAndPullRequestsRebuildNone() {
+    @Test static func everyWorkerReadsItsNewestLinesAndPullRequestsRebuildNone() throws {
         let rig = Rig(masters: ["m1"])
         let store = rig.store!
-        rig.receive((0..<30).map { entry(TimeInterval($0), "m1-w0", "say", "line \($0)") } + (0..<30).map { entry(TimeInterval($0), "m1-w1", "say", "other \($0)") }, master: "m1")
+        try rig.receive((0..<30).map { entry(TimeInterval($0), "m1-w0", "say", "line \($0)") } + (0..<30).map { entry(TimeInterval($0), "m1-w1", "say", "other \($0)") }, master: "m1")
         rig.runScheduled()
-        expect(store.page.groups[0].workers.map(\.lines.count) == [4, 4], "a working worker reads four entries, got \(store.page.groups[0].workers.map(\.lines.count))")
+        expect(try store.page.groups.at(0).workers.map(\.lines.count) == [4, 4], try "a working worker reads four entries, got \(store.page.groups.at(0).workers.map(\.lines.count))")
         let built = store.lineBuildCount
-        _ = store.apply((1...5).map { row($0, watcher: "m1-w0") }, for: rig.pullRequest("m1"))
+        _ = try store.apply((1...5).map { try row($0, watcher: "m1-w0") }, for: rig.pullRequest("m1"))
         rig.runScheduled()
-        expect(store.page.groups[0].workers.map(\.lines.count) == [4, 4], "five pull requests change no log's size")
+        expect(try store.page.groups.at(0).workers.map(\.lines.count) == [4, 4], "five pull requests change no log's size")
         expect(store.lineBuildCount == built, "and rebuild no lines, got \(store.lineBuildCount - built)")
-        expect(store.page.groups[0].pullRequestColumn.lines.count == 5, "they show as five lines of the group's column")
+        expect(try store.page.groups.at(0).pullRequestColumn.lines.count == 5, "they show as five lines of the group's column")
         rig.sessions[2].state = "done"
         rig.sync()
         rig.runScheduled()
-        expect(store.page.groups[0].workers.map(\.lines.count) == [4, 4], "a worker that is done keeps its row and its lines, got \(store.page.groups[0].workers.map(\.lines.count))")
-        expect(store.page.groups[0].rows.map(\.id) == ["m1", "m1-w0", "m1-w1"], "and its place in the group")
+        expect(try store.page.groups.at(0).workers.map(\.lines.count) == [4, 4], try "a worker that is done keeps its row and its lines, got \(store.page.groups.at(0).workers.map(\.lines.count))")
+        expect(try store.page.groups.at(0).rows.map(\.id) == ["m1", "m1-w0", "m1-w1"], "and its place in the group")
     }
 
-    private static func aDayChangeRebuildsTheLines() {
+    @Test static func aDayChangeRebuildsTheLines() {
         let rig = Rig(masters: ["m"])
         let builds = rig.store.lineBuildCount
         rig.clock = rig.clock.addingTimeInterval(3_600)
@@ -130,64 +120,64 @@ struct DashboardRebuildTests {
         expect(rig.store.lineBuildCount == builds + 2, "a new calendar day builds them again, got \(rig.store.lineBuildCount - builds)")
     }
 
-    private static func strippedMessagesAreKeptByTheirSourceText() {
+    @Test static func strippedMessagesAreKeptByTheirSourceText() {
         let rig = Rig(masters: ["m1", "m2"])
         let store = rig.store!
         expect(store.stripCount == 2, "each master's message is stripped once, got \(store.stripCount)")
-        expect(store.page.groups[0].master.message == "m1 is busy", "and shows as plain text, got \(store.page.groups[0].master.message)")
+        expect(try store.page.groups.at(0).master.message == "m1 is busy", try "and shows as plain text, got \(store.page.groups.at(0).master.message)")
         rig.sync()
         rig.sync()
         expect(store.stripCount == 2, "the same text is not stripped again, got \(store.stripCount)")
         rig.sessions[0].narration = "**m1** is *done*"
         rig.sync()
-        expect(store.stripCount == 3 && store.page.groups[0].master.message == "m1 is done", "a new text is, and only that master's, got \(store.stripCount)")
+        expect(try store.stripCount == 3 && store.page.groups.at(0).master.message == "m1 is done", "a new text is, and only that master's, got \(store.stripCount)")
     }
 
-    private static func aReplyThatChangedNothingRebuildsNothing() {
+    @Test static func aReplyThatChangedNothingRebuildsNothing() throws {
         let rig = Rig(masters: ["m"])
         let store = rig.store!
         let rebuilds = store.rebuildCount
-        _ = store.receive(WorkerFeedPayload(), for: rig.feedRequest("m"))
-        _ = store.apply([], for: rig.pullRequest("m"))
+        _ = try store.receive(WorkerFeedPayload(), for: rig.feedRequest("m"))
+        _ = try store.apply([], for: rig.pullRequest("m"))
         expect(rig.scheduled.isEmpty, "empty replies ask for no rebuild")
         store.flushPendingRebuild()
         expect(store.rebuildCount == rebuilds, "so none runs, got \(store.rebuildCount - rebuilds)")
 
-        rig.receive([entry(0, "m-w0", "say", "")], master: "m")
+        try rig.receive([entry(0, "m-w0", "say", "")], master: "m")
         expect(rig.scheduled.isEmpty, "entries the feed cannot read change nothing either")
 
-        let rows = [row(1, watcher: "m")]
+        let rows = try [row(1, watcher: "m")]
         rig.sessions[0].pullRequestsRev = "r2"
         rig.sync()
-        _ = store.apply(rows, for: rig.pullRequest("m"))
+        _ = try store.apply(rows, for: rig.pullRequest("m"))
         expect(rig.scheduled.count == 1, "new pull-request rows ask for a rebuild")
         rig.runScheduled()
-        expect(store.page.groups[0].master.pullRequests.count == 1, "and the page shows them")
+        expect(try store.page.groups.at(0).master.pullRequests.count == 1, "and the page shows them")
 
         rig.sessions[0].pullRequestsRev = "r3"
         rig.sync()
         let rebuilt = store.rebuildCount
-        _ = store.apply(rows, for: rig.pullRequest("m"))
+        _ = try store.apply(rows, for: rig.pullRequest("m"))
         expect(rig.scheduled.isEmpty && store.rebuildCount == rebuilt, "equal pull-request rows ask for none, and nothing runs")
     }
 
-    private static func repliesInOneTurnShareOneRebuild() {
+    @Test static func repliesInOneTurnShareOneRebuild() throws {
         let rig = Rig(masters: ["m1", "m2"])
         let store = rig.store!
         let rebuilds = store.rebuildCount
-        rig.receive([entry(0, "m1-w0", "say", "one")], master: "m1")
-        rig.receive([entry(1, "m2-w0", "say", "two")], master: "m2")
-        _ = store.apply([row(1, watcher: "m1")], for: rig.pullRequest("m1"))
+        try rig.receive([entry(0, "m1-w0", "say", "one")], master: "m1")
+        try rig.receive([entry(1, "m2-w0", "say", "two")], master: "m2")
+        _ = try store.apply([row(1, watcher: "m1")], for: rig.pullRequest("m1"))
         expect(rig.scheduled.count == 1, "several replies schedule one turn, got \(rig.scheduled.count)")
         expect(store.rebuildCount == rebuilds, "and nothing ran inside them")
         rig.runScheduled()
         expect(store.rebuildCount == rebuilds + 1, "one rebuild ran, got \(store.rebuildCount - rebuilds)")
         expect(
-            store.page.groups[0].workers[0].lines.count == 1 && store.page.groups[1].workers[0].lines.count == 1
-                && store.page.groups[0].master.pullRequests.count == 1,
+            try store.page.groups.at(0).workers.at(0).lines.count == 1 && store.page.groups.at(1).workers.at(0).lines.count == 1
+                && store.page.groups.at(0).master.pullRequests.count == 1,
             "with all three replies in it"
         )
-        rig.receive([entry(2, "m1-w0", "say", "three")], master: "m1")
+        try rig.receive([entry(2, "m1-w0", "say", "three")], master: "m1")
         expect(rig.scheduled.count == 1, "a later reply schedules the next turn")
 
         // A sync that rebuilds first covers what a reply marked.
@@ -199,30 +189,30 @@ struct DashboardRebuildTests {
 
         // A hidden page marks nothing.
         rig.sync(visible: false)
-        rig.receive([entry(3, "m1-w0", "say", "four")], master: "m1")
+        try rig.receive([entry(3, "m1-w0", "say", "four")], master: "m1")
         expect(rig.scheduled.isEmpty, "a hidden page is not rebuilt for a reply")
     }
 
-    private static func aFilterChangeStillUpdatesTheRows() {
+    @Test static func aFilterChangeStillUpdatesTheRows() throws {
         let rig = Rig(masters: ["m"])
         let store = rig.store!
-        rig.receive([entry(0, "m-w0", "say", "hello"), entry(1, "m-w0", "thinking", "pondering"), entry(2, "m-w0", "action", "Bash")], master: "m")
+        try rig.receive([entry(0, "m-w0", "say", "hello"), entry(1, "m-w0", "thinking", "pondering"), entry(2, "m-w0", "action", "Bash")], master: "m")
         rig.runScheduled()
-        func texts() -> [String] { store.page.groups[0].workers[0].lines.map { $0.segments.map(\.text).joined() } }
-        expect(texts().count == 3, "nothing ticked shows all three, got \(texts())")
-        store.toggleAction(at: WorkerLogAction.allCases.firstIndex(of: .thinking)!)
-        expect(texts() == ["pondering"], "Thinking ticked narrows the rows at once, got \(texts())")
-        store.toggleAction(at: WorkerLogAction.allCases.firstIndex(of: .thinking)!)
-        expect(texts().count == 3, "clearing the ticks widens them again, got \(texts())")
+        func texts() throws -> [String] { try store.page.groups.at(0).workers.at(0).lines.map { $0.segments.map(\.text).joined() } }
+        expect(try texts().count == 3, try "nothing ticked shows all three, got \(texts())")
+        try store.toggleAction(at: #require(WorkerLogAction.allCases.firstIndex(of: .thinking)))
+        expect(try texts() == ["pondering"], try "Thinking ticked narrows the rows at once, got \(texts())")
+        try store.toggleAction(at: #require(WorkerLogAction.allCases.firstIndex(of: .thinking)))
+        expect(try texts().count == 3, try "clearing the ticks widens them again, got \(texts())")
     }
 
-    private static func recordsOnlyStoresKeepRecordsButBuildNoHistory() {
+    @Test static func recordsOnlyStoresKeepRecordsButBuildNoHistory() throws {
         let full = WorkerChatStore(calendar: tokyo)
         let light = WorkerChatStore(calendar: tokyo, recordsOnly: true)
         let sessions = [session("m", role: "master"), session("w", role: "worker", parent: "m")]
         let entries = (0..<30).map { entry(TimeInterval($0), "w", "say", "line \($0)") }
-        let fullRequest = full.sync(selectedSessionID: "m", sessions: sessions, isVisible: true)!
-        let lightRequest = light.sync(selectedSessionID: "m", sessions: sessions, isVisible: true)!
+        let fullRequest = try #require(full.sync(selectedSessionID: "m", sessions: sessions, isVisible: true))
+        let lightRequest = try #require(light.sync(selectedSessionID: "m", sessions: sessions, isVisible: true))
         _ = full.receive(WorkerFeedPayload(entries: entries), for: fullRequest)
         let before = light.recordsRevision
         _ = light.receive(WorkerFeedPayload(entries: entries), for: lightRequest)
@@ -262,7 +252,7 @@ struct DashboardRebuildTests {
         return WorkerFeedEntry(timestamp: formatter.string(from: base.addingTimeInterval(seconds)), workerID: worker, workerTitle: worker, kind: kind, text: text)
     }
 
-    private static func row(_ number: Int, watcher: String) -> PullRequestRow {
+    private static func row(_ number: Int, watcher: String) throws -> PullRequestRow {
         let object: [String: Any] = [
             "key": "github.com/owner/repo#\(number)", "host": "github.com", "owner": "owner", "repo": "repo", "number": number,
             "watchers": [["session_id": watcher, "added_at": "2026-12-01T10:00:00Z"]],
@@ -271,13 +261,6 @@ struct DashboardRebuildTests {
                 "updated_at": "2026-12-01T00:00:00Z", "review": "none", "ci": "none",
             ] as [String: Any],
         ]
-        return try! JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("DashboardRebuildTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
+        return try JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
     }
 }

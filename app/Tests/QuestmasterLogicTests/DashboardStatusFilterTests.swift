@@ -1,27 +1,13 @@
 import Foundation
 import Observation
 import QuestmasterCore
+import Testing
 
 /// The Battle Report's Status section and filter: the four buckets, the counts, the group rule, the chips, the keys, and the Attention rows the
 /// extra statuses add.
+/// On the main actor: a `DashboardStore` rebuilds on the main queue, and a test holds that queue until it is done.
+@MainActor
 struct DashboardStatusFilterTests {
-    static func run() {
-        theFourBucketsFoldTheTrackersStatuses()
-        compactingCountsAsWorkingAndStoppedHasNoBucket()
-        theSidebarListsOnlyTheStatusesThatHaveASession()
-        aStatusThatLosesItsSessionsDropsOutOfTheFilter()
-        countsAreSessionsAndFollowTheProjectFilterOnly()
-        aGroupStaysForItsMasterOrAnyWorkerAndShowsOnlyMatchingWorkers()
-        theStatusFilterCombinesWithTheProjectFilter()
-        chipsShowOnlyForFiltersThatAreSet()
-        spaceOnAStatusRowTogglesAndReturnDoesNothing()
-        clicksToggleAStatusAndEscClearsBothFilters()
-        chipClearsEmptyOneFilterEach()
-        aHiddenSidebarClearsTheStatusFilterToo()
-        attentionListsNeedsInputAndErrorMasters()
-        print("DashboardStatusFilterTests: all tests passed")
-    }
-
     private static let t0 = Date(timeIntervalSince1970: 1_800_000_000)
 
     private static func session(_ id: String, project: String = "a", role: String = "master", state: String, parent: String = "", lifecycle: String = "active", lastKind: String = "") -> TrackerSession {
@@ -34,7 +20,7 @@ struct DashboardStatusFilterTests {
         return session
     }
 
-    private static func project(_ id: String, color: String = "green") -> TrackerProject {
+    nonisolated private static func project(_ id: String, color: String = "green") -> TrackerProject {
         TrackerProject(id: id, name: id.uppercased(), path: "/p/\(id)", color: color)
     }
 
@@ -56,7 +42,7 @@ struct DashboardStatusFilterTests {
         return store
     }
 
-    private static func theFourBucketsFoldTheTrackersStatuses() {
+    @Test static func theFourBucketsFoldTheTrackersStatuses() {
         let cases: [(TrackerStatusKind, DashboardStatusBucket?)] = [
             (.blocked, .blocked), (.needsInput, .blocked), (.error, .blocked), (.working, .working), (.done, .done), (.idle, .idle), (.stopped, nil),
         ]
@@ -66,7 +52,7 @@ struct DashboardStatusFilterTests {
         expect(DashboardStatusBucket.allCases.map(\.label) == ["Blocked", "Working", "Done", "Idle"], "the rows are Blocked, Working, Done, Idle")
     }
 
-    private static func compactingCountsAsWorkingAndStoppedHasNoBucket() {
+    @Test static func compactingCountsAsWorkingAndStoppedHasNoBucket() {
         var compacting = session("c", state: "working")
         compacting.compacting = TrackerCompacting(since: t0, trigger: "auto")
         expect(DashboardStatusBucket.bucket(of: compacting) == .working, "a compacting session is Working")
@@ -74,7 +60,7 @@ struct DashboardStatusFilterTests {
         expect(DashboardStatusBucket.bucket(of: session("i", state: "unknown")) == .idle, "an unknown state is Idle, as the tracker classifies it")
     }
 
-    private static func theSidebarListsOnlyTheStatusesThatHaveASession() {
+    @Test static func theSidebarListsOnlyTheStatusesThatHaveASession() {
         let empty = DashboardSidebar.make(projects: [], sessions: [], needsYou: [])
         expect(empty.statuses.isEmpty && !empty.showsStatuses, "with no session in any status the section is left out")
         expect(DashboardStatusRow.rows(counts: [.idle: 2, .blocked: 0, .done: 1]).map(\.bucket) == [.done, .idle], "rows follow the fixed order and leave out a status at count 0")
@@ -87,7 +73,7 @@ struct DashboardStatusFilterTests {
         Dictionary(uniqueKeysWithValues: store.sidebar.statuses.map { ($0.bucket, $0.count) })
     }
 
-    private static func countsAreSessionsAndFollowTheProjectFilterOnly() {
+    @Test static func countsAreSessionsAndFollowTheProjectFilterOnly() {
         let store = store()
         expect(counts(store) == [.blocked: 3, .working: 1, .done: 2, .idle: 1], "masters and workers are counted, Needs input and Error in Blocked, got \(counts(store))")
         store.toggleProjectFilter("b")
@@ -96,7 +82,7 @@ struct DashboardStatusFilterTests {
         expect(counts(store) == [.blocked: 2, .done: 1], "the status filter does not narrow its own counts, got \(counts(store))")
     }
 
-    private static func aStatusThatLosesItsSessionsDropsOutOfTheFilter() {
+    @Test static func aStatusThatLosesItsSessionsDropsOutOfTheFilter() {
         let store = store()
         store.toggleProjectFilter("b")
         store.toggleStatusFilter(.idle)
@@ -109,11 +95,11 @@ struct DashboardStatusFilterTests {
         expect(store.page.rowIDs == ["m2", "w4", "m3"], "and the emptied filter shows every status, got \(store.page.rowIDs)")
     }
 
-    private static func aGroupStaysForItsMasterOrAnyWorkerAndShowsOnlyMatchingWorkers() {
+    @Test static func aGroupStaysForItsMasterOrAnyWorkerAndShowsOnlyMatchingWorkers() {
         let store = store()
         store.toggleStatusFilter(.done)
         expect(store.page.rowIDs == ["m1", "w1", "m2"], "m1 stays for its done worker w1 (master as header, w2 and w3 hidden), m2 for itself; got \(store.page.rowIDs)")
-        expect(store.page.groups[0].workers.map(\.id) == ["w1"] && store.page.entries.first?.workerCount == 1, "a shown group lists the matching workers only")
+        expect(try store.page.groups.at(0).workers.map(\.id) == ["w1"] && store.page.entries.first?.workerCount == 1, "a shown group lists the matching workers only")
         store.toggleStatusFilter(.idle)
         expect(store.page.rowIDs == ["m1", "w1", "w3", "m2"], "statuses are a multi-toggle, got \(store.page.rowIDs)")
         store.clearStatusFilter()
@@ -124,7 +110,7 @@ struct DashboardStatusFilterTests {
         expect(store.page.rowIDs == ["m1"], "a group with only its master matching shows the master alone, got \(store.page.rowIDs)")
     }
 
-    private static func theStatusFilterCombinesWithTheProjectFilter() {
+    @Test static func theStatusFilterCombinesWithTheProjectFilter() {
         let store = store()
         store.toggleStatusFilter(.blocked)
         store.toggleProjectFilter("a")
@@ -133,22 +119,22 @@ struct DashboardStatusFilterTests {
         expect(store.page.rowIDs == ["m1", "w2", "m2", "w4", "m3"], "dropping the project filter leaves the status one, got \(store.page.rowIDs)")
     }
 
-    private static func chipsShowOnlyForFiltersThatAreSet() {
+    @Test static func chipsShowOnlyForFiltersThatAreSet() {
         let store = store(projects: [project("a", color: "orange"), project("b", color: "green")])
         expect(store.filterChips.isEmpty, "no filter, no chip")
         store.toggleStatusFilter(.idle)
         store.toggleStatusFilter(.blocked)
-        expect(store.filterChips.map(\.label) == ["Status:"] && store.filterChips[0].values.map(\.text) == ["Blocked", "Idle"], "a status chip names the statuses in the Status section's order, got \(store.filterChips)")
-        expect(store.filterChips[0].values.map(\.tint) == [.status(.blocked), .status(.idle)], "each value takes its status's colour")
+        expect(try store.filterChips.map(\.label) == ["Status:"] && store.filterChips.at(0).values.map(\.text) == ["Blocked", "Idle"], "a status chip names the statuses in the Status section's order, got \(store.filterChips)")
+        expect(try store.filterChips.at(0).values.map(\.tint) == [.status(.blocked), .status(.idle)], "each value takes its status's colour")
         store.toggleProjectFilter("b")
         store.toggleProjectFilter("a")
         expect(store.filterChips.map(\.label) == ["Project:", "Status:"], "Project leads")
-        expect(store.filterChips[0].values == [
+        expect(try store.filterChips.at(0).values == [
             DashboardFilterChip.Value(text: "A", tint: .display("orange")), DashboardFilterChip.Value(text: "B", tint: .display("green")),
-        ], "projects in the sidebar's order, each in its colour, got \(store.filterChips[0].values)")
+        ], try "projects in the sidebar's order, each in its colour, got \(store.filterChips.at(0).values)")
     }
 
-    private static func spaceOnAStatusRowTogglesAndReturnDoesNothing() {
+    @Test static func spaceOnAStatusRowTogglesAndReturnDoesNothing() {
         let store = store()
         store.navigator.open(attachedSessionID: nil)
         store.navigator.focus(.sidebar)
@@ -166,7 +152,7 @@ struct DashboardStatusFilterTests {
         expect(store.handle(key(" ")) == .none && store.statusFilter == [.working], "Space elsewhere in the sidebar leaves the status filter alone")
     }
 
-    private static func clicksToggleAStatusAndEscClearsBothFilters() {
+    @Test static func clicksToggleAStatusAndEscClearsBothFilters() {
         let store = store()
         expect(store.clickSidebar(.status(.done), count: 1) == .none && store.statusFilter == [.done], "a click ticks a status")
         expect(store.navigator.area == .sidebar && store.navigator.sidebarCursor == .status(.done), "and puts the keys and the cursor on it")
@@ -180,7 +166,7 @@ struct DashboardStatusFilterTests {
         expect(store.handle(key(nil, keyCode: 53)) == .none && store.statusFilter.isEmpty, "a status filter alone is cleared by Esc as well")
     }
 
-    private static func chipClearsEmptyOneFilterEach() {
+    @Test static func chipClearsEmptyOneFilterEach() {
         let store = store()
         store.toggleProjectFilter("a")
         store.toggleStatusFilter(.blocked)
@@ -190,7 +176,7 @@ struct DashboardStatusFilterTests {
         expect(store.filterChips.isEmpty && store.page.rowIDs.count == 7, "the project chip's x clears the project filter, and only the funnel is left")
     }
 
-    private static func aHiddenSidebarClearsTheStatusFilterToo() {
+    @Test static func aHiddenSidebarClearsTheStatusFilterToo() {
         let store = store()
         store.toggleStatusFilter(.done)
         store.setSidebarShown(false)
@@ -199,7 +185,7 @@ struct DashboardStatusFilterTests {
         expect(store.statusFilter.isEmpty, "and picks nothing")
     }
 
-    private static func attentionListsNeedsInputAndErrorMasters() {
+    @Test static func attentionListsNeedsInputAndErrorMasters() {
         let sessions = [
             session("low", state: "working"), session("err", state: "error"), session("in", state: "needs-input"), session("blk", state: "blocked"),
             session("w", role: "worker", state: "error", parent: "err"),
@@ -211,12 +197,5 @@ struct DashboardStatusFilterTests {
         expect(items.map(\.kind) == [.blocked, .needsInput, .error, .lowHealth], "each with its own kind")
         let sidebar = DashboardSidebar.make(projects: [], sessions: withHealth, needsYou: items)
         expect(sidebar.attention.map(\.tag) == ["Blocked", "Needs Input", "Error", "Low Health"], "labelled as the existing rows are, got \(sidebar.attention.map(\.tag))")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("DashboardStatusFilterTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
-        }
     }
 }

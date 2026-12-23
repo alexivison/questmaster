@@ -1,8 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct TrackerPullRequestBadgeTests {
-    static func run() {
+    @Test static func chipsFollowTheMastersPullRequestCounts() {
         var session = TrackerSession(id: "preview-master", title: "Example", repoName: "Example", role: "master")
         expect(TrackerPullRequestBadge.make(for: session).isEmpty, "a master without watched PRs has no chips")
         session.pullRequestCounts = PullRequestCounts(merged: 2)
@@ -29,14 +30,6 @@ struct TrackerPullRequestBadgeTests {
         for role in ["worker", "shell", "tmux", "orphan"] {
             session.role = role
             expect(TrackerPullRequestBadge.make(for: session).isEmpty, "\(role) rows never show chips")
-        }
-        print("TrackerPullRequestBadgeTests: all tests passed")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fputs("TrackerPullRequestBadgeTests failed: \(message)\n", stderr)
-            Foundation.exit(1)
         }
     }
 }

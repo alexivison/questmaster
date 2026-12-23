@@ -1,32 +1,9 @@
 import Foundation
 import QuestmasterCore
+import Testing
 
 struct RoleDefaultsLogicTests {
-    static func run() {
-        rowsCoverEveryAgentAndRoleInOrder()
-        modelSelectStartsUnconfiguredAndTakesResolvedOptions()
-        effortSelectStartsUnconfiguredAndTakesResolvedOptions()
-        modelSelectSeedsOntoAPersistedDefaultOnFirstResolveOnly()
-        effortSelectSeedsOntoAPersistedDefaultOnFirstResolveOnly()
-        configuredRowCanNeverCycleBackToNotConfigured()
-        rowDirtyTrackingReflectsUnsavedChanges()
-        markSavedBaselinesOnSentValuesNotTheLiveSelection()
-        settingRowOptionsOnlyAffectsThatRow()
-        backendClearingUnsupportedEffortUpdatesTheRow()
-        focusNavigationStaysWithinTheActiveTab()
-        moveTabSwitchesAgentAndResetsFocus()
-        cyclingFocusedValueAffectsOnlyTheFocusedField()
-        searchesModelsByLabelAndIDWithoutChangingTheDefault()
-        searchesProviderQualifiedModelsWithAbbreviatedTerms()
-        exactModelIDRanksBeforeAFuzzyLabel()
-        searchBrowsesEveryOptionAndPicksPastTheFirstWindow()
-        reasoningSearchStaysWithinItsAgentAndRole()
-        leavingOrCancellingSearchKeepsTheSelection()
-        refreshedOptionsReplaceSearchResults()
-        print("RoleDefaultsLogicTests: all tests passed")
-    }
-
-    private static func rowsCoverEveryAgentAndRoleInOrder() {
+    @Test static func rowsCoverEveryAgentAndRoleInOrder() {
         let model = RoleDefaultsSettingsModel(agents: ["claude", "codex"])
         expect(model.rows.count == 4, "2 agents x 2 roles should produce 4 rows, got \(model.rows.count)")
         expect(
@@ -38,7 +15,7 @@ struct RoleDefaultsLogicTests {
         expect(model.index(agent: "pi", role: "worker") == nil, "index should return nil for an agent not in the model")
     }
 
-    private static func modelSelectStartsUnconfiguredAndTakesResolvedOptions() {
+    @Test static func modelSelectStartsUnconfiguredAndTakesResolvedOptions() {
         var row = RoleDefaultRow(agent: "claude", role: "worker")
         expect(row.selectedModelOption == nil, "a fresh row should start with nothing selected")
         expect(row.selectedModel.isEmpty, "an unconfigured row should send no override")
@@ -62,7 +39,7 @@ struct RoleDefaultsLogicTests {
         expect(row.selectedModel.isEmpty, "cycling back past the first entry should wrap to nothing selected")
     }
 
-    private static func effortSelectStartsUnconfiguredAndTakesResolvedOptions() {
+    @Test static func effortSelectStartsUnconfiguredAndTakesResolvedOptions() {
         var row = RoleDefaultRow(agent: "codex", role: "master")
         row.setEffortOptions(["low", "medium", "high", "xhigh", "max"], defaultLevel: "")
         expect(row.effortOptions.count == 5, "every supported level should be a plain, unfiltered option")
@@ -77,7 +54,7 @@ struct RoleDefaultsLogicTests {
     // Guards the Settings "confirm silently clears an unconfigured row" fix:
     // a row must open already-selected on a persisted default, not on a
     // placeholder — the value shown in the picker IS the default.
-    private static func modelSelectSeedsOntoAPersistedDefaultOnFirstResolveOnly() {
+    @Test static func modelSelectSeedsOntoAPersistedDefaultOnFirstResolveOnly() {
         var row = RoleDefaultRow(agent: "claude", role: "worker")
         row.setModelOptions(
             [SessionModelOption(id: "opus", label: "opus"), SessionModelOption(id: "claude-opus-9-unreleased", label: "claude-opus-9-unreleased")],
@@ -97,7 +74,7 @@ struct RoleDefaultsLogicTests {
         expect(untouched.selectedModelOption == nil, "a default id missing from the resolved list must not be treated as selected")
     }
 
-    private static func effortSelectSeedsOntoAPersistedDefaultOnFirstResolveOnly() {
+    @Test static func effortSelectSeedsOntoAPersistedDefaultOnFirstResolveOnly() {
         var row = RoleDefaultRow(agent: "codex", role: "master")
         row.setEffortOptions(["low", "medium", "high", "xhigh", "max"], defaultLevel: "high")
         expect(row.selectedReasoningEffort == "high", "a persisted default should seed the selection on first resolve")
@@ -112,7 +89,7 @@ struct RoleDefaultsLogicTests {
     // existing entry, so a row that starts configured must never be able to
     // cycle its way back to "not configured" — there would be nothing
     // meaningful to send if it did.
-    private static func configuredRowCanNeverCycleBackToNotConfigured() {
+    @Test static func configuredRowCanNeverCycleBackToNotConfigured() {
         var row = RoleDefaultRow(agent: "claude", role: "worker")
         row.setModelOptions(
             [SessionModelOption(id: "opus", label: "opus"), SessionModelOption(id: "sonnet", label: "sonnet")],
@@ -130,7 +107,7 @@ struct RoleDefaultsLogicTests {
         }
     }
 
-    private static func rowDirtyTrackingReflectsUnsavedChanges() {
+    @Test static func rowDirtyTrackingReflectsUnsavedChanges() {
         var row = RoleDefaultRow(agent: "claude", role: "worker")
         row.setModelOptions(
             [SessionModelOption(id: "opus", label: "opus"), SessionModelOption(id: "sonnet", label: "sonnet")],
@@ -161,7 +138,7 @@ struct RoleDefaultsLogicTests {
     // newer, never-sent edit gets silently stamped "already saved" the
     // instant an earlier save's ack arrives, and is then lost when the sheet
     // dismisses without ever resending it.
-    private static func markSavedBaselinesOnSentValuesNotTheLiveSelection() {
+    @Test static func markSavedBaselinesOnSentValuesNotTheLiveSelection() {
         var row = RoleDefaultRow(agent: "claude", role: "worker")
         row.setModelOptions(
             [SessionModelOption(id: "opus", label: "opus"), SessionModelOption(id: "sonnet", label: "sonnet")],
@@ -181,16 +158,16 @@ struct RoleDefaultsLogicTests {
         expect(row.selectedModel == "sonnet", "the newer edit itself must be untouched by the stale save's completion")
     }
 
-    private static func settingRowOptionsOnlyAffectsThatRow() {
+    @Test static func settingRowOptionsOnlyAffectsThatRow() {
         var model = RoleDefaultsSettingsModel(agents: ["claude", "codex"])
         model.setModelOptions([SessionModelOption(id: "opus", label: "opus")], defaultModel: "sonnet", agent: "claude", role: "master")
         model.cycleFocusedValue(1)
-        expect(model.rows[0].selectedModel == "opus", "cycling the focused field should select its resolved model")
-        expect(model.rows[1].selectedModelOption == nil, "an unrelated row must not be affected")
-        expect(model.rows[2].modelOptions.isEmpty, "a different (agent, role) row must not receive another row's options")
+        expect(try model.rows.at(0).selectedModel == "opus", "cycling the focused field should select its resolved model")
+        expect(try model.rows.at(1).selectedModelOption == nil, "an unrelated row must not be affected")
+        expect(try model.rows.at(2).modelOptions.isEmpty, "a different (agent, role) row must not receive another row's options")
     }
 
-    private static func backendClearingUnsupportedEffortUpdatesTheRow() {
+    @Test static func backendClearingUnsupportedEffortUpdatesTheRow() {
         var row = RoleDefaultRow(agent: "codex", role: "master")
         row.setModelOptions(
             [SessionModelOption(id: "gpt-6-sol", label: "gpt-6-sol"), SessionModelOption(id: "gpt-6-luna", label: "gpt-6-luna")],
@@ -211,7 +188,7 @@ struct RoleDefaultsLogicTests {
         expect(!row.isDirty, "the backend-cleared values should become the saved baseline")
     }
 
-    private static func focusNavigationStaysWithinTheActiveTab() {
+    @Test static func focusNavigationStaysWithinTheActiveTab() {
         var model = RoleDefaultsSettingsModel(agents: ["claude", "codex"])
         expect(
             model.selectedAgentIndex == 0 && model.focusedRoleIndex == 0 && model.focusedField == .model,
@@ -240,7 +217,7 @@ struct RoleDefaultsLogicTests {
         )
     }
 
-    private static func moveTabSwitchesAgentAndResetsFocus() {
+    @Test static func moveTabSwitchesAgentAndResetsFocus() {
         var model = RoleDefaultsSettingsModel(agents: ["claude", "codex"])
         model.moveFocus(2)
         expect(model.focusedRoleIndex == 1 && model.focusedField == .model, "sanity: focus moved off the tab's first field")
@@ -262,7 +239,7 @@ struct RoleDefaultsLogicTests {
         expect(model.selectedAgentIndex == 0, "selectTab should jump directly to the given agent")
     }
 
-    private static func cyclingFocusedValueAffectsOnlyTheFocusedField() {
+    @Test static func cyclingFocusedValueAffectsOnlyTheFocusedField() throws {
         var model = RoleDefaultsSettingsModel(agents: ["claude", "codex"])
         model.setModelOptions(
             [SessionModelOption(id: "gpt-5.6-terra", label: "gpt-5.6-terra"), SessionModelOption(id: "gpt-5.6-sol", label: "gpt-5.6-sol")],
@@ -277,22 +254,22 @@ struct RoleDefaultsLogicTests {
             model.selectedAgent == "codex" && model.focusedRoleIndex == 0 && model.focusedField == .model,
             "sanity: switching tabs should land on codex's master-model field"
         )
-        let codexMasterIndex = model.index(agent: "codex", role: "master")!
+        let codexMasterIndex = try #require(model.index(agent: "codex", role: "master"))
         model.cycleFocusedValue(1)
-        expect(model.rows[codexMasterIndex].selectedModel == "gpt-5.6-terra", "cycling while the model field is focused should change the model")
-        expect(model.rows[codexMasterIndex].selectedReasoningEffort.isEmpty, "the effort field must not change while the model field is focused")
+        expect(try model.rows.at(codexMasterIndex).selectedModel == "gpt-5.6-terra", "cycling while the model field is focused should change the model")
+        expect(try model.rows.at(codexMasterIndex).selectedReasoningEffort.isEmpty, "the effort field must not change while the model field is focused")
 
         model.moveFocus(1)
         expect(model.focusedField == .effort, "sanity: focus should now be on the effort field")
         model.cycleFocusedValue(1)
-        expect(model.rows[codexMasterIndex].selectedReasoningEffort == "low", "cycling while the effort field is focused should change the effort")
-        expect(model.rows[codexMasterIndex].selectedModel == "gpt-5.6-terra", "the model field must not change while the effort field is focused")
+        expect(try model.rows.at(codexMasterIndex).selectedReasoningEffort == "low", "cycling while the effort field is focused should change the effort")
+        expect(try model.rows.at(codexMasterIndex).selectedModel == "gpt-5.6-terra", "the model field must not change while the effort field is focused")
 
-        let claudeMasterIndex = model.index(agent: "claude", role: "master")!
-        expect(model.rows[claudeMasterIndex].selectedModelOption == nil, "an unrelated row must not be affected")
+        let claudeMasterIndex = try #require(model.index(agent: "claude", role: "master"))
+        expect(try model.rows.at(claudeMasterIndex).selectedModelOption == nil, "an unrelated row must not be affected")
     }
 
-    private static func searchesModelsByLabelAndIDWithoutChangingTheDefault() {
+    @Test static func searchesModelsByLabelAndIDWithoutChangingTheDefault() {
         var model = RoleDefaultsSettingsModel(agents: ["codex"])
         model.setModelOptions([
             SessionModelOption(id: "model-a", label: "Standard"),
@@ -302,15 +279,15 @@ struct RoleDefaultsLogicTests {
 
         model.applyPickerCommand(.startSearch(.seed(" FAST ")))
         expect(model.pickerSuggestions.map(\.id) == ["model-b", "model-c"], "search should rank an exact label before a prefix, ignoring case and surrounding spaces")
-        expect(model.rows[0].selectedModel == "model-a" && !model.rows[0].isDirty, "typing a query must not alter the configured default")
+        expect(try model.rows.at(0).selectedModel == "model-a" && !model.rows.at(0).isDirty, "typing a query must not alter the configured default")
         model.typePickerText("model-c")
         expect(model.pickerSuggestions.map(\.id) == ["model-c"], "a model's id should remain searchable when its label differs")
         model.applyPickerCommand(.pick)
-        expect(model.rows[0].selectedModel == "model-c" && model.rows[0].isModelDirty, "picking should commit the model id")
+        expect(try model.rows.at(0).selectedModel == "model-c" && model.rows.at(0).isModelDirty, "picking should commit the model id")
         expect(model.pickerMode == .select && model.text(role: "master", field: .model) == "Fast extended", "the selected field should show its label with the dropdown closed")
     }
 
-    private static func searchesProviderQualifiedModelsWithAbbreviatedTerms() {
+    @Test static func searchesProviderQualifiedModelsWithAbbreviatedTerms() {
         var model = RoleDefaultsSettingsModel(agents: ["pi"])
         let id = "anthropic/claude-opus-5.5"
         model.setModelOptions([
@@ -320,12 +297,12 @@ struct RoleDefaultsLogicTests {
 
         model.applyPickerCommand(.startSearch(.seed("anthr opus 5")))
         expect(model.pickerSuggestions.first?.id == id, "abbreviated provider, model and version terms should rank Pi's matching model first")
-        expect(model.rows[0].selectedModel.isEmpty, "searching must leave the selection alone until a pick")
+        expect(try model.rows.at(0).selectedModel.isEmpty, "searching must leave the selection alone until a pick")
         model.applyPickerCommand(.pick)
-        expect(model.rows[0].selectedModel == id, "a fuzzy pick must commit the full model ID")
+        expect(try model.rows.at(0).selectedModel == id, "a fuzzy pick must commit the full model ID")
     }
 
-    private static func exactModelIDRanksBeforeAFuzzyLabel() {
+    @Test static func exactModelIDRanksBeforeAFuzzyLabel() {
         var model = RoleDefaultsSettingsModel(agents: ["pi"])
         model.setModelOptions([
             SessionModelOption(id: "other", label: "Modern Large-Alpha"),
@@ -335,7 +312,7 @@ struct RoleDefaultsLogicTests {
         expect(model.pickerSuggestions.map(\.id) == ["model-a", "other"], "an exact ID should rank ahead of a loose label match")
     }
 
-    private static func searchBrowsesEveryOptionAndPicksPastTheFirstWindow() {
+    @Test static func searchBrowsesEveryOptionAndPicksPastTheFirstWindow() {
         var model = RoleDefaultsSettingsModel(agents: ["codex"])
         let options = (0..<9).map { SessionModelOption(id: "model-\($0)", label: "Model \($0)") }
         model.setModelOptions(options, defaultModel: "model-0", agent: "codex", role: "master")
@@ -344,16 +321,16 @@ struct RoleDefaultsLogicTests {
         for _ in 0..<8 { model.applyPickerCommand(.moveHighlight(1)) }
         expect(model.pickerWindow.visibleHighlightIndex == 4, "the visible window should follow the highlight past its first page")
         model.applyPickerCommand(.pick)
-        expect(model.rows[0].selectedModel == "model-8", "a keyboard pick should reach the final option")
+        expect(try model.rows.at(0).selectedModel == "model-8", "a keyboard pick should reach the final option")
 
         model.applyPickerCommand(.startSearch(.editCurrent))
         expect(model.pickerWindow.highlightedIndex == 8, "reopening should browse at the current selection")
         model.applyPickerCommand(.moveHighlight(1))
         model.pickSuggestion(visibleRow: 1)
-        expect(model.rows[0].selectedModel == "model-1", "a pointer pick should use the visible window's row")
+        expect(try model.rows.at(0).selectedModel == "model-1", "a pointer pick should use the visible window's row")
     }
 
-    private static func reasoningSearchStaysWithinItsAgentAndRole() {
+    @Test static func reasoningSearchStaysWithinItsAgentAndRole() {
         var model = RoleDefaultsSettingsModel(agents: ["claude", "codex"])
         model.setEffortOptions(["low", "high", "highest"], defaultLevel: "low", agent: "codex", role: "worker")
         model.selectTab(1)
@@ -361,17 +338,17 @@ struct RoleDefaultsLogicTests {
         model.applyPickerCommand(.startSearch(.seed("high")))
         expect(model.pickerSuggestions.map(\.id) == ["high", "highest"], "reasoning levels should filter independently of models")
         model.pickSuggestion(visibleRow: 1)
-        expect(model.rows[3].selectedReasoningEffort == "highest", "the pick should update the focused worker's reasoning level")
+        expect(try model.rows.at(3).selectedReasoningEffort == "highest", "the pick should update the focused worker's reasoning level")
         expect(model.rows.prefix(3).allSatisfy { !$0.isDirty }, "other agents and roles must remain untouched")
     }
 
-    private static func leavingOrCancellingSearchKeepsTheSelection() {
+    @Test static func leavingOrCancellingSearchKeepsTheSelection() {
         var model = RoleDefaultsSettingsModel(agents: ["claude", "codex"])
         model.setModelOptions([SessionModelOption(id: "model-a", label: "Model A")], defaultModel: "model-a", agent: "claude", role: "master")
         model.applyPickerCommand(.startSearch(.seed("unknown")))
         expect(!model.showsPickerSuggestions, "an unmatched query should show no suggestions")
         model.applyPickerCommand(.endSearch)
-        expect(model.rows[0].selectedModel == "model-a" && !model.rows[0].isDirty, "an unmatched query cannot replace or clear the default")
+        expect(try model.rows.at(0).selectedModel == "model-a" && !model.rows.at(0).isDirty, "an unmatched query cannot replace or clear the default")
 
         model.applyPickerCommand(.startSearch(.seed("")))
         model.applyPickerCommand(.restore)
@@ -386,7 +363,7 @@ struct RoleDefaultsLogicTests {
         expect(model.rows.allSatisfy { !$0.isDirty }, "abandoned searches must never create unsaved selections")
     }
 
-    private static func refreshedOptionsReplaceSearchResults() {
+    @Test static func refreshedOptionsReplaceSearchResults() {
         var model = RoleDefaultsSettingsModel(agents: ["codex"])
         model.applyPickerCommand(.startSearch(.seed("model")))
         expect(model.pickerMode == .select, "an unresolved picker should stay in its loading state")
@@ -396,12 +373,6 @@ struct RoleDefaultsLogicTests {
         model.setEffortOptions(["low"], defaultLevel: "low", agent: "codex", role: "master")
         expect(!model.showsPickerSuggestions, "a newly unsupported reasoning level must disappear from the search")
         model.applyPickerCommand(.endSearch)
-        expect(model.rows[0].selectedReasoningEffort == "low", "ending the empty search should retain the supported default")
-    }
-
-    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        if !condition() {
-            fatalError("RoleDefaultsLogicTests failed: \(message)")
-        }
+        expect(try model.rows.at(0).selectedReasoningEffort == "low", "ending the empty search should retain the supported default")
     }
 }
