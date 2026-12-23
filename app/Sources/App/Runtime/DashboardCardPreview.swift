@@ -82,16 +82,22 @@ extension RenderPreview {
 
     /// A list of collapsed cards as the design's `List.png` draws it: four groups (a master with 2 pull requests and no workers; 5 and 3 workers; 3 and 1; none and 2), in the
     /// page's own list (`DashboardListView`, in its scroll view: the cards are laid out as the page lays them out), `listWidth` wide, the groups `DashboardLayout.groupGap` apart.
+    /// The cards at the indexes `switched` take the other form by themselves, and `hoveredSwitch` is the card whose chevron has the pointer over it.
     @MainActor
-    static func collapsedDesignListView(form: DashboardCardForm = .collapsed, listWidth: CGFloat = 1022) -> some View {
+    static func collapsedDesignListView(
+        form: DashboardCardForm = .collapsed, switched: [Int] = [], hoveredSwitch: Int? = nil, listWidth: CGFloat = 1022
+    ) -> some View {
         let specs: [(String, Int, Int)] = [("Refactor Skills", 0, 2), ("Clean Up Symlinks", 3, 5), ("Memory Feature", 1, 3), ("Performance Tuning", 2, 0)]
         let page = DashboardPage(groups: specs.enumerated().map { index, spec in
             dashboardCardGroup(workers: spec.1, pulls: spec.2, artifacts: 0, designNames: true, masterTitle: spec.0, idBase: "qm-1234567\(index)")
         })
         let navigator = DashboardNavigator()
         navigator.update(rows: page.navRows, attachedSessionID: nil)
+        var forms = DashboardCardForms(listWide: form)
+        switched.forEach { forms.toggle(page.groups[$0].id) }
         return DashboardListView(
-            page: page, navigator: navigator, areaFocused: true, modalDrawn: false, listWidth: listWidth, cardForm: form, onClick: { _, _ in }
+            page: page, navigator: navigator, areaFocused: true, modalDrawn: false, listWidth: listWidth, cardForms: forms, onClick: { _, _ in },
+            hoveredSwitch: hoveredSwitch.map { page.groups[$0].id }
         )
         .background(AppPalette.window.swiftUI)
     }

@@ -9,7 +9,7 @@ import SwiftUI
 /// the card's width, and a list too narrow for the right column drops it (the rows' headers count the pull requests as chips instead).
 ///
 /// A master's hover and cursor outline wrap the whole card, in the row outline's stroke and colour at the panel's radius. The pointer lights it over the master's
-/// own part and the card's free room, not over a worker's frame or a line of the column (those keep their own hover and click). A worker's outline stays on its row.
+/// own part and the card's free room, not over a worker's frame, a line of the column or the chevron in the header (those keep their own hover and click). A worker's outline stays on its row.
 ///
 /// The card is a plain stack of rows and the two columns, so a row's frame, its hover outline and its cursor outline are the row's own, and the group's
 /// panel is one background under all of it, lit while the pane shows a session of the group. The card's height is the taller of the two columns: the
@@ -29,7 +29,7 @@ struct DashboardGroupView: View, Equatable {
     let listWidth: CGFloat
     /// The kinds of content the card draws (`DashboardCardContent`): a hidden kind lays the card out as if the group had none.
     var cardContent: Set<DashboardCardContent> = DashboardCardContent.all
-    /// The form the card takes, expanded or collapsed (`DashboardStore.cardForm`).
+    /// The form the card takes, expanded or collapsed (`DashboardCardForms.form(of:)`).
     var cardForm: DashboardCardForm = .expanded
     /// The pointer drawn over a row, for the renders.
     var hoveredRow: String?
@@ -43,13 +43,17 @@ struct DashboardGroupView: View, Equatable {
     var onOpenArtifact: (String) -> Void = { _ in }
     /// A click on the card's `+N` (its last cell or line), with the card's master: the right column's Artifacts panel opens on the group's artifacts, the master shown.
     var onShowArtifacts: (String) -> Void = { _ in }
-    /// The `+N` drawn with the pointer over it, for the renders.
+    /// A click on the chevron in the master's header, with the card's master: this card switches form.
+    var onToggleForm: (String) -> Void = { _ in }
+    /// The `+N` drawn with the pointer over it, and the header's chevron, for the renders.
     var hoveredMore = false
+    var hoveredSwitch = false
 
-    /// The pointer is over the card, over the workers' frames (or the artifacts' grid), or over the right column's lines; the master's outline lights over the card alone.
+    /// The pointer is over the card, over the workers' frames (or the artifacts' grid), over the right column's lines, or over the header's chevron; the master's outline lights over the card alone.
     @State private var overCard = false
     @State private var overWorkers = false
     @State private var overColumn = false
+    @State private var overSwitch = false
 
     /// The surface the card draws on: the panel while it is lit, the window otherwise. The fills of its content (the rows' pills, portrait discs and badges, health
     /// bar wells) take their greys from it, so they keep their step above the raised background.
@@ -58,7 +62,7 @@ struct DashboardGroupView: View, Equatable {
     /// The master's look: the fill belongs to its row (`DashboardLook.masterRow`), the outline (the cursor's, or the pointer's over the card's own part) to the card.
     private var masterLook: RowLook {
         DashboardLook.row(isCursor: cursorRow == group.id, isShown: shownRow == group.id, areaFocused: areaFocused)
-            .underPointer(hoveredRow == group.id || (overCard && !overWorkers && !overColumn))
+            .underPointer(hoveredRow == group.id || (overCard && !overWorkers && !overColumn && !overSwitch))
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
@@ -129,7 +133,10 @@ struct DashboardGroupView: View, Equatable {
             previewHovered: entry.id == hoveredRow,
             scroller: scroller,
             onClick: onClick,
-            onEditSession: onEditSession
+            onEditSession: onEditSession,
+            onToggleForm: onToggleForm,
+            onSwitchHover: { overSwitch = $0 },
+            hoveredSwitch: hoveredSwitch
         )
         .equatable()
     }

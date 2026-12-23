@@ -1,7 +1,7 @@
 import Foundation
 import QuestmasterCore
 
-/// The Battle Report's collapsed card (decided 2026-12-21, the user's design `Collapsed Dashboard List Item`): one list-wide form (`DashboardCardForm`) kept across launches,
+/// The Battle Report's collapsed card (decided 2026-12-21, the user's design `Collapsed Dashboard List Item`): one list-wide form (`DashboardCardForm`) kept across launches, and the cards switched by themselves (`DashboardCardForms`, decided 2026-12-23),
 /// the layout it asks of `DashboardGroupColumns` (the right column beside the master's message, the workers alone under it) and the geometry of the workers' items
 /// (`DashboardCollapsedItems`), whose numbers are measured on the design's SVG.
 struct DashboardCollapsedCardTests {
@@ -18,6 +18,13 @@ struct DashboardCollapsedCardTests {
         theItemsMatchTheDesignsMeasures()
         theItemsFlowAndWrap()
         theHeightSignatureFollowsTheForm()
+        aCardTakesItsOwnChoiceElseTheListsForm()
+        theListWideSwitchClearsTheCardsChoices()
+        theKeySwitchesTheCardOfTheCursorsRow()
+        theKeyBringsTheSwitchedCardIntoView()
+        theKeyDoesNothingFromTheSidebarOrThePane()
+        aGoneMastersChoiceDrops()
+        theHeightSignatureTakesEachCardsForm()
         print("DashboardCollapsedCardTests: all tests passed")
     }
 
@@ -168,11 +175,118 @@ struct DashboardCollapsedCardTests {
         let worker = TrackerSession(id: "m1-a", title: "w", repoName: "A", agent: "claude", role: "worker", state: "working", parentID: "m1")
         let page = DashboardModel.build(repos: [TrackerRepo(id: "r", name: "A", sessions: [master, worker])], pullRequests: [], workerLines: [:])
         let expanded = page.heightSignature()
-        expect(expanded == page.heightSignature(form: .expanded), "the default is expanded")
-        let collapsedSignature = page.heightSignature(form: collapsed)
+        expect(expanded == page.heightSignature(forms: DashboardCardForms(listWide: .expanded)), "the default is expanded")
+        let collapsedSignature = page.heightSignature(forms: DashboardCardForms(listWide: collapsed))
         expect(expanded != collapsedSignature && expanded[0].form == .expanded && collapsedSignature[0].form == .collapsed, "the form is part of the signature")
         expect(DashboardHeightMotion.animates(from: expanded, to: collapsedSignature) && DashboardHeightMotion.animates(from: collapsedSignature, to: expanded), "so switching animates every card's height, both ways")
         expect(collapsedSignature[0].rows.allSatisfy { $0.lines == 0 || $0.id == "m1" }, "a collapsed worker draws no log lines, so they count for nothing")
+    }
+
+    // MARK: - One card by itself
+
+    private static func key(_ character: String?, keyCode: UInt16 = 0) -> Keymap.KeyPress {
+        Keymap.KeyPress(keyCode: keyCode, character: character, modifiers: [])
+    }
+
+    private static func session(_ id: String, of parent: String = "") -> TrackerSession {
+        TrackerSession(id: id, title: id, repoName: "A", agent: "claude", role: parent.isEmpty ? "master" : "worker", state: "working", parentID: parent)
+    }
+
+    private static func sync(_ store: DashboardStore, _ sessions: [TrackerSession], isVisible: Bool = true) {
+        let project = TrackerProject(id: "r", name: "A", path: "/r")
+        _ = store.sync(repos: [TrackerRepo(id: "r", name: "A", sessions: sessions)], projects: [project], isVisible: isVisible)
+    }
+
+    /// A page of two masters, m1 with workers w1 and w2, and m2 with none; the cursor is on m1.
+    private static func store(_ form: DashboardCardForm = .expanded, save: @escaping (DashboardCardForm) -> Void = { _ in }) -> DashboardStore {
+        let store = DashboardStore(cardForm: form, saveCardForm: save)
+        sync(store, [session("m1"), session("w1", of: "m1"), session("w2", of: "m1"), session("m2")])
+        return store
+    }
+
+    private static func aCardTakesItsOwnChoiceElseTheListsForm() {
+        for form in DashboardCardForm.allCases {
+            var forms = DashboardCardForms(listWide: form)
+            expect(forms.form(of: "m1") == form && forms.form(of: "m2") == form, "\(form): every card takes the list's form")
+            forms.toggle("m1")
+            expect(forms.form(of: "m1") == form.toggled && forms.form(of: "m2") == form && forms.listWide == form, "\(form): one card switched, its neighbour and the list are as they were")
+            forms.toggle("m1")
+            expect(forms == DashboardCardForms(listWide: form), "\(form): switched back it is a card with no choice")
+        }
+        expect(DashboardCardForm.expanded.cardSwitchTitle == "Collapse card" && DashboardCardForm.collapsed.cardSwitchTitle == "Expand card", "the chevron's tooltip says what a click does")
+    }
+
+    private static func theListWideSwitchClearsTheCardsChoices() {
+        var saved: [DashboardCardForm] = []
+        let store = store(save: { saved.append($0) })
+        store.toggleCardForm(of: "m1")
+        expect(store.cardForms.form(of: "m1") == .collapsed && store.cardForms.form(of: "m2") == .expanded, "one card collapses alone")
+        expect(saved.isEmpty && store.cardForm == .expanded, "and nothing is saved: the list's form did not change")
+        store.toggleCardForm()
+        expect(store.cardForms == DashboardCardForms(listWide: .collapsed), "the list-wide switch collapses every card and clears the choice")
+        store.toggleCardForm()
+        expect(store.cardForms.form(of: "m1") == .expanded && saved == [.collapsed, .expanded], "so the next press expands that card too")
+    }
+
+    private static func theKeySwitchesTheCardOfTheCursorsRow() {
+        let store = store()
+        expect(store.navigator.handle(key("c")) == .toggleCardForm("m1"), "c on a master asks for its own card")
+        expect(store.handle(key("c")) == .none && store.cardForms.form(of: "m1") == .collapsed, "and the store switches it, leaving nothing for the App")
+        store.navigator.select("w2")
+        expect(store.handle(key("c")) == .none && store.cardForms.form(of: "m1") == .expanded, "c on a worker switches its master's card")
+        expect(store.cardForms.form(of: "w2") == .expanded && store.cardForms.form(of: "m2") == .expanded, "and no other")
+        expect(store.navigator.cursorID == "w2" && store.navigator.shownID == "w2", "the cursor stays on the worker's row, and the pane on its session")
+        _ = store.handle(key("c"))
+        expect(store.navigator.cursorID == "w2", "in both forms")
+        _ = store.handle(key("j"))
+        expect(store.navigator.cursorID == "m2", "the workers are the same stops in a collapsed card: j leaves the last for the next master")
+        _ = store.handle(key("c"))
+        expect(store.cardForms.form(of: "m2") == .collapsed, "a master with no workers has a card to collapse too")
+        let empty = DashboardStore()
+        expect(empty.navigator.handle(key("c")) == .none, "with no rows c does nothing")
+    }
+
+    /// A card that changes height under the cursor may carry its row out of the viewport, so the key shows the card, as a filter does.
+    private static func theKeyBringsTheSwitchedCardIntoView() {
+        let store = store()
+        store.navigator.select("w1")
+        var intents: [DashboardScrollIntent] = []
+        store.navigator.onScrollAnchor = { intents.append($0) }
+        _ = store.handle(key("c"))
+        expect(intents == [.revealGroup(first: "m1", last: "w2")], "the key brings the whole card into view, got \(intents)")
+        store.toggleCardForm(of: "m2")
+        expect(intents.count == 1, "a click on a chevron scrolls nothing: the card is under the pointer")
+    }
+
+    private static func theKeyDoesNothingFromTheSidebarOrThePane() {
+        let store = store()
+        store.navigator.focus(.sidebar)
+        expect(store.navigator.area == .sidebar, "the sidebar has the keys")
+        expect(store.handle(key("c")) == .none && store.cardForms == DashboardCardForms(), "c does nothing there")
+        store.navigator.focus(.detail)
+        expect(store.navigator.area == .detail, "the pane has the keys")
+        expect(store.handle(key("c")) == .none && store.cardForms == DashboardCardForms(), "nor there")
+    }
+
+    private static func aGoneMastersChoiceDrops() {
+        let store = store()
+        store.toggleCardForm(of: "m1")
+        store.toggleCardForm(of: "m2")
+        sync(store, [session("m1"), session("m2")], isVisible: false)
+        expect(store.cardForms.form(of: "m1") == .collapsed && store.cardForms.form(of: "m2") == .collapsed, "the choices outlive the page being hidden and a card losing its workers")
+        sync(store, [session("m2")])
+        expect(store.cardForms.form(of: "m2") == .collapsed, "a master still there keeps its choice")
+        sync(store, [session("m1"), session("m2")])
+        expect(store.cardForms.form(of: "m1") == .expanded, "one that went and came back starts from the list's form")
+    }
+
+    private static func theHeightSignatureTakesEachCardsForm() {
+        let store = store()
+        let before = store.page.heightSignature(forms: store.cardForms)
+        store.toggleCardForm(of: "m1")
+        let after = store.page.heightSignature(forms: store.cardForms)
+        expect(after.map(\.form) == [.collapsed, .expanded], "each card's key holds its own form")
+        expect(DashboardHeightMotion.animates(from: before, to: after) && before[1] == after[1], "so one card's switch animates, and its neighbour's height is unchanged")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

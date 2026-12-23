@@ -61,6 +61,15 @@ enum RenderPreview {
             render(collapsedDesignCardView(content: []), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-content-hidden.png")
             render(collapsedDesignListView(), size: CGSize(width: 1022, height: 800), to: "\(outputDir)/collapsed-list.png")
             render(collapsedDesignListView(form: .expanded), size: CGSize(width: 1022, height: 800), to: "\(outputDir)/collapsed-list-expanded.png")
+            // One card switched by itself (the second), its chevron at rest and under the pointer, in an expanded list and in a collapsed one.
+            for (form, name) in [(DashboardCardForm.expanded, "one-collapsed"), (.collapsed, "one-expanded")] {
+                for hovered in [nil, 1] {
+                    render(
+                        collapsedDesignListView(form: form, switched: [1], hoveredSwitch: hovered), size: CGSize(width: 1022, height: 800),
+                        to: "\(outputDir)/collapsed-card-list-\(name)\(hovered == nil ? "" : "-hovered").png"
+                    )
+                }
+            }
             let narrow = CGSize(width: 700, height: 1)
             render(collapsedDesignCardView(listWidth: 700), size: narrow, autoHeight: true, to: "\(outputDir)/collapsed-card-narrow.png")
             return true

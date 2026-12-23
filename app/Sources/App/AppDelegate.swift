@@ -610,6 +610,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         case .toggleProjectFilter, .toggleStatusFilter:
             // `DashboardStore.handle` filters the list itself (project or status); nothing is left for the app.
             break
+        case .toggleCardForm:
+            // `DashboardStore.handle` switches the card itself.
+            break
         case .sessionAction(let action, let sessionID):
             // The tracker's own action on the cursor's session; the sheets and the delete confirmation open over the page.
             runSessionAction(action, sessionID: sessionID)
