@@ -3605,8 +3605,8 @@ enum LogicSelfTests {
                 // One backing pixel to a point: the windows, offsets and effects land the same at any backing, and this is a quarter of the pixels.
                 let before = try renderCompanyRig(oldRig, backing: 1)
                 let after = try renderCompanyRig(newRig, backing: 1)
-                if before.contains(where: { $0 != 0 }) { visibleTicks += 1 }
-                try expect(before == after,
+                if !isBlank(before) { visibleTicks += 1 }
+                try expect(sameBytes(before, after),
                            "\(classID) entrance tick \(tick) must preserve its windows, offsets and effects")
             }
             try expect(visibleTicks > 0, "\(classID) entrance should draw at least one visible tick")
@@ -3733,10 +3733,10 @@ enum LogicSelfTests {
                   let raw = TrackerAvatarSprites.decodeFrame(at: folder.appendingPathComponent("\(firstName).png")),
                   let rawCrop = raw.cropping(to: crop.bounds),
                   let prepared = TrackerAvatarSprites.outlined(rawCrop, ink: TrackerAvatarOutlineInk(AppPalette.familiarOutline), ring: ring),
-                  let expected = original.frame(pose, .character, 1)?.cropping(to: crop.bounds) else {
+                  let firstFull = original.frame(pose, .character, 1), let expected = firstFull.cropping(to: crop.bounds) else {
                 throw TestFailure("\(classID) \(pose) should use its precomputed figure outline")
             }
-            try expect(try rgbaBytes(prepared) == rgbaBytes(expected), "the precomputed outline must match the original eight-neighbour ring")
+            try expect(try sameBytes(rgbaBytes(prepared), rgbaBytes(expected)), "the precomputed outline must match the original eight-neighbour ring")
             let blocks = [placement.enter, placement.loop, placement.finish, placement.once].compactMap { $0 }
             for layer in TrackerAvatarLayer.allCases {
                 let numbers = Set(blocks.flatMap { $0.track(for: layer)?.steps.map(\.frame) ?? [] })
@@ -3745,7 +3745,7 @@ enum LogicSelfTests {
                           let actual = cropped.frame(pose, layer, number) else {
                         throw TestFailure("missing \(classID) \(pose) \(layer) frame \(number)")
                     }
-                    try expect(try rgbaBytes(expected) == rgbaBytes(actual),
+                    try expect(try sameBytes(rgbaBytes(expected), rgbaBytes(actual)),
                                "\(classID) \(pose) \(layer) frame \(number) must keep every pixel")
                 }
             }
@@ -3758,8 +3758,8 @@ enum LogicSelfTests {
                     if mode == 2 { oldRig.showFinish(elapsed: 0); newRig.showFinish(elapsed: 0) }
                     let before = try renderCompanyRig(oldRig, backing: backing)
                     let after = try renderCompanyRig(newRig, backing: backing)
-                    try expect(before.contains(where: { $0 != 0 }), "the off-screen rig should draw pixels")
-                    if before != after {
+                    try expect(!isBlank(before), "the off-screen rig should draw pixels")
+                    if !sameBytes(before, after) {
                         let differences = zip(before, after).reduce(0) { $0 + ($1.0 == $1.1 ? 0 : 1) }
                         throw TestFailure("\(classID) \(pose) scale \(scale), backing \(backing), mode \(mode) should compose at the same position and layer order (\(differences) bytes differ, old \(oldRig.root.frame), new \(newRig.root.frame))")
                     }
@@ -3780,21 +3780,19 @@ enum LogicSelfTests {
                                                                  outline: TrackerAvatarOutlineInk(AppPalette.familiarOutline),
                                                                  crops: [pose.resourceName: wrongCanvas], outlineMasks: masks),
                       invalidGeometry.crop(for: pose) == nil,
-                      let fallback = invalidGeometry.frame(pose, .character, 1),
-                      let full = original.frame(pose, .character, 1) else {
+                      let fallback = invalidGeometry.frame(pose, .character, 1) else {
                     throw TestFailure("a wrong canvas must fall back to full-canvas art")
                 }
                 try expect(fallback.width == crop.canvas[0] && fallback.height == crop.canvas[1]
-                           && (try rgbaBytes(fallback) == rgbaBytes(full)),
+                           && (try sameBytes(rgbaBytes(fallback), rgbaBytes(firstFull))),
                            "a valid PNG signature with a wrong canvas must not hide or alter the figure")
                 guard let noMasks = TrackerAvatarSprites(classID: classID, folder: folder, kind: .familiar,
                                                          outline: TrackerAvatarOutlineInk(AppPalette.familiarOutline),
                                                          crops: [pose.resourceName: crop], outlineMasks: Data([0])),
-                      let actual = noMasks.frame(pose, .character, 1),
-                      let expected = original.frame(pose, .character, 1)?.cropping(to: crop.bounds) else {
+                      let actual = noMasks.frame(pose, .character, 1) else {
                     throw TestFailure("missing masks should fall back to the runtime outline")
                 }
-                try expect(try rgbaBytes(actual) == rgbaBytes(expected), "a missing or corrupt mask must retain the same outline")
+                try expect(try sameBytes(rgbaBytes(actual), rgbaBytes(expected)), "a missing or corrupt mask must retain the same outline")
             }
         }
     }
@@ -3990,6 +3988,20 @@ enum LogicSelfTests {
         return bytes
     }
 
+    /// Whether two frames' bytes are the same. `==` compares two arrays through a generic call per byte in a debug build, which is seconds
+    /// over the company frames; this is the same exact comparison.
+    private static func sameBytes(_ one: [UInt8], _ other: [UInt8]) -> Bool {
+        one.count == other.count && memcmp(one, other, one.count) == 0
+    }
+
+    /// Whether every byte is zero: the first one is, and each equals the one after it.
+    private static func isBlank(_ bytes: [UInt8]) -> Bool {
+        bytes.withUnsafeBytes { bytes in
+            guard let start = bytes.baseAddress, bytes[0] == 0 else { return bytes.isEmpty }
+            return memcmp(start, start + 1, bytes.count - 1) == 0
+        }
+    }
+
     private static func testEveryCompanyFrameIsPresentAtItsDeviceSize() throws {
         guard let resources = AppSymbolStyle.resourceBundle().resourceURL else {
             throw TestFailure("the resource bundle should be readable")
@@ -4007,9 +4019,10 @@ enum LogicSelfTests {
             let names = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".png") }
             try expect(!names.isEmpty, "\(classID) should have art frames")
             // Each frame's full size is the same under all three sizes: read it once.
+            let readSizes = pixelSizes(of: names.map { folder.appendingPathComponent($0) })
             var fullSizes: [String: (width: Int, height: Int)] = [:]
-            for name in names {
-                guard let full = pixelSize(of: folder.appendingPathComponent(name)) else {
+            for (name, read) in zip(names, readSizes) {
+                guard let full = read else {
                     throw TestFailure("\(classID)'s \(name) should be readable")
                 }
                 fullSizes[name] = full
@@ -4020,8 +4033,9 @@ enum LogicSelfTests {
                            "\(classID)'s \(expected.name) size should draw at \(percent)%, got \(size.animation.scalePercent)%")
                 let scale = Double(size.animation.scalePercent) / 100
                 let sizeFolder = folder.appendingPathComponent("company/\(expected.name)", isDirectory: true)
-                for name in names {
-                    guard let full = fullSizes[name], let frame = pixelSize(of: sizeFolder.appendingPathComponent(name)) else {
+                let frames = pixelSizes(of: names.map { sizeFolder.appendingPathComponent($0) })
+                for (name, frame) in zip(names, frames) {
+                    guard let full = fullSizes[name], let frame else {
                         throw TestFailure("\(classID)'s \(name) should have a \(expected.name) company frame")
                     }
                     let width = Int((Double(full.width) * 2 * scale).rounded(.toNearestOrEven))
@@ -4061,6 +4075,23 @@ enum LogicSelfTests {
             try expect([backing.minX, backing.minY, backing.maxX, backing.maxY].allSatisfy { abs($0 - $0.rounded()) < 1e-6 },
                        "the sprite should land on whole backing pixels even when its slot starts between pixels, got \(backing)")
         }
+    }
+
+    /// The pixel size of each PNG in `urls`, in their order. Thousands of files are opened, and the wait is in the opening, so four threads
+    /// share them.
+    private static func pixelSizes(of urls: [URL]) -> [(width: Int, height: Int)?] {
+        let threads = 4
+        var sizes = [(width: Int, height: Int)?](repeating: nil, count: urls.count)
+        sizes.withUnsafeMutableBufferPointer { sizes in
+            // Each thread writes its own entries only.
+            nonisolated(unsafe) let sizes = sizes
+            DispatchQueue.concurrentPerform(iterations: threads) { thread in
+                for index in stride(from: thread, to: urls.count, by: threads) {
+                    sizes[index] = pixelSize(of: urls[index])
+                }
+            }
+        }
+        return sizes
     }
 
     /// A PNG's pixel size, read from its file. Nil when it can't be read.

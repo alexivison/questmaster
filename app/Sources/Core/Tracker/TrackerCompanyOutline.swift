@@ -12,21 +12,30 @@ public enum TrackerCompanyOutline {
         // its own. The pixel itself is counted in the first pass, but it is transparent wherever the ring is read, so it adds nothing.
         var across = [Bool](repeating: false, count: opaque.count)
         var ring = [Bool](repeating: false, count: opaque.count)
-        // Through buffers: a figure's frame is a few hundred thousand pixels and every company is measured at launch, and a bounds-checked
-        // subscript in a build with no optimisation made this the self-tests' largest cost.
+        // Through buffers, and a `while` loop per pixel: a figure's frame is a few hundred thousand pixels and every company is measured at
+        // launch. In a build with no optimisation a bounds-checked subscript, and a `for` over a range (a generic call per step), each made
+        // this the self-tests' largest cost. The counter steps before the pixel's work: stepped after it, the optimised build ran 3% slower.
         opaque.withUnsafeBufferPointer { opaque in
             across.withUnsafeMutableBufferPointer { across in
                 ring.withUnsafeMutableBufferPointer { ring in
                     for y in 0..<height {
                         let row = y * width
-                        for x in 0..<width {
+                        var next = 0
+                        while next < width {
+                            let x = next
+                            next += 1
                             across[row + x] = opaque[row + x] || (x > 0 && opaque[row + x - 1]) || (x + 1 < width && opaque[row + x + 1])
                         }
                     }
                     for y in 0..<height {
                         let row = y * width
-                        for x in 0..<width where !opaque[row + x] {
-                            ring[row + x] = across[row + x] || (y > 0 && across[row - width + x]) || (y + 1 < height && across[row + width + x])
+                        var next = 0
+                        while next < width {
+                            let x = next
+                            next += 1
+                            if !opaque[row + x] {
+                                ring[row + x] = across[row + x] || (y > 0 && across[row - width + x]) || (y + 1 < height && across[row + width + x])
+                            }
                         }
                     }
                 }
