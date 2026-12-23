@@ -95,19 +95,19 @@ async function started(session, ctx = session.ctx) {
 }
 
 // The footer status names the role, the title and the class or familiar. The
-// colours are Questmaster's masterRole and workerRole tokens.
+// colours are the extension's master and worker role colours.
 const master = await started(launch({ QUESTMASTER_ROLE: "master", QUESTMASTER_TITLE: "Ship the change", QUESTMASTER_CLASS: "paladin" }));
 assert.equal(master.statuses.length, 1);
 assert.equal(master.statuses[0].key, "questmaster");
 assert.ok(master.statuses[0].text.includes("Ship the change"));
 assert.ok(master.statuses[0].text.includes(" · Paladin"));
-assert.ok(master.statuses[0].text.includes("\x1b[38;2;242;204;96m"), "a master's status uses masterRole");
+assert.ok(master.statuses[0].text.includes("\x1b[38;2;242;204;96m"), "a master's status uses the master role colour");
 
 const worker = await started(launch({ QUESTMASTER_ROLE: "worker", QUESTMASTER_TITLE: "Scan repo", QUESTMASTER_MASTER_CLASS: "wizard" }));
 assert.equal(worker.statuses.length, 1);
 assert.ok(worker.statuses[0].text.includes("Scan repo"));
 assert.ok(worker.statuses[0].text.includes(" · Fire Elemental familiar"), "a worker shows its master's familiar");
-assert.ok(worker.statuses[0].text.includes("\x1b[38;2;188;140;255m"), "a worker's status uses workerRole");
+assert.ok(worker.statuses[0].text.includes("\x1b[38;2;188;140;255m"), "a worker's status uses the worker role colour");
 
 // An initially uncoloured session can gain, change, or clear its tint without
 // restarting or replacing the tinted editor. Publish as the backend does.

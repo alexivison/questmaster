@@ -83,10 +83,11 @@ type PiMessage = { role?: string; content?: unknown; model?: unknown; provider?:
 type PiTurn = { index?: number; status?: "running" | "done"; started_at_ms?: number; ended_at_ms?: number; tool_calls?: number; errors?: number };
 type PiTool = { name?: string; call_id?: string; summary?: string; status?: "running" | "done" | "error"; started_at_ms?: number; ended_at_ms?: number };
 
-// Colours are Questmaster's tokens from app/Sources/App/SharedUI/Theme.swift.
+// The peer and pull request colours are tokens from app/Sources/App/SharedUI/Theme.swift; the role colours are
+// defined here.
 const cardStyles: Record<CardKind, { customType: string; rgb: [number, number, number]; heading: string }> = {
-	worker: { customType: "questmaster.worker", rgb: [188, 140, 255], heading: "worker report" }, // workerRole
-	master: { customType: "questmaster.master", rgb: [242, 204, 96], heading: "master" }, // masterRole
+	worker: { customType: "questmaster.worker", rgb: [188, 140, 255], heading: "worker report" },
+	master: { customType: "questmaster.master", rgb: [242, 204, 96], heading: "master" },
 	peer: { customType: "questmaster.peer", rgb: [88, 166, 255], heading: "from" }, // trackerNeedsInput
 	pr: { customType: "questmaster.pr", rgb: [217, 164, 65], heading: "pull request" }, // gitAmber
 	message: { customType: "questmaster.message", rgb: [217, 219, 184], heading: "message" }, // chatSpeech
