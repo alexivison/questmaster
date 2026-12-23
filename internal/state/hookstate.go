@@ -405,7 +405,7 @@ func loadOrResetSessionStateLocked(root, id string) (*SessionState, error) {
 	return &SessionState{SessionID: id, Version: SchemaVersion, Panes: map[string]PaneState{}}, nil
 }
 
-// UpdateAndLog folds the JSONL event append and the state.json
+// UpdateAndLogAt folds the JSONL event append and the state.json
 // read-modify-write into a single critical section so the per-event hook
 // path takes one flock instead of two. It runs mutate against the freshly-loaded
 // SessionState, then appends the possibly enriched event and rewrites state.json
@@ -416,11 +416,6 @@ func loadOrResetSessionStateLocked(root, id string) (*SessionState, error) {
 // and re-locking the same file from this process would self-block.
 //
 // A failed state write does not undo the appended event line.
-func UpdateAndLog(id string, ev *StateEvent, mutate func(*SessionState) bool) error {
-	return UpdateAndLogAt(StateRoot(), id, ev, mutate)
-}
-
-// UpdateAndLogAt is UpdateAndLog with the state root supplied by the caller.
 func UpdateAndLogAt(root, id string, ev *StateEvent, mutate func(*SessionState) bool) error {
 	return UpdateAndLogWithEventsAt(context.Background(), root, id, ev, mutate, nil)
 }

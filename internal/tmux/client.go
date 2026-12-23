@@ -334,8 +334,7 @@ func NewClient(server Runner) *Client {
 }
 
 // CacheListSessions enables a short-lived cache for the expensive tmux
-// list-sessions call. Call ClearListSessionsCache when durable session state
-// changes so push-driven refreshes still observe real changes promptly.
+// list-sessions call.
 func (c *Client) CacheListSessions(ttl time.Duration) {
 	if c == nil {
 		return
@@ -346,17 +345,6 @@ func (c *Client) CacheListSessions(ttl time.Duration) {
 	c.listSessionsCachedAt = time.Time{}
 	c.listSessionsCached = nil
 	c.listSessionsErr = nil
-}
-
-func (c *Client) ClearListSessionsCache() {
-	if c == nil {
-		return
-	}
-	c.cacheMu.Lock()
-	c.listSessionsCachedAt = time.Time{}
-	c.listSessionsCached = nil
-	c.listSessionsErr = nil
-	c.cacheMu.Unlock()
 }
 
 // RunBatch executes multiple tmux commands sequentially, stopping on the

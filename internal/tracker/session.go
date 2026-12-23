@@ -29,7 +29,6 @@ type SessionInfo struct {
 	Cwd         string
 	SessionType string
 	Manifest    state.Manifest
-	Registry    *agent.Registry
 }
 
 // SessionRow is the display-ready session data for the tracker.
@@ -67,7 +66,6 @@ type SessionRow struct {
 	RepoColor    string
 	State        string // working|blocked|done|idle|starting|stopped|unknown
 	LastKind     string // last hook event kind (drives streaming-prose suffix)
-	WorkingSince time.Time
 	IsCurrent    bool
 }
 

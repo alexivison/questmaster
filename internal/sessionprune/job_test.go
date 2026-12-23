@@ -81,7 +81,6 @@ type jobFixture struct {
 	runner  *listRunner
 	job     *Job
 	sleeps  []time.Duration
-	passes  int
 	logs    []string
 	stopAt  int // cancel the context at this many sleeps
 	cancel  context.CancelFunc

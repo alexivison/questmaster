@@ -56,14 +56,6 @@ func newStatusCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute.
 	}
 }
 
-func collectStatus(ctx context.Context, store *state.Store, client *tmux.Client, sessionID string) (statusJSONOutput, error) {
-	router, err := tmuxroute.NewProduction(store, client)
-	if err != nil {
-		return statusJSONOutput{}, err
-	}
-	return collectStatusRouted(ctx, store, client, router, sessionID)
-}
-
 func collectStatusRouted(ctx context.Context, store *state.Store, client *tmux.Client, router *tmuxroute.Router, sessionID string) (statusJSONOutput, error) {
 	if !state.IsValidSessionID(sessionID) {
 		return statusJSONOutput{}, fmt.Errorf("not a questmaster session ID: %q", sessionID)

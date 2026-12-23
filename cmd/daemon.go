@@ -174,14 +174,6 @@ func newDaemonCmd(store *state.Store, router *tmuxroute.Router, routerErr error)
 	return parent
 }
 
-func newDaemonConfig(store *state.Store, tmuxClient *tmux.Client) (daemon.Config, error) {
-	router, err := tmuxroute.NewProduction(store, tmuxClient)
-	if err != nil {
-		return daemon.Config{}, err
-	}
-	return newDaemonConfigWithRouter(store, tmuxClient, router)
-}
-
 func newDaemonConfigWithRouter(store *state.Store, tmuxClient *tmux.Client, router *tmuxroute.Router) (daemon.Config, error) {
 	if router == nil {
 		return daemon.Config{}, fmt.Errorf("tmux router is required for daemon")

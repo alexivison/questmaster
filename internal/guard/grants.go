@@ -58,9 +58,8 @@ type grantList struct {
 
 // Errors the grant commands report.
 var (
-	ErrNoGrant      = errors.New("no such grant (it may have expired or been used)")
-	ErrGrantUsed    = errors.New("grant is already approved")
-	ErrGrantPending = errors.New("grant is not approved")
+	ErrNoGrant   = errors.New("no such grant (it may have expired or been used)")
+	ErrGrantUsed = errors.New("grant is already approved")
 )
 
 // Grants is the grant store under one state root.

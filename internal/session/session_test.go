@@ -3466,17 +3466,6 @@ func TestSetResumeEnv_Empty(t *testing.T) {
 	}
 }
 
-// privateRuntimeDir makes a session's runtime directory under the service's
-// state root, as Start does.
-func privateRuntimeDir(t *testing.T, svc *Service, sessionID string) string {
-	t.Helper()
-	dir := state.NewRuntimeDir(svc.Store.Root(), sessionID)
-	if err := ensureRuntimeDir(dir, sessionID); err != nil {
-		t.Fatalf("ensureRuntimeDir: %v", err)
-	}
-	return dir
-}
-
 // ---------------------------------------------------------------------------
 // Layout launch error paths
 // ---------------------------------------------------------------------------
