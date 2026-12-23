@@ -13359,6 +13359,9 @@ enum LogicSelfTests {
         rig.pump(seconds: 0.1)
 
         for opening in [true, false] {
+            // The app gives the focus somewhere on every switch; the rig does not, and left where AppKit dropped it (by the key loop, so by where the rows
+            // stand) it can fall into the message field as a pane hides, which moves the page's keys and draws every row.
+            rig.window.makeFirstResponder(nil)
             rig.split.show(opening ? .dashboard : .terminal)
             let rows = DashboardRowView.bodyEvaluations, plates = RenderBodyCount.trackerPlates
             try expect(rig.pump(until: { opening ? rig.tracker.isHidden : rig.dashboard.isHidden }), "the switch lands")
