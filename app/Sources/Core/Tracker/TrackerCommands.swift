@@ -155,14 +155,6 @@ public struct TrackerCommandState: Equatable {
         }
     }
 
-    public mutating func clearStaleRecolorEdit(rows: [TrackerSession]) {
-        guard let recolorEdit,
-              !rows.contains(where: { $0.id == recolorEdit.target.sessionID }) else {
-            return
-        }
-        self.recolorEdit = nil
-    }
-
     public mutating func recoverStaleSelection(previousRows: [TrackerSession], rows: [TrackerSession], currentTerminalSessionID: String?) {
         guard let selectedID,
               !rows.contains(where: { $0.id == selectedID }) else {

@@ -96,14 +96,6 @@ public struct ShellSplitRect: Equatable {
         y + height
     }
 
-    public var midX: Double {
-        x + width / 2
-    }
-
-    public var midY: Double {
-        y + height / 2
-    }
-
     public var isWholePoint: Bool {
         [x, y, width, height].allSatisfy { $0.rounded() == $0 }
     }

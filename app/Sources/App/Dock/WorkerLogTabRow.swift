@@ -10,8 +10,6 @@ enum WorkerLogTabMetrics {
     /// The gap between the band and the tab row: a standing figure's feet are this far above the row. The design (`Worker Chat (All).png`)
     /// puts the feet 20 above the labels' baseline, which the row's 17-down baseline makes 3; snapped to the scale, 5.
     static let bandGap = Space.row
-    /// What the tab row alone takes from the panel's bottom: the row and the inset under it.
-    static let reserved = TextTabMetrics.height + bottomInset
     /// The scoop radius plus `Space.item`: the scoop's edge sits 25pt in, 10 up, so the tabs keep 10pt clear of it.
     static let sideInset = ScoopedRectangle.radius + Space.item
     /// What lies between two tab labels: the separator's gap on each side of its diamond.

@@ -1,5 +1,4 @@
 import AppKit
-import QuestmasterCore
 import SwiftUI
 
 enum FormTextAreaMetrics {

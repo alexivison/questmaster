@@ -540,12 +540,6 @@ final class MainSplitView: NSView {
         )
     }
 
-    #if DEBUG
-    func debugPaneFrames() -> [NSRect] {
-        panes.map(\.frame)
-    }
-    #endif
-
     override func layout() {
         guard !isAnimatingCanonicalLayout else {
             return

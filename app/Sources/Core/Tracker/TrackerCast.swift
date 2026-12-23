@@ -137,10 +137,6 @@ public enum TrackerCastPhase: Equatable {
     }
 
     public var isOpen: Bool { self != .hidden }
-    public var isFinishing: Bool {
-        if case .finishing = self { return true }
-        return false
-    }
 }
 
 /// What a portrait's ring shows: a working session's ring spins; blocked, needs-input and error sessions show a still ring in their

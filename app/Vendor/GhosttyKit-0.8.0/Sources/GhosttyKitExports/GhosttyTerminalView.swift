@@ -26,8 +26,6 @@ public struct GhosttyTerminalViewConfiguration: Equatable {
         self.allowsFirstMouse = allowsFirstMouse
         self.trackingOptions = trackingOptions
     }
-
-    public static let `default` = GhosttyTerminalViewConfiguration()
 }
 
 @MainActor

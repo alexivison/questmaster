@@ -332,10 +332,6 @@ final class SwiftUIDockPane: NSHostingView<DockRootView> {
         window?.makeFirstResponder(self)
     }
 
-    func focusViewer(in window: NSWindow?) {
-        window?.makeFirstResponder(self)
-    }
-
     var currentMode: DockContentMode {
         model.currentMode
     }

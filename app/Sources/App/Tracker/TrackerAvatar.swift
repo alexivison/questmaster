@@ -1394,7 +1394,6 @@ enum TrackerAvatarLayerActions {
 /// One pose's drawing on the sprite's frame: idle art or a pose's frame set.
 @MainActor
 protocol TrackerAvatarPoseRig: AnyObject {
-    var pose: TrackerAvatarPose { get }
     /// The whole sprite. Shows and hides as one.
     var root: CALayer { get }
     /// Lays the sprite out in `bounds`, with its body and feet placed.
@@ -1433,7 +1432,6 @@ extension TrackerAvatarPoseRig {
 /// Idle's still frame, optional PixelLab breathing loop and blink stencil. Core Animation advances both layers on the render server.
 @MainActor
 fileprivate final class TrackerAvatarIdleRig: TrackerAvatarPoseRig {
-    let pose: TrackerAvatarPose
     let root = CALayer()
     let character = CALayer()
     let lids: CALayer?
@@ -1451,7 +1449,6 @@ fileprivate final class TrackerAvatarIdleRig: TrackerAvatarPoseRig {
             return nil
         }
         let breathingArt = sprites.idleBreathingArt
-        self.pose = pose
         self.placement = placement
         self.idle = idle
         self.stillArt = stillArt
@@ -1527,7 +1524,6 @@ fileprivate final class TrackerAvatarIdleRig: TrackerAvatarPoseRig {
 /// motion is off. Its canvas may be larger than the figure's, so it is placed by where the figure's canvas falls on it.
 @MainActor
 fileprivate final class TrackerAvatarIdleEffectRig: TrackerAvatarPoseRig {
-    let pose = TrackerAvatarPose.idle
     let root = CALayer()
     private let track: TrackerAvatarTrack
     private let images: [CGImage]
@@ -1822,7 +1818,6 @@ final class TrackerAvatarFrameRig: TrackerAvatarPoseRig {
 /// so the sprite moves in whole frames on the core's steps. A frame whose art is missing shows nothing.
 @MainActor
 fileprivate final class TrackerAvatarFidgetRig: TrackerAvatarPoseRig {
-    let pose = TrackerAvatarPose.idle
     let root = CALayer()
     private let behind = CALayer()
     private let character = CALayer()

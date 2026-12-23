@@ -1,5 +1,4 @@
 import AppKit
-import QuestmasterCore
 import SwiftUI
 
 /// SwiftUI shell status leaves (read-only display): the ended-session overlay

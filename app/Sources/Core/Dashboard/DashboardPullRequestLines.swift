@@ -19,19 +19,6 @@ public struct DashboardPullRequestLine: Equatable, Identifiable, Sendable {
     public let summary: String
     public let url: URL?
 
-    public init(
-        id: String, git: PullRequestMark?, review: PullRequestMark?, ci: PullRequestTone?, label: String, dimsLabel: Bool = false, summary: String = "", url: URL?
-    ) {
-        self.id = id
-        self.git = git
-        self.review = review
-        self.ci = ci
-        self.label = label
-        self.dimsLabel = dimsLabel
-        self.summary = summary
-        self.url = url
-    }
-
     /// The line for `row`: every row has one.
     public init(row: PullRequestDisplayRow) {
         let known = row.gitMark != nil

@@ -167,15 +167,11 @@ public struct GhosttyTerminalLaunchConfiguration: Sendable {
 @MainActor
 public protocol GhosttyTerminalHostProtocol: AnyObject {
     var app: ghostty_app_t? { get }
-    var config: ghostty_config_t? { get }
     var configDiagnostics: [GhosttyTerminalConfigDiagnostic] { get }
 
     func register(_ session: GhosttyTerminalSession)
-    func unregister(_ session: GhosttyTerminalSession)
-    func tick()
     func reloadConfig()
     func openConfig()
-    func setColorScheme(_ colorScheme: GhosttyTerminalColorScheme, appearance: NSAppearance?)
 }
 
 public enum GhosttyTerminalHostError: Error, LocalizedError {
@@ -262,20 +258,8 @@ public final class GhosttyTerminalHost: GhosttyTerminalHostProtocol {
         ghostty_app_tick(app)
     }
 
-    public func setColorScheme(_ colorScheme: GhosttyTerminalColorScheme, appearance: NSAppearance? = nil) {
-        guard let app, let scheme = resolvedColorScheme(colorScheme, appearance: appearance) else { return }
-        ghostty_app_set_color_scheme(app, scheme)
-        for session in liveSessions() {
-            session.applyColorScheme(colorScheme, appearance: appearance)
-        }
-    }
-
     public func register(_ session: GhosttyTerminalSession) {
         sessions[ObjectIdentifier(session)] = WeakGhosttyTerminalSession(value: session)
-    }
-
-    public func unregister(_ session: GhosttyTerminalSession) {
-        sessions.removeValue(forKey: ObjectIdentifier(session))
     }
 
     public func reloadConfig() {

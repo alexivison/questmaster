@@ -60,11 +60,6 @@ final class ProjectSettingsModel: ObservableObject {
         .project(projectID ?? "")
     }
 
-    /// The project's slots that have a file.
-    var instructionsPresence: InstructionsPresence {
-        project?.instructions ?? .none
-    }
-
     /// The project's one row, for the shared audience, as the page draws it.
     var instructionsRow: InstructionsSlotRow {
         instructions.row(.shared, scope: instructionsScope)

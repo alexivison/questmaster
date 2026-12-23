@@ -176,8 +176,6 @@ enum PillTabMetrics {
     static let height = ControlHeight.compact
     static let svgHeight: CGFloat = 26
     static let discDiameter: CGFloat = 30
-    /// The disc stands 2 above the pill and 3 below it: centred, held on whole points.
-    static let discOverhang: CGFloat = ((discDiameter - height) / 2).rounded(.down)
     static let rowHeight: CGFloat = discDiameter
     static let discLead = Space.item
     static let iconSide: CGFloat = 20

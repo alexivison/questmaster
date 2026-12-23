@@ -1055,9 +1055,6 @@ enum RenderPreview {
         masterSheetWriteSheet(cells, columns: 4, to: "\(outputDir)/familiar-effects-sheet.png", legend: "Each cell: a round-2 familiar alone in the worker slot at the frame where its art covers the most area.")
     }
 
-    /// The part of the slot the familiars stand in, from its baseline up, in points: a familiar's figure is well under it.
-    private static let familiarBandHeight: CGFloat = 150
-
     /// One familiar alone in the worker slot at `pose`, sampled over the pose for the frame where its visible art covers the most area.
     @MainActor
     private static func familiarPoseShot(classID: String, pose: TrackerAvatarPose) -> CGImage? {
@@ -2656,13 +2653,6 @@ enum RenderPreview {
             }
         }
         .background(AppPalette.window.swiftUI)
-    }
-
-    /// A session row from a JSON object, as the tracker decodes its sessions. For the render fixtures.
-    private static func testFixtureRow(_ fields: [String: Any]) throws -> TrackerSession {
-        var payload: [String: Any] = ["status": "active", "state": "working", "agent": "claude", "elapsed_ms": 0, "worker_count": 0]
-        payload.merge(fields) { _, new in new }
-        return try JSONDecoder().decode(TrackerSession.self, from: JSONSerialization.data(withJSONObject: payload))
     }
 
     @MainActor

@@ -286,11 +286,6 @@ public final class DashboardNavigator {
         id == shownID
     }
 
-    /// Whether the sidebar's cursor shows on `stop`: it is the cursor, and the sidebar has the keys (the caller passes `hasKeys`).
-    public func isSidebarCursor(_ stop: DashboardSidebarStop) -> Bool {
-        stop == sidebarCursor
-    }
-
     /// The page opens: the sessions list has the keys, with the cursor on the attached session's row, else the first.
     public func open(attachedSessionID: String?) {
         keys.reset()
@@ -792,11 +787,6 @@ public final class DashboardNavigator {
         }
         let index = previous.stops.firstIndex(of: current) ?? 0
         paneCursor = next.stops.isEmpty ? nil : next.stops[min(index, next.stops.count - 1)]
-    }
-
-    /// Whether the pane's cursor is on `stop` (the view shows it while the pane has the keys).
-    public func isPaneCursor(_ stop: DashboardPaneStop) -> Bool {
-        stop == paneCursor
     }
 
     /// j and k: the next or previous stop, wrapping at the ends.

@@ -1,5 +1,4 @@
 import AppKit
-import QuestmasterCore
 import SwiftUI
 
 /// The chip sizes from `Quest List Item Type Tag.svg` and `Quest List Item Size Tag.svg`, snapped to the 5pt rhythm: the

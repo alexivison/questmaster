@@ -29,10 +29,6 @@ public final class RuntimeStore {
         self.currentTerminalSessionID = currentTerminalSessionID
     }
 
-    public var quests: [QuestItem] {
-        snapshot.tracker.quests
-    }
-
     /// The attached worker's master. A missing parent has no target.
     public var returnToMasterSessionID: String? {
         let sessions = snapshot.tracker.repos.lazy.flatMap(\.sessions)

@@ -249,13 +249,6 @@ public enum ServeMutationRequests {
         return ServeMutationRequest(method: "quest.add", data: data, lists: attachmentLists(payload))
     }
 
-    public static func questEdit(questID: String, content: String) throws -> ServeMutationRequest {
-        ServeMutationRequest(method: "quest.edit", data: [
-            "quest_id": try required("quest_id", questID),
-            "content": try required("content", content),
-        ])
-    }
-
     public static func questEdit(questID: String, payload: NewQuestSubmitPayload) throws -> ServeMutationRequest {
         var data = [
             "quest_id": try required("quest_id", questID),

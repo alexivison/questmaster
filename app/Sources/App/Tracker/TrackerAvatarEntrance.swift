@@ -7,7 +7,6 @@ import QuestmasterCore
 /// effects draw at the entrance's origin. Nothing shows before the entrance starts or after it ends.
 @MainActor
 final class TrackerAvatarEntranceRig: TrackerAvatarPoseRig {
-    let pose = TrackerAvatarPose.idle
     /// The whole entrance. Shows and hides as one, like any rig.
     let root = CALayer()
     private let entrance: TrackerAvatarEntrance

@@ -46,7 +46,6 @@ struct DashboardPillIcon: View {
 /// master's header, after its title, and at the right of the pane's state line. The same text as the Worker Log's worker tag.
 struct DashboardModelPill: View {
     let parts: [String]
-    @Environment(\.surfaceLevel) private var surface
     var font = AppFonts.dashboardChat
 
     private var label: String { parts.joined(separator: " \u{00B7} ") }
