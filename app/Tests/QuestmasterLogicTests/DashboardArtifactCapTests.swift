@@ -40,7 +40,8 @@ struct DashboardArtifactCapTests {
         let enough = L.titleFloor + DashboardPageGeometry.groupLineFixed + DashboardPageGeometry.groupLineItemGap + meta
         expect(L.showsMeta(lineWidth: enough, metaWidth: meta), "a line with the title's floor to spare shows them")
         expect(!L.showsMeta(lineWidth: enough - 1, metaWidth: meta), "a line a point short drops both")
-        expect(L.showsMeta(lineWidth: DashboardSideColumn.width(listWidth: 1022), metaWidth: 171), "the design page's column holds a project and a date")
+        expect(L.showsMeta(lineWidth: DashboardSideColumn.width(listWidth: 1200), metaWidth: 171), "the 1200 card's column holds a project and a date")
+        expect(!L.showsMeta(lineWidth: DashboardSideColumn.width(listWidth: 1022), metaWidth: 171), "the 1022 list's 300 column drops them")
     }
 
     /// The lines a card's artifacts take decide the height signature: a fifth artifact turns a line into the `+N` and adds none, so the list does not animate

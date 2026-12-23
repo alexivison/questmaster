@@ -87,30 +87,45 @@ struct DashboardCollapsedCardTests {
     }
 
     /// Measured on the v2 design's SVG (1200 wide): the portrait is 40, the frame 5 round it (50 high, pitch 50) and 10 from the card's edge, the text column starts 5 after the
-    /// portrait and is 155 wide (the health bar), the frames 210 apart in three columns, and the pull request lines' boxes start at 650.
+    /// portrait and is 155 wide (the health bar), the frames 210 apart, and the right column takes 30% of the card.
     @Test static func theItemsMatchTheDesignsMeasures() {
         typealias I = DashboardCollapsedItems
         expect(I.portrait == 40 && I.padding == 5 && I.portraitToText == 5 && I.inset == 10, "the portrait, the padding, the gap to the text and the inset")
         expect(I.textWidth == 155 && I.titleToTime == 10 && I.dotGap == 5, "the text column is the design's health bar")
         expect(I.itemWidth == 210, "a frame is 210 wide whatever it says, the design's pitch: padding, portrait, gap, text, padding")
         typealias S = DashboardSideColumn
-        expect(S.x(listWidth: 1200) == 650 && S.width(listWidth: 1200) == 540, "the right column starts 10 after the three frames, at the design's 650, and runs to the card's padding, at 1190")
-        expect(S.x(listWidth: 1022) == 650 && S.width(listWidth: 1022) == 362, "at the same x on the design page's 1022 list")
-        expect(S.x(listWidth: 805) == 440 && S.width(listWidth: 805) == 355, "and follows the item columns in the narrowest list that has it")
+        expect(S.share == 0.3 && S.floor == 300, "the column takes 30% of the card inside its padding, and never less than 300")
+        expect(S.width(listWidth: 1200) == 354 && S.x(listWidth: 1200) == 836, "on the 1200 card: 30% of 1180, ending at the card's padding, at 1190")
+        expect(S.width(listWidth: 2000) == 594 && S.x(listWidth: 2000) == 1396, "it grows with the card")
+        expect(S.width(listWidth: 1022) == 300 && S.x(listWidth: 1022) == 712, "on the design page's 1022 list, 300.6 rounds down to 300")
+        expect(S.width(listWidth: 805) == 300 && S.x(listWidth: 805) == 495, "in the narrowest list that has it, the floor holds")
     }
 
-    @Test static func theItemsStandInThreeColumnsWhileTheColumnKeepsItsFloor() {
+    @Test static func theItemsFillTheRoomLeftOfTheColumnAndWrap() {
         typealias I = DashboardCollapsedItems
-        expect(I.maxColumns == 3 && DashboardSideColumn.floor == 300, "three columns, and the right column's floor")
         func beside(_ list: Double) -> Int { I.columns(listWidth: list, besideColumn: true) }
         func alone(_ list: Double) -> Int { I.columns(listWidth: list, besideColumn: false) }
-        expect(beside(2000) == 3 && beside(1200) == 3 && beside(1002) == 3, "three at the design's width and the page's")
+        expect(beside(1200) == 3 && beside(1002) == 3, "three at the design's width and the page's")
+        expect(beside(2000) == 6, "as many as fit in the 70% left of the column on a wide list, with no cap")
         expect(beside(960) == 3 && beside(959) == 2, "the third frame only while the column keeps 300")
         expect(beside(DashboardPageGeometry.groupColumnMinListWidth) == 2, "two at the narrowest list with the column")
         expect(alone(650) == 3 && alone(649) == 2 && alone(440) == 2 && alone(439) == 1, "with no column the frames take the card less its inset each side")
         expect(alone(100) == 1, "a card narrower than a frame still draws one to a row")
+        expect(alone(2000) == 9, "with no column they take the whole card")
         expect(I.rows(count: 8, columns: 3) == [[0, 1, 2], [3, 4, 5], [6, 7]], "eight workers are three rows, filled row by row, as the design's")
         expect(I.rows(count: 1, columns: 3) == [[0]] && I.rows(count: 0, columns: 3).isEmpty, "one fills one, none draw none")
+    }
+
+    /// An expanded card's workers stand side by side in as many columns as fit a 330 row, in the room left of the right column, sharing it 10 apart.
+    @Test static func expandedWorkersStandSideBySideWhereTwoFit() {
+        typealias E = DashboardExpandedWorkers
+        expect(E.minRowWidth == 330 && E.gap == 10, "a row keeps 330, and two stand 10 apart")
+        expect(E.room(listWidth: 1022, besideColumn: true) == 692 && E.columns(listWidth: 1022, besideColumn: true) == 2, "two on the design page's list")
+        expect(E.rowWidth(listWidth: 1022, besideColumn: true) == 341, "each takes half the room less the gap")
+        expect(E.columns(listWidth: 1200, besideColumn: true) == 2 && E.columns(listWidth: 2000, besideColumn: true) == 4, "more as the card widens")
+        expect(E.columns(listWidth: 805, besideColumn: true) == 1, "one in the narrowest list with the column")
+        expect(E.columns(listWidth: 700, besideColumn: false) == 2 && E.columns(listWidth: 689, besideColumn: false) == 1, "with no column the rows take the card less the inset each side")
+        expect(E.columns(listWidth: 100, besideColumn: false) == 1, "a card narrower than a row still draws one")
     }
 
     /// The design: a 50 portrait and 10 to the text column, which is its health bar's 190 and 50 more (the user, 2026-12-23); the bubble 10 after the block.

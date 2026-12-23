@@ -71,12 +71,18 @@ enum DashboardLayout {
     static let svgItemRuntimeNudge: CGFloat = 2
 
     /// A card's master (`DashboardMasterBlock`, the v2 design): the block's text column and whole width, and its gap to the message bubble. The title's row is 20
-    /// (the bar stands 20 under the portrait's top), and the turn's time under the portrait is centred in a row of 20.
+    /// (the bar stands 25 under the portrait's top: 5 more than the design, decided 2026-12-23, the user), and the turn's time under the portrait is centred in a row of 20.
     static let blockTextWidth = CGFloat(DashboardMasterBlock.textWidth)
     static let blockWidth = CGFloat(DashboardMasterBlock.blockWidth)
     static let blockPortraitToText = CGFloat(DashboardMasterBlock.portraitToText)
     static let bubbleGap = CGFloat(DashboardMasterBlock.bubbleGap)
     static let svgBlockTitleRowHeight: CGFloat = 20
+    /// Extra room between the master's row and the workers and right column under it, in both forms (decided 2026-12-23, the user: it was too tight).
+    static let masterToLower = Space.item
+    /// Between two expanded workers' rows side by side (`DashboardExpandedWorkers`).
+    static let expandedWorkerGap = CGFloat(DashboardExpandedWorkers.gap)
+    /// The room between the title's row and the health bar.
+    static let blockTitleToBar = Space.row
     static let svgBlockTimeRowHeight: CGFloat = 20
     /// Above a collapsed card's right column: its master's row ends 5 above where an expanded one does (the items carry that 5 themselves), and the
     /// column's first line stands where it does in an expanded card.
