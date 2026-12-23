@@ -41,9 +41,11 @@ and checked as `Questmaster-<git describe>-<commit>` (`Questmaster.app.zip`, a `
 build attestation for the zip, and keeps it 30 days. The script picks the newest of the last 20 finished main runs
 that has the artifact, has passed `Native App tests` and has no failed job (a job cancelled for want of a runner does
 not count against it). When it passes over newer main commits, a note lists each with why (still in CI, no app
-build, a failed job, app tests not passed). `.github/workflows/retry-dropped-mac-jobs.yml` re-runs a finished main run
-once when GitHub dropped its app jobs for want of a runner, only while it is still the head of main and only when every
-job that did not pass was dropped (`MAX_RETRIES` there; the decision and its tests are in `.github/scripts/`). `--run <id>` or `--commit <sha>` takes that build whatever else happened in its run, with a
+build because its bundle job failed or got no runner, with the rerun command for the latter, a failed job, app tests
+not passed). `.github/workflows/retry-dropped-mac-jobs.yml` re-runs a finished main run once when GitHub dropped its
+app jobs for want of a runner, only while it is still the head of main and only when every job that did not pass was
+dropped (`MAX_RETRIES` there; the decision and its tests are in `.github/scripts/`). `--run <id>` or `--commit <sha>`
+takes that build whatever else happened in its run, with a
 note. It checks the checksum and the attestation (`ci.yml`, `refs/heads/main`, that commit), removes a quarantine mark
 from the downloaded bundle if there is one, and hands the bundle to `install-app.sh` (`--install-path` and `--isolated`
 as for `build-app.sh`; `install-app.sh --rollback` undoes it). The last line names the run, commit and the macOS SDK

@@ -66,6 +66,24 @@ shortfall_of() {
     --jq '.jobs | if any(.conclusion == "failure") then "a CI job failed" elif any(.name == "Native App tests" and .conclusion == "success") then empty else "its Native App tests did not pass" end'
 }
 
+# no_build_reason_of RUN_ID: why a finished run has no app build, from its bundle job. A job cancelled before any step
+# never got a runner, which says nothing about the build and is worth a rerun.
+no_build_reason_of() {
+  local kind
+  # shellcheck disable=SC2016 # $job is jq's variable, not the shell's
+  kind="$(gh api "repos/$REPO/actions/runs/$1/jobs?per_page=100" \
+    --jq '[.jobs[] | select(.name == "Native App bundle")][0] as $job
+      | if $job == null then "none"
+        elif $job.conclusion == "cancelled" and (($job.steps // []) | length) == 0 then "no-runner"
+        else ($job.conclusion // "none") end')" || return 1
+  case "$kind" in
+    no-runner) echo "no app build, its bundle job got no runner (to retry it: gh run rerun $1 --failed)" ;;
+    cancelled) echo "no app build, its bundle job was cancelled" ;;
+    failure) echo "no app build, its bundle job failed" ;;
+    *) echo "no app build" ;;
+  esac
+}
+
 # list_runs ARGS...: "id sha status" for CI's runs of pushes to main, newest first.
 list_runs() {
   gh run list --repo "$REPO" --workflow ci.yml --branch main --event push --limit 20 "$@" \
@@ -99,7 +117,8 @@ while read -r id sha status; do
   fi
   name="$(artifact_of "$id" "$sha")" || die "could not list the artifacts of run $id"
   if [ -z "$name" ]; then
-    skipped+=("${sha:0:12} (run $id): no app build, its bundle job did not pass")
+    reason="$(no_build_reason_of "$id")" || die "could not list the jobs of run $id"
+    skipped+=("${sha:0:12} (run $id): $reason")
     continue
   fi
   shortfall="$(shortfall_of "$id")" || die "could not list the jobs of run $id"

@@ -100,12 +100,16 @@ PLIST
   printf '{"artifacts":[{"name":"%s","expired":false}]}\n' "$name" >"$FAKE/artifacts-$run.json"
 }
 
-# jobs RUN NAME=CONCLUSION...: the jobs of run RUN. Without a call, a run's two app jobs passed.
+# jobs RUN NAME=CONCLUSION[+ran]...: the jobs of run RUN; +ran gives the job a step, else it has none (it never
+# got a runner when cancelled). Without a call, a run's two app jobs passed.
 jobs() {
-  local run="$1" pair out=""
+  local run="$1" pair value steps out=""
   shift
   for pair in "$@"; do
-    out="$out${out:+,}{\"name\":\"${pair%=*}\",\"conclusion\":\"${pair#*=}\"}"
+    value="${pair#*=}"
+    steps="[]"
+    case "$value" in *+ran) steps='[{"name":"Checkout"}]' ;; esac
+    out="$out${out:+,}{\"name\":\"${pair%=*}\",\"conclusion\":\"${value%+ran}\",\"steps\":$steps}"
   done
   echo "{\"jobs\":[$out]}" >"$FAKE/jobs-$run.json"
 }
@@ -165,8 +169,8 @@ expect_refused() { # expect_refused NAME MESSAGE ARGS...: the run fails with MES
 grep -q "name: Native App tests$" "$SCRIPT_DIR/../../.github/workflows/ci.yml" ||
   fail "ci.yml no longer names a job 'Native App tests', which install-ci-build.sh looks for"
 
-# Newest first: 110 is still running, 109 has a failed job, 108 got no runner for the app tests, 102 has no
-# build, and 101 has a job cancelled for want of a runner beside passing app tests.
+# Newest first: 110 is still running, 109 has a failed job, 108 got no runner for the app tests, 103's bundle
+# job failed, 102's got no runner, and 101 has a job cancelled for want of a runner beside passing app tests.
 publish 100 v1-test
 publish 101 v2-test
 publish 108 v8-test
@@ -175,7 +179,9 @@ publish 110 v10-test
 jobs 101 "Go (macos-latest)=cancelled" "Native App bundle=success" "Native App tests=success"
 jobs 108 "Native App bundle=success" "Native App tests=cancelled"
 jobs 109 "Go (ubuntu-latest)=failure" "Native App bundle=success" "Native App tests=success"
-runs 110:in_progress 109:completed 108:completed 102:completed 101:completed 100:completed
+jobs 103 "Native App bundle=failure+ran" "Native App tests=success+ran"
+jobs 102 "Native App bundle=cancelled" "Native App tests=success+ran"
+runs 110:in_progress 109:completed 108:completed 103:completed 102:completed 101:completed 100:completed
 run_record 100
 
 expect_installed "picks the newest finished run with passed app tests and no failed job" v2-test 101
@@ -183,12 +189,13 @@ grep -q "CI build: run 101, commit 000000000000, built against macOS SDK [0-9]" 
   fail "the summary lacks the run, commit or SDK: $(cat "$T/out")"
 grep -q -- "attestation verify .*--signer-workflow alexivison/questmaster/.github/workflows/ci.yml --source-ref refs/heads/main --source-digest $(sha_of 101)" "$FAKE/calls" ||
   fail "the attestation was not checked against the workflow, main and the commit: $(cat "$FAKE/calls")"
-grep -q "^Note: main has 4 newer commit(s) without a build to install" "$T/out" ||
+grep -q "^Note: main has 5 newer commit(s) without a build to install" "$T/out" ||
   fail "the newer commits passed over were not counted: $(cat "$T/out")"
 for why in "$(sha_of 110 | cut -c1-12) (run 110): still in CI" \
   "$(sha_of 109 | cut -c1-12) (run 109): a CI job failed" \
   "$(sha_of 108 | cut -c1-12) (run 108): its Native App tests did not pass" \
-  "$(sha_of 102 | cut -c1-12) (run 102): no app build, its bundle job did not pass"; do
+  "$(sha_of 103 | cut -c1-12) (run 103): no app build, its bundle job failed" \
+  "$(sha_of 102 | cut -c1-12) (run 102): no app build, its bundle job got no runner (to retry it: gh run rerun 102 --failed)"; do
   grep -Fq "  $why" "$T/out" || fail "missing why a newer commit was passed over: '$why' in: $(cat "$T/out")"
 done
 ! grep -q "run 101):\|run 100):" "$T/out" || fail "the installed or an older run was listed as passed over: $(cat "$T/out")"
