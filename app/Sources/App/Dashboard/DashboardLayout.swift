@@ -109,18 +109,6 @@ enum DashboardLayout {
     static let pullRequestChecksLabelGap = Space.row
     static let pullRequestTitleGap = Space.item
 
-    /// The sessions list's width on a page `pageWidth` wide: the page's inset, the sidebar (when shown) and the right column (when open), with a column gap between each.
-    static func listWidth(pageWidth: CGFloat, sidebarShown: Bool, columnShown: Bool = true, columnWidth: CGFloat = paneWidth) -> CGFloat {
-        CGFloat(DashboardPageGeometry.listWidth(
-            pageWidth: Double(pageWidth), sidebarShown: sidebarShown, columnShown: columnShown, columnWidth: Double(columnWidth)
-        ))
-    }
-
-    /// The right column's width: the pane's, or wider with an artifact open (`DashboardPageGeometry.columnWidth`).
-    static func columnWidth(viewerOpen: Bool, pageWidth: CGFloat) -> CGFloat {
-        CGFloat(DashboardPageGeometry.columnWidth(viewerOpen: viewerOpen, pageWidth: Double(pageWidth)))
-    }
-
     /// The header's pull request chips: an icon's side, in the gap between a chip's icon and its count (`Space.row`) and between chips (`Space.item`).
     static let chipIconSide = Space.item
 

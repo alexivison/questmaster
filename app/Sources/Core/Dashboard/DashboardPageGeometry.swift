@@ -13,6 +13,9 @@ public enum DashboardPageGeometry {
     /// An open artifact (the Artifacts panel's viewer) widens the right column to this share of the page's width (decided 2026-12-15; the terminal view's viewer
     /// dock takes 30% of the window, which is under the pane's 640 on every window narrower than 2133, so it would narrow the column), never under `paneWidth`.
     public static let viewerColumnFraction = 0.45
+    /// The least width the page's terminal takes, and the most, as a share of the page.
+    public static let terminalMinWidth = 640.0
+    public static let terminalFraction = 0.45
 
     /// What every row pads on all four sides (the row owns it; rows stack with no gap and the group's panel has none of its own).
     static let rowPadding = 10.0
@@ -72,4 +75,57 @@ public enum DashboardPageGeometry {
 
     /// `minPageWidthWithSidebar` with the column open.
     public static var minPageWidthWithSidebar: Double { minPageWidthWithSidebar(columnShown: true) }
+}
+
+/// Which of the page's columns show at a page width, and how wide each is. Left to right: sidebar, list, terminal, right column.
+public struct DashboardPagePlan: Equatable, Sendable {
+    public let sidebarShown: Bool
+    public let listWidth: Double
+    /// Nil while the page shows no terminal.
+    public let terminalWidth: Double?
+    public let columnShown: Bool
+    /// The right column's own width: the pane's, or the wider viewer's.
+    public let columnWidth: Double
+    /// Whether the page has room for the right column beside a terminal: list, terminal and column each at its least.
+    public let columnFitsBesideTerminal: Bool
+}
+
+extension DashboardPageGeometry {
+    /// The page's columns, in one place: the view, its menus' shadow layout and the preview read the same plan. `sidebarWanted` is the user's choice
+    /// (`DashboardSidebarPreference`); a page too narrow hides the sidebar all the same. `columnLayoutWidth` is the room the right column takes while its
+    /// width animates (the larger of the old and new); nil uses `columnWidth`.
+    public static func plan(
+        pageWidth: Double, sidebarWanted: Bool, terminalOpen: Bool, columnOpen: Bool, viewerOpen: Bool,
+        columnLayoutWidth: Double? = nil
+    ) -> DashboardPagePlan {
+        // A terminal takes the room the right column would have: the sidebar hides below list + terminal at their least.
+        let minWithSidebar = terminalOpen
+            ? 2 * inset + sidebarWidth + columnGap + minListWidth + columnGap + terminalMinWidth
+            : minPageWidthWithSidebar(columnShown: columnOpen)
+        let sidebarShown = sidebarWanted && pageWidth >= minWithSidebar
+        let available = pageWidth - 2 * inset - (sidebarShown ? sidebarWidth + columnGap : 0)
+        let fits = available >= minListWidth + columnGap + terminalMinWidth + columnGap + paneWidth
+        let columnShown = columnOpen && (!terminalOpen || fits)
+        let columnWidth: Double
+        if viewerOpen, !terminalOpen {
+            // As `columnWidth(viewerOpen:pageWidth:)`: the room is what the sidebar leaves beside an open column, so opening an artifact never hides the sidebar.
+            let sidebarBesideColumn = sidebarWanted && pageWidth >= minPageWidthWithSidebar(columnShown: true)
+            let room = pageWidth - 2 * inset - columnGap - minListWidth - (sidebarBesideColumn ? sidebarWidth + columnGap : 0)
+            columnWidth = max(paneWidth, min((pageWidth * viewerColumnFraction).rounded(), room.rounded(.down)))
+        } else {
+            columnWidth = paneWidth
+        }
+        // Beside a terminal the column never animates its width, so a width still in motion is not its room.
+        let columnRoom = columnShown ? ((terminalOpen ? nil : columnLayoutWidth) ?? columnWidth) + columnGap : 0
+        var terminalWidth: Double?
+        if terminalOpen {
+            let room = available - columnRoom - columnGap - minListWidth
+            terminalWidth = max(terminalMinWidth, min((pageWidth * terminalFraction).rounded(), room.rounded(.down)))
+        }
+        let listWidth = available - columnRoom - (terminalWidth.map { $0 + columnGap } ?? 0)
+        return DashboardPagePlan(
+            sidebarShown: sidebarShown, listWidth: listWidth, terminalWidth: terminalWidth,
+            columnShown: columnShown, columnWidth: columnWidth, columnFitsBesideTerminal: fits
+        )
+    }
 }

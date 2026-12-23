@@ -61,7 +61,10 @@ public final class DashboardStore {
     public private(set) var cardForms: DashboardCardForms
     /// The list-wide form, which the summary bar's switch shows.
     public var cardForm: DashboardCardForm { cardForms.listWide }
-    /// Whether the sidebar is on screen (`DashboardSidebarVisibility`). While it is not, the navigator has no sidebar stops.
+    /// The user's own choice of sidebar (the header's button and ⌘\), kept across launches (`saveSidebarWanted`). A wanted sidebar still hides on a
+    /// page too narrow for it (`sidebarShown`).
+    public private(set) var sidebarWanted: Bool
+    /// Whether the sidebar is on screen (`DashboardPagePlan.sidebarShown`). While it is not, the navigator has no sidebar stops.
     public private(set) var sidebarShown = true
     /// The page's keyboard state: the focused area and the sessions list's cursor.
     public let navigator = DashboardNavigator()
@@ -80,6 +83,7 @@ public final class DashboardStore {
     @ObservationIgnored private let appLog: WorkerChatStore
     @ObservationIgnored private let saveCardContent: (Set<DashboardCardContent>) -> Void
     @ObservationIgnored private let saveCardForm: (DashboardCardForm) -> Void
+    @ObservationIgnored private let saveSidebarWanted: (Bool) -> Void
     @ObservationIgnored private var feeds: [String: WorkerChatStore] = [:]
     @ObservationIgnored private var pullRequestStores: [String: PullRequestStore] = [:]
     @ObservationIgnored private var messages = DashboardMessageCache()
@@ -123,6 +127,8 @@ public final class DashboardStore {
         saveCardContent: @escaping (Set<DashboardCardContent>) -> Void = { _ in },
         cardForm: DashboardCardForm = .expanded,
         saveCardForm: @escaping (DashboardCardForm) -> Void = { _ in },
+        sidebarWanted: Bool = true,
+        saveSidebarWanted: @escaping (Bool) -> Void = { _ in },
         now: @escaping () -> Date = Date.init,
         schedule: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
     ) {
@@ -133,6 +139,8 @@ public final class DashboardStore {
         self.saveCardContent = saveCardContent
         cardForms = DashboardCardForms(listWide: cardForm)
         self.saveCardForm = saveCardForm
+        self.sidebarWanted = sidebarWanted
+        self.saveSidebarWanted = saveSidebarWanted
         self.now = now
         self.schedule = schedule
         navigator.onShownChange = { [weak self] in self?.shownChanged() }
@@ -340,7 +348,13 @@ public final class DashboardStore {
         return true
     }
 
-    /// The page's width changed what shows: a hidden sidebar has no stops, so no key lands in it.
+    /// The header's Sidebar button and ⌘\ on the page. The page hides or shows it and says so through `setSidebarShown`, which clears the filters of a hidden sidebar.
+    public func toggleSidebar() {
+        sidebarWanted.toggle()
+        saveSidebarWanted(sidebarWanted)
+    }
+
+    /// The page's width or the user's choice changed what shows: a hidden sidebar has no stops, so no key lands in it.
     public func setSidebarShown(_ shown: Bool) {
         guard shown != sidebarShown else {
             return

@@ -40,8 +40,8 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
 
 - **Leaving.** Only the user leaves: the toggle, Focus Terminal, or a session switch (`attachSession`, so a row's jump and the
   session chords). The dock and tracker commands no longer leave (decided 2026-12-14): the header shows only what works on the page, and ⇧⌘W, ⇧⌘R, ⇧⌘[ and ⇧⌘] (the
-  Worker Log and the Watcher), the tracker toggle (⌘\) and the dock width chords do nothing while the page shows, and their View menu items are disabled
-  (`PageChordPolicy`, Core, tested). ⇧⌘A is the right column's Artifacts panel there (below), not the dock's.
+  Worker Log and the Watcher) and the dock width chords do nothing while the page shows, and their View menu items are disabled
+  (`PageChordPolicy`, Core, tested). ⇧⌘A is the right column's Artifacts panel there (below), not the dock's, and ⌘\ the sidebar, not the tracker.
   `NavigationStore.focus` does not leave: the terminal asks for focus by itself after a session attaches, and that must not close the
   page. Its click monitor ignores a hidden ancestor, so clicks on the page never reach it.
   *A session started from the page* (⌘N or a quest's start, both through `AppDelegate.presentNewSession`; decided 2026-12-14) does not leave either:
@@ -98,6 +98,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   | | ⇧⌘H / ⇧⌘L | one area left / right: sidebar, list (onto the row), the right column's Artifacts panel (`moveArea`; no wrap, the sidebar skipped while it has no stops, ⇧⌘L stops at the list while the column is closed or shows the detail pane: **the pane takes the keys only through `i`, `a` or `p`**, decided 2026-12-16), as the terminal view's region chords step regions. ⇧⌘H from the pane still returns to the list |
   | | ⇧⌘A | the right column's Artifacts panel: open on it (a closed column opens), or back to the detail pane (`DashboardColumn.toggleArtifacts`) |
   | | ⇧⌘I | open or close the right column (`DashboardColumn.toggleOpen`; the page only, the terminal view ignores it) |
+  | | ⌘\ | hide or show the sidebar (`DashboardStore.toggleSidebar`; the tracker's chord on the terminal page) |
   | | Esc | on the list or the sidebar: closes an open menu, or clears the sidebar's filters; never leaves the page (decided 2026-12-23, the user). In the pane: back to the list |
   | Artifacts panel, list | j / k, `gg`, `G` | move the Artifacts cursor over the shown session's group's artifacts, wrapping |
   | | Return | open the artifact in the viewer |
@@ -323,8 +324,8 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
 - **The right column** (decided 2026-12-14; Core `DashboardColumn`, `DashboardNavigator.column`, tested; `DashboardRootView`). The column at the page's right is a stack of panels of
   which one shows: the detail pane (below) or the Artifacts panel. It can be closed. The header's two buttons (`dock-and-action-bar.md`) and their chords drive it:
   - *Open or closed.* The column button (`AppIcon.rightPanel`, raised while the column is open) and ⇧⌘I (`Keymap.Command.toggleRightColumn`, View menu "Toggle Right Column") toggle it;
-    closed, the list takes its room (`DashboardPageGeometry.listWidth(pageWidth:sidebarShown:columnShown:)`: the column's 640 and its gap) and the sidebar shows from a narrower page
-    (`DashboardSidebarVisibility.shows(pageWidth:columnShown:)`, 1080 narrower: the threshold leaves the list its `minListWidth`). The narrow-list rules are the list's own width's, so they hold
+    closed, the list takes its room (the column's 640 and its gap; `DashboardPageGeometry.plan`) and a wanted sidebar shows from a narrower page
+    (`minPageWidthWithSidebar(columnShown:)`, 1080 narrower: the threshold leaves the list its `minListWidth`). The narrow-list rules are the list's own width's, so they hold
     unchanged: the group's right column shows from `groupColumnMinListWidth` and every row's text keeps its floors. A closed column has no keys: ⇧⌘L stops at the list, `i`, `a` and `p` do nothing,
     and closing it under the keys hands them to the list. The filter dropdown's column drops its pane-wide stand-in.
   - *Motion* (decided 2026-12-14: the user asked for the terminal view's animations; Core `DashboardColumnMotion`, tested; App `DashboardColumnState`, `dashboardColumnMotion()`).
@@ -349,7 +350,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     Esc in the panel steps back: viewer, then list, then the detail pane (`DashboardColumn.stepBack`); from the detail pane Esc returns the keys to the list (decided 2026-12-16); on the list it stays (Esc never leaves the page). ⇧⌘L / ⇧⌘H move into and out of
     the open panel (⇧⌘L does not enter the detail pane, only an open Artifacts panel) (the area is `.detail` whichever panel shows; its frame lifts while it has the keys). The viewer's scroll keys reach its web view or scroll view through `DashboardViewerScroller`.
   - *Width* (decided 2026-12-15, the user's call). With the Artifacts panel's viewer showing an artifact (`DashboardColumn.viewerArtifactID`) the column is `DashboardPageGeometry.viewerColumnFraction` (45%) of the page wide, in
-    whole points, never under the pane's 640 and back to 640 when the artifact closes (Esc, `h`, the panel switching away) (`DashboardPageGeometry.columnWidth(viewerOpen:pageWidth:)`, tested). The terminal
+    whole points, never under the pane's 640 and back to 640 when the artifact closes (Esc, `h`, the panel switching away) (`DashboardPageGeometry.plan`, whose width is `columnWidth(viewerOpen:pageWidth:)`'s, tested). The terminal
     view's artifact-viewer dock takes 30% of the window (`DockWidthPreference.viewerFraction`, the user's resize overriding it), which is under 640 on every window narrower than 2133, so it was not the rule. The width is also
     capped so the list keeps `minListWidth` (780) beside the sidebar: the sidebar's visibility reads the narrow column's threshold (1740) whatever the viewer does, so opening an artifact never hides the sidebar, which
     would clear the filters it carries. The wide column at common page widths (sidebar shown from 1740): 1512: 672 (no sidebar); 1728: 778; 1740: 640 (no room to widen); 1800: 700; 1962: 862 (list 780); 2200: 990; 2560: 1152 (list 1088).
@@ -378,6 +379,8 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   `DashboardRowDrawnTests` lists every field of a tracker row as drawn or not. The row's `session` is internal to Core: the views take `row.drawn` (the plates, portrait,
   state tag, age clock), so a view cannot read a field that is not in `Drawn`; adding one is a step through `Drawn` and that list. A view that needs the whole session
   (a click, a store call) takes the id and resolves it with `DashboardStore.session(for:)` at use time.
+- **Column plan.** Which columns show at a page width and how wide each is comes from one pure function, `DashboardPageGeometry.plan` (Core, tested in `DashboardPagePlanTests`): sidebar, list, terminal, right column, left to right.
+  The view, its menus' shadow layout and `DashboardPreview` read the same plan, so a change of the page's columns goes there. The page has no terminal yet: every caller passes `terminalOpen: false`.
 - **Geometry** is `DashboardLayout`; pieces in `DashboardPieces.swift`. The design frames are the v6 set (full view, master and worker items,
   master and worker detail views); the visuals are still being polished, so change numbers in `DashboardLayout` only.
 - **Summary bar** (`DashboardSummaryBar`, over the sessions list only; the pane keeps its own top). At the left the **filter chips**, one for each
@@ -441,6 +444,9 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     row, `[Blocked]`. A click selects the master in the list and the pane (`DashboardNavigator.clickSidebar` → `click`), a double click jumps. With
     nothing to show the section is left out, header and all (`DashboardSidebar.showsAttention`; decided 2026-12-11, it drew one `EmptyState` icon).
   - *Unrated Quests* (v6 design; `DashboardQuestRowView`, Core `DashboardSidebar.unrated`): the quests with **no size and no type** (`QuestItem.size` empty and `types` empty; decided 2026-12-11), under the same section header, its count the total. Rows like the project rows (30 high, panel fill): the quest scroll (`AppIcon.questLogScroll`, 15 in a 12 column) in the quest's project colour as the project bar draws it (none listed: `textBody`), its title (`textSelected`) as the Quest Log shows it (`QuestLogPage.title`, one line cut at the tail) and its age at the right in `textMeta`, one unit (`DashboardQuestAge`: `1w`, `5d`, `3h`, `40m`). Oldest created first (as the mock orders them), at most `DashboardSidebar.unratedLimit` (10) rows. Left out, header and all, when there is none (`showsUnrated`; decided 2026-12-11). **It follows the project filter** (the filtered list shows the unrated quests of every project in the set, their union, the count too; `DashboardStore.refreshSidebar` re-derives it when the filter changes, as a sync does). The rows are the last stops of the sidebar's keys (`DashboardSidebarStop.quest`); a click or Return gives `DashboardKeyAction.editQuest` (decided 2026-12-14; it opened the Quest Log), and the app opens that quest's edit form (`AppDelegate.editQuest`, the one the Quest Log's edit key uses) as a sheet in the in-window modal stack: the Battle Report stays open underneath, and closing the sheet lands back on it. Hover and cursor are the sidebar rows' (the outline).
+  - *The user's toggle* (decided 2026-12-23): the header's Sidebar button (`dock-and-action-bar.md`) and ⌘\ (`Keymap.Command.toggleTracker`, the chord that hides and shows the tracker on the terminal page) hide and show the sidebar;
+    its room goes to the list. The choice (`DashboardStore.sidebarWanted`) is kept across launches (`DashboardSidebarPreference`, UserDefaults `Questmaster.DashboardSidebarHidden`); shown by default. Hiding it clears both filters,
+    as the automatic hide does (`setSidebarShown`). The button is raised while the sidebar is on screen (`sidebarShown`), so on a page too narrow for it the button and ⌘\ still flip the kept choice with nothing to see.
   - *Hides below a derived page width* (`DashboardSidebarVisibility.minPageWidth` = `DashboardPageGeometry.minPageWidthWithSidebar`, 1740 with the 240 sidebar, 640 pane and the v6 rows; decided 2026-12-09, it was a flat 1400, and re-derived 2026-12-11 for the v6 rows and again for the narrow list): the list would be narrower than its rows need with the pull request column dropped (`minListWidth`, 780). The view reports it (`DashboardStore.setSidebarShown`), and a hidden sidebar has no stops, so no key lands in it.
     The row columns share the list in Core (`DashboardPageGeometry`, `DashboardSideColumn`, `DashboardMasterBlock`, tested). `minListWidth` (780) is the least list the sidebar leaves: it hides below the page that would give less. A hidden sidebar lets a list fall below 805 (and a page of 1740 to 1764 with the sidebar leaves 780 to 804), where the cards have no column and show chips. Below `minListWidth` the list is clipped to its own frame, so no row ever draws under the pane.
   - *Redraws*: `DashboardSidebarView` is `Equatable` (the store and navigation by identity) and reads the store itself, so the page's other

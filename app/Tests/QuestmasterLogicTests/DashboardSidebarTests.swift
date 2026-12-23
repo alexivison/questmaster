@@ -457,6 +457,29 @@ struct DashboardSidebarTests {
         expect(store.navigator.area == .sidebar, "showing it again gives the stops back")
     }
 
+    @Test static func theSidebarPreferenceIsWantedUntilTheUserHidesIt() throws {
+        let suite = "questmaster.dashboard-sidebar-tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        expect(DashboardSidebarPreference.load(in: defaults), "the sidebar is wanted until the user hides it")
+        DashboardSidebarPreference.save(false, in: defaults)
+        expect(!DashboardSidebarPreference.load(in: defaults), "a hidden sidebar is kept")
+        DashboardSidebarPreference.save(true, in: defaults)
+        expect(DashboardSidebarPreference.load(in: defaults), "and a shown one")
+        expect(DashboardSidebarPreference.hiddenKey == "Questmaster.DashboardSidebarHidden", "under its own key")
+    }
+
+    @Test static func theStoreTogglesTheUsersSidebarChoiceAndSavesIt() {
+        var saved: [Bool] = []
+        let store = DashboardStore(saveSidebarWanted: { saved.append($0) })
+        expect(store.sidebarWanted, "a store with no kept choice wants the sidebar")
+        store.toggleSidebar()
+        expect(!store.sidebarWanted && saved == [false], "a toggle hides it and saves")
+        store.toggleSidebar()
+        expect(store.sidebarWanted && saved == [false, true], "and another brings it back")
+        expect(!DashboardStore(sidebarWanted: false).sidebarWanted, "a store starts from the kept choice")
+    }
+
     @Test static func theStoreDerivesTheSidebarAndPublishesOnlyChanges() {
         let store = DashboardStore()
         func repos(_ sessions: [TrackerSession]) -> [TrackerRepo] { [TrackerRepo(id: "r", name: "A", sessions: sessions)] }

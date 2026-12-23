@@ -11,6 +11,8 @@ public enum HeaderButton: Hashable, Sendable, CaseIterable {
     case artifacts
     case workerLog
     case watcher
+    /// The Battle Report's sidebar: hides and shows it.
+    case sidebar
     /// The Battle Report's right column: opens and closes it.
     case rightColumn
     case caffeinate
@@ -37,11 +39,11 @@ public struct HeaderButtons: Equatable, Sendable {
                 trailing: [.caffeinate]
             )
         case .battleReport:
-            // The tracker, the Worker Log and the Watcher are covered by the page and come back with the terminal. Artifacts opens the column's
-            // panel, and the column has its own button.
+            // The tracker, the Worker Log and the Watcher are covered by the page and come back with the terminal. The sidebar has its own button,
+            // Artifacts opens the column's panel, and the column has its own button.
             return HeaderButtons(
                 leading: [],
-                groups: [[.newSession, .questLog, .newQuest, .settings], [.artifacts, .rightColumn]],
+                groups: [[.newSession, .questLog, .newQuest, .settings], [.sidebar, .artifacts, .rightColumn]],
                 trailing: [.caffeinate]
             )
         }
@@ -71,6 +73,8 @@ public enum PageChordAction: Equatable, Sendable {
     case artifactsColumn
     /// The Battle Report's right column (`DashboardColumn.toggleOpen`).
     case rightColumn
+    /// The Battle Report's sidebar (`DashboardStore.toggleSidebar`).
+    case sidebar
 }
 
 public enum PageChordPolicy {
@@ -84,7 +88,10 @@ public enum PageChordPolicy {
             return .artifactsColumn
         case (.battleReport, .toggleRightColumn):
             return .rightColumn
-        case (.battleReport, .toggleTracker), (.battleReport, .toggleWorkerLog), (.battleReport, .toggleWatcher),
+        // ⌘\ is "the left panel" on both pages: the tracker in the terminal view, the sidebar here.
+        case (.battleReport, .toggleTracker):
+            return .sidebar
+        case (.battleReport, .toggleWorkerLog), (.battleReport, .toggleWatcher),
              (.battleReport, .previousWorkerTab), (.battleReport, .nextWorkerTab), (.battleReport, .widenDock), (.battleReport, .narrowDock):
             return .ignore
         }

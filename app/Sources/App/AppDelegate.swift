@@ -58,7 +58,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         cardContent: DashboardCardContentPreference.load(),
         saveCardContent: { DashboardCardContentPreference.save($0) },
         cardForm: DashboardCardFormPreference.load(),
-        saveCardForm: { DashboardCardFormPreference.save($0) }
+        saveCardForm: { DashboardCardFormPreference.save($0) },
+        sidebarWanted: DashboardSidebarPreference.load(),
+        saveSidebarWanted: { DashboardSidebarPreference.save($0) }
     )
     private lazy var dashboardController = DashboardController(
         store: dashboardStore,
@@ -374,6 +376,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             self?.handleDashboardPress(press)
         }
         handles.actionBar.onOpenArtifacts = { [weak self] in self?.openArtifactsFromHeader() }
+        handles.actionBar.onToggleSidebar = { [weak self] in self?.toggleDashboardSidebar() }
         handles.actionBar.onToggleRightColumn = { [weak self] in self?.toggleRightColumn() }
         handles.actionBar.onOpenQuests = { [weak self] in self?.toggleQuestLog() }
         handles.actionBar.onOpenNewQuest = { [weak self] in self?.openNewQuest() }
@@ -1281,11 +1284,25 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         focusCoordinator.focusCurrentRegion()
     }
 
+    /// ⌘\: the tracker in the terminal view, the sidebar on the Battle Report (`PageChordPolicy`).
     @objc private func toggleTracker() {
-        guard chordAction(.toggleTracker) == .run else {
+        switch chordAction(.toggleTracker) {
+        case .run:
+            focusCoordinator.applyNavigationOutcome(navigation.toggleTracker())
+        case .sidebar:
+            toggleDashboardSidebar()
+        case .ignore, .artifactsColumn, .rightColumn:
+            break
+        }
+    }
+
+    /// ⌘\ on the page and the header's Sidebar button: the Battle Report's sidebar hides or shows.
+    private func toggleDashboardSidebar() {
+        guard InWindowModalStack.shared.isEmpty else {
             return
         }
-        focusCoordinator.applyNavigationOutcome(navigation.toggleTracker())
+        dashboardStore.toggleSidebar()
+        focusCoordinator.focusCurrentRegion()
     }
 
     @objc private func selectTrackerSession(_ sender: NSMenuItem) {
@@ -1797,6 +1814,10 @@ extension AppDelegate: NSMenuItemValidation {
     }
 
     private func appCommandKind(for action: Selector) -> AppCommandKind {
+        // On the Battle Report ⌘\ is the sidebar's, which is not shell chrome.
+        if action == #selector(toggleTracker), chordAction(.toggleTracker) == .sidebar {
+            return .app
+        }
         if action == #selector(NSApplication.terminate(_:)) {
             return .quit
         }

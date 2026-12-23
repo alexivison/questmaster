@@ -690,7 +690,8 @@ private struct DashboardColumnWidthKey: Equatable {
 }
 
 /// The Battle Report page (the Dashboard): the sidebar (projects and Attention) at the left, a summary bar over every master's group in the
-/// tracker's order, scrolling, and the detail pane at the right. The sidebar hides when the page is too narrow (`DashboardSidebarVisibility`).
+/// tracker's order, scrolling, and the detail pane at the right. Which columns show and how wide is `DashboardPageGeometry.plan`'s: the sidebar shows
+/// while the user wants it and the page is wide enough.
 struct DashboardRootView: View {
     let navigation: NavigationStore
     let store: DashboardStore
@@ -720,17 +721,16 @@ struct DashboardRootView: View {
     var body: some View {
         GeometryReader { proxy in
             // A closed right column leaves its room to the list, so the sidebar shows from a narrower page. The room is the column's until it is gone.
-            let columnShown = columnState.layoutOpen || store.column.isOpen
-            let sidebarShown = DashboardSidebarVisibility.shows(pageWidth: proxy.size.width, columnShown: columnShown)
-            // An open artifact widens the column (`DashboardPageGeometry.columnWidth`). The list stands in the room the column has at its widest while the
-            // width moves (`layoutWidth`); the column's drawn width is read by the panel's own leaf modifier, so no page body runs for a frame of it.
+            let columnOpen = columnState.layoutOpen || store.column.isOpen
+            // An open artifact widens the column. The list stands in the room the column has at its widest while the width moves (`layoutWidth`); the
+            // column's drawn width is read by the panel's own leaf modifier, so no page body runs for a frame of it.
             let viewerOpen = store.column.viewerArtifactID != nil
-            let columnWidth = DashboardLayout.columnWidth(viewerOpen: viewerOpen, pageWidth: proxy.size.width)
-            let layoutWidth = columnState.layoutWidth.map { CGFloat($0) } ?? columnWidth
-            page(
-                sidebarShown: sidebarShown, columnShown: columnShown, columnWidth: columnWidth, layoutWidth: layoutWidth,
-                listWidth: DashboardLayout.listWidth(pageWidth: proxy.size.width, sidebarShown: sidebarShown, columnShown: columnShown, columnWidth: layoutWidth)
+            let plan = DashboardPageGeometry.plan(
+                pageWidth: proxy.size.width, sidebarWanted: store.sidebarWanted, terminalOpen: false,
+                columnOpen: columnOpen, viewerOpen: viewerOpen, columnLayoutWidth: columnState.layoutWidth
             )
+            let columnWidth = CGFloat(plan.columnWidth)
+            page(plan: plan, layoutWidth: columnState.layoutWidth.map { CGFloat($0) } ?? columnWidth)
             .onChange(of: DashboardColumnWidthKey(width: columnWidth, viewerOpen: viewerOpen, columnOpen: store.column.isOpen), initial: true) { old, new in
                 // Only an artifact opening or closing in a column that stays open, on a page that shows, moves the width; a resize or an opening column snaps.
                 columnState.request(
@@ -747,8 +747,11 @@ struct DashboardRootView: View {
         }
     }
 
-    private func page(sidebarShown: Bool, columnShown: Bool, columnWidth: CGFloat, layoutWidth: CGFloat, listWidth: CGFloat) -> some View {
-        ZStack(alignment: .topLeading) {
+    /// `layoutWidth` is the room the right column takes, which the menus stand beside.
+    private func page(plan: DashboardPagePlan, layoutWidth: CGFloat) -> some View {
+        let sidebarShown = plan.sidebarShown
+        let columnShown = plan.columnShown
+        return ZStack(alignment: .topLeading) {
             HStack(alignment: .top, spacing: DashboardLayout.columnGap) {
                 if sidebarShown {
                     DashboardSidebarView(store: store, navigation: navigation, onJump: onJump, onEditQuest: onEditQuest)
@@ -757,7 +760,7 @@ struct DashboardRootView: View {
                 }
                 VStack(alignment: .leading, spacing: DashboardLayout.summaryBarGap) {
                     DashboardSummaryBar(store: store)
-                    list(listWidth: listWidth)
+                    list(listWidth: CGFloat(plan.listWidth))
                 }
                 if columnShown, store.column.panel == .detail {
                     DashboardPaneView(
@@ -779,7 +782,7 @@ struct DashboardRootView: View {
                     DashboardArtifactsPanel(
                         store: store,
                         hasKeys: store.navigator.hasKeys(.detail, modalDrawn: navigation.isModalDrawn),
-                        width: columnWidth,
+                        width: CGFloat(plan.columnWidth),
                         onAction: onArtifactAction,
                         onOpenURL: { NSWorkspace.shared.open($0) }
                     )

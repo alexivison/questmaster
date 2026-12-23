@@ -20,6 +20,8 @@ enum AppIcon: String, CaseIterable {
     // The action bar. Each one also has a filled drawing, which a button that is on draws.
     case trackerBanner = "tracker-banner"
     case dashboardPage = "dashboard-page"
+    /// The Battle Report's sidebar: the window with its left panel set off, filled while the sidebar shows.
+    case leftPanel = "left-panel"
     /// The Battle Report's right column: the window with its right panel set off, filled while the column shows.
     case rightPanel = "right-panel"
     case newSessionHelm = "new-session-helm"

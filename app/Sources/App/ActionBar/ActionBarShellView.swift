@@ -26,6 +26,7 @@ final class ActionBarShellView: NSView {
     var onOpenNewQuest: (() -> Void)?
     var onOpenWorkerChat: (() -> Void)?
     var onOpenWatcher: (() -> Void)?
+    var onToggleSidebar: (() -> Void)?
     var onToggleRightColumn: (() -> Void)?
     var onToggleCaffeine: (() -> Void)?
     var onOpenSettings: (() -> Void)?
@@ -38,7 +39,7 @@ final class ActionBarShellView: NSView {
         hostingView = ActionBarHostingView(rootView: ActionBarView(
             model: model,
             onNewSession: {}, onShowTracker: {}, onHideTracker: {}, onToggleDashboard: {}, onOpenArtifacts: {}, onOpenQuests: {}, onOpenNewQuest: {},
-            onOpenWorkerChat: {}, onOpenWatcher: {}, onToggleRightColumn: {}, onToggleCaffeine: {}, onOpenSettings: {}
+            onOpenWorkerChat: {}, onOpenWatcher: {}, onToggleSidebar: {}, onToggleRightColumn: {}, onToggleCaffeine: {}, onOpenSettings: {}
         ))
         super.init(frame: .zero)
 
@@ -53,6 +54,7 @@ final class ActionBarShellView: NSView {
             onOpenNewQuest: { [weak self] in self?.onOpenNewQuest?() },
             onOpenWorkerChat: { [weak self] in self?.onOpenWorkerChat?() },
             onOpenWatcher: { [weak self] in self?.onOpenWatcher?() },
+            onToggleSidebar: { [weak self] in self?.onToggleSidebar?() },
             onToggleRightColumn: { [weak self] in self?.onToggleRightColumn?() },
             onToggleCaffeine: { [weak self] in self?.onToggleCaffeine?() },
             onOpenSettings: { [weak self] in self?.onOpenSettings?() }
