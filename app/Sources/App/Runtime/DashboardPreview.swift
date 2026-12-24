@@ -9,7 +9,7 @@ extension RenderPreview {
     @MainActor static var dashboardClassOverrides: [String: String] = [:]
 
     @MainActor
-    static func dashboardPreviewView(pageWidth: CGFloat = 1962, pageHeight: CGFloat? = nil, cursorRowID: String? = "qm-22345678-w1", shownRowID: String? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, sending: Bool = false, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, projectFilters: [String] = [], statusFilter: [DashboardStatusBucket] = [], unratedQuests: Int = 3, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, readableChat: Bool = false, bubbleChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, v10: Bool = false, turn: DashboardPreviewTurn? = nil, paneLogPhase: DashboardLogPhase = .ready, moreHovered: Bool = false, paneCursor: DashboardPaneStop? = nil, viewerOpen: Bool = false, part: DashboardPreviewPart = .page) -> some View {
+    static func dashboardPreviewView(pageWidth: CGFloat = 1962, pageHeight: CGFloat? = nil, cursorRowID: String? = "qm-22345678-w1", shownRowID: String? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, sending: Bool = false, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, projectFilters: [String] = [], statusFilter: [DashboardStatusBucket] = [], unratedQuests: Int = 3, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, readableChat: Bool = false, bubbleChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, v10: Bool = false, turn: DashboardPreviewTurn? = nil, paneLogPhase: DashboardLogPhase = .ready, moreHovered: Bool = false, paneCursor: DashboardPaneStop? = nil, viewerOpen: Bool = false, usageLimits: [AccountUsage] = [], part: DashboardPreviewPart = .page) -> some View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let now = Date()
@@ -216,7 +216,7 @@ extension RenderPreview {
             worker.state = state
             return worker
         }
-        _ = dashboardStore.sync(repos: [TrackerRepo(id: "r", name: "r", sessions: sidebarSessions + sidebarWorkers)], projects: projects, quests: quests, isVisible: false)
+        _ = dashboardStore.sync(repos: [TrackerRepo(id: "r", name: "r", sessions: sidebarSessions + sidebarWorkers)], projects: projects, quests: quests, usageLimits: usageLimits, isVisible: false)
         dashboardStore.navigator.update(sidebar: dashboardStore.sidebar.stops)
         for id in projectIDs {
             dashboardStore.toggleProjectFilter(id)
@@ -360,6 +360,11 @@ extension RenderPreview {
             switch part {
             case .pane:
                 paneView
+            case .sidebar:
+                DashboardSidebarView(store: dashboardStore, navigation: NavigationStore(), onJump: { _ in })
+                    .padding(DashboardLayout.inset)
+                    .frame(height: pageHeight, alignment: .topLeading)
+                    .background(AppPalette.window.swiftUI)
             case .plates:
                 // The three plates (the master's and a worker's in the pane, a worker's in a row), for the zoomed crops of their right ends.
                 let drawn = { (id: String) in page.entries.first { $0.id == id }!.row.drawn }
@@ -399,14 +404,50 @@ extension RenderPreview {
     }
 }
 
-/// Which part of the Dashboard a preview shows: the whole page, the detail pane alone (as the design frames show it), the list's rows alone or the plates alone.
+extension RenderPreview {
+    /// An invented reading, its times counted from now: `fiveHour` and `weekly` are each the percent and the hours to the reset.
+    static func limitsFixture(fiveHour: (Int, Double)?, weekly: (Int, Double)?, seenMinutesAgo: Double = 1) -> [AccountUsage] {
+        let now = Date()
+        func window(_ reading: (Int, Double)?) -> AccountUsage.Window? {
+            reading.map { percent, hours in
+                AccountUsage.Window(usedPercent: percent, resetsAt: now.addingTimeInterval(hours * 3600), observedAt: now.addingTimeInterval(-seenMinutesAgo * 60))
+            }
+        }
+        return [AccountUsage(account: "claude", fiveHour: window(fiveHour), weekly: window(weekly))]
+    }
+
+    /// `RENDER_ONLY=dashboard-limits-normal,...` (each file stem): the sidebar's Limits section in each state, the sidebar with it at a tall and a short height, and the page.
+    @MainActor
+    static func renderDashboardLimits(to outputDir: String, render: (AnyView, CGSize, String) -> Void) {
+        let states: [(String, [AccountUsage])] = [
+            ("normal", limitsFixture(fiveHour: (44, 3), weekly: (16, 120))),
+            ("near-full", limitsFixture(fiveHour: (91, 3), weekly: (29, 120))),
+            ("full", limitsFixture(fiveHour: (100, 3), weekly: (80, 20))),
+            ("stale", limitsFixture(fiveHour: (44, 3), weekly: (16, 120), seenMinutesAgo: 40)),
+            ("five-hour-over", limitsFixture(fiveHour: (91, -0.2), weekly: (33, 120), seenMinutesAgo: 40)),
+            ("weekly-only", limitsFixture(fiveHour: nil, weekly: (33, 120))),
+            ("both-over", limitsFixture(fiveHour: (91, -1), weekly: (33, -1))),
+        ]
+        let width = DashboardLayout.sidebarWidth + 2 * DashboardLayout.inset
+        for (name, limits) in states {
+            for (suffix, height) in [("", CGFloat(700)), ("-short", CGFloat(360))] {
+                let view = dashboardPreviewView(pageHeight: height, usageLimits: limits, part: .sidebar)
+                render(AnyView(view), CGSize(width: width, height: height), "\(outputDir)/dashboard-limits-\(name)\(suffix).png")
+            }
+        }
+        let page = dashboardPreviewView(pageWidth: 1962, pageHeight: 1075, usageLimits: states[0].1, part: .page)
+        render(AnyView(page), CGSize(width: 1962, height: 1075), "\(outputDir)/dashboard-limits-page.png")
+    }
+}
+
+/// Which part of the Dashboard a preview shows: the whole page, the detail pane alone (as the design frames show it), the list's rows alone, the plates alone or the sidebar alone.
 /// A master's turn in the preview: running (its latest message is a mid-turn one, the chat's live entry) or ended (the latest message is the turn-end reply).
 enum DashboardPreviewTurn {
     case running, ended, scrying, silentScrying
 }
 
 enum DashboardPreviewPart {
-    case page, pane, rows, plates
+    case page, pane, rows, plates, sidebar
 }
 
 /// A store whose Artifacts panel shows one artifact's viewer, for the render of the wide column: one master with one artifact, the viewer open on it.

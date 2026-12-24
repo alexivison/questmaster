@@ -43,6 +43,8 @@ public final class DashboardStore {
     /// The sidebar: the listed projects with their live masters, and the Attention rows. Derived on every update and assigned only when it
     /// changed, like `needsYou`, and read by the sidebar's own view alone, so the list's rows never redraw for it.
     public private(set) var sidebar = DashboardSidebar()
+    /// Each account's plan usage as the daemon last sent it, for the sidebar's Limits section, which alone reads it.
+    public private(set) var usageLimits: [AccountUsage] = []
     /// The projects the list is filtered to (listed projects' ids); empty for every project. Kept in memory only. The list, its summary and the
     /// pane's workers follow it; Attention does not.
     public private(set) var projectFilter: Set<String> = []
@@ -616,12 +618,16 @@ public final class DashboardStore {
     /// session the terminal shows: the cursor lands on its row when the page opens. `projects` are the listed projects, in the user's order.
     /// `quests` are the tracker's quests, for the sidebar's Unrated Quests.
     public func sync(
-        repos: [TrackerRepo], projects: [TrackerProject] = [], quests: [QuestItem] = [], isVisible: Bool, attachedSessionID: String? = nil
+        repos: [TrackerRepo], projects: [TrackerProject] = [], quests: [QuestItem] = [], usageLimits: [AccountUsage] = [], isVisible: Bool,
+        attachedSessionID: String? = nil
     ) -> DashboardRequests {
         let opens = isVisible && !self.isVisible
         self.repos = repos
         self.listedProjects = projects
         self.quests = quests
+        if usageLimits != self.usageLimits {
+            self.usageLimits = usageLimits
+        }
         sessionsByID = Dictionary(repos.flatMap { $0.sessions }.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         projectNames = Dictionary(repos.map { ($0.id, $0.name) } + projects.map { ($0.id, $0.name) }, uniquingKeysWith: { _, latest in latest })
         projectColors = Dictionary(
