@@ -121,8 +121,8 @@ left, a list of groups beside it, the page's own terminal while its column is op
   (`DashboardNavigator.handleRows`, `move(by:)`); a click on a worker selects it and j/k then walk its group. The pane takes the keys through ⇧⌘L, `i`, `a` or `p`; j and k never leave the list for it. A focused pane
   lifts its frame (`OutlineLook.frame`), as a focused dock panel's does. The list scrolls the cursor row into view (`DashboardListView`: the rows are a plain
   `VStack`'s own children, never a `LazyVStack`, whose estimate, place and item-phase cycle can hang the main thread for minutes in a scroll;
-  scrolling draws no row again); the pane scrolls through `DashboardPaneScroller`, which finds the pane's scroll view and applies each new
-  `paneScroll` request (a newly shown session starts at the top). Page and half-page keys are not taken on the list (the tracker takes none either).
+  scrolling draws no row again); the pane scrolls through `DashboardPaneScroller`, which finds its enclosing scroll view and applies each new request: the pane's own scroll view takes
+  `paneScroll` (to the top, when the pane's cursor moves to its first stop) and `paneReveal` (any other stop but the message field), and the Log's takes `logScroll`, which the page and half-page keys set (a newly shown session's pane starts at the top). On the list, Ctrl-F/B (or Page Down/Up) and Ctrl-D/U scroll the pane's Log, and neither the list nor its cursor moves.
   - *Session actions*: `e`, `E`, `d` and `y` are the tracker's set (`ListCapabilities.tracker` less ⌃j/⌃k, which the page's own chords replace; no
     recolour or mark key exists on the tracker either) and act on the cursor's row, a master's or a worker's, from the sessions list only (the sidebar and the pane
     take none). `DashboardNavigator` answers with `DashboardKeyAction.sessionAction(WorkerLogSessionAction, id)`; the App runs it through
