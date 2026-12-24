@@ -147,6 +147,24 @@ private func plateInside(body: CGRect, border: CGFloat, radius: CGFloat) -> Path
         .path(in: body.insetBy(dx: border, dy: border))
 }
 
+private extension GraphicsContext {
+    /// What both plates draw inside their body's border, clipped to `clip` (`plateInside`): the title strip, then the health well with its pips.
+    func drawPlateInside(clip: Path, strip: CGRect, stripRadius: CGFloat, bar: CGRect, barRadius: CGFloat, filledPips: Int?) {
+        drawLayer { inside in
+            inside.clip(to: clip)
+            inside.fill(UnevenRoundedRectangle(bottomTrailingRadius: stripRadius).path(in: strip), with: .color(AppPalette.panel.swiftUI))
+            inside.drawLayer { layer in
+                layer.clip(to: Path(roundedRect: bar, cornerRadius: barRadius))
+                layer.fill(Path(bar), with: .color(AppPalette.well.swiftUI))
+                if let filledPips {
+                    let frames = TrackerHealthPips.flushFrames(start: bar.minX, end: bar.maxX, minGap: TrackerHealthPipsMetrics.gap)
+                    layer.drawHealthPips(frames, filled: filledPips, color: AppPalette.health.swiftUI, rowY: bar.minY, height: bar.height)
+                }
+            }
+        }
+    }
+}
+
 /// The Battle Report master plate's geometry, in points from the portrait's frame (the 70-point disc's outer edge, its top left the origin),
 /// as the design draws it (`Dashboard Master Detail View.svg`, scale 1: the disc's frame is at (21, 20.5) there). The plate stretches to the
 /// pane's content width, so the right-hand values are measured from the plate's right edge.
@@ -247,18 +265,10 @@ private struct DashboardPlateShape: View, Equatable {
             let stripRight = width - Design.svgStripRightInset
             let title = CGRect(x: Design.stripLeft, y: Design.titleTop, width: stripRight - Design.stripLeft, height: Design.titleBottom - Design.titleTop)
             let bar = CGRect(x: Design.stripLeft, y: Design.barTop, width: stripRight - Design.stripLeft, height: Design.barHeight)
-            context.drawLayer { inside in
-                inside.clip(to: plateInside(body: body, border: Design.tabBorder, radius: Design.bodyRadius))
-                inside.fill(UnevenRoundedRectangle(bottomTrailingRadius: Design.titleCornerRadius).path(in: title), with: .color(AppPalette.panel.swiftUI))
-                inside.drawLayer { layer in
-                    layer.clip(to: Path(roundedRect: bar, cornerRadius: Design.barRadius))
-                    layer.fill(Path(bar), with: .color(AppPalette.well.swiftUI))
-                    if let filledPips {
-                        let frames = TrackerHealthPips.flushFrames(start: bar.minX, end: bar.maxX, minGap: TrackerHealthPipsMetrics.gap)
-                        layer.drawHealthPips(frames, filled: filledPips, color: AppPalette.health.swiftUI, rowY: bar.minY, height: bar.height)
-                    }
-                }
-            }
+            context.drawPlateInside(
+                clip: plateInside(body: body, border: Design.tabBorder, radius: Design.bodyRadius),
+                strip: title, stripRadius: Design.titleCornerRadius, bar: bar, barRadius: Design.barRadius, filledPips: filledPips
+            )
         }
         .frame(width: width, height: Design.height)
     }
@@ -341,18 +351,10 @@ private struct DashboardWorkerPlateShape: View, Equatable {
             let stripRight = width - Design.svgStripRightInset
             let strip = CGRect(x: Design.stripLeft, y: Design.stripTop, width: stripRight - Design.stripLeft, height: Design.stripBottom - Design.stripTop)
             let bar = CGRect(x: Design.barLeft, y: Design.barTop, width: stripRight - Design.barLeft, height: Design.barHeight)
-            context.drawLayer { inside in
-                inside.clip(to: plateInside(body: body, border: Design.border, radius: Design.bodyRadius))
-                inside.fill(UnevenRoundedRectangle(bottomTrailingRadius: Design.stripCornerRadius).path(in: strip), with: .color(AppPalette.panel.swiftUI))
-                inside.drawLayer { layer in
-                    layer.clip(to: Path(roundedRect: bar, cornerRadius: Design.barRadius))
-                    layer.fill(Path(bar), with: .color(AppPalette.well.swiftUI))
-                    if let filledPips {
-                        let frames = TrackerHealthPips.flushFrames(start: bar.minX, end: bar.maxX, minGap: TrackerHealthPipsMetrics.gap)
-                        layer.drawHealthPips(frames, filled: filledPips, color: AppPalette.health.swiftUI, rowY: bar.minY, height: bar.height)
-                    }
-                }
-            }
+            context.drawPlateInside(
+                clip: plateInside(body: body, border: Design.border, radius: Design.bodyRadius),
+                strip: strip, stripRadius: Design.stripCornerRadius, bar: bar, barRadius: Design.barRadius, filledPips: filledPips
+            )
         }
         .frame(width: width, height: Design.height)
     }
