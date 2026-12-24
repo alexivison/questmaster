@@ -58,7 +58,6 @@ type Envelope struct {
 
 // Server handles daemon snapshots, subscriptions, and mutations.
 type Server struct {
-	SocketPath    string // Used by the transport test harness.
 	Snapshotter   *Snapshotter
 	ClockInterval time.Duration
 
@@ -78,10 +77,7 @@ type Server struct {
 	ReasoningEfforts func(context.Context, string, string) []string
 	PRRefresh        func(context.Context, []string, bool) (map[string]prstatus.HostResult, error)
 	// ReadUsage overrides the claude run behind usage.refresh in tests.
-	ReadUsage func(ctx context.Context, stateRoot string) (state.UsageReading, error)
-	// onListen synchronizes the in-package socket test transport after binding.
-	onListen func()
-
+	ReadUsage  func(ctx context.Context, stateRoot string) (state.UsageReading, error)
 	usageMu    sync.Mutex
 	usageFetch *usageFetch // nil while none runs
 }
@@ -139,7 +135,7 @@ func (s *Server) Subscribe(ctx context.Context, enc *json.Encoder, req Request, 
 	last := make(map[string][]byte, len(topics))
 
 	// A subscribe request owns the connection until the client closes it or the
-	// server context is canceled; handleConn returns immediately after this loop.
+	// server context is canceled.
 	changes, unsubscribe := changeSource.Subscribe(ctx)
 	defer unsubscribe()
 

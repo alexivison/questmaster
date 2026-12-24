@@ -3,6 +3,7 @@
 package serve
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -428,29 +429,20 @@ func TestSnapshotterSessionChangeRefreshesArtifactsFromRegistry(t *testing.T) {
 	}
 }
 
-func TestServerSocketReadsAndPushesTrackerUpdates(t *testing.T) {
+func TestServerReadsAndPushesTrackerUpdates(t *testing.T) {
 	env := seedServeFixture(t)
-	socketPath := tempSocketPath(t)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
 	srv := &Server{
-		SocketPath:    socketPath,
-		Snapshotter:   testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now }),
-		ClockInterval: time.Hour,
+		Snapshotter: testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now }),
 	}
-	errc := serveInBackground(t, ctx, srv, socketPath)
 
-	conn, enc, dec := dialServe(t, socketPath)
-	defer conn.Close() //nolint:errcheck
-	writeRequest(t, enc, map[string]any{"id": "1", "method": "tracker"})
-	assertResponseTopic(t, dec, "tracker")
-	writeRequest(t, enc, map[string]any{
-		"id":     "sub",
-		"method": "subscribe",
-		"topics": []string{"tracker"},
-	})
-	assertResponseTopic(t, dec, "subscribe")
+	source, err := NewFileChangeSource(t.Context(), srv.Snapshotter, time.Hour)
+	if err != nil {
+		t.Fatalf("file change source: %v", err)
+	}
+	t.Cleanup(func() { _ = source.Close() })
+
+	assertResponseTopic(t, sendRequest(t, srv, map[string]any{"id": "1", "method": "tracker"}), "tracker")
+	_, dec := subscribeServe(t, srv, source)
 	assertEventTopic(t, dec, "tracker")
 
 	updateSessionActivity(t, env.now)
@@ -459,47 +451,6 @@ func TestServerSocketReadsAndPushesTrackerUpdates(t *testing.T) {
 	})
 	if !seen["tracker"] {
 		t.Fatalf("file-watch events = %v, want tracker", seen)
-	}
-
-	cancel()
-	if err := receiveServeTestValue(t, errc, "serve goroutine to return"); err != nil {
-		t.Fatalf("server returned error: %v", err)
-	}
-}
-
-func TestServerSocketRestrictsOwnerAccess(t *testing.T) {
-	env := seedServeFixture(t)
-	socketDir := filepath.Join("/tmp", fmt.Sprintf("qm-serve-mode-%d", time.Now().UnixNano()))
-	t.Cleanup(func() { os.RemoveAll(socketDir) }) //nolint:errcheck
-	socketPath := filepath.Join(socketDir, "serve.sock")
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
-	srv := &Server{
-		SocketPath:    socketPath,
-		Snapshotter:   testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now }),
-		ClockInterval: time.Hour,
-	}
-	errc := serveInBackground(t, ctx, srv, socketPath)
-
-	dirInfo, err := os.Stat(socketDir)
-	if err != nil {
-		t.Fatalf("stat socket dir: %v", err)
-	}
-	if got := dirInfo.Mode().Perm(); got != 0o700 {
-		t.Fatalf("socket dir mode = %03o, want 700", got)
-	}
-	socketInfo, err := os.Stat(socketPath)
-	if err != nil {
-		t.Fatalf("stat socket: %v", err)
-	}
-	if got := socketInfo.Mode().Perm(); got != 0o600 {
-		t.Fatalf("socket mode = %03o, want 600", got)
-	}
-
-	cancel()
-	if err := receiveServeTestValue(t, errc, "serve goroutine to return"); err != nil {
-		t.Fatalf("server returned error: %v", err)
 	}
 }
 
@@ -784,36 +735,17 @@ func TestSnapshotterClockLoadsTypicalWhenDoneRowFindsRunningTool(t *testing.T) {
 
 func TestServerClockChangeWithoutStateTransitionProducesNoWirePush(t *testing.T) {
 	env := seedServeFixture(t)
-	socketPath := tempSocketPath(t)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
 	changes := newManualChangeSource()
 	srv := &Server{
-		SocketPath:    socketPath,
-		Snapshotter:   testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now }),
-		ClockInterval: time.Hour,
-		ChangeSource:  changes,
+		Snapshotter:  testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now }),
+		ChangeSource: changes,
 	}
-	errc := serveInBackground(t, ctx, srv, socketPath)
 
-	conn, enc, dec := dialServe(t, socketPath)
-	defer conn.Close() //nolint:errcheck
-	writeRequest(t, enc, map[string]any{
-		"id":     "sub",
-		"method": "subscribe",
-		"topics": []string{"tracker"},
-	})
-	assertResponseTopic(t, dec, "subscribe")
+	conn, dec := subscribeServe(t, srv, changes)
 	assertEventTopic(t, dec, "tracker")
 
 	changes.Publish(clockChange())
 	assertNoEvent(t, conn, dec, 250*time.Millisecond)
-
-	cancel()
-	if err := receiveServeTestValue(t, errc, "serve goroutine to return"); err != nil {
-		t.Fatalf("server returned error: %v", err)
-	}
 }
 
 func TestFileChangeSourceClassifiesArtifactsJSONAsSessionChange(t *testing.T) {
@@ -1059,18 +991,11 @@ func TestFileChangeSourceBurstFlushesAtMaxWait(t *testing.T) {
 
 func TestServerSessionMutationEndpointsReexecQM(t *testing.T) {
 	env := seedServeFixture(t)
-	socketPath := tempSocketPath(t)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
 	runner := &recordingMutationRunner{}
 	srv := &Server{
-		SocketPath:     socketPath,
 		Snapshotter:    testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now }),
-		ClockInterval:  time.Hour,
 		MutationRunner: runner,
 	}
-	errc := serveInBackground(t, ctx, srv, socketPath)
 
 	tests := []struct {
 		name      string
@@ -1255,7 +1180,7 @@ func TestServerSessionMutationEndpointsReexecQM(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			runner.Reset()
-			env := sendMutation(t, socketPath, tc.request)
+			env := sendMutation(t, srv, tc.request)
 			if env.Type != "response" || env.OK == nil || !*env.OK {
 				t.Fatalf("mutation response = %#v, want ok", env)
 			}
@@ -1267,11 +1192,6 @@ func TestServerSessionMutationEndpointsReexecQM(t *testing.T) {
 				t.Fatalf("command = %#v, want args %#v stdin %q", got[0], tc.wantArgs, tc.wantStdin)
 			}
 		})
-	}
-
-	cancel()
-	if err := receiveServeTestValue(t, errc, "serve goroutine to return"); err != nil {
-		t.Fatalf("server returned error: %v", err)
 	}
 }
 
@@ -1669,30 +1589,19 @@ func anyArtifactHasPath(artifacts []state.Artifact, path string) bool {
 
 func TestServerDirSuggestReturnsPickerSuggestionsAndRecents(t *testing.T) {
 	env := seedServeFixture(t)
-	socketPath := tempSocketPath(t)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
 	var gotQuery string
 	srv := &Server{
-		SocketPath:    socketPath,
-		Snapshotter:   testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now }),
-		ClockInterval: time.Hour,
+		Snapshotter: testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now }),
 		DirQuerier: func(query string) ([]string, error) {
 			gotQuery = query
 			return []string{"/tmp/not-a-match", "/tmp/project-app", "/tmp/project-log"}, nil
 		},
 	}
-	errc := serveInBackground(t, ctx, srv, socketPath)
-
-	conn, enc, dec := dialServe(t, socketPath)
-	defer conn.Close() //nolint:errcheck
-	writeRequest(t, enc, map[string]any{
+	envResp := assertResponseTopic(t, sendRequest(t, srv, map[string]any{
 		"id":     "dir",
 		"method": "dir_suggest",
 		"data":   map[string]any{"query": "project"},
-	})
-	envResp := assertResponseTopic(t, dec, "dir_suggest")
+	}), "dir_suggest")
 	if gotQuery != "project" {
 		t.Fatalf("dir query = %q, want project", gotQuery)
 	}
@@ -1707,11 +1616,6 @@ func TestServerDirSuggestReturnsPickerSuggestionsAndRecents(t *testing.T) {
 	recents := stringList(data["recents"])
 	if !stringListContains(recents, env.worktree) {
 		t.Fatalf("recents = %v, want %s", recents, env.worktree)
-	}
-
-	cancel()
-	if err := receiveServeTestValue(t, errc, "serve goroutine to return"); err != nil {
-		t.Fatalf("server returned error: %v", err)
 	}
 }
 
@@ -1766,26 +1670,15 @@ func TestServerModelsTopicServesSuggestionsForOneAgent(t *testing.T) {
 	if err := state.NewRoleDefaultsStore(env.store.Root()).Set("claude", "master", state.RoleDefault{Model: "opus"}); err != nil {
 		t.Fatalf("seed role default: %v", err)
 	}
-	socketPath := tempSocketPath(t)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
 	srv := &Server{
-		SocketPath:    socketPath,
-		Snapshotter:   testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now }),
-		ClockInterval: time.Hour,
+		Snapshotter: testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now }),
 	}
-	errc := serveInBackground(t, ctx, srv, socketPath)
 
-	conn, enc, dec := dialServe(t, socketPath)
-	defer conn.Close() //nolint:errcheck
-
-	writeRequest(t, enc, map[string]any{
+	envResp := assertResponseTopic(t, sendRequest(t, srv, map[string]any{
 		"id":     "models",
 		"method": "models",
 		"data":   map[string]any{"agent": "claude", "role": "master"},
-	})
-	envResp := assertResponseTopic(t, dec, "models")
+	}), "models")
 	data, ok := envResp.Data.(map[string]any)
 	if !ok {
 		t.Fatalf("models data = %#v, want object", envResp.Data)
@@ -1804,12 +1697,11 @@ func TestServerModelsTopicServesSuggestionsForOneAgent(t *testing.T) {
 	// limit caps the ranked, dynamic part of the list, but the persisted
 	// default always survives past it (it's backfilled after truncation) —
 	// so limit=1 here still yields 2: the one ranked entry plus the default.
-	writeRequest(t, enc, map[string]any{
+	limited := assertResponseTopic(t, sendRequest(t, srv, map[string]any{
 		"id":     "models-limit",
 		"method": "models",
 		"data":   map[string]any{"agent": "claude", "role": "master", "limit": 1},
-	})
-	limited := assertResponseTopic(t, dec, "models")
+	}), "models")
 	limitedData, ok := limited.Data.(map[string]any)
 	if !ok {
 		t.Fatalf("models limit data = %#v, want object", limited.Data)
@@ -1821,12 +1713,11 @@ func TestServerModelsTopicServesSuggestionsForOneAgent(t *testing.T) {
 
 	// query filters the list: a substring that matches nothing must yield no
 	// models, even the backfilled persisted default.
-	writeRequest(t, enc, map[string]any{
+	matched := assertResponseTopic(t, sendRequest(t, srv, map[string]any{
 		"id":     "models-query-match",
 		"method": "models",
 		"data":   map[string]any{"agent": "claude", "role": "master", "query": "unreleased"},
-	})
-	matched := assertResponseTopic(t, dec, "models")
+	}), "models")
 	matchedData, ok := matched.Data.(map[string]any)
 	if !ok {
 		t.Fatalf("models query data = %#v, want object", matched.Data)
@@ -1836,12 +1727,11 @@ func TestServerModelsTopicServesSuggestionsForOneAgent(t *testing.T) {
 		t.Fatalf("models query=unreleased = %#v, want at least the recent model", matchedData["models"])
 	}
 
-	writeRequest(t, enc, map[string]any{
+	unmatched := assertResponseTopic(t, sendRequest(t, srv, map[string]any{
 		"id":     "models-query-nomatch",
 		"method": "models",
 		"data":   map[string]any{"agent": "claude", "role": "master", "query": "zzz-does-not-match-anything"},
-	})
-	unmatched := assertResponseTopic(t, dec, "models")
+	}), "models")
 	unmatchedData, ok := unmatched.Data.(map[string]any)
 	if !ok {
 		t.Fatalf("models query data = %#v, want object", unmatched.Data)
@@ -1852,39 +1742,23 @@ func TestServerModelsTopicServesSuggestionsForOneAgent(t *testing.T) {
 
 	// refresh must decode without error (its cache-bypass effect is covered
 	// at the modelsuggest package level).
-	writeRequest(t, enc, map[string]any{
+	assertResponseTopic(t, sendRequest(t, srv, map[string]any{
 		"id":     "models-refresh",
 		"method": "models",
 		"data":   map[string]any{"agent": "claude", "role": "master", "refresh": true},
-	})
-	assertResponseTopic(t, dec, "models")
+	}), "models")
 
 	// A request without an agent is a client error, not an empty list.
-	writeRequest(t, enc, map[string]any{"id": "models-missing", "method": "models"})
-	var errEnv Envelope
-	if err := dec.Decode(&errEnv); err != nil {
-		t.Fatalf("decode models error envelope: %v", err)
-	}
+	errEnv := sendRequest(t, srv, map[string]any{"id": "models-missing", "method": "models"})
 	if errEnv.OK == nil || *errEnv.OK || errEnv.Error == "" {
 		t.Fatalf("models without an agent = %#v, want an error envelope", errEnv)
-	}
-
-	cancel()
-	if err := receiveServeTestValue(t, errc, "serve goroutine to return"); err != nil {
-		t.Fatalf("server returned error: %v", err)
 	}
 }
 
 func TestServerReasoningEffortsTopicServesLevelsForOneAgentAndModel(t *testing.T) {
 	env := seedServeFixture(t)
-	socketPath := tempSocketPath(t)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
 	srv := &Server{
-		SocketPath:    socketPath,
-		Snapshotter:   testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now }),
-		ClockInterval: time.Hour,
+		Snapshotter: testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now }),
 		ReasoningEfforts: func(_ context.Context, agentName, model string) []string {
 			if agentName == "codex" && model == "gpt-6-luna" {
 				return []string{"low", "medium", "high", "xhigh", "max"}
@@ -1892,21 +1766,16 @@ func TestServerReasoningEffortsTopicServesLevelsForOneAgentAndModel(t *testing.T
 			return nil
 		},
 	}
-	errc := serveInBackground(t, ctx, srv, socketPath)
-
-	conn, enc, dec := dialServe(t, socketPath)
-	defer conn.Close() //nolint:errcheck
 
 	if err := state.NewRoleDefaultsStore(env.store.Root()).Set("codex", "master", state.RoleDefault{ReasoningEffort: "xhigh"}); err != nil {
 		t.Fatalf("seed role default: %v", err)
 	}
 
-	writeRequest(t, enc, map[string]any{
+	envResp := assertResponseTopic(t, sendRequest(t, srv, map[string]any{
 		"id":     "reasoning-efforts",
 		"method": "reasoning_efforts",
 		"data":   map[string]any{"agent": "codex", "role": "master", "model": "gpt-6-luna"},
-	})
-	envResp := assertResponseTopic(t, dec, "reasoning_efforts")
+	}), "reasoning_efforts")
 	data, ok := envResp.Data.(map[string]any)
 	if !ok {
 		t.Fatalf("reasoning_efforts data = %#v, want object", envResp.Data)
@@ -1924,12 +1793,11 @@ func TestServerReasoningEffortsTopicServesLevelsForOneAgentAndModel(t *testing.T
 
 	// An unrecognized Codex model has no reported levels and no forced
 	// default either.
-	writeRequest(t, enc, map[string]any{
+	unknownResp := assertResponseTopic(t, sendRequest(t, srv, map[string]any{
 		"id":     "reasoning-efforts-model-unknown",
 		"method": "reasoning_efforts",
 		"data":   map[string]any{"agent": "codex", "role": "worker", "model": "example-model"},
-	})
-	unknownResp := assertResponseTopic(t, dec, "reasoning_efforts")
+	}), "reasoning_efforts")
 	unknownData, ok := unknownResp.Data.(map[string]any)
 	if !ok {
 		t.Fatalf("reasoning_efforts data = %#v, want object", unknownResp.Data)
@@ -1942,18 +1810,9 @@ func TestServerReasoningEffortsTopicServesLevelsForOneAgentAndModel(t *testing.T
 	}
 
 	// A request without an agent is a client error, not an empty list.
-	writeRequest(t, enc, map[string]any{"id": "reasoning-efforts-missing", "method": "reasoning_efforts"})
-	var errEnv Envelope
-	if err := dec.Decode(&errEnv); err != nil {
-		t.Fatalf("decode reasoning_efforts error envelope: %v", err)
-	}
+	errEnv := sendRequest(t, srv, map[string]any{"id": "reasoning-efforts-missing", "method": "reasoning_efforts"})
 	if errEnv.OK == nil || *errEnv.OK || errEnv.Error == "" {
 		t.Fatalf("reasoning_efforts without an agent = %#v, want an error envelope", errEnv)
-	}
-
-	cancel()
-	if err := receiveServeTestValue(t, errc, "serve goroutine to return"); err != nil {
-		t.Fatalf("server returned error: %v", err)
 	}
 }
 
@@ -1974,14 +1833,8 @@ func TestServerReasoningEffortsTopicUsesPersistedModelWhenCallerModelIsEmpty(t *
 	}); err != nil {
 		t.Fatalf("seed role default: %v", err)
 	}
-	socketPath := tempSocketPath(t)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
 	srv := &Server{
-		SocketPath:    socketPath,
-		Snapshotter:   testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now }),
-		ClockInterval: time.Hour,
+		Snapshotter: testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now }),
 		ReasoningEfforts: func(_ context.Context, agentName, model string) []string {
 			if agentName == "codex" && model == "gpt-5.6-luna" {
 				return []string{"low", "medium", "high", "xhigh", "max"}
@@ -1989,17 +1842,12 @@ func TestServerReasoningEffortsTopicUsesPersistedModelWhenCallerModelIsEmpty(t *
 			return nil
 		},
 	}
-	errc := serveInBackground(t, ctx, srv, socketPath)
 
-	conn, enc, dec := dialServe(t, socketPath)
-	defer conn.Close() //nolint:errcheck
-
-	writeRequest(t, enc, map[string]any{
+	resp := assertResponseTopic(t, sendRequest(t, srv, map[string]any{
 		"id":     "reasoning-efforts-empty-model",
 		"method": "reasoning_efforts",
 		"data":   map[string]any{"agent": "codex", "role": "worker", "model": ""},
-	})
-	resp := assertResponseTopic(t, dec, "reasoning_efforts")
+	}), "reasoning_efforts")
 	data, ok := resp.Data.(map[string]any)
 	if !ok {
 		t.Fatalf("reasoning_efforts data = %#v, want object", resp.Data)
@@ -2010,11 +1858,6 @@ func TestServerReasoningEffortsTopicUsesPersistedModelWhenCallerModelIsEmpty(t *
 	efforts := stringList(data["efforts"])
 	if !slices.Contains(efforts, "max") {
 		t.Fatalf("reasoning_efforts efforts = %v, want the persisted override's model to shape the list (max present)", efforts)
-	}
-
-	cancel()
-	if err := receiveServeTestValue(t, errc, "serve goroutine to return"); err != nil {
-		t.Fatalf("server returned error: %v", err)
 	}
 }
 
@@ -2031,14 +1874,8 @@ func TestServerModelsAndReasoningEffortsTopicsReflectPersistedRoleDefault(t *tes
 	}); err != nil {
 		t.Fatalf("seed role default: %v", err)
 	}
-	socketPath := tempSocketPath(t)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
 	srv := &Server{
-		SocketPath:    socketPath,
-		Snapshotter:   testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now }),
-		ClockInterval: time.Hour,
+		Snapshotter: testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now }),
 		ReasoningEfforts: func(_ context.Context, agentName, _ string) []string {
 			if agentName == "claude" {
 				return []string{"low", "medium", "high", "xhigh", "max"}
@@ -2046,36 +1883,25 @@ func TestServerModelsAndReasoningEffortsTopicsReflectPersistedRoleDefault(t *tes
 			return nil
 		},
 	}
-	errc := serveInBackground(t, ctx, srv, socketPath)
 
-	conn, enc, dec := dialServe(t, socketPath)
-	defer conn.Close() //nolint:errcheck
-
-	writeRequest(t, enc, map[string]any{
+	modelsResp := assertResponseTopic(t, sendRequest(t, srv, map[string]any{
 		"id":     "models",
 		"method": "models",
 		"data":   map[string]any{"agent": "claude", "role": "worker"},
-	})
-	modelsResp := assertResponseTopic(t, dec, "models")
+	}), "models")
 	modelsData, ok := modelsResp.Data.(map[string]any)
 	if !ok || modelsData["default"] != "claude-opus-9-unreleased" {
 		t.Fatalf("models default = %#v, want the persisted role default", modelsResp.Data)
 	}
 
-	writeRequest(t, enc, map[string]any{
+	effortsResp := assertResponseTopic(t, sendRequest(t, srv, map[string]any{
 		"id":     "reasoning-efforts",
 		"method": "reasoning_efforts",
 		"data":   map[string]any{"agent": "claude", "role": "worker"},
-	})
-	effortsResp := assertResponseTopic(t, dec, "reasoning_efforts")
+	}), "reasoning_efforts")
 	effortsData, ok := effortsResp.Data.(map[string]any)
 	if !ok || effortsData["default"] != "low" {
 		t.Fatalf("reasoning_efforts default = %#v, want the persisted role default", effortsResp.Data)
-	}
-
-	cancel()
-	if err := receiveServeTestValue(t, errc, "serve goroutine to return"); err != nil {
-		t.Fatalf("server returned error: %v", err)
 	}
 }
 
@@ -2088,32 +1914,18 @@ func TestServerRecolorMutationMutatesStateAndPushesTracker(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolve repo identity: %v", err)
 	}
-	socketPath := tempSocketPath(t)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
 	runner := &recordingMutationRunner{}
 	changes := newManualChangeSource()
 	srv := &Server{
-		SocketPath:     socketPath,
 		Snapshotter:    testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now }),
-		ClockInterval:  time.Hour,
 		MutationRunner: runner,
 		ChangeSource:   changes,
 	}
-	errc := serveInBackground(t, ctx, srv, socketPath)
 
-	conn, enc, dec := dialServe(t, socketPath)
-	defer conn.Close() //nolint:errcheck
-	writeRequest(t, enc, map[string]any{
-		"id":     "sub",
-		"method": "subscribe",
-		"topics": []string{"tracker"},
-	})
-	assertResponseTopic(t, dec, "subscribe")
+	_, dec := subscribeServe(t, srv, changes)
 	assertEventTopic(t, dec, "tracker")
 
-	sessionResp := sendMutation(t, socketPath, map[string]any{
+	sessionResp := sendMutation(t, srv, map[string]any{
 		"id":     "session-color",
 		"method": "recolor",
 		"data": map[string]any{
@@ -2142,7 +1954,7 @@ func TestServerRecolorMutationMutatesStateAndPushesTracker(t *testing.T) {
 		return env.Type == "event" && env.Topic == "tracker" && envelopeContains(env, `"display_color":"violet"`)
 	})
 
-	repoResp := sendMutation(t, socketPath, map[string]any{
+	repoResp := sendMutation(t, srv, map[string]any{
 		"id":     "repo-color",
 		"method": "recolor",
 		"data": map[string]any{
@@ -2162,7 +1974,7 @@ func TestServerRecolorMutationMutatesStateAndPushesTracker(t *testing.T) {
 		t.Fatalf("repo color = %#v ok=%v, want pink with timestamp", repoColor, ok)
 	}
 
-	bad := sendRawMutation(t, socketPath, map[string]any{
+	bad := sendRequest(t, srv, map[string]any{
 		"id":     "bad-color",
 		"method": "recolor",
 		"data": map[string]any{
@@ -2173,11 +1985,6 @@ func TestServerRecolorMutationMutatesStateAndPushesTracker(t *testing.T) {
 	})
 	if bad.Type != "response" || bad.OK == nil || *bad.OK || !strings.Contains(bad.Error, "invalid color") {
 		t.Fatalf("bad color response = %#v, want invalid color error", bad)
-	}
-
-	cancel()
-	if err := receiveServeTestValue(t, errc, "serve goroutine to return"); err != nil {
-		t.Fatalf("server returned error: %v", err)
 	}
 }
 
@@ -2270,15 +2077,9 @@ func TestServerReclassMutationRequiresMasterAndPersists(t *testing.T) {
 
 func TestServerRoleDefaultSetMutationValidatesAndPersists(t *testing.T) {
 	env := seedServeFixture(t)
-	socketPath := tempSocketPath(t)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
 	runner := &recordingMutationRunner{}
 	srv := &Server{
-		SocketPath:     socketPath,
 		Snapshotter:    testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now }),
-		ClockInterval:  time.Hour,
 		MutationRunner: runner,
 		ReasoningEfforts: func(_ context.Context, agentName, model string) []string {
 			if agentName == "claude" {
@@ -2290,9 +2091,8 @@ func TestServerRoleDefaultSetMutationValidatesAndPersists(t *testing.T) {
 			return nil
 		},
 	}
-	errc := serveInBackground(t, ctx, srv, socketPath)
 
-	setResp := sendMutation(t, socketPath, map[string]any{
+	setResp := sendMutation(t, srv, map[string]any{
 		"id":     "role-default-set",
 		"method": "role_default.set",
 		"data": map[string]any{
@@ -2318,7 +2118,7 @@ func TestServerRoleDefaultSetMutationValidatesAndPersists(t *testing.T) {
 
 	// codex's plain gpt-5.4 does not support "max" — the reasoning effort must
 	// be validated against the given model before anything is persisted.
-	bad := sendRawMutation(t, socketPath, map[string]any{
+	bad := sendRequest(t, srv, map[string]any{
 		"id":     "role-default-bad-effort",
 		"method": "role_default.set",
 		"data": map[string]any{
@@ -2338,7 +2138,7 @@ func TestServerRoleDefaultSetMutationValidatesAndPersists(t *testing.T) {
 	// Sending both fields empty is rejected — there is no more implicit
 	// clear now that Settings is the sole source of a default. The prior
 	// entry must survive untouched.
-	clearResp := sendRawMutation(t, socketPath, map[string]any{
+	clearResp := sendRequest(t, srv, map[string]any{
 		"id":     "role-default-clear",
 		"method": "role_default.set",
 		"data":   map[string]any{"agent": "claude", "role": "worker"},
@@ -2351,7 +2151,7 @@ func TestServerRoleDefaultSetMutationValidatesAndPersists(t *testing.T) {
 	}
 
 	// Removed roles are rejected rather than falling back to another bucket.
-	removedRole := sendRawMutation(t, socketPath, map[string]any{
+	removedRole := sendRequest(t, srv, map[string]any{
 		"id":     "role-default-set-standalone",
 		"method": "role_default.set",
 		"data": map[string]any{
@@ -2370,11 +2170,6 @@ func TestServerRoleDefaultSetMutationValidatesAndPersists(t *testing.T) {
 	if _, ok, err := state.NewRoleDefaultsStore(env.store.Root()).Get("claude", "standalone"); err != nil || ok {
 		t.Fatalf("removed role default persisted: ok=%v err=%v", ok, err)
 	}
-
-	cancel()
-	if err := receiveServeTestValue(t, errc, "serve goroutine to return"); err != nil {
-		t.Fatalf("server returned error: %v", err)
-	}
 }
 
 func TestServerRoleDefaultSetClearsCarriedEffortWhenModelChanges(t *testing.T) {
@@ -2383,13 +2178,8 @@ func TestServerRoleDefaultSetClearsCarriedEffortWhenModelChanges(t *testing.T) {
 	if err := defaults.Set("codex", "master", state.RoleDefault{Model: "gpt-6-sol", ReasoningEffort: "ultra"}); err != nil {
 		t.Fatalf("seed role default: %v", err)
 	}
-	socketPath := tempSocketPath(t)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
 	srv := &Server{
-		SocketPath:     socketPath,
 		Snapshotter:    testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now }),
-		ClockInterval:  time.Hour,
 		MutationRunner: &recordingMutationRunner{},
 		ReasoningEfforts: func(_ context.Context, agentName, model string) []string {
 			if agentName == "codex" && model == "gpt-6-luna" {
@@ -2398,9 +2188,8 @@ func TestServerRoleDefaultSetClearsCarriedEffortWhenModelChanges(t *testing.T) {
 			return nil
 		},
 	}
-	errC := serveInBackground(t, ctx, srv, socketPath)
 
-	response := sendMutation(t, socketPath, map[string]any{
+	response := sendMutation(t, srv, map[string]any{
 		"id":     "role-default-model-switch",
 		"method": "role_default.set",
 		"data": map[string]any{
@@ -2419,7 +2208,7 @@ func TestServerRoleDefaultSetClearsCarriedEffortWhenModelChanges(t *testing.T) {
 	if err := defaults.Set("codex", "worker", state.RoleDefault{Model: "gpt-6-sol", ReasoningEffort: "ultra"}); err != nil {
 		t.Fatalf("seed worker role default: %v", err)
 	}
-	newEffort := sendRawMutation(t, socketPath, map[string]any{
+	newEffort := sendRequest(t, srv, map[string]any{
 		"id":     "role-default-new-invalid-effort",
 		"method": "role_default.set",
 		"data": map[string]any{
@@ -2435,11 +2224,6 @@ func TestServerRoleDefaultSetClearsCarriedEffortWhenModelChanges(t *testing.T) {
 	if def, ok, err := defaults.Get("codex", "worker"); err != nil || !ok || def.Model != "gpt-6-sol" || def.ReasoningEffort != "ultra" {
 		t.Fatalf("worker role default = %+v ok=%v err=%v, want original value after rejection", def, ok, err)
 	}
-
-	cancel()
-	if err := receiveServeTestValue(t, errC, "serve goroutine to return"); err != nil {
-		t.Fatalf("server returned error: %v", err)
-	}
 }
 
 // TestServerRoleDefaultSetMutationMergesPartialUpdates guards a real bug:
@@ -2450,19 +2234,12 @@ func TestServerRoleDefaultSetClearsCarriedEffortWhenModelChanges(t *testing.T) {
 // the write must honor that same merge, not just the validation.
 func TestServerRoleDefaultSetMutationMergesPartialUpdates(t *testing.T) {
 	env := seedServeFixture(t)
-	socketPath := tempSocketPath(t)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
 	srv := &Server{
-		SocketPath:     socketPath,
 		Snapshotter:    testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now }),
-		ClockInterval:  time.Hour,
 		MutationRunner: &recordingMutationRunner{},
 	}
-	errc := serveInBackground(t, ctx, srv, socketPath)
 
-	sendMutation(t, socketPath, map[string]any{
+	sendMutation(t, srv, map[string]any{
 		"id":     "role-default-set-full",
 		"method": "role_default.set",
 		"data": map[string]any{
@@ -2473,7 +2250,7 @@ func TestServerRoleDefaultSetMutationMergesPartialUpdates(t *testing.T) {
 		},
 	})
 
-	effortOnlyResp := sendMutation(t, socketPath, map[string]any{
+	effortOnlyResp := sendMutation(t, srv, map[string]any{
 		"id":     "role-default-set-effort-only",
 		"method": "role_default.set",
 		"data":   map[string]any{"agent": "codex", "role": "master", "reasoning_effort": "max"},
@@ -2485,7 +2262,7 @@ func TestServerRoleDefaultSetMutationMergesPartialUpdates(t *testing.T) {
 		t.Fatalf("codex master after effort-only update: def=%+v ok=%v err=%v, want model unaffected and effort updated", def, ok, err)
 	}
 
-	modelOnlyResp := sendMutation(t, socketPath, map[string]any{
+	modelOnlyResp := sendMutation(t, srv, map[string]any{
 		"id":     "role-default-set-model-only",
 		"method": "role_default.set",
 		"data":   map[string]any{"agent": "codex", "role": "master", "model": "gpt-5.6-terra"},
@@ -2496,11 +2273,6 @@ func TestServerRoleDefaultSetMutationMergesPartialUpdates(t *testing.T) {
 	if def, ok, err := state.NewRoleDefaultsStore(env.store.Root()).Get("codex", "master"); err != nil || !ok || def.Model != "gpt-5.6-terra" || def.ReasoningEffort != "max" {
 		t.Fatalf("codex master after model-only update: def=%+v ok=%v err=%v, want effort unaffected and model updated", def, ok, err)
 	}
-
-	cancel()
-	if err := receiveServeTestValue(t, errc, "serve goroutine to return"); err != nil {
-		t.Fatalf("server returned error: %v", err)
-	}
 }
 
 func TestServerRenameMutationUpdatesAndPushesTracker(t *testing.T) {
@@ -2510,32 +2282,18 @@ func TestServerRenameMutationUpdatesAndPushesTracker(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("mark title provisional: %v", err)
 	}
-	socketPath := tempSocketPath(t)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
 	changes := newManualChangeSource()
 	srv := &Server{
-		SocketPath:    socketPath,
-		Snapshotter:   testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now }),
-		TmuxClient:    tmux.NewClient(&recordingTmuxRunner{}),
-		ClockInterval: time.Hour,
-		ChangeSource:  changes,
+		Snapshotter:  testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now }),
+		TmuxClient:   tmux.NewClient(&recordingTmuxRunner{}),
+		ChangeSource: changes,
 	}
 	srv.TmuxRouter = tmuxroute.New(env.store, map[string]*tmux.Client{"dev_previous": srv.TmuxClient}, func() string { return "dev_previous" }, nil)
-	errc := serveInBackground(t, ctx, srv, socketPath)
 
-	conn, enc, dec := dialServe(t, socketPath)
-	defer conn.Close() //nolint:errcheck
-	writeRequest(t, enc, map[string]any{
-		"id":     "sub",
-		"method": "subscribe",
-		"topics": []string{"tracker"},
-	})
-	assertResponseTopic(t, dec, "subscribe")
+	_, dec := subscribeServe(t, srv, changes)
 	assertEventTopic(t, dec, "tracker")
 
-	response := sendMutation(t, socketPath, map[string]any{
+	response := sendMutation(t, srv, map[string]any{
 		"id":     "rename",
 		"method": "rename",
 		"data": map[string]any{
@@ -2561,18 +2319,13 @@ func TestServerRenameMutationUpdatesAndPushesTracker(t *testing.T) {
 		return env.Type == "event" && env.Topic == "tracker" && envelopeContains(env, `"title":"Release triage"`)
 	})
 
-	blank := sendRawMutation(t, socketPath, map[string]any{
+	blank := sendRequest(t, srv, map[string]any{
 		"id":     "blank-rename",
 		"method": "rename",
 		"data":   map[string]any{"session_id": "qm-demo", "title": " "},
 	})
 	if blank.OK == nil || *blank.OK || !strings.Contains(blank.Error, "title is required") {
 		t.Fatalf("blank rename response = %#v, want title validation error", blank)
-	}
-
-	cancel()
-	if err := receiveServeTestValue(t, errc, "serve goroutine to return"); err != nil {
-		t.Fatalf("server returned error: %v", err)
 	}
 }
 
@@ -2704,8 +2457,6 @@ func (stoppedTmuxRunner) Run(_ context.Context, args ...string) (string, error) 
 
 func TestServerMutationRunnerTimeoutReturnsError(t *testing.T) {
 	env := seedServeFixture(t)
-	socketPath := tempSocketPath(t)
-	const mutationResponseWatchdog = 10 * time.Second
 	oldTimeout := mutationOperationTimeout
 	mutationOperationTimeout = 75 * time.Millisecond
 	t.Cleanup(func() { mutationOperationTimeout = oldTimeout })
@@ -2714,29 +2465,21 @@ func TestServerMutationRunnerTimeoutReturnsError(t *testing.T) {
 
 	runner := blockingMutationRunner{started: make(chan struct{})}
 	srv := &Server{
-		SocketPath:     socketPath,
 		Snapshotter:    testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now }),
-		ClockInterval:  time.Hour,
 		MutationRunner: runner,
 	}
-	errc := serveInBackground(t, ctx, srv, socketPath)
 
 	startedAt := time.Now()
-	got := sendRawMutationWithDeadline(t, socketPath, map[string]any{
-		"id":     "slow",
-		"method": "delete",
-		"data":   map[string]any{"session_id": "qm-slow"},
-	}, mutationResponseWatchdog)
-	if elapsed := time.Since(startedAt); elapsed > mutationResponseWatchdog {
-		t.Fatalf("mutation timeout response took %s, want within %s", elapsed, mutationResponseWatchdog)
+	replies := make(chan Envelope, 1)
+	go func() {
+		replies <- srv.HandleRequest(ctx, Request{Method: "delete", Data: json.RawMessage(`{"session_id":"qm-slow"}`)})
+	}()
+	got := receiveServeTestValue(t, replies, "mutation timeout response")
+	if elapsed := time.Since(startedAt); elapsed > serveTestWaitTimeout {
+		t.Fatalf("mutation timeout response took %s, want within %s", elapsed, serveTestWaitTimeout)
 	}
 	if got.Type != "response" || got.OK == nil || *got.OK || !strings.Contains(got.Error, "context deadline exceeded") {
 		t.Fatalf("timeout response = %#v, want context deadline exceeded error", got)
-	}
-
-	cancel()
-	if err := receiveServeTestValue(t, errc, "serve goroutine to return"); err != nil {
-		t.Fatalf("server returned error: %v", err)
 	}
 }
 
@@ -3234,52 +2977,8 @@ func makeTestRepo(t *testing.T, name string) (string, string) {
 	return filepath.Dir(projectID), projectID
 }
 
-func tempSocketPath(t *testing.T) string {
+func assertResponseTopic(t *testing.T, env Envelope, topic string) Envelope {
 	t.Helper()
-	path := filepath.Join(os.TempDir(), fmt.Sprintf("qm-serve-test-%d.sock", time.Now().UnixNano()))
-	t.Cleanup(func() { os.Remove(path) }) //nolint:errcheck
-	return path
-}
-
-func serveInBackground(t *testing.T, ctx context.Context, srv *Server, socketPath string) <-chan error {
-	t.Helper()
-	ready := make(chan struct{})
-	srv.onListen = func() { close(ready) }
-	errc := make(chan error, 1)
-	go func() { errc <- srv.Serve(ctx) }()
-	waitForSocket(t, ready, socketPath, errc)
-	return errc
-}
-
-func waitForSocket(t *testing.T, ready <-chan struct{}, path string, serveDone <-chan error) {
-	t.Helper()
-	select {
-	case <-ready:
-	case err := <-serveDone:
-		t.Fatalf("server stopped before socket appeared: %v", err)
-	case <-time.After(serveTestWaitTimeout):
-		t.Fatalf("timed out after %s waiting for the server socket", serveTestWaitTimeout)
-	}
-	conn, err := net.Dial("unix", path)
-	if err != nil {
-		t.Fatalf("dial socket after listener ready signal: %v", err)
-	}
-	conn.Close() //nolint:errcheck
-}
-
-func writeRequest(t *testing.T, enc *json.Encoder, req map[string]any) {
-	t.Helper()
-	if err := enc.Encode(req); err != nil {
-		t.Fatalf("write request: %v", err)
-	}
-}
-
-func assertResponseTopic(t *testing.T, dec *json.Decoder, topic string) Envelope {
-	t.Helper()
-	var env Envelope
-	if err := dec.Decode(&env); err != nil {
-		t.Fatalf("decode response %s: %v", topic, err)
-	}
 	if env.Type != "response" || env.Topic != topic || env.OK == nil || !*env.OK {
 		t.Fatalf("response = %#v, want ok %s response", env, topic)
 	}
@@ -3321,32 +3020,34 @@ func stringListContains(values []string, target string) bool {
 	return false
 }
 
-func sendMutation(t *testing.T, socketPath string, req map[string]any) Envelope {
+func sendMutation(t *testing.T, srv *Server, req map[string]any) Envelope {
 	t.Helper()
-	env := sendRawMutation(t, socketPath, req)
+	env := sendRequest(t, srv, req)
 	if env.Type != "response" || env.OK == nil || !*env.OK {
 		t.Fatalf("mutation response = %#v, want ok", env)
 	}
 	return env
 }
 
-func sendRawMutation(t *testing.T, socketPath string, req map[string]any) Envelope {
-	return sendRawMutationWithDeadline(t, socketPath, req, 0)
-}
-
-func sendRawMutationWithDeadline(t *testing.T, socketPath string, req map[string]any, timeout time.Duration) Envelope {
+// sendRequest returns HandleRequest's reply as a client reads it, encoded and
+// decoded again.
+func sendRequest(t *testing.T, srv *Server, req map[string]any) Envelope {
 	t.Helper()
-	conn, enc, dec := dialServe(t, socketPath)
-	defer conn.Close() //nolint:errcheck
-	if timeout > 0 {
-		if err := conn.SetDeadline(time.Now().Add(timeout)); err != nil {
-			t.Fatalf("set mutation socket deadline: %v", err)
-		}
+	raw, err := json.Marshal(req)
+	if err != nil {
+		t.Fatalf("encode request: %v", err)
 	}
-	writeRequest(t, enc, req)
+	var request Request
+	if err := json.Unmarshal(raw, &request); err != nil {
+		t.Fatalf("decode request: %v", err)
+	}
+	var wire bytes.Buffer
+	if err := WriteEnvelope(json.NewEncoder(&wire), srv.HandleRequest(t.Context(), request)); err != nil {
+		t.Fatalf("encode response: %v", err)
+	}
 	var env Envelope
-	if err := dec.Decode(&env); err != nil {
-		t.Fatalf("decode mutation response: %v", err)
+	if err := json.NewDecoder(&wire).Decode(&env); err != nil {
+		t.Fatalf("decode response: %v", err)
 	}
 	return env
 }
@@ -3429,13 +3130,25 @@ func (r *recordingTmuxRunner) Calls() [][]string {
 	return out
 }
 
-func dialServe(t *testing.T, socketPath string) (net.Conn, *json.Encoder, *json.Decoder) {
+// subscribeServe subscribes to the tracker the way the daemon does for a
+// connection, over a pipe, and returns the client's end.
+func subscribeServe(t *testing.T, srv *Server, source ChangeSource) (net.Conn, *json.Decoder) {
 	t.Helper()
-	conn, err := net.Dial("unix", socketPath)
-	if err != nil {
-		t.Fatalf("dial: %v", err)
-	}
-	return conn, json.NewEncoder(conn), json.NewDecoder(conn)
+	req := map[string]any{"id": "sub", "method": "subscribe", "topics": []string{"tracker"}}
+	assertResponseTopic(t, sendRequest(t, srv, req), "subscribe")
+	server, client := net.Pipe()
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() {
+		done <- srv.Subscribe(ctx, json.NewEncoder(server), Request{Method: "subscribe", Topics: []string{topicTracker}}, source)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		_ = client.Close()
+		receiveServeTestValue(t, done, "subscription to return")
+		_ = server.Close()
+	})
+	return client, json.NewDecoder(client)
 }
 
 func updateSessionActivity(t *testing.T, now time.Time) {
