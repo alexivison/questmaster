@@ -61,10 +61,9 @@ func pruneManifestsWithLegacyRoot(ctx context.Context, store *state.Store, _ *tm
 		router = routers[0]
 	}
 	return sessionprune.Run(ctx, store, router, sessionprune.Options{
-		Days:        maxDays,
-		DryRun:      dryRun,
-		LegacyRoot:  legacyRoot,
-		LegacyShims: filepath.Clean(store.Root()) == filepath.Clean(state.StateRoot()),
+		Days:       maxDays,
+		DryRun:     dryRun,
+		LegacyRoot: legacyRoot,
 	})
 }
 

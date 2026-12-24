@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alexivison/questmaster/internal/daemon"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 )
@@ -38,9 +37,6 @@ type Options struct {
 	// runtime_dir, is removed. Tests leave it empty or point it at a temporary
 	// directory so they never remove real /tmp paths.
 	LegacyRoot string
-	// LegacyShims also prunes app-authored legacy shim directories that no live
-	// manifest uses.
-	LegacyShims bool
 }
 
 // Run prunes the state root of store. It needs a complete tmux inventory from
@@ -218,29 +214,6 @@ func Run(ctx context.Context, store *state.Store, router *tmuxroute.Router, opts
 	}, dryRun)
 	if err != nil {
 		return result, err
-	}
-	if opts.LegacyShims {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return result, err
-		}
-		var agentPaths []string
-		for sessionID := range liveSet {
-			manifest, err := store.Read(sessionID)
-			if os.IsNotExist(err) {
-				continue
-			}
-			if err != nil {
-				return result, nil
-			} // Keep shims when a live session cannot be inspected.
-			agentPaths = append(agentPaths, manifest.AgentPath)
-		}
-		paths, err := daemon.PruneLegacyShims(home, agentPaths, dryRun)
-		if err != nil {
-			return result, err
-		}
-		result.Paths = append(result.Paths, paths...)
-		result.Pruned += len(paths)
 	}
 	return result, nil
 }

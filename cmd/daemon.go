@@ -131,15 +131,6 @@ func newDaemonCmd(store *state.Store, router *tmuxroute.Router, routerErr error)
 		if err != nil {
 			return err
 		}
-		if record.Identity == "canonical" {
-			home, err := os.UserHomeDir()
-			if err != nil {
-				return err
-			}
-			if err := daemon.MigrateLegacyShims(home, daemon.StableExecutable(c.Root)); err != nil {
-				return err
-			}
-		}
 		if buildFrom != "" {
 			_, _ = daemon.CheckUpgrade(c)
 		}

@@ -1,8 +1,7 @@
 # qm session prune
 
-`internal/sessionprune` (`Run`, with `Options{Days, DryRun, LegacyRoot, LegacyShims}`) holds the
-logic; `cmd/prune.go` is the flag and output wrapper, which also prunes legacy shims on the real
-state root. Read the package before changing what prune removes.
+`internal/sessionprune` (`Run`, with `Options{Days, DryRun, LegacyRoot}`) holds the
+logic; `cmd/prune.go` is the flag and output wrapper. Read the package before changing what prune removes.
 
 - A run needs a complete tmux inventory (`AuditInventory`); live sessions are never touched.
 - A session's age is its newest sign of life (`lastActivity`): the latest mtime of its manifest,
@@ -72,7 +71,7 @@ a newcomer who creates a fresh file both hold "the same" lock.
   calls the same `Run`, so it removes what `qm session prune` would, less the legacy paths below. It runs under `jobs.lock`
   like the other jobs: one minute after the daemon takes its jobs, then every 24 hours. A failed
   pass, such as an incomplete or failing tmux inventory, prunes nothing and is retried after an
-  hour. Each removed path is logged to the daemon log. It does not prune legacy shims and never
+  hour. Each removed path is logged to the daemon log. It never
   touches `/tmp` (no legacy root).
 - `HasWork()` is always false: the job never keeps an idle daemon alive.
 - Settings: `<state root>/prune-settings.json`, `{"enabled": bool, "days": int}`
