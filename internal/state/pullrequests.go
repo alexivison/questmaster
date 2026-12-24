@@ -181,16 +181,7 @@ func mutatePullRequestRegistry(root string, fn func(*pullRequestRegistry) (int, 
 		if err != nil {
 			return err
 		}
-		path := PullRequestsRegistryPath(root)
-		tmp := path + ".tmp"
-		if err := os.WriteFile(tmp, append(data, '\n'), 0o644); err != nil {
-			return err
-		}
-		if err := os.Rename(tmp, path); err != nil {
-			_ = os.Remove(tmp)
-			return err
-		}
-		return nil
+		return replaceFile(PullRequestsRegistryPath(root), append(data, '\n'), 0o644, "", "")
 	})
 	return changed, err
 }

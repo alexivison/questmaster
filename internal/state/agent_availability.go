@@ -55,7 +55,7 @@ func (s *AgentAvailabilityStore) Set(name string, enabled bool) error {
 	if name == "" {
 		return fmt.Errorf("agent is required")
 	}
-	return s.withLock(func() error {
+	return withStoreLock(s.path, 0o600, "agent availability", func() error {
 		settings, err := s.loadFrom()
 		if err != nil {
 			return err
@@ -89,30 +89,5 @@ func (s *AgentAvailabilityStore) writeLocked(settings map[string]bool) error {
 		return fmt.Errorf("marshal agent availability: %w", err)
 	}
 	data = append(data, '\n')
-
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return fmt.Errorf("write agent availability temp file: %w", err)
-	}
-	if err := os.Rename(tmp, s.path); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("replace agent availability: %w", err)
-	}
-	return nil
-}
-
-func (s *AgentAvailabilityStore) withLock(fn func() error) error {
-	if err := EnsurePrivateStateRoot(filepath.Dir(s.path)); err != nil {
-		return fmt.Errorf("create state root: %w", err)
-	}
-	f, err := os.OpenFile(s.path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return fmt.Errorf("open agent availability lock: %w", err)
-	}
-	defer f.Close()
-	if err := acquireFlock(f); err != nil {
-		return fmt.Errorf("acquire agent availability lock: %w", err)
-	}
-	defer releaseFlock(f)
-	return fn()
+	return replaceFile(s.path, data, 0o600, "write agent availability temp file", "replace agent availability")
 }
