@@ -294,7 +294,7 @@ func trackWorkerAttention(ev *state.StateEvent, mutate func(*state.SessionState)
 // dead one.
 func trackTurnEnd(ev *state.StateEvent, hadWork bool, pane *state.PaneState) {
 	switch ev.Action {
-	case "done", "interrupted", "agent_end", "agent_settled":
+	case "done", "interrupted", "agent_settled":
 		if ev.AgentID == "" && ev.Fields["overtaken"] != true {
 			pane.TurnEndedAt = ev.Ts
 			pane.TurnInterrupted = ev.Action == "interrupted" || ev.Fields["aborted"] == true
@@ -3139,59 +3139,41 @@ func codexToolInputString(in map[string]interface{}, keys ...string) string {
 // ---------------------------------------------------------------------
 
 type piPayload struct {
-	ID                    string                  `json:"id"`
-	SessionID             string                  `json:"session_id"`
-	PiSessionID           string                  `json:"pi_session_id"`
-	StartReason           string                  `json:"start_reason"`
-	CompactionReason      string                  `json:"compaction_reason"`
-	TokensBefore          int64                   `json:"tokens_before"`
-	SessionFile           string                  `json:"session_file"`
-	Recent                []string                `json:"recent"`
-	Snippet               string                  `json:"snippet"`
-	Progress              *string                 `json:"progress"`
-	Busy                  bool                    `json:"busy"`
-	Text                  string                  `json:"text"`
-	Prompt                string                  `json:"prompt"`
-	PromptText            string                  `json:"prompt_text"`
-	CardWaiting           bool                    `json:"card_waiting"`
-	StopReason            string                  `json:"stopReason"`
-	ErrorMessage          string                  `json:"errorMessage"`
-	OccurredAtMS          int64                   `json:"occurred_at_ms"`
-	Model                 interface{}             `json:"model"`
-	Thinking              interface{}             `json:"thinking"`
-	Context               interface{}             `json:"context"`
-	Turn                  interface{}             `json:"turn"`
-	Usage                 interface{}             `json:"usage"`
-	SubagentID            string                  `json:"subagent_id"`
-	AgentType             string                  `json:"agent_type"`
-	Description           string                  `json:"description"` // a sub-agent's task, on its start
-	ToolName              string                  `json:"toolName"`
-	ToolNameSnake         string                  `json:"tool_name"`
-	Name                  string                  `json:"name"`
-	ToolCallID            string                  `json:"tool_call_id"`
-	Args                  interface{}             `json:"args"`
-	Arguments             interface{}             `json:"arguments"`
-	Input                 interface{}             `json:"input"`
-	Tool                  piToolPayload           `json:"tool"`
-	Message               interface{}             `json:"message"`
-	Messages              []interface{}           `json:"messages"`
-	AssistantMessageEvent piAssistantMessageEvent `json:"assistantMessageEvent"`
+	ID               string        `json:"id"`
+	SessionID        string        `json:"session_id"`
+	PiSessionID      string        `json:"pi_session_id"`
+	StartReason      string        `json:"start_reason"`
+	CompactionReason string        `json:"compaction_reason"`
+	TokensBefore     int64         `json:"tokens_before"`
+	SessionFile      string        `json:"session_file"`
+	Recent           []string      `json:"recent"`
+	Snippet          string        `json:"snippet"`
+	Progress         *string       `json:"progress"`
+	Busy             bool          `json:"busy"`
+	Prompt           string        `json:"prompt"`
+	PromptText       string        `json:"prompt_text"`
+	CardWaiting      bool          `json:"card_waiting"`
+	StopReason       string        `json:"stopReason"`
+	ErrorMessage     string        `json:"errorMessage"`
+	OccurredAtMS     int64         `json:"occurred_at_ms"`
+	Model            interface{}   `json:"model"`
+	Thinking         interface{}   `json:"thinking"`
+	Context          interface{}   `json:"context"`
+	Turn             interface{}   `json:"turn"`
+	Usage            interface{}   `json:"usage"`
+	SubagentID       string        `json:"subagent_id"`
+	AgentType        string        `json:"agent_type"`
+	Description      string        `json:"description"` // a sub-agent's task, on its start
+	ToolName         string        `json:"tool_name"`
+	ToolCallID       string        `json:"tool_call_id"`
+	Args             interface{}   `json:"args"`
+	Tool             piToolPayload `json:"tool"`
+	Message          interface{}   `json:"message"`
 }
 
 type piToolPayload struct {
-	Name          string      `json:"name"`
-	ToolName      string      `json:"toolName"`
-	ToolNameSnake string      `json:"tool_name"`
-	Summary       string      `json:"summary"`
-	Args          interface{} `json:"args"`
-	Arguments     interface{} `json:"arguments"`
-	Input         interface{} `json:"input"`
-}
-
-type piAssistantMessageEvent struct {
-	Type    string      `json:"type"`
-	Delta   interface{} `json:"delta"`
-	Content interface{} `json:"content"`
+	Name    string `json:"name"`
+	Summary string `json:"summary"`
 }
 
 func decodePi(data []byte) (piPayload, error) {
@@ -3298,10 +3280,9 @@ func handlePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 const piOccurredAtWindow = 5 * time.Minute
 
 // piRunEnded reports whether a Pi action closes an agent run. agent_settled is the
-// idle signal, sent once Pi will not run again on its own. agent_end still closes
-// a run for sidecars loaded before agent_settled existed.
+// idle signal, sent once Pi will not run again on its own.
 func piRunEnded(action string) bool {
-	return action == "agent_end" || action == "agent_settled"
+	return action == "agent_settled"
 }
 
 func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.Writer, agentName string) (preparedPiEvent, bool) {
@@ -3400,17 +3381,12 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 		setActivity = "started"
 	case "before_agent_start":
 		setState = "starting"
-		if strings.TrimSpace(payload.Prompt) == "" && strings.TrimSpace(payload.Text) == "" {
+		if strings.TrimSpace(payload.Prompt) == "" {
 			setActivity = "started"
 		}
 	case "agent_start":
 		setState = "working"
 		lastKind = "agent_start"
-	case "message_update", "message_end":
-		setState = "working"
-		if text := piAssistantMessageText(payload); text != "" {
-			setActivity = truncatePromptLine(text)
-		}
 	case "say":
 		setState = "working"
 		setActivity = truncatePromptLine(piAssistantMessageText(payload))
@@ -3435,7 +3411,7 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 		wait := toolCall{word: "Question", arg: piQuestionText(payload)}
 		setActivity, reason = wait.activity(), wait.line("")
 		lastKind = "waiting_for_user"
-	case "agent_end", "agent_settled":
+	case "agent_settled":
 		setState = "done"
 		clearTool = true
 		if !piAgentEndAborted(payload) {
@@ -3468,11 +3444,7 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 	setActivity = redactCredentials(setActivity)
 	var after func()
 	if opts.action == "session_start" || opts.action == "before_agent_start" {
-		piPrompt := payload.Prompt
-		if strings.TrimSpace(piPrompt) == "" {
-			piPrompt = payload.Text
-		}
-		after = func() { maybeDeriveTitle(opts.ctx, r, sessionID, piPrompt, stderr) }
+		after = func() { maybeDeriveTitle(opts.ctx, r, sessionID, payload.Prompt, stderr) }
 	}
 	if opts.action == "session_shutdown" {
 		after = func() { clearAdoptedAgentOnExit(opts.ctx, r, stderr, sessionID, agentName) }
@@ -3519,7 +3491,7 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 	sessionFile := strings.TrimSpace(payload.SessionFile)
 	commandKey := ""
 	if opts.action == "tool_execution_start" {
-		commandKey = toolCommandKey(agentName, piToolName(payload), piToolArgs(payload))
+		commandKey = toolCommandKey(agentName, piToolName(payload), payload.Args)
 	}
 
 	ev := &state.StateEvent{
@@ -3712,7 +3684,7 @@ func piRecentForAction(action string, payload piPayload) ([]string, bool) {
 	if payload.Recent != nil {
 		return cleanPiRecent(payload.Recent), true
 	}
-	if action == "message_end" || piRunEnded(action) {
+	if piRunEnded(action) {
 		if text := piAssistantMessageText(payload); text != "" {
 			return cleanPiRecent(strings.Split(text, "\n")), true
 		}
@@ -3721,7 +3693,7 @@ func piRecentForAction(action string, payload piPayload) ([]string, bool) {
 }
 
 func piQuestionText(p piPayload) string {
-	for _, text := range []string{p.Prompt, p.Tool.Summary, p.Text, p.Snippet} {
+	for _, text := range []string{p.Prompt, p.Tool.Summary, p.Snippet} {
 		if strings.TrimSpace(text) != "" {
 			return text
 		}
@@ -3730,7 +3702,7 @@ func piQuestionText(p piPayload) string {
 }
 
 func piToolName(p piPayload) string {
-	for _, name := range []string{p.ToolName, p.ToolNameSnake, p.Name, p.Tool.ToolName, p.Tool.ToolNameSnake, p.Tool.Name} {
+	for _, name := range []string{p.ToolName, p.Tool.Name} {
 		if clean := strings.TrimSpace(name); clean != "" {
 			return clean
 		}
@@ -3740,7 +3712,7 @@ func piToolName(p piPayload) string {
 
 func piToolCall(p piPayload) toolCall {
 	name := piToolName(p)
-	args := piToolArgs(p)
+	args := p.Args
 	summary := strings.TrimSpace(p.Tool.Summary)
 	fallbackSummary := func() string {
 		if summary == "" {
@@ -3843,15 +3815,6 @@ func piSummaryDetail(summary string) string {
 	return ""
 }
 
-func piToolArgs(p piPayload) interface{} {
-	for _, value := range []interface{}{p.Args, p.Arguments, p.Input, p.Tool.Args, p.Tool.Arguments, p.Tool.Input} {
-		if value != nil {
-			return value
-		}
-	}
-	return nil
-}
-
 func piArgsSnippet(value interface{}) string {
 	switch v := value.(type) {
 	case nil:
@@ -3879,26 +3842,12 @@ func piArgsSnippet(value interface{}) string {
 }
 
 func piAssistantMessageText(p piPayload) string {
-	for i := len(p.Messages) - 1; i >= 0; i-- {
-		if text := piTextFromMessage(p.Messages[i]); text != "" {
-			return text
-		}
-	}
-	if text := piTextFromMessage(p.Message); text != "" {
-		return text
-	}
-	switch p.AssistantMessageEvent.Type {
-	case "", "text_start", "text_delta", "text_end":
-	default:
+	message, _ := p.Message.(map[string]interface{})
+	if role, _ := message["role"].(string); role != "assistant" {
 		return ""
 	}
-	if text := piTextFromContent(p.AssistantMessageEvent.Content); text != "" {
-		return text
-	}
-	if text, ok := p.AssistantMessageEvent.Delta.(string); ok && strings.TrimSpace(text) != "" {
-		return text
-	}
-	return ""
+	text, _ := message["content"].(string)
+	return text
 }
 
 func piAgentEndError(p piPayload) string {
@@ -3916,53 +3865,6 @@ func piAgentEndError(p piPayload) string {
 
 func piAgentEndAborted(p piPayload) bool {
 	return strings.EqualFold(strings.TrimSpace(p.StopReason), "aborted")
-}
-
-func piTextFromMessage(value interface{}) string {
-	switch v := value.(type) {
-	case nil:
-		return ""
-	case string:
-		return ""
-	case map[string]interface{}:
-		if role, _ := v["role"].(string); role != "assistant" {
-			return ""
-		}
-		if text := piTextFromContent(v["content"]); text != "" {
-			return text
-		}
-		if text, _ := v["text"].(string); strings.TrimSpace(text) != "" {
-			return text
-		}
-	}
-	return ""
-}
-
-func piTextFromContent(value interface{}) string {
-	switch v := value.(type) {
-	case nil:
-		return ""
-	case string:
-		return v
-	case []interface{}:
-		parts := make([]string, 0, len(v))
-		for _, item := range v {
-			obj, ok := item.(map[string]interface{})
-			if !ok {
-				continue
-			}
-			kind, _ := obj["type"].(string)
-			if kind != "" && kind != "text" {
-				continue
-			}
-			text, _ := obj["text"].(string)
-			if strings.TrimSpace(text) != "" {
-				parts = append(parts, text)
-			}
-		}
-		return strings.Join(parts, "\n")
-	}
-	return ""
 }
 
 func cleanPiRecent(lines []string) []string {

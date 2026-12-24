@@ -127,7 +127,7 @@ func TestHookBlockedStatusReason(t *testing.T) {
 		{"pi question", "pi", "Question: " + long, one("waiting_for_user", hookPayload{"prompt": long})},
 		{"pi question without text", "pi", "", one("waiting_for_user", hookPayload{})},
 		{"pi failed run", "pi", "Error: Your token expired.",
-			one("agent_end", hookPayload{"stopReason": "error", "errorMessage": "Your token expired."})},
+			one("agent_settled", hookPayload{"stopReason": "error", "errorMessage": "Your token expired."})},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

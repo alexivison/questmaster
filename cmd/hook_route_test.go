@@ -19,10 +19,10 @@ func TestHookAgentOwnership(t *testing.T) {
 	}{
 		{"claude", "done", `{"last_assistant_message":"Nested answer"}`, "done"},
 		{"codex", "done", `{"last_assistant_message":"Nested answer"}`, "done"},
-		{"pi", "agent_end", `{"errorMessage":"Example provider error"}`, "blocked"},
+		{"pi", "agent_settled", `{"errorMessage":"Example provider error"}`, "blocked"},
 		{"pi", "agent_settled", `{"errorMessage":"Example provider error"}`, "blocked"},
 		{"pi", "session_shutdown", `{}`, "stopped"},
-		{"pi", "batch", `{"events":[{"action":"agent_end","payload":{"errorMessage":"Example provider error"}},{"action":"session_shutdown","payload":{}}]}`, "stopped"},
+		{"pi", "batch", `{"events":[{"action":"agent_settled","payload":{"errorMessage":"Example provider error"}},{"action":"session_shutdown","payload":{}}]}`, "stopped"},
 	}
 	for _, path := range []string{"fast", "cobra"} {
 		for _, owner := range []string{"claude", "codex", "pi"} {
