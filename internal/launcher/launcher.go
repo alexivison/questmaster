@@ -346,10 +346,16 @@ func RemoveChildPID(dir string, pid int) {
 // is none. The file lives in an owner-only directory; callers must still check
 // that the process is the harness they expect.
 func ChildPID(dir string) int {
+	return readPIDFile(dir, ChildPIDName)
+}
+
+// readPIDFile returns the PID in the small plain file name of dir, or 0 when
+// there is none.
+func readPIDFile(dir, name string) int {
 	if dir == "" {
 		return 0
 	}
-	path := filepath.Join(dir, ChildPIDName)
+	path := filepath.Join(dir, name)
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > 32 {
 		return 0

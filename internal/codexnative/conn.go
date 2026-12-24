@@ -59,17 +59,28 @@ type conn struct {
 	done chan struct{}
 }
 
-// dialConn opens the websocket to the app-server's resolved socket path.
-func dialConn(ctx context.Context, path string) (*conn, error) {
+// dialSocket opens the websocket to the app-server's resolved socket path, reading
+// frames of at most readLimit bytes. The transport is returned for a caller that
+// closes its idle connections with the websocket.
+func dialSocket(ctx context.Context, path string, readLimit int64) (*websocket.Conn, *http.Transport, error) {
 	transport := &http.Transport{MaxResponseHeaderBytes: 8192, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "unix", path)
 	}}
 	ws, _, err := websocket.Dial(ctx, "ws://localhost/", &websocket.DialOptions{HTTPClient: &http.Client{Transport: transport}})
 	if err != nil {
 		transport.CloseIdleConnections()
-		return nil, fmt.Errorf("connect Codex app-server: %w", err)
+		return nil, nil, fmt.Errorf("connect Codex app-server: %w", err)
 	}
-	ws.SetReadLimit(maxConnFrame)
+	ws.SetReadLimit(readLimit)
+	return ws, transport, nil
+}
+
+// dialConn opens the launcher's connection to the app-server.
+func dialConn(ctx context.Context, path string) (*conn, error) {
+	ws, _, err := dialSocket(ctx, path, maxConnFrame)
+	if err != nil {
+		return nil, err
+	}
 	return &conn{ws: ws, pending: map[int]chan rpcResult{}, done: make(chan struct{})}, nil
 }
 

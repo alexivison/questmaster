@@ -10,8 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -153,16 +151,12 @@ func SendWithCheck(ctx context.Context, dir, threadID, text string, beforeSend f
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	transport := &http.Transport{MaxResponseHeaderBytes: 8192, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", path)
-	}}
-	defer transport.CloseIdleConnections()
-	conn, _, err := websocket.Dial(ctx, "ws://localhost/", &websocket.DialOptions{HTTPClient: &http.Client{Transport: transport}})
+	conn, transport, err := dialSocket(ctx, path, maxFrame)
 	if err != nil {
-		return fmt.Errorf("connect Codex app-server: %w", err)
+		return err
 	}
+	defer transport.CloseIdleConnections()
 	defer conn.CloseNow()
-	conn.SetReadLimit(maxFrame)
 	rpc := rpcClient{conn: conn}
 	if err := rpc.call(ctx, "initialize", map[string]any{
 		"clientInfo":   map[string]string{"name": "questmaster_relay", "version": "1"},

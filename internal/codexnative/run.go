@@ -11,9 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"path/filepath"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
@@ -94,15 +92,11 @@ func Run(ctx context.Context, opts Options) error {
 	if err := clearStaleSocket(ctx, opts.RuntimeDir, path); err != nil {
 		return err
 	}
-	logFile, err := os.OpenFile(filepath.Join(opts.RuntimeDir, "codex-server.log"), os.O_CREATE|os.O_TRUNC|os.O_WRONLY|syscall.O_NOFOLLOW, 0o600)
+	log, err := launcher.OpenLog(opts.RuntimeDir, "codex-server.log", 1<<20)
 	if err != nil {
 		return err
 	}
-	defer logFile.Close()
-	if err := logFile.Chmod(0o600); err != nil {
-		return err
-	}
-	log := &boundedLog{out: logFile, remaining: 1 << 20}
+	defer log.Close()
 	if opts.command == nil {
 		opts.command = exec.Command
 	}
@@ -300,22 +294,4 @@ func waitSocket(ctx context.Context, dir string, server *child) error {
 		case <-ticker.C:
 		}
 	}
-}
-
-type boundedLog struct {
-	sync.Mutex
-	out       io.Writer
-	remaining int
-}
-
-func (w *boundedLog) Write(p []byte) (int, error) {
-	w.Lock()
-	defer w.Unlock()
-	n := len(p)
-	if len(p) > w.remaining {
-		p = p[:w.remaining]
-	}
-	written, err := w.out.Write(p)
-	w.remaining -= written
-	return n, err
 }
