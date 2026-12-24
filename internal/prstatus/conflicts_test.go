@@ -115,7 +115,7 @@ func TestJobConflictsRetainsUnknownAndAlertsOncePerGain(t *testing.T) {
 			poll(initial, initial == "CONFLICTING")
 			poll("UNKNOWN", initial == "CONFLICTING")
 			poll("CONFLICTING", true)
-			restarted := NewJob(j.Root, j.Tmux, j.RunGH, j.TmuxRouter)
+			restarted := NewJob(j.Root, j.RunGH, j.TmuxRouter)
 			restarted.Now, restarted.RunREST, restarted.SendAlert = j.Now, j.RunREST, j.SendAlert
 			j = restarted
 			poll("UNKNOWN", true)

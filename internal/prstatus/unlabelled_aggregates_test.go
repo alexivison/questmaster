@@ -19,7 +19,7 @@ func TestUnlabelledManifestDoesNotBreakAggregates(t *testing.T) {
 	}
 	client := tmux.NewClient(jobTmux(func(context.Context, ...string) (string, error) { return "qm-labelled\nqm-unlabelled", nil }))
 	router := tmuxroute.New(store, map[string]*tmux.Client{"questmaster": client}, func() string { return "questmaster" }, nil)
-	got, err := NewJob(store.Root(), client, nil, router).liveIDs(t.Context(), []string{"qm-labelled", "qm-unlabelled"})
+	got, err := NewJob(store.Root(), nil, router).liveIDs(t.Context(), []string{"qm-labelled", "qm-unlabelled"})
 	if err != nil {
 		t.Fatal(err)
 	}

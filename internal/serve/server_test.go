@@ -38,7 +38,7 @@ func testSnapshotter(store *state.Store, client *tmux.Client, now func() time.Ti
 		client = tmux.NewClient(fakeTmuxRunner{})
 	}
 	router := tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": client}, func() string { return "dev_previous" }, nil)
-	return NewSnapshotter(store, client, now, router)
+	return NewSnapshotter(store, now, router)
 }
 
 func (r fakeTmuxRunner) Run(context.Context, ...string) (string, error) {
@@ -2200,10 +2200,10 @@ func TestServerRenameMutationUpdatesAndPushesTracker(t *testing.T) {
 	changes := newManualChangeSource()
 	srv := &Server{
 		Snapshotter:  testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now }),
-		TmuxClient:   tmux.NewClient(&recordingTmuxRunner{}),
 		ChangeSource: changes,
 	}
-	srv.TmuxRouter = tmuxroute.New(env.store, map[string]*tmux.Client{"dev_previous": srv.TmuxClient}, func() string { return "dev_previous" }, nil)
+	client := tmux.NewClient(&recordingTmuxRunner{})
+	srv.TmuxRouter = tmuxroute.New(env.store, map[string]*tmux.Client{"dev_previous": client}, func() string { return "dev_previous" }, nil)
 
 	_, dec := subscribeServe(t, srv, changes)
 	assertEventTopic(t, dec, "tracker")
@@ -2840,8 +2840,8 @@ func TestStoppedTrackerRowsCopyOnlyNarrationFromSessionState(t *testing.T) {
 	if _, err := incremental.TrackerForChange(Change{}); err != nil {
 		t.Fatalf("initial active snapshot: %v", err)
 	}
-	incremental.tmuxClient = tmux.NewClient(fakeTmuxRunner{})
-	incremental.router = tmuxroute.New(env.store, map[string]*tmux.Client{"dev_previous": incremental.tmuxClient}, func() string { return "dev_previous" }, nil)
+	client := tmux.NewClient(fakeTmuxRunner{})
+	incremental.router = tmuxroute.New(env.store, map[string]*tmux.Client{"dev_previous": client}, func() string { return "dev_previous" }, nil)
 	got, err = incremental.TrackerForChange(Change{Topics: []string{topicTracker}, SessionIDs: []string{"qm-demo"}})
 	if err != nil {
 		t.Fatalf("incremental stopped snapshot: %v", err)

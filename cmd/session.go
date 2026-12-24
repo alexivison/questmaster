@@ -24,13 +24,13 @@ session, named qm-<id>. A master session plans and spawns workers (see
 	}
 	cmd.AddCommand(
 		newSessionNewCmd(store, client, router),
-		newSessionLsCmd(store, client, router, routerErr),
+		newSessionLsCmd(store, router, routerErr),
 		newStatusCmd(store, router),
 		newReadCmd(store, router),
 		newContinueCmd(store, client, router),
 		newDeleteCmd(store, client, router),
 		newHandoffCmd(store, client, router),
-		newPruneCmd(store, client, router, routerErr),
+		newPruneCmd(store, router, routerErr),
 		newSessionColorCmd(store, router),
 		newSessionReclassCmd(store),
 	)

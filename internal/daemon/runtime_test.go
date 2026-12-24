@@ -47,7 +47,7 @@ func TestPRJobQuiesceMidFetchKeepsLastStatus(t *testing.T) {
 	started := make(chan struct{})
 	client := tmux.NewClient(runtimeTmuxRunner{})
 	router := tmuxroute.New(store, map[string]*tmux.Client{"questmaster": client}, func() string { return "questmaster" }, nil)
-	job := prstatus.NewJob(root, client, func(ctx context.Context, _, _ string) ([]byte, []byte, error) {
+	job := prstatus.NewJob(root, func(ctx context.Context, _, _ string) ([]byte, []byte, error) {
 		close(started)
 		<-ctx.Done()
 		return []byte(`{"data":{"p0":{"pullRequest":{"title":"partial","state":"OPEN"}}}}`), nil, nil

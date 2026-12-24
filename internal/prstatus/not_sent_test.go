@@ -66,7 +66,7 @@ func TestAlertTypedButNotSentIsNotTypedAgain(t *testing.T) {
 				return "", nil
 			}))
 			router := tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": client}, func() string { return "dev_previous" }, nil)
-			j := NewJob(root, client, nil, router)
+			j := NewJob(root, nil, router)
 			pr, _ := state.ParsePullRequestRef("owner/repo#12")
 			if _, err := state.WatchPullRequest(root, "qm-live", pr, time.Now().Add(-time.Hour)); err != nil {
 				t.Fatal(err)

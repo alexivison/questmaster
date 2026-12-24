@@ -6,7 +6,6 @@ import (
 
 	"github.com/alexivison/questmaster/internal/sessionactivity"
 	"github.com/alexivison/questmaster/internal/state"
-	"github.com/alexivison/questmaster/internal/tmux"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 	"github.com/alexivison/questmaster/internal/tracker"
 	"github.com/spf13/cobra"
@@ -25,7 +24,7 @@ type sessionLsRow struct {
 	LastChangeMS  int64  `json:"last_change_ms,omitempty"`
 }
 
-func newSessionLsCmd(store *state.Store, client *tmux.Client, router *tmuxroute.Router, routerErr error) *cobra.Command {
+func newSessionLsCmd(store *state.Store, router *tmuxroute.Router, routerErr error) *cobra.Command {
 	var liveOnly bool
 	cmd := &cobra.Command{
 		Use:     "ls",
@@ -44,7 +43,7 @@ work last changed, in Unix milliseconds.`,
 			if routerErr != nil {
 				return fmt.Errorf("tmux router: %w", routerErr)
 			}
-			rows, err := collectSessionRows(store, client, router, liveOnly)
+			rows, err := collectSessionRows(store, router, liveOnly)
 			if err != nil {
 				return err
 			}
@@ -55,11 +54,11 @@ work last changed, in Unix milliseconds.`,
 	return cmd
 }
 
-func collectSessionRows(store *state.Store, client *tmux.Client, router *tmuxroute.Router, liveOnly bool) ([]sessionLsRow, error) {
+func collectSessionRows(store *state.Store, router *tmuxroute.Router, liveOnly bool) ([]sessionLsRow, error) {
 	if router == nil {
 		return nil, fmt.Errorf("tmux router is required for session ls")
 	}
-	snapshot, err := tracker.NewLiveSessionFetcher(client, store, state.NewProjectResolver(), router)()
+	snapshot, err := tracker.NewLiveSessionFetcher(store, state.NewProjectResolver(), router)()
 	if err != nil {
 		return nil, err
 	}

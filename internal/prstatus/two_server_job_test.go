@@ -34,7 +34,7 @@ func TestPRJobDeliversToEitherServer(t *testing.T) {
 	}))
 	named := tmux.NewClient(jobTmux(func(context.Context, ...string) (string, error) { return "qm-named", nil }))
 	router := tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": legacy, "questmaster": named}, func() string { return "dev_previous" }, nil)
-	job := NewJob(store.Root(), legacy, nil, router)
+	job := NewJob(store.Root(), nil, router)
 	called := 0
 	job.SendAlert = func(context.Context, string, string) (message.Delivery, error) {
 		called++
@@ -71,7 +71,7 @@ func TestPRJobRequiresWatcherOnRecordedServer(t *testing.T) {
 	}))
 	named := tmux.NewClient(jobTmux(func(context.Context, ...string) (string, error) { return "qm-old", nil }))
 	router := tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": legacy, "questmaster": named}, func() string { return "dev_previous" }, nil)
-	job := NewJob(store.Root(), legacy, nil, router)
+	job := NewJob(store.Root(), nil, router)
 	if job.HasWork() {
 		t.Fatal("watcher exists only on the wrong server")
 	}
@@ -86,8 +86,7 @@ func TestPRJobRequiresWatcherOnRecordedServer(t *testing.T) {
 }
 
 func TestPRJobRequiresRouter(t *testing.T) {
-	client := tmux.NewClient(jobTmux(func(context.Context, ...string) (string, error) { t.Fatal("tmux was called"); return "", nil }))
-	job := NewJob(t.TempDir(), client, nil)
+	job := NewJob(t.TempDir(), nil, nil)
 	if _, err := job.liveIDs(t.Context(), []string{"qm-named"}); err == nil {
 		t.Fatal("nil router used a default-only view")
 	}

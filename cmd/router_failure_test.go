@@ -28,9 +28,8 @@ func TestPruneRejectsRouterConstructionErrorWithoutChanges(t *testing.T) {
 	if err := os.MkdirAll(runtimeDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	client := tmux.NewClient(viewRunner(func(context.Context, ...string) (string, error) { t.Fatal("tmux was called"); return "", nil }))
 	routeErr := errors.New("invalid QUESTMASTER_TMUX_LABEL")
-	cmd := newPruneCmd(store, client, nil, routeErr)
+	cmd := newPruneCmd(store, nil, routeErr)
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetArgs([]string{"--days", "7"})
 	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), routeErr.Error()) {
@@ -49,9 +48,8 @@ func TestPruneRejectsRouterConstructionErrorWithoutChanges(t *testing.T) {
 
 func TestSessionLsRejectsRouterConstructionError(t *testing.T) {
 	store := state.OpenStore(t.TempDir())
-	client := tmux.NewClient(viewRunner(func(context.Context, ...string) (string, error) { t.Fatal("tmux was called"); return "", nil }))
 	routeErr := errors.New("invalid QUESTMASTER_TMUX_LABEL")
-	c := newSessionLsCmd(store, client, nil, routeErr)
+	c := newSessionLsCmd(store, nil, routeErr)
 	c.SetArgs(nil)
 	if err := c.Execute(); err == nil || !strings.Contains(err.Error(), routeErr.Error()) {
 		t.Fatalf("session ls error = %v", err)

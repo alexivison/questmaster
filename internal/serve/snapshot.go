@@ -19,7 +19,6 @@ import (
 
 	"github.com/alexivison/questmaster/internal/sessionactivity"
 	"github.com/alexivison/questmaster/internal/state"
-	"github.com/alexivison/questmaster/internal/tmux"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 	"github.com/alexivison/questmaster/internal/tracker"
 )
@@ -27,7 +26,6 @@ import (
 // Snapshotter builds the read-only data surfaces served to clients.
 type Snapshotter struct {
 	store        *state.Store
-	tmuxClient   *tmux.Client
 	router       *tmuxroute.Router
 	fetcher      tracker.SessionFetcher
 	projects     *state.ProjectResolver
@@ -37,25 +35,20 @@ type Snapshotter struct {
 }
 
 // NewSnapshotter creates a snapshot reader from existing qm services.
-func NewSnapshotter(store *state.Store, tmuxClient *tmux.Client, now func() time.Time, routers ...*tmuxroute.Router) *Snapshotter {
+func NewSnapshotter(store *state.Store, now func() time.Time, router *tmuxroute.Router) *Snapshotter {
 	if store == nil {
 		store = state.OpenStore(state.StateRoot())
-	}
-	var router *tmuxroute.Router
-	if len(routers) > 0 {
-		router = routers[0]
 	}
 	if now == nil {
 		now = time.Now
 	}
 	projects := state.NewProjectResolver()
 	return &Snapshotter{
-		store:      store,
-		tmuxClient: tmuxClient,
-		router:     router,
-		fetcher:    tracker.NewLiveSessionFetcher(tmuxClient, store, projects, router),
-		projects:   projects,
-		now:        now,
+		store:    store,
+		router:   router,
+		fetcher:  tracker.NewLiveSessionFetcher(store, projects, router),
+		projects: projects,
+		now:      now,
 	}
 }
 

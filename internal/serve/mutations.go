@@ -637,20 +637,13 @@ func (s *Server) mutationStore() *state.Store {
 }
 
 // mutationRouter routes a mutation's session to its tmux server through the
-// server's router, or else through a production router over the server's client.
+// server's router, or else through a production router.
 func (s *Server) mutationRouter(store *state.Store) (*tmuxroute.Router, error) {
 	if s.TmuxRouter != nil {
 		return s.TmuxRouter, nil
 	}
-	client := s.TmuxClient
-	if client == nil && s.Snapshotter != nil {
-		client = s.Snapshotter.tmuxClient
-	}
-	if client == nil {
-		paths := tmuxconfig.Paths(store.Root())
-		client = tmux.NewClient(tmux.DefaultServer(paths.Config, paths.Enforced))
-	}
-	return tmuxroute.NewProduction(store, client)
+	paths := tmuxconfig.Paths(store.Root())
+	return tmuxroute.NewProduction(store, tmux.NewClient(tmux.DefaultServer(paths.Config, paths.Enforced)))
 }
 
 func mutationDisplayColor(color string) (string, error) {

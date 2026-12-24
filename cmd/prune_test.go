@@ -25,7 +25,7 @@ func testPruneRouter(store *state.Store, client *tmux.Client) *tmuxroute.Router 
 func TestPruneHelpDoesNotMentionArtifacts(t *testing.T) {
 	t.Parallel()
 
-	cmd := newPruneCmd(nil, nil, nil, nil)
+	cmd := newPruneCmd(nil, nil, nil)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
 	cmd.SetErr(&buf)
@@ -123,7 +123,7 @@ func TestPrune_DeregistersFromParent(t *testing.T) {
 	}
 	writeManifestFile(t, root, "qm-old-worker", workerData, 10*24*time.Hour)
 
-	result, err := pruneManifests(t.Context(), store, client, 7, false, testPruneRouter(store, client))
+	result, err := pruneManifests(t.Context(), store, 7, false, testPruneRouter(store, client))
 	if err != nil {
 		t.Fatalf("prune: %v", err)
 	}
@@ -165,7 +165,7 @@ func TestRunPrune_SkipsLiveSessionManifests(t *testing.T) {
 		"cwd":        "/tmp",
 	}, 10*24*time.Hour)
 
-	result, err := pruneManifests(t.Context(), store, client, 7, false, testPruneRouter(store, client))
+	result, err := pruneManifests(t.Context(), store, 7, false, testPruneRouter(store, client))
 	if err != nil {
 		t.Fatalf("prune: %v", err)
 	}
@@ -205,7 +205,7 @@ func TestRunPrune_DryRunPreviewsManifestAndPreservesState(t *testing.T) {
 	}
 	writeManifestFile(t, root, "qm-old-worker", workerData, 10*24*time.Hour)
 
-	result, err := pruneManifests(t.Context(), store, client, 7, true, testPruneRouter(store, client))
+	result, err := pruneManifests(t.Context(), store, 7, true, testPruneRouter(store, client))
 	if err != nil {
 		t.Fatalf("prune: %v", err)
 	}
@@ -265,7 +265,7 @@ func TestPruneOrphanDirectories(t *testing.T) {
 	client := tmux.NewClient(&pruneRunner{sessions: map[string]bool{"qm-live": true}})
 	orphan := filepath.Join(root, "qm-orphan")
 	for _, dryRun := range []bool{true, false} {
-		result, err := pruneManifests(t.Context(), store, client, 7, dryRun, testPruneRouter(store, client))
+		result, err := pruneManifests(t.Context(), store, 7, dryRun, testPruneRouter(store, client))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -323,7 +323,7 @@ func TestPruneRuntimeDirectories(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, dryRun := range []bool{true, false} {
-		result, err := pruneManifests(t.Context(), store, client, 7, dryRun, testPruneRouter(store, client))
+		result, err := pruneManifests(t.Context(), store, 7, dryRun, testPruneRouter(store, client))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -364,7 +364,7 @@ func TestPruneStaleManifestRemovesRecordedRuntimeDir(t *testing.T) {
 	manifestPath := filepath.Join(root, id+".json")
 	client := tmux.NewClient(&pruneRunner{sessions: map[string]bool{}})
 	for _, dryRun := range []bool{true, false} {
-		result, err := pruneManifests(t.Context(), store, client, 7, dryRun, testPruneRouter(store, client))
+		result, err := pruneManifests(t.Context(), store, 7, dryRun, testPruneRouter(store, client))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -400,7 +400,7 @@ func TestPruneRuntimeParentSymlinkIsSkipped(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := tmux.NewClient(&pruneRunner{sessions: map[string]bool{}})
-	result, err := pruneManifests(t.Context(), store, client, 7, false, testPruneRouter(store, client))
+	result, err := pruneManifests(t.Context(), store, 7, false, testPruneRouter(store, client))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -493,14 +493,14 @@ func TestPruneOneRunRemovesWholeSessionTree(t *testing.T) {
 		}
 	}
 	client := tmux.NewClient(&pruneRunner{sessions: map[string]bool{}})
-	dry, err := pruneManifests(t.Context(), store, client, 7, true, testPruneRouter(store, client))
+	dry, err := pruneManifests(t.Context(), store, 7, true, testPruneRouter(store, client))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(sessionLeftovers(root, ids...)) != 36 {
 		t.Fatalf("dry run changed the tree: %v", sessionLeftovers(root, ids...))
 	}
-	real, err := pruneManifests(t.Context(), store, client, 7, false, testPruneRouter(store, client))
+	real, err := pruneManifests(t.Context(), store, 7, false, testPruneRouter(store, client))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -537,7 +537,7 @@ func TestPruneMasterKeepsRecentWorkerAndModTime(t *testing.T) {
 	}
 	client := tmux.NewClient(&pruneRunner{sessions: map[string]bool{}})
 	for _, dryRun := range []bool{true, false} {
-		if _, err := pruneManifests(t.Context(), store, client, 7, dryRun, testPruneRouter(store, client)); err != nil {
+		if _, err := pruneManifests(t.Context(), store, 7, dryRun, testPruneRouter(store, client)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -574,7 +574,7 @@ func TestPruneKeepsLiveSessionTree(t *testing.T) {
 	pruneTreeFixture(t, root, "qm-live-m", old, map[string]time.Duration{"qm-old": old})
 	pruneTreeFixture(t, root, "qm-dead-m", old, map[string]time.Duration{"qm-live-w": old})
 	client := tmux.NewClient(&pruneRunner{sessions: map[string]bool{"qm-live-m": true, "qm-live-w": true}})
-	if _, err := pruneManifests(t.Context(), store, client, 7, false, testPruneRouter(store, client)); err != nil {
+	if _, err := pruneManifests(t.Context(), store, 7, false, testPruneRouter(store, client)); err != nil {
 		t.Fatal(err)
 	}
 	if left := sessionLeftovers(root, "qm-live-m", "qm-live-w", "qm-dead-m"); len(left) != 9 {
@@ -607,7 +607,7 @@ func TestPruneMasterWithDanglingWorker(t *testing.T) {
 			client := tmux.NewClient(&pruneRunner{sessions: tc.live})
 			var paths [2][]string
 			for i, dryRun := range []bool{true, false} {
-				result, err := pruneManifests(t.Context(), store, client, 7, dryRun, testPruneRouter(store, client))
+				result, err := pruneManifests(t.Context(), store, 7, dryRun, testPruneRouter(store, client))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -626,7 +626,7 @@ func TestPruneMasterWithDanglingWorker(t *testing.T) {
 
 func runPruneAuto(t *testing.T, store *state.Store, args ...string) (string, error) {
 	t.Helper()
-	cmd := newPruneCmd(store, nil, nil, nil)
+	cmd := newPruneCmd(store, nil, nil)
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&bytes.Buffer{})
@@ -735,11 +735,11 @@ func TestPruneRemovesLockFilesOfSessionsWithoutManifest(t *testing.T) {
 	}
 	client := tmux.NewClient(&pruneRunner{sessions: map[string]bool{"qm-live": true}})
 
-	dry, err := pruneManifests(t.Context(), store, client, 7, true, testPruneRouter(store, client))
+	dry, err := pruneManifests(t.Context(), store, 7, true, testPruneRouter(store, client))
 	if err != nil {
 		t.Fatal(err)
 	}
-	real, err := pruneManifests(t.Context(), store, client, 7, false, testPruneRouter(store, client))
+	real, err := pruneManifests(t.Context(), store, 7, false, testPruneRouter(store, client))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -760,7 +760,7 @@ func TestPruneRemovesLockFilesOfSessionsWithoutManifest(t *testing.T) {
 	if strings.Join(sorted(dry.Paths), "\n") != strings.Join(sorted(real.Paths), "\n") || dry.Pruned != real.Pruned {
 		t.Fatalf("dry-run paths differ from real run:\n%v\n%v", sorted(dry.Paths), sorted(real.Paths))
 	}
-	if again, err := pruneManifests(t.Context(), store, client, 7, false, testPruneRouter(store, client)); err != nil || again.Pruned != 0 {
+	if again, err := pruneManifests(t.Context(), store, 7, false, testPruneRouter(store, client)); err != nil || again.Pruned != 0 {
 		t.Fatalf("second run = %#v, %v", again, err)
 	}
 }

@@ -26,7 +26,7 @@ func TestSnapshotListsEachServerOncePerRefresh(t *testing.T) {
 		return "", &tmux.ExitError{Code: 1, Stderr: "no server running"}
 	}))
 	router := tmuxroute.New(env.store, map[string]*tmux.Client{"dev_previous": legacy, "questmaster": named}, func() string { return "dev_previous" }, nil)
-	snap := NewSnapshotter(env.store, legacy, func() time.Time { return env.now }, router)
+	snap := NewSnapshotter(env.store, func() time.Time { return env.now }, router)
 	if _, err := snap.TrackerForChange(Change{}); err != nil {
 		t.Fatal(err)
 	}
@@ -47,8 +47,7 @@ func TestSnapshotListsEachServerOncePerRefresh(t *testing.T) {
 
 func TestSnapshotRequiresRouter(t *testing.T) {
 	env := seedServeFixture(t)
-	client := tmux.NewClient(snapshotRunner(func(context.Context, ...string) (string, error) { t.Fatal("tmux was called"); return "", nil }))
-	if _, err := NewSnapshotter(env.store, client, time.Now, nil).TrackerForChange(Change{}); err == nil {
+	if _, err := NewSnapshotter(env.store, time.Now, nil).TrackerForChange(Change{}); err == nil {
 		t.Fatal("nil router produced a tracker snapshot")
 	}
 }
