@@ -84,6 +84,7 @@ final class DashboardTerminalController {
         switch step {
         case .ready:
             guard let route else {
+                then?(.failure(DashboardTerminalError(message: "The terminal has no session.")))
                 return
             }
             then?(.success(route))

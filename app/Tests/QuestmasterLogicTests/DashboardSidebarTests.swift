@@ -479,6 +479,20 @@ struct DashboardSidebarTests {
         expect(!DashboardStore(sidebarWanted: false).sidebarWanted, "a store starts from the kept choice")
     }
 
+    @Test static func aPageTooNarrowForTheSidebarKeepsTheUsersChoice() {
+        var saved: [Bool] = []
+        let store = DashboardStore(saveSidebarWanted: { saved.append($0) })
+        store.setSidebarShown(false)
+        store.toggleSidebar()
+        expect(store.sidebarWanted && saved.isEmpty, "a wanted sidebar with no room is not turned off unseen")
+        store.setSidebarShown(true)
+        store.toggleSidebar()
+        expect(!store.sidebarWanted && saved == [false], "with room again, a toggle hides it")
+        store.setSidebarShown(false)
+        store.toggleSidebar()
+        expect(store.sidebarWanted && saved == [false, true], "a hidden one can be asked for at any width")
+    }
+
     @Test static func theStoreDerivesTheSidebarAndPublishesOnlyChanges() {
         let store = DashboardStore()
         func repos(_ sessions: [TrackerSession]) -> [TrackerRepo] { [TrackerRepo(id: "r", name: "A", sessions: sessions)] }

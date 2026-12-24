@@ -371,7 +371,11 @@ public final class DashboardStore {
     }
 
     /// The header's Sidebar button and ⌘\ on the page. The page hides or shows it and says so through `setSidebarShown`, which clears the filters of a hidden sidebar.
+    /// A wanted sidebar the page is too narrow for stays wanted: the button says "Show Sidebar" there, and must not turn it off unseen.
     public func toggleSidebar() {
+        guard !sidebarWanted || sidebarShown else {
+            return
+        }
         sidebarWanted.toggle()
         saveSidebarWanted(sidebarWanted)
     }
