@@ -367,6 +367,8 @@ public struct TrackerSession: Decodable, Equatable {
     public var model: String
     /// The reasoning effort a headless worker reported at start; empty otherwise.
     public var reasoningEffort: String
+    /// The harness's own display name for `model`, as it gave it; empty when it gave none.
+    public var modelName: String
     /// The model the session was launched with on request; empty when the launch took its default.
     public var requestedModel: String
     /// The reasoning effort the session was launched with on request; empty when the launch took its default.
@@ -411,6 +413,7 @@ public struct TrackerSession: Decodable, Equatable {
         mode: String = "",
         model: String = "",
         reasoningEffort: String = "",
+        modelName: String = "",
         requestedModel: String = "",
         requestedReasoningEffort: String = ""
     ) {
@@ -452,6 +455,7 @@ public struct TrackerSession: Decodable, Equatable {
         self.mode = mode
         self.model = model
         self.reasoningEffort = reasoningEffort
+        self.modelName = modelName
         self.requestedModel = requestedModel
         self.requestedReasoningEffort = requestedReasoningEffort
     }
@@ -489,6 +493,7 @@ public struct TrackerSession: Decodable, Equatable {
         case mode
         case model
         case reasoning_effort
+        case model_name
         case requested_model
         case requested_reasoning_effort
     }
@@ -562,6 +567,7 @@ public struct TrackerSession: Decodable, Equatable {
         mode = try container.decodeIfPresent(String.self, forKey: .mode) ?? ""
         model = try container.decodeIfPresent(String.self, forKey: .model) ?? ""
         reasoningEffort = try container.decodeIfPresent(String.self, forKey: .reasoning_effort) ?? ""
+        modelName = try container.decodeIfPresent(String.self, forKey: .model_name) ?? ""
         requestedModel = try container.decodeIfPresent(String.self, forKey: .requested_model) ?? ""
         requestedReasoningEffort = try container.decodeIfPresent(String.self, forKey: .requested_reasoning_effort) ?? ""
     }

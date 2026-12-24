@@ -63,6 +63,14 @@ struct WorkerTagTests {
         expect(runtime("  ", "\n", requested: " sonnet ", " high ") == ["Sonnet", "high"], "blanks count as nothing and the rest is trimmed")
     }
 
+    @Test static func theHarnessNamesItsOwnModel() {
+        var pi = row("w1", model: "mistral/mistral-medium-2604", effort: "high", requestedModel: "google/gemini-3.8-flash")
+        pi.modelName = "Mistral Medium 3.5"
+        expect(WorkerTag(worker: pi, title: "Worker").runtime == ["Mistral Medium 3.5", "high"], "the reported name wins over the id's words")
+        pi.model = ""
+        expect(WorkerTag(worker: pi, title: "Worker").runtime.first == "Gemini 3.8 Flash", "the name belongs to the reported model, never to the requested one")
+    }
+
     /// The badge follows the row's mode, whatever the worker is doing: a headless row, a row that reports no mode and an
     /// unknown mode show none, and a TUI worker keeps it while idle, stopped or working.
     @Test static func onlyATUIWorkerCarriesTheBadge() {

@@ -33,7 +33,6 @@ package modelsuggest
 import (
 	"context"
 	"fmt"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -58,9 +57,11 @@ const (
 	SourceBuiltin = "builtin"
 )
 
-// Model is one selectable model. ID is passed to the harness verbatim.
+// Model is one selectable model. ID is passed to the harness verbatim. Name is
+// the harness's or the catalog's display name for it, as given; clients tidy it.
 type Model struct {
 	ID    string `json:"id"`
+	Name  string `json:"name,omitempty"`
 	Label string `json:"label"`
 	Note  string `json:"note,omitempty"`
 }
@@ -192,17 +193,21 @@ func Query(ctx context.Context, opts Options) Suggestions {
 		}
 	}
 
-	collector := &modelCollector{seen: map[string]bool{}, query: strings.ToLower(strings.TrimSpace(opts.Query))}
+	harnessModels, harnessOK := probeModels(ctx, opts.Probe)
+	catalogModels := catalogSuggestions(policy, opts.Catalog)
+
+	collector := &modelCollector{
+		seen:  map[string]bool{},
+		names: modelNames(harnessModels, catalogModels),
+		query: strings.ToLower(strings.TrimSpace(opts.Query)),
+	}
 	nativeOnly := policy.Native != "" && len(policy.Sources) == 0
 	if !nativeOnly {
 		collector.addAll(recentModels(opts.Store, agentName))
 	}
 
-	harnessIDs, harnessOK := probeModels(ctx, opts.Probe)
-	catalogModels := catalogSuggestions(policy, opts.Catalog)
-
 	switch {
-	case len(harnessIDs) > 0 || (nativeOnly && harnessOK):
+	case len(harnessModels) > 0 || (nativeOnly && harnessOK):
 		result.Source = SourceHarness
 	case len(catalogModels) > 0:
 		result.Source = SourceCatalog
@@ -211,7 +216,7 @@ func Query(ctx context.Context, opts Options) Suggestions {
 	}
 
 	collector.addAll(catalogModels)
-	collector.addAll(harnessOnlyModels(harnessIDs, collector))
+	collector.addAll(harnessModels)
 
 	if len(collector.models) > limit && !(opts.AllNative && nativeOnly) {
 		collector.models = collector.models[:limit]
@@ -228,8 +233,10 @@ func Query(ctx context.Context, opts Options) Suggestions {
 	// Suggestions.Default (reported separately, above) already tells the
 	// caller what's configured regardless of whether it matches the search.
 	if result.Default != "" && !containsModelID(collector.models, result.Default) {
-		defaultModel := Model{ID: result.Default, Label: result.Default, Note: "your configured default"}
-		if nativeOnly && !slices.Contains(harnessIDs, result.Default) {
+		defaultModel := Model{
+			ID: result.Default, Name: collector.names[result.Default], Label: result.Default, Note: "your configured default",
+		}
+		if nativeOnly && !containsModelID(harnessModels, result.Default) {
 			defaultModel.Note += " · not reported by " + agent.SpecOf(agentName).DisplayName
 		}
 		if collector.matches(defaultModel) {
@@ -270,7 +277,10 @@ func ParseRole(value string) (agent.SessionRole, error) {
 type modelCollector struct {
 	models []Model
 	seen   map[string]bool
-	query  string
+	// names holds the known display names by id, for the entries whose own
+	// source has none (a recent launch).
+	names map[string]string
+	query string
 }
 
 func (c *modelCollector) addAll(models []Model) {
@@ -286,6 +296,9 @@ func (c *modelCollector) add(model Model) {
 	}
 	if model.Label == "" {
 		model.Label = model.ID
+	}
+	if model.Name == "" {
+		model.Name = c.names[model.ID]
 	}
 	if !c.matches(model) {
 		return
@@ -311,7 +324,21 @@ func (c *modelCollector) matches(model Model) bool {
 		return true
 	}
 	return strings.Contains(strings.ToLower(model.ID), c.query) ||
-		strings.Contains(strings.ToLower(model.Label), c.query)
+		strings.Contains(strings.ToLower(model.Label), c.query) ||
+		strings.Contains(strings.ToLower(model.Name), c.query)
+}
+
+// modelNames indexes the display names the sources gave, the first list's first.
+func modelNames(lists ...[]Model) map[string]string {
+	names := make(map[string]string)
+	for _, models := range lists {
+		for _, model := range models {
+			if names[model.ID] == "" && model.Name != "" {
+				names[model.ID] = model.Name
+			}
+		}
+	}
+	return names
 }
 
 func recentModels(store *state.Store, agentName string) []Model {
@@ -323,15 +350,15 @@ func recentModels(store *state.Store, agentName string) []Model {
 	return models
 }
 
-func probeModels(ctx context.Context, probe Prober) ([]string, bool) {
+func probeModels(ctx context.Context, probe Prober) ([]Model, bool) {
 	if probe == nil {
 		return nil, false
 	}
-	ids, err := probe(ctx)
+	models, err := probe(ctx)
 	if err != nil {
 		return nil, false
 	}
-	return ids, true
+	return models, true
 }
 
 // catalogSuggestions renders a harness's catalog sources into its own model
@@ -349,8 +376,8 @@ func catalogSuggestions(policy agent.ModelPolicy, catalog Catalog) []Model {
 		for _, model := range models {
 			// The label is the id itself: it is the exact string the harness
 			// receives, so a picked entry is never ambiguous. The prettier
-			// vendor name goes in the note.
-			concrete = append(concrete, Model{ID: model.ID, Label: model.ID, Note: modelNote(model)})
+			// vendor name goes beside it, and in the note.
+			concrete = append(concrete, Model{ID: model.ID, Name: model.Name, Label: model.ID, Note: modelNote(model)})
 		}
 	}
 	return append(aliases, concrete...)
@@ -392,19 +419,6 @@ func familyAliases(models []CatalogModel) []Model {
 		})
 	}
 	return aliases
-}
-
-// harnessOnlyModels lists the harness's own ids that nothing else contributed,
-// preserving the harness's order.
-func harnessOnlyModels(harnessIDs []string, collector *modelCollector) []Model {
-	models := make([]Model, 0, len(harnessIDs))
-	for _, id := range harnessIDs {
-		if collector.seen[id] {
-			continue
-		}
-		models = append(models, Model{ID: id, Label: id})
-	}
-	return models
 }
 
 // modelNote is deliberately just the vendor's display name: a release date

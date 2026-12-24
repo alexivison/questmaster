@@ -29,6 +29,40 @@ func ids(models []Model) []string {
 	return out
 }
 
+func modelsWithIDs(ids []string) []Model {
+	models := make([]Model, 0, len(ids))
+	for _, id := range ids {
+		models = append(models, Model{ID: id})
+	}
+	return models
+}
+
+// TestQueryNamesEveryEntryItCan covers the display names: the harness's and the
+// catalog's reach a recent launch and the configured default too, and a search
+// finds a model by its name.
+func TestQueryNamesEveryEntryItCan(t *testing.T) {
+	t.Parallel()
+
+	store := seedStore(t, []state.AgentManifest{{Name: "claude", Role: "agent", Model: "claude-example-1"}})
+	catalog := Catalog{Providers: map[string][]CatalogModel{"anthropic": {{ID: "claude-example-1", Name: "Claude Example One"}}}}
+	got := Query(context.Background(), Options{Agent: "claude", Role: agent.RoleMaster, Catalog: catalog, Store: store, Query: "example one"})
+	if len(got.Models) != 1 || got.Models[0].Note != "recent" || got.Models[0].Name != "Claude Example One" {
+		t.Fatalf("recent model = %+v, want it found by its catalog name", got.Models)
+	}
+
+	store = seedStore(t, nil)
+	if err := state.NewRoleDefaultsStore(store.Root()).Set("pi", "master", state.RoleDefault{Model: "google/example-2"}); err != nil {
+		t.Fatal(err)
+	}
+	probe := func(context.Context) ([]Model, error) {
+		return []Model{{ID: "google/example-1", Name: "Example 1"}, {ID: "google/example-2", Name: "Example 2"}}, nil
+	}
+	got = Query(context.Background(), Options{Agent: "pi", Role: agent.RoleMaster, Probe: probe, Store: store, Limit: 1})
+	if len(got.Models) != 2 || got.Models[0].Name != "Example 1" || got.Models[1].Name != "Example 2" {
+		t.Fatalf("Pi models = %+v, want both named, the default past the limit included", got.Models)
+	}
+}
+
 func TestQueryRendersCatalogInEachHarnessVocabulary(t *testing.T) {
 	t.Parallel()
 
@@ -100,7 +134,7 @@ func TestPiQueryUsesOnlyNativeAvailableModels(t *testing.T) {
 				t.Fatal(err)
 			}
 			available := []string{"anthropic/claude-example", "custom-provider/vendor/model:v1"}
-			probe := func(context.Context) ([]string, error) { return available, nil }
+			probe := func(context.Context) ([]Model, error) { return modelsWithIDs(available), nil }
 			got := Query(context.Background(), Options{
 				Agent: "pi", Role: role, Catalog: testCatalog(t), Probe: probe, Store: store,
 			})
@@ -115,8 +149,8 @@ func TestPiQueryUsesOnlyNativeAvailableModels(t *testing.T) {
 				t.Fatalf("Claude search = %v", ids(got.Models))
 			}
 			for _, probe := range []Prober{
-				func(context.Context) ([]string, error) { return nil, nil },
-				func(context.Context) ([]string, error) { return nil, fmt.Errorf("Pi unavailable") },
+				func(context.Context) ([]Model, error) { return nil, nil },
+				func(context.Context) ([]Model, error) { return nil, fmt.Errorf("Pi unavailable") },
 			} {
 				got = Query(context.Background(), Options{Agent: "pi", Role: role, Catalog: testCatalog(t), Probe: probe, Store: store})
 				if len(got.Models) != 1 || got.Models[0].ID != got.Default || !strings.Contains(got.Models[0].Note, "not reported by Pi") {
@@ -148,7 +182,7 @@ func TestQueryOffersNoFamilyAliases(t *testing.T) {
 func TestQueryEmptyWhenNothingConfiguredAndEveryDynamicSourceIsEmpty(t *testing.T) {
 	t.Parallel()
 
-	probe := func(context.Context) ([]string, error) {
+	probe := func(context.Context) ([]Model, error) {
 		return nil, fmt.Errorf("model listing unavailable")
 	}
 	got := Query(context.Background(), Options{Agent: "claude", Role: agent.RoleMaster, Probe: probe})
@@ -177,7 +211,7 @@ func TestQueryBackfillsAPersistedDefaultMissingFromEveryOtherSource(t *testing.T
 	if err := state.NewRoleDefaultsStore(store.Root()).Set("claude", "master", state.RoleDefault{Model: "claude-opus-9-unreleased"}); err != nil {
 		t.Fatalf("seed role default: %v", err)
 	}
-	probe := func(context.Context) ([]string, error) {
+	probe := func(context.Context) ([]Model, error) {
 		return nil, fmt.Errorf("model listing unavailable")
 	}
 	got := Query(context.Background(), Options{Agent: "claude", Role: agent.RoleMaster, Probe: probe, Store: store})
@@ -222,7 +256,7 @@ func TestQueryBackfillsAPersistedDefaultPastTheRankingLimit(t *testing.T) {
 	if err := state.NewRoleDefaultsStore(store.Root()).Set("claude", "master", state.RoleDefault{Model: "claude-opus-9-unreleased"}); err != nil {
 		t.Fatalf("seed role default: %v", err)
 	}
-	probe := func(context.Context) ([]string, error) {
+	probe := func(context.Context) ([]Model, error) {
 		return nil, fmt.Errorf("model listing unavailable")
 	}
 	got := Query(context.Background(), Options{Agent: "claude", Role: agent.RoleMaster, Probe: probe, Store: store, Limit: 2})

@@ -134,10 +134,10 @@ Building, installing and branch-running the app bundle, and what CI runs: `app-b
   Removing either removes the copy (additive).
   Quest rows may carry `pull_requests` (`pr watch` keys; by hand: `quest add|edit --pr`; additive).
   Tracker rows may carry `mode` (`headless` or `tui`) and, for a headless worker, the `model` and `reasoning_effort` it
-  reported at start, plus `requested_model` and `requested_reasoning_effort`, the manifest's launch request (any mode;
+  reported at start (and `model_name`, the harness's display name for it: Pi), plus `requested_model` and `requested_reasoning_effort`, the manifest's launch request (any mode;
   each omitted by default). The Worker Log's worker tag shows the reported value, else
   the requested one, and its turn time is `elapsed_since`, as on the plates. All are additive; `qm session status <id>`
-  and each `qm worker ls` entry carry the same five keys.
+  and each `qm worker ls` entry carry the same six keys.
   Tracker rows may carry `pi_progress`, a transient Pi provider-summary heading, in active work only (additive).
   Tracker rows may carry `last_message` `{text, at}`, a 1000-rune preview of its latest `say`/`message`;
   request `last_message` `{session_id}` returns it whole (additive; `tmux-lifecycle` `references/last-message.md`).

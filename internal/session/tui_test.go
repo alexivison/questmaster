@@ -109,7 +109,7 @@ func TestContinueRestartsEachModeAsItWas(t *testing.T) {
 				TmuxServer: "questmaster", SessionID: sessionID, Cwd: t.TempDir(),
 				Agents: []state.AgentManifest{{
 					Name: "claude", Role: "agent", CLI: "/bin/sh", Window: 0, ResumeID: "conversation-1",
-					Mode: tc.mode, ActualModel: "reported-model", ActualReasoningEffort: "reported-effort",
+					Mode: tc.mode, ActualModel: "reported-model", ActualReasoningEffort: "reported-effort", ActualModelName: "Reported Model",
 				}},
 			}
 			if !tc.master {
@@ -139,7 +139,7 @@ func TestContinueRestartsEachModeAsItWas(t *testing.T) {
 			// A Continue with no prompt starts no turn, so nothing reports a model
 			// until one does: the row keeps what the last process reported rather
 			// than showing none, and the relaunched launcher's init overwrites it.
-			if agent.ActualModel != "reported-model" || agent.ActualReasoningEffort != "reported-effort" {
+			if agent.ActualModel != "reported-model" || agent.ActualReasoningEffort != "reported-effort" || agent.ActualModelName != "Reported Model" {
 				t.Errorf("the reported model/effort after Continue = %q/%q, want the last process's kept", agent.ActualModel, agent.ActualReasoningEffort)
 			}
 		})

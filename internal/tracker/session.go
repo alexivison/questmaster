@@ -52,6 +52,8 @@ type SessionRow struct {
 	// Model and ReasoningEffort are what a headless harness reported at start.
 	// Empty for a session that never ran headless, and after a relaunch.
 	Model, ReasoningEffort string
+	// ModelName is the harness's own display name for Model, when it gave one.
+	ModelName string
 	// RequestedModel and RequestedReasoningEffort are what the agent was
 	// launched with on request, empty when it took its default.
 	RequestedModel, RequestedReasoningEffort string
@@ -208,6 +210,7 @@ func ManifestToSessionRow(id string, m state.Manifest, alive bool) SessionRow {
 		Mode:            m.AgentMode(),
 		Model:           model,
 		ReasoningEffort: effort,
+		ModelName:       m.ActualModelName(),
 
 		RequestedModel:           requestedModel,
 		RequestedReasoningEffort: requestedEffort,

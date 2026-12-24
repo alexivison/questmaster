@@ -3,6 +3,17 @@ import QuestmasterCore
 import Testing
 
 struct RoleDefaultsLogicTests {
+    @Test static func theRestingModelFieldNamesItsModel() {
+        var model = RoleDefaultsSettingsModel(agents: ["claude"])
+        expect(model.restingModel(role: "master") == nil, "an unresolved field has no model")
+        for role in RoleDefaultsSettingsModel.roles {
+            model.setModelOptions([SessionModelOption(modelID: "claude-opus-5-6")], defaultModel: "claude-opus-5-6", agent: "claude", role: role)
+        }
+        expect(model.restingModel(role: "master")?.label == "Opus 5.6" && model.restingModel(role: "master")?.detail == "claude-opus-5-6", "the field shows the name with the id")
+        model.applyPickerCommand(.startSearch(.editCurrent))
+        expect(model.restingModel(role: "master") == nil && model.restingModel(role: "worker") != nil, "only the searched field shows its text")
+    }
+
     @Test static func rowsCoverEveryAgentAndRoleInOrder() {
         let model = RoleDefaultsSettingsModel(agents: ["claude", "codex"])
         expect(model.rows.count == 4, "2 agents x 2 roles should produce 4 rows, got \(model.rows.count)")

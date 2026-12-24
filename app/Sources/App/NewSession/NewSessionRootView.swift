@@ -179,6 +179,7 @@ struct NewSessionRootView: View {
             placeholder: "Default model...",
             focusNonce: state.focusNonces[.model, default: 0],
             focused: agentAvailable && model.focusedField == .model,
+            resting: model.restingModel,
             onFocusChanged: { editing in
                 // A click into the text: focus the field, and the click's caret starts a search.
                 guard editing, state.model.hasEnabledAgents, !state.model.submitting else {
@@ -196,7 +197,7 @@ struct NewSessionRootView: View {
         .allowsHitTesting(agentAvailable)
         .opacity(agentAvailable ? 1 : Token.Opacity.dimmed)
         .suggestionDropdown(model.showsModelSuggestions ? SuggestionDropdown(
-            rows: model.modelSuggestions.map(\.label),
+            models: model.modelSuggestions,
             highlightedIndex: model.visibleModelHighlightIndex,
             onSelect: onSelectModel
         ) : nil)

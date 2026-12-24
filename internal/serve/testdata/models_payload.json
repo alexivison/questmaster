@@ -11,6 +11,7 @@
     },
     {
       "id": "claude-opus-5",
+      "name": "Claude Opus 5",
       "label": "claude-opus-5",
       "note": "Claude Opus 5 · 2026-07-24"
     },
