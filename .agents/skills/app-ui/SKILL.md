@@ -50,8 +50,8 @@ display colours) come from `internal/palette/palette.json`. Run
 
 The named display colours (a session's or project's colour) are 14 hues, each with a `bright-` and a `dark-` version
 (`bright-blue`, `dark-blue`; the user asked for them on 2026-12-17), plus `none`. `display_order` in the JSON fixes the
-picker order (hues, then every bright, then every dark); Go's validation and the Swift pickers (`TrackerRecolorPickerState`,
-`NewSessionFormModel.defaultColors`) all read that one list. A new name needs a hex in `display` and a place in the order
+picker order (hues, then every bright, then every dark); Go's validation and the Swift pickers (`NewSessionFormModel.defaultColors`)
+all read that one list. A new name needs a hex in `display` and a place in the order
 only. Tracker bars and project text draw a colour at 80% brightness (`TrackerNameplateColor`), so a dark version has to stay
 above about 2:1 against the window after that step. `RENDER_ONLY=display-colors` renders every colour on the window.
 

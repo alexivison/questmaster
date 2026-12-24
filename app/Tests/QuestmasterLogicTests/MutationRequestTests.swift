@@ -188,6 +188,23 @@ struct MutationRequestTests {
         }
     }
 
+    @Test static func recolorMutationsEncodeScopeAndKeepAnEmptyColor() {
+        do {
+            let session = try ServeMutationRequests.recolorSession(sessionID: " qm-a ", color: " Violet ")
+            expect(session.method == "recolor", "recolor method mismatch")
+            expect(session.data == ["scope": "session", "session_id": "qm-a", "color": "violet"], "session recolor data was \(session.data)")
+
+            // An empty colour clears the override, so it has to reach the daemon.
+            let repo = try ServeMutationRequests.recolorRepo(repoIdentity: "/repo/.git", color: " ")
+            let data = repo.jsonObject(id: "clear")["data"] as? NSDictionary
+            expect(data?["scope"] as? String == "repo", "repo scope missing")
+            expect(data?["repo_identity"] as? String == "/repo/.git", "repo identity missing")
+            expect(data?["color"] as? String == "", "an empty colour was dropped")
+        } catch {
+            fail("recolor request threw \(error)")
+        }
+    }
+
     @Test static func setRoleDefaultEncodesAgentRoleModelAndEffort() {
         do {
             let request = try ServeMutationRequests.setRoleDefault(

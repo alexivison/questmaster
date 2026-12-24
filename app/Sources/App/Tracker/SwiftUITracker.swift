@@ -446,7 +446,7 @@ struct TrackerRootView: View {
 
     private func select(_ id: String) {
         // A row click selects, then onActivate immediately focuses the terminal.
-        // Don't dispatch .focusTracker here: it would make the tracker first
+        // Don't focus the tracker here: it would make the tracker first
         // responder for one run-loop turn before activation hops focus to the
         // terminal -- a visible flicker. Keyboard navigation uses moveSelection,
         // not this path, so arrow-key selection still keeps focus in the tracker.
@@ -1238,7 +1238,7 @@ private struct TrackerPortraitOutline: View, Equatable {
     }
 }
 
-/// A plate: its band (`PlateBand`: the cursor, the hover band, or the recolour hint), then the art, the portrait's disc with its status ring and glow, and the text over it. The canvas is the SVG's, so it starts above a master's row by the crown pieces' reach. The portrait's
+/// A plate: its band (`PlateBand`: the cursor or the hover band), then the art, the portrait's disc with its status ring and glow, and the text over it. The canvas is the SVG's, so it starts above a master's row by the crown pieces' reach. The portrait's
 /// logo is drawn over it in the row's content layer. The master plate and the worker item (`WorkerItemView`) both draw through it.
 struct TrackerNameplateBackground<Text: View>: View {
     /// The plate's paths (`TrackerMasterPlate.artwork`, `WorkerPlateDesign.artwork(plateWidth:)`), and the row's height: the disc's outer diameter.
@@ -1247,7 +1247,6 @@ struct TrackerNameplateBackground<Text: View>: View {
     let color: NSColor
     let showsCursor: Bool
     var pointerOver = false
-    let isRecoloring: Bool
     let statusColor: NSColor?
     /// What the portrait's ring shows: a spinner while working, a still ring for the other active statuses.
     let ring: TrackerPortraitRing
@@ -1263,7 +1262,7 @@ struct TrackerNameplateBackground<Text: View>: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if let band = PlateBand.color(showsCursor: showsCursor, pointerOver: pointerOver, recoloring: isRecoloring) {
+            if let band = PlateBand.color(showsCursor: showsCursor, pointerOver: pointerOver) {
                 TrackerGlowView(path: artwork.glow, color: band.color)
                     .silhouetteFrame(artwork.size)
             }
@@ -1727,7 +1726,6 @@ private struct TrackerSessionRow: View, Equatable {
                     color: rendered.groupColor,
                     showsCursor: showsCursor,
                     pointerOver: pointerOver,
-                    isRecoloring: rendered.recolorEditHint != nil,
                     statusColor: rendered.status.color,
                     ring: rendered.status.ring,
                     finishColor: rendered.status.finishColor,
@@ -2003,7 +2001,6 @@ private struct TrackerSkeletonPlaceholder: View {
             rowHeight: TrackerMasterPlate.canvasSize.height,
             color: AppPalette.inert,
             showsCursor: false,
-            isRecoloring: false,
             statusColor: nil,
             ring: .none,
             text: EmptyView()

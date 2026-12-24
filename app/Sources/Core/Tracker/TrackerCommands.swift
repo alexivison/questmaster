@@ -35,18 +35,11 @@ public struct TrackerDeletePlan: Equatable {
     }
 }
 
-public enum TrackerRecolorCommandResult: Equatable {
-    case status(String)
-    case mutation(TrackerMutationDispatch)
-}
-
 public enum TrackerCommand: Equatable {
     case activate(openedID: String?)
     /// Deletes `sessionID`, planned over every session in `rows`, workers included: it may be a worker's tab or a master whose
     /// worker is attached, neither of which is a selectable row.
     case delete(sessionID: String)
-    case beginRecolor(TrackerRecolorScope)
-    case applyInlineRecolor(TrackerInlineRecolorCommand)
 }
 
 public enum TrackerEffect: Equatable {
@@ -57,24 +50,17 @@ public enum TrackerEffect: Equatable {
     case switchToTUI(String)
     case copySessionID(String)
     case focusCurrentTerminal
-    case focusTracker
     case focusDirection(NavigationDirection)
-    case showStatus(String)
 }
 
 public struct TrackerCommandState: Equatable {
     public var selectedID: String?
-    public var recolorEdit: TrackerInlineRecolorState?
 
-    public init(selectedID: String? = nil, recolorEdit: TrackerInlineRecolorState? = nil) {
+    public init(selectedID: String? = nil) {
         self.selectedID = selectedID
-        self.recolorEdit = recolorEdit
     }
 
     public mutating func select(_ id: String?) {
-        if recolorEdit?.target.sessionID != id {
-            recolorEdit = nil
-        }
         selectedID = id
     }
 
@@ -137,21 +123,6 @@ public struct TrackerCommandState: Equatable {
                 return nil
             }
             return [.confirmDeleteThenMutation(plan)]
-        case .beginRecolor(let scope):
-            guard let status = beginRecolor(scope: scope, rows: rows, currentTerminalSessionID: currentTerminalSessionID) else {
-                return nil
-            }
-            return [.showStatus(status)]
-        case .applyInlineRecolor(let command):
-            guard let result = applyInlineRecolorCommand(command) else {
-                return nil
-            }
-            switch result {
-            case .status(let status):
-                return [.showStatus(status)]
-            case .mutation(let mutation):
-                return [.sendMutation(mutation)]
-            }
         }
     }
 
@@ -198,53 +169,6 @@ public struct TrackerCommandState: Equatable {
             clearTerminalOnSuccess: clearTerminalOnSuccess
         )
         return TrackerDeletePlan(sessionID: session.id, mutation: mutation)
-    }
-
-    public mutating func beginRecolor(
-        scope: TrackerRecolorScope,
-        rows: [TrackerSession],
-        currentTerminalSessionID: String?
-    ) -> String? {
-        guard let session = selectedSession(in: rows, currentTerminalSessionID: currentTerminalSessionID) else {
-            return nil
-        }
-        let target = TrackerRecolorTarget(
-            sessionID: session.id,
-            role: session.role,
-            repoIdentity: session.repoIdentity,
-            displayColor: session.displayColor,
-            repoColor: session.repoColor
-        )
-        guard let state = TrackerRecolorPickerState(target: target, preferredScope: scope),
-              let edit = TrackerInlineRecolorState(target: state.target, preferredScope: state.scope) else {
-            return "no color target for \(session.id)"
-        }
-        recolorEdit = edit
-        selectedID = session.id
-        return "\(edit.mutationLabel): \(edit.previewColor)"
-    }
-
-    public mutating func applyInlineRecolorCommand(_ command: TrackerInlineRecolorCommand) -> TrackerRecolorCommandResult? {
-        guard var edit = recolorEdit else {
-            return nil
-        }
-        do {
-            let effect = try edit.handle(command)
-            switch effect {
-            case .preview(let color):
-                recolorEdit = edit
-                return .status("\(edit.mutationLabel): \(color)")
-            case .confirm(let request):
-                let label = edit.mutationLabel
-                recolorEdit = nil
-                return .mutation(TrackerMutationDispatch(request: request, label: label))
-            case .cancel:
-                recolorEdit = nil
-                return .status("recolor cancelled")
-            }
-        } catch {
-            return .status("mutation input incomplete")
-        }
     }
 
     private func activationEffects(

@@ -249,7 +249,7 @@ struct TrackerPlateArtwork {
     /// The attached-session dot, in canvas points. It reaches left of the canvas, so it is drawn in its own layer rather than
     /// the silhouette layers, which clip at the margin.
     let attachedDot: Path
-    /// The band a selection, a hover or a recolour hint fills, in the silhouette layer's coordinates (canvas plus the
+    /// The band a selection or a hover fills, in the silhouette layer's coordinates (canvas plus the
     /// silhouette margin).
     let glow: CGPath
 
