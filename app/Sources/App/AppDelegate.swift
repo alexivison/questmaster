@@ -65,7 +65,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     )
     private lazy var dashboardController = DashboardController(
         store: dashboardStore,
-        client: { [weak self] in self?.workerFeedClient }
+        client: { [weak self] in self?.workerFeedClient },
+        showToast: { [weak self] in self?.toastPresenter.show($0) }
     )
     private lazy var dashboardTerminal = DashboardTerminalController(
         store: dashboardStore,

@@ -7,13 +7,16 @@ import QuestmasterCore
 final class DashboardController {
     private let store: DashboardStore
     private let client: () -> UnixSocketMutationClient?
+    private let showToast: (String) -> Void
 
-    init(store: DashboardStore, client: @escaping () -> UnixSocketMutationClient?) {
+    init(store: DashboardStore, client: @escaping () -> UnixSocketMutationClient?, showToast: @escaping (String) -> Void) {
         self.store = store
         self.client = client
+        self.showToast = showToast
         store.onMessageRequest = { [weak self] request in self?.pull(request) }
         store.onConversationRequest = { [weak self] request in self?.pull(request) }
         store.onSendRequest = { [weak self] sessionID, request in self?.send(request, to: sessionID) }
+        store.usageRefresh.onRequest = { [weak self] request in self?.refreshUsage(request) }
         store.compose.onStatus = { serial, lifetime in
             DispatchQueue.main.asyncAfter(deadline: .now() + lifetime) { [weak store] in
                 store?.compose.expire(serial: serial)
@@ -42,6 +45,24 @@ final class DashboardController {
             Task { @MainActor in
                 self?.store.compose.finish(sessionID: sessionID, result: outcome)
             }
+        }
+    }
+
+    private func refreshUsage(_ request: ServeMutationRequest) {
+        guard let client = client() else {
+            finishUsageRefresh(.failure(ServeClientError.connect("no daemon client")))
+            return
+        }
+        client.send(request) { [weak self] result in
+            Task { @MainActor in
+                self?.finishUsageRefresh(result.map { _ in })
+            }
+        }
+    }
+
+    private func finishUsageRefresh(_ result: Result<Void, Error>) {
+        if let message = store.usageRefresh.finish(result) {
+            showToast(message)
         }
     }
 

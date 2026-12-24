@@ -9,7 +9,7 @@ extension RenderPreview {
     @MainActor static var dashboardClassOverrides: [String: String] = [:]
 
     @MainActor
-    static func dashboardPreviewView(pageWidth: CGFloat = 1962, pageHeight: CGFloat? = nil, cursorRowID: String? = "qm-22345678-w1", shownRowID: String? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, sending: Bool = false, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, projectFilters: [String] = [], statusFilter: [DashboardStatusBucket] = [], unratedQuests: Int = 3, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, readableChat: Bool = false, bubbleChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, v10: Bool = false, turn: DashboardPreviewTurn? = nil, paneLogPhase: DashboardLogPhase = .ready, moreHovered: Bool = false, paneCursor: DashboardPaneStop? = nil, viewerOpen: Bool = false, usageLimits: [AccountUsage] = [], part: DashboardPreviewPart = .page) -> some View {
+    static func dashboardPreviewView(pageWidth: CGFloat = 1962, pageHeight: CGFloat? = nil, cursorRowID: String? = "qm-22345678-w1", shownRowID: String? = nil, hoveredRowID: String? = nil, draft: String = "", sendReply: SessionSendPayload? = nil, sending: Bool = false, keysInMessageField: Bool = false, withConversation: Bool = true, sidebarCursorSteps: Int? = nil, projectFilter: String? = nil, projectFilters: [String] = [], statusFilter: [DashboardStatusBucket] = [], unratedQuests: Int = 3, receipts: Bool = false, pendingSends: [DashboardPendingSend.State] = [], designChat: Bool = false, readableChat: Bool = false, bubbleChat: Bool = false, workerFeedRepeats: Int = 1, designRows: Bool = false, v10: Bool = false, turn: DashboardPreviewTurn? = nil, paneLogPhase: DashboardLogPhase = .ready, moreHovered: Bool = false, paneCursor: DashboardPaneStop? = nil, viewerOpen: Bool = false, usageLimits: [AccountUsage] = [], limitsHovered: Bool = false, usageRefreshing: Bool = false, part: DashboardPreviewPart = .page) -> some View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let now = Date()
@@ -217,6 +217,10 @@ extension RenderPreview {
             return worker
         }
         _ = dashboardStore.sync(repos: [TrackerRepo(id: "r", name: "r", sessions: sidebarSessions + sidebarWorkers)], projects: projects, quests: quests, usageLimits: usageLimits, isVisible: false)
+        if usageRefreshing, let row = DashboardLimits.rows(for: usageLimits, now: now).first {
+            dashboardStore.usageRefresh.onRequest = { _ in }
+            dashboardStore.usageRefresh.start(row)
+        }
         dashboardStore.navigator.update(sidebar: dashboardStore.sidebar.stops)
         for id in projectIDs {
             dashboardStore.toggleProjectFilter(id)
@@ -361,7 +365,7 @@ extension RenderPreview {
             case .pane:
                 paneView
             case .sidebar:
-                DashboardSidebarView(store: dashboardStore, navigation: NavigationStore(), onJump: { _ in })
+                DashboardSidebarView(store: dashboardStore, navigation: NavigationStore(), onJump: { _ in }, previewLimitsHovered: limitsHovered)
                     .padding(DashboardLayout.inset)
                     .frame(height: pageHeight, alignment: .topLeading)
                     .background(AppPalette.window.swiftUI)
@@ -380,7 +384,7 @@ extension RenderPreview {
             case .page:
                 HStack(alignment: .top, spacing: DashboardLayout.columnGap) {
                     if sidebarShown {
-                        DashboardSidebarView(store: dashboardStore, navigation: NavigationStore(), onJump: { _ in })
+                        DashboardSidebarView(store: dashboardStore, navigation: NavigationStore(), onJump: { _ in }, previewLimitsHovered: limitsHovered)
                     }
                     VStack(alignment: .leading, spacing: 0) {
                         DashboardSummaryBar(store: dashboardStore)
@@ -416,7 +420,8 @@ extension RenderPreview {
         return [AccountUsage(account: "claude", fiveHour: window(fiveHour), weekly: window(weekly))]
     }
 
-    /// `RENDER_ONLY=dashboard-limits-normal,...` (each file stem): the sidebar's Limits section in each state, the sidebar with it at a tall and a short height, and the page.
+    /// `RENDER_ONLY=dashboard-limits-normal,...` (each file stem): the sidebar's Limits section in each state, the sidebar with it at a tall and a short height, the page,
+    /// and the row under the pointer and while its usage is being read.
     @MainActor
     static func renderDashboardLimits(to outputDir: String, render: (AnyView, CGSize, String) -> Void) {
         let states: [(String, [AccountUsage])] = [
@@ -433,6 +438,12 @@ extension RenderPreview {
             for (suffix, height) in [("", CGFloat(700)), ("-short", CGFloat(360))] {
                 let view = dashboardPreviewView(pageHeight: height, usageLimits: limits, part: .sidebar)
                 render(AnyView(view), CGSize(width: width, height: height), "\(outputDir)/dashboard-limits-\(name)\(suffix).png")
+            }
+        }
+        for (name, limits) in [("", states[0].1), ("stale-", states[3].1)] {
+            for (state, hovered, refreshing) in [("hover", true, false), ("refreshing", false, true)] {
+                let view = dashboardPreviewView(pageHeight: 360, usageLimits: limits, limitsHovered: hovered, usageRefreshing: refreshing, part: .sidebar)
+                render(AnyView(view), CGSize(width: width, height: 360), "\(outputDir)/dashboard-limits-\(name)\(state).png")
             }
         }
         let page = dashboardPreviewView(pageWidth: 1962, pageHeight: 1075, usageLimits: states[0].1, part: .page)

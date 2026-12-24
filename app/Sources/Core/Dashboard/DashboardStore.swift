@@ -45,6 +45,8 @@ public final class DashboardStore {
     public private(set) var sidebar = DashboardSidebar()
     /// Each account's plan usage as the daemon last sent it, for the sidebar's Limits section, which alone reads it.
     public private(set) var usageLimits: [AccountUsage] = []
+    /// The click on a Limits row, which only that section reads.
+    public let usageRefresh = DashboardUsageRefresh()
     /// The projects the list is filtered to (listed projects' ids); empty for every project. Kept in memory only. The list, its summary and the
     /// pane's workers follow it; Attention does not.
     public private(set) var projectFilter: Set<String> = []

@@ -48,6 +48,8 @@ public enum DashboardLimits {
         public var lines: [Line]
         /// Both windows show a figure from before their reset and both are old.
         public var isDimmed: Bool
+        /// Whether a click reads the account's usage again (`DashboardUsageRefresh`).
+        public var canRefresh: Bool
         public var tooltip: String
     }
 
@@ -69,7 +71,11 @@ public enum DashboardLimits {
             line(label: window.0, window: window.2, isStale: isStale, now: now, calendar: calendar)
         }
         let tooltip = windows.map { _, name, window in describe(name: name, window: window, now: now, calendar: calendar) }
-        return Row(account: usage.account, lines: lines, isDimmed: stale.allSatisfy { $0 }, tooltip: tooltip.joined(separator: "\n"))
+        let canRefresh = usage.account == DashboardUsageRefresh.account
+        return Row(
+            account: usage.account, lines: lines, isDimmed: stale.allSatisfy { $0 }, canRefresh: canRefresh,
+            tooltip: (tooltip + (canRefresh ? ["Click to refresh"] : [])).joined(separator: "\n")
+        )
     }
 
     private static func line(label: String, window: AccountUsage.Window?, isStale: Bool, now: Date, calendar: Calendar) -> Line {
