@@ -24,10 +24,6 @@ struct DashboardStatusFilterTests {
         TrackerProject(id: id, name: id.uppercased(), path: "/p/\(id)", color: color)
     }
 
-    private static func key(_ character: String?, keyCode: UInt16 = 0) -> Keymap.KeyPress {
-        Keymap.KeyPress(keyCode: keyCode, character: character, modifiers: [])
-    }
-
     /// Project `a`: master m1 (working) with workers w1 (done), w2 (blocked), w3 (idle). Project `b`: master m2 (done) with worker w4 (error), and
     /// master m3 (needs input) with no workers.
     private static func store(projects: [TrackerProject] = [project("a"), project("b")]) -> DashboardStore {
@@ -138,18 +134,18 @@ struct DashboardStatusFilterTests {
         let store = store()
         store.navigator.open(attachedSessionID: nil)
         store.navigator.focus(.sidebar)
-        for _ in 0..<2 { _ = store.handle(key("j")) }
+        for _ in 0..<2 { _ = store.handle(keyPress("j")) }
         expect(store.navigator.sidebarCursor == .status(.blocked), "the cursor walks onto the Status rows, got \(String(describing: store.navigator.sidebarCursor))")
-        expect(store.handle(key(nil, keyCode: 36)) == .none && store.statusFilter.isEmpty, "Return on a status does nothing")
-        expect(store.handle(key(" ")) == .none && store.statusFilter == [.blocked], "Space adds it")
-        _ = store.handle(key("j"))
-        expect(store.handle(key(" ")) == .none && store.statusFilter == [.blocked, .working], "Space on another adds it too")
-        _ = store.handle(key("k"))
-        expect(store.handle(key(" ")) == .none && store.statusFilter == [.working], "and Space on a ticked one takes it out")
+        expect(store.handle(keyPress(nil, keyCode: 36)) == .none && store.statusFilter.isEmpty, "Return on a status does nothing")
+        expect(store.handle(keyPress(" ")) == .none && store.statusFilter == [.blocked], "Space adds it")
+        _ = store.handle(keyPress("j"))
+        expect(store.handle(keyPress(" ")) == .none && store.statusFilter == [.blocked, .working], "Space on another adds it too")
+        _ = store.handle(keyPress("k"))
+        expect(store.handle(keyPress(" ")) == .none && store.statusFilter == [.working], "and Space on a ticked one takes it out")
         store.navigator.update(sidebar: [.project("a"), .attention("m1")])
         store.navigator.focus(.sidebar)
-        _ = store.handle(key("j"))
-        expect(store.handle(key(" ")) == .none && store.statusFilter == [.working], "Space elsewhere in the sidebar leaves the status filter alone")
+        _ = store.handle(keyPress("j"))
+        expect(store.handle(keyPress(" ")) == .none && store.statusFilter == [.working], "Space elsewhere in the sidebar leaves the status filter alone")
     }
 
     @Test static func clicksToggleAStatusAndEscClearsBothFilters() {
@@ -159,11 +155,11 @@ struct DashboardStatusFilterTests {
         expect(store.clickSidebar(.status(.done), count: 1) == .none && store.statusFilter.isEmpty && store.page.rowIDs.count == 7, "a click on a ticked one clears it, and the whole list is back")
         _ = store.clickSidebar(.status(.done), count: 1)
         store.toggleProjectFilter("a")
-        expect(store.handle(key(nil, keyCode: 53)) == .none && store.statusFilter.isEmpty && store.projectFilter.isEmpty, "Esc with the keys on the sidebar clears both filters and stays on the page")
-        expect(store.handle(key(nil, keyCode: 53)) == .none && store.navigator.area == .sidebar, "and the next Esc does nothing: Esc never leaves the page")
+        expect(store.handle(keyPress(nil, keyCode: 53)) == .none && store.statusFilter.isEmpty && store.projectFilter.isEmpty, "Esc with the keys on the sidebar clears both filters and stays on the page")
+        expect(store.handle(keyPress(nil, keyCode: 53)) == .none && store.navigator.area == .sidebar, "and the next Esc does nothing: Esc never leaves the page")
         store.toggleStatusFilter(.idle)
         store.navigator.focus(.sidebar)
-        expect(store.handle(key(nil, keyCode: 53)) == .none && store.statusFilter.isEmpty, "a status filter alone is cleared by Esc as well")
+        expect(store.handle(keyPress(nil, keyCode: 53)) == .none && store.statusFilter.isEmpty, "a status filter alone is cleared by Esc as well")
     }
 
     @Test static func chipClearsEmptyOneFilterEach() {

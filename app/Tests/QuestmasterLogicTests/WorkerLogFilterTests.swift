@@ -3,13 +3,6 @@ import QuestmasterCore
 import Testing
 
 struct WorkerLogFilterTests {
-    private static let tokyo = TimeZone(identifier: "Asia/Tokyo")!
-
-    private static var calendar: Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = tokyo
-        return calendar
-    }
 
     // MARK: - Selection rules
 
@@ -858,7 +851,7 @@ struct WorkerLogFilterTests {
     }
 
     private static func makeStore() -> WorkerChatStore {
-        WorkerChatStore(calendar: calendar)
+        WorkerChatStore(calendar: tokyo)
     }
 
     private static func tracker(workers count: Int) -> [TrackerSession] {
@@ -882,18 +875,10 @@ struct WorkerLogFilterTests {
     }
 
     private static func base(_ seconds: TimeInterval) -> Date {
-        DateComponents(calendar: calendar, timeZone: tokyo, year: 2026, month: 10, day: 7, hour: 9).date!.addingTimeInterval(seconds)
+        tokyoMorning(month: 10, day: 7, plus: seconds)
     }
 
     private static func entry(_ seconds: TimeInterval, _ worker: String, _ kind: String, _ text: String) -> WorkerFeedEntry {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return WorkerFeedEntry(
-            timestamp: formatter.string(from: base(seconds)),
-            workerID: worker,
-            workerTitle: worker == "w1" ? "Worker One" : "Worker Two",
-            kind: kind,
-            text: text
-        )
+        feedEntry(at: base(seconds), worker, kind, text, title: twoWorkerTitle(worker))
     }
 }

@@ -6,12 +6,8 @@ import Testing
 /// navigator's areas and keys around it, the Artifacts panel's list following the cursor, and the page geometry with the column closed.
 @MainActor
 struct DashboardColumnTests {
-    private static func key(_ character: String?, _ modifiers: Set<Keymap.Modifier> = [], keyCode: UInt16 = 0) -> Keymap.KeyPress {
-        Keymap.KeyPress(keyCode: keyCode, character: character, modifiers: modifiers)
-    }
-
-    private static let esc = key(nil, keyCode: 53)
-    private static let enter = key(nil, keyCode: 36)
+    private static let esc = keyPress(nil, keyCode: 53)
+    private static let enter = keyPress(nil, keyCode: 36)
 
     private static func navigator(artifacts: [String] = ["a1", "a2", "a3"]) -> DashboardNavigator {
         let navigator = DashboardNavigator()
@@ -135,12 +131,12 @@ struct DashboardColumnTests {
 
     @Test static func theMessageFieldIsOnlyInTheDetailPane() {
         let nav = navigator()
-        expect(nav.handle(key("i")) == .focusCompose && nav.area == .compose, "i enters the field on the pane")
+        expect(nav.handle(keyPress("i")) == .focusCompose && nav.area == .compose, "i enters the field on the pane")
         nav.toggleArtifacts()
         expect(nav.area != .compose && nav.column.showsArtifacts, "the Artifacts panel has no field: it gives the keys back")
-        expect(nav.handle(key("i")) == .none && !nav.enterCompose(), "i does nothing while Artifacts show")
+        expect(nav.handle(keyPress("i")) == .none && !nav.enterCompose(), "i does nothing while Artifacts show")
         nav.moveArea(.right)
-        expect(nav.handle(key("i")) == .none && nav.area == .detail, "nor in the panel")
+        expect(nav.handle(keyPress("i")) == .none && nav.area == .detail, "nor in the panel")
         nav.toggleArtifacts()
         nav.toggleColumn()
         expect(!nav.enterCompose(), "nor with the column closed")
@@ -151,49 +147,49 @@ struct DashboardColumnTests {
         nav.toggleArtifacts()
         nav.moveArea(.right)
         expect(nav.artifactCursor == "a1", "the cursor starts on the first artifact")
-        _ = nav.handle(key("j"))
+        _ = nav.handle(keyPress("j"))
         expect(nav.artifactCursor == "a2", "j moves down")
-        _ = nav.handle(key("G"))
+        _ = nav.handle(keyPress("G"))
         expect(nav.artifactCursor == "a3", "G goes to the last")
-        _ = nav.handle(key("j"))
+        _ = nav.handle(keyPress("j"))
         expect(nav.artifactCursor == "a1", "and j past it wraps, as the dock's list does")
-        _ = nav.handle(key("k"))
+        _ = nav.handle(keyPress("k"))
         expect(nav.artifactCursor == "a3", "k wraps back")
-        _ = nav.handle(key("g"))
-        _ = nav.handle(key("g"))
+        _ = nav.handle(keyPress("g"))
+        _ = nav.handle(keyPress("g"))
         expect(nav.artifactCursor == "a1", "gg goes to the first")
-        expect(nav.handle(key("o", keyCode: 31)) == .artifactAction(.openExternal, "a1"), "o opens the row in its external app")
-        expect(nav.handle(key("y", keyCode: 16)) == .artifactAction(.copyID, "a1"), "y copies its ID")
-        expect(nav.handle(key("Y", [.shift], keyCode: 16)) == .artifactAction(.copyPath, "a1"), "Y copies its path")
-        _ = nav.handle(key("j"))
+        expect(nav.handle(keyPress("o", keyCode: 31)) == .artifactAction(.openExternal, "a1"), "o opens the row in its external app")
+        expect(nav.handle(keyPress("y", keyCode: 16)) == .artifactAction(.copyID, "a1"), "y copies its ID")
+        expect(nav.handle(keyPress("Y", [.shift], keyCode: 16)) == .artifactAction(.copyPath, "a1"), "Y copies its path")
+        _ = nav.handle(keyPress("j"))
         expect(nav.handle(enter) == .none && nav.column.viewerArtifactID == "a2" && nav.area == .detail, "Return opens the cursor's artifact in the viewer")
         let empty = navigator(artifacts: [])
         empty.toggleArtifacts()
         empty.moveArea(.right)
-        expect(empty.artifactCursor == nil && empty.handle(enter) == .none && empty.handle(key("y", keyCode: 16)) == .none && empty.handle(key("j")) == .none, "an empty list has nothing to move or open")
+        expect(empty.artifactCursor == nil && empty.handle(enter) == .none && empty.handle(keyPress("y", keyCode: 16)) == .none && empty.handle(keyPress("j")) == .none, "an empty list has nothing to move or open")
     }
 
     @Test static func theViewerKeysScrollAndStepBack() {
         let nav = navigator()
         nav.openArtifact("a1")
         let before = nav.viewerScroll
-        _ = nav.handle(key("j"))
+        _ = nav.handle(keyPress("j"))
         expect(nav.viewerScroll != before && nav.viewerScroll?.step == .lines(1), "j scrolls the viewer a line")
-        _ = nav.handle(key("G"))
+        _ = nav.handle(keyPress("G"))
         expect(nav.viewerScroll?.step == .bottom, "G scrolls to the bottom")
         expect(nav.paneScroll == nil, "and the pane's own scroll is untouched")
-        expect(nav.handle(key("Y", [.shift], keyCode: 16)) == .artifactAction(.copyPath, "a1"), "Y copies the open artifact's path")
-        expect(nav.handle(key("r", keyCode: 15)) == .artifactAction(.refresh, "a1"), "r asks to load it again")
+        expect(nav.handle(keyPress("Y", [.shift], keyCode: 16)) == .artifactAction(.copyPath, "a1"), "Y copies the open artifact's path")
+        expect(nav.handle(keyPress("r", keyCode: 15)) == .artifactAction(.refresh, "a1"), "r asks to load it again")
         nav.reloadViewer()
         expect(nav.viewerReloadNonce == 1, "which bumps the nonce the viewer reloads on")
-        expect(nav.handle(key("h", keyCode: 4)) == .none && nav.column.route == .list, "h steps back to the list, as in the dock's viewer")
+        expect(nav.handle(keyPress("h", keyCode: 4)) == .none && nav.column.route == .list, "h steps back to the list, as in the dock's viewer")
     }
 
     @Test static func theArtifactsListFollowsTheCursorSession() {
         let nav = navigator(artifacts: ["a1", "a2"])
         nav.toggleArtifacts()
         nav.moveArea(.right)
-        _ = nav.handle(key("j"))
+        _ = nav.handle(keyPress("j"))
         nav.update(artifacts: ["a1", "a2", "a9"])
         expect(nav.artifactCursor == "a2", "a list that still has the cursor's row keeps it there")
         nav.update(artifacts: ["b1", "b2"])

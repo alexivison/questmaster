@@ -10,12 +10,6 @@ struct DashboardChatTests {
     @Test static func bubblesStandInByTheAvatarsRadius() {
         expect(DashboardChatGeometry.bubbleMargin == 10, "the margin is 10, the avatar's radius of a 20 disc")
     }
-
-    private static let tokyo: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Tokyo")!
-        return calendar
-    }()
     private static let t0 = ISO8601DateFormatter().date(from: "2026-12-08T01:00:00Z")! // 10:00 in Tokyo
 
     private static func entry(_ role: ConversationRole, _ text: String, _ minutes: Int = 0) -> ConversationEntry {

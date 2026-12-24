@@ -192,10 +192,6 @@ struct DashboardCollapsedCardTests {
 
     // MARK: - One card by itself
 
-    private static func key(_ character: String?, keyCode: UInt16 = 0) -> Keymap.KeyPress {
-        Keymap.KeyPress(keyCode: keyCode, character: character, modifiers: [])
-    }
-
     private static func session(_ id: String, of parent: String = "") -> TrackerSession {
         TrackerSession(id: id, title: id, repoName: "A", agent: "claude", role: parent.isEmpty ? "master" : "worker", state: "working", parentID: parent)
     }
@@ -237,20 +233,20 @@ struct DashboardCollapsedCardTests {
 
     @Test static func theKeySwitchesTheCardOfTheCursorsRow() {
         let store = store()
-        expect(store.navigator.handle(key("c")) == .toggleCardForm("m1"), "c on a master asks for its own card")
-        expect(store.handle(key("c")) == .none && store.cardForms.form(of: "m1") == .collapsed, "and the store switches it, leaving nothing for the App")
+        expect(store.navigator.handle(keyPress("c")) == .toggleCardForm("m1"), "c on a master asks for its own card")
+        expect(store.handle(keyPress("c")) == .none && store.cardForms.form(of: "m1") == .collapsed, "and the store switches it, leaving nothing for the App")
         store.navigator.select("w2")
-        expect(store.handle(key("c")) == .none && store.cardForms.form(of: "m1") == .expanded, "c on a worker switches its master's card")
+        expect(store.handle(keyPress("c")) == .none && store.cardForms.form(of: "m1") == .expanded, "c on a worker switches its master's card")
         expect(store.cardForms.form(of: "w2") == .expanded && store.cardForms.form(of: "m2") == .expanded, "and no other")
         expect(store.navigator.cursorID == "w2" && store.navigator.shownID == "w2", "the cursor stays on the worker's row, and the pane on its session")
-        _ = store.handle(key("c"))
+        _ = store.handle(keyPress("c"))
         expect(store.navigator.cursorID == "w2", "in both forms")
-        _ = store.handle(key("j"))
+        _ = store.handle(keyPress("j"))
         expect(store.navigator.cursorID == "m2", "the workers are the same stops in a collapsed card: j leaves the last for the next master")
-        _ = store.handle(key("c"))
+        _ = store.handle(keyPress("c"))
         expect(store.cardForms.form(of: "m2") == .collapsed, "a master with no workers has a card to collapse too")
         let empty = DashboardStore()
-        expect(empty.navigator.handle(key("c")) == .none, "with no rows c does nothing")
+        expect(empty.navigator.handle(keyPress("c")) == .none, "with no rows c does nothing")
     }
 
     /// A card that changes height under the cursor may carry its row out of the viewport, so the key shows the card, as a filter does.
@@ -259,7 +255,7 @@ struct DashboardCollapsedCardTests {
         store.navigator.select("w1")
         var intents: [DashboardScrollIntent] = []
         store.navigator.onScrollAnchor = { intents.append($0) }
-        _ = store.handle(key("c"))
+        _ = store.handle(keyPress("c"))
         expect(intents == [.revealGroup(first: "m1", last: "w2")], "the key brings the whole card into view, got \(intents)")
         store.toggleCardForm(of: "m2")
         expect(intents.count == 1, "switching a card without the key scrolls nothing")
@@ -269,10 +265,10 @@ struct DashboardCollapsedCardTests {
         let store = store()
         store.navigator.focus(.sidebar)
         expect(store.navigator.area == .sidebar, "the sidebar has the keys")
-        expect(store.handle(key("c")) == .none && store.cardForms == DashboardCardForms(), "c does nothing there")
+        expect(store.handle(keyPress("c")) == .none && store.cardForms == DashboardCardForms(), "c does nothing there")
         store.navigator.focus(.detail)
         expect(store.navigator.area == .detail, "the pane has the keys")
-        expect(store.handle(key("c")) == .none && store.cardForms == DashboardCardForms(), "nor there")
+        expect(store.handle(keyPress("c")) == .none && store.cardForms == DashboardCardForms(), "nor there")
     }
 
     @Test static func aGoneMastersChoiceDrops() {

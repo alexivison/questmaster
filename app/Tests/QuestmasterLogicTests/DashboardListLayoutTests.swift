@@ -33,30 +33,26 @@ struct DashboardListLayoutTests {
         return nav
     }
 
-    private static func key(_ c: Character) -> Keymap.KeyPress {
-        Keymap.KeyPress(keyCode: 0, character: String(c), modifiers: [])
-    }
-
     @Test static func theCursorWalksEveryRowInOrder() {
         let page = page(extra: [TrackerSession(id: "m2", title: "m2", repoName: "A", agent: "claude", role: "master", state: "idle")])
         let nav = navigator(for: page)
         expect(nav.cursorID == "m1", "the cursor starts on the first master")
-        _ = nav.handle(key("l"))
+        _ = nav.handle(keyPress("l"))
         expect(nav.cursorID == "m1-a", "l goes to the group's first worker, whatever its status, got \(nav.cursorID ?? "nil")")
         var walked: [String] = []
         for _ in 0..<4 {
-            _ = nav.handle(key("j"))
+            _ = nav.handle(keyPress("j"))
             walked.append(nav.cursorID ?? "nil")
         }
         expect(walked == ["m1-b", "m1-c", "m1-d", "m2"], "j walks the workers in order, then the next master, got \(walked)")
         nav.select("m1-c")
-        _ = nav.handle(key("k"))
+        _ = nav.handle(keyPress("k"))
         expect(nav.cursorID == "m1-b", "k steps back along the workers")
         nav.select("m1-a")
-        _ = nav.handle(key("k"))
+        _ = nav.handle(keyPress("k"))
         expect(nav.cursorID == "m1", "k from the first worker goes to its master")
         nav.select("m1-c")
-        _ = nav.handle(key("h"))
+        _ = nav.handle(keyPress("h"))
         expect(nav.cursorID == "m1", "h from an idle worker goes back to its master")
     }
 
@@ -97,15 +93,13 @@ struct DashboardListLayoutTests {
     }
 
     private static func pull(_ number: Int, watcher: String, state: String = "open", draft: Bool = false, conflicts: Bool = false, ci: String = "success", review: String = "none", stale: Bool = false, title: String = "PR") throws -> PullRequestRow {
-        let object: [String: Any] = [
-            "key": "github.com/owner/repo#\(number)", "host": "github.com", "owner": "owner", "repo": "repo", "number": number,
-            "watchers": [["session_id": watcher, "added_at": "2026-12-01T10:00:00Z"]],
-            "status": [
-                "state": state, "draft": draft, "conflicts": conflicts, "additions": 1, "deletions": 2, "stale": stale, "title": title,
-                "updated_at": "2026-12-01T00:00:00Z", "review": review, "ci": ci,
-            ] as [String: Any],
-        ]
-        return try JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
+        try pullRequestRow(
+            number, watchers: [(watcher, "2026-12-01T10:00:00Z")],
+            status: PullRequestModelsTests.status(
+                state: state, review: review, ci: ci, updated: "2026-12-01T00:00:00Z", draft: draft, title: title,
+                additions: 1, deletions: 2, stale: stale, conflicts: conflicts
+            )
+        )
     }
 
     /// A group draws a line for each pull request its rows watch (a pull request shows once, on its watcher's row), in the Watcher's order, with the
@@ -126,9 +120,7 @@ struct DashboardListLayoutTests {
         expect(lines.allSatisfy { $0.review == PullRequestMark(glyph: .ringWaiting, tone: .amber) }, "a pull request with no review yet draws the Watcher's waiting ring")
         expect(try lines.at(1).url?.absoluteString == "https://github.com/owner/repo/pull/2", try "a line opens the pull request's page, got \(String(describing: lines.at(1).url))")
         expect(try DashboardPullRequestColumn().isEmpty && !page.groups.at(0).pullRequestColumn.isEmpty, "a group with none has no column")
-        let noStatus = try JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: [
-            "key": "github.com/owner/repo#9", "host": "github.com", "owner": "owner", "repo": "repo", "number": 9, "watchers": [],
-        ] as [String: Any]))
+        let noStatus = try pullRequestRow(9, watchers: [], status: nil)
         expect(DashboardPullRequestColumn(rows: PullRequestDisplayRow.make(from: [noStatus], selectedSessionID: nil, sessions: [])).lines.count == 1, "a pull request not polled yet is drawn, as the Watcher lists it")
         // A status filter hides rows only (decided 2026-12-16): the master stays with the one worker's rows gone, and the column still has every line.
         let idleWorker = TrackerSession(id: "m1-a", title: "w", repoName: "A", agent: "claude", role: "worker", state: "idle", parentID: "m1")

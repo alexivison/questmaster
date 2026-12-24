@@ -127,9 +127,6 @@ struct PageVisibilityTests {
     }
 
     private static func entry(_ seconds: TimeInterval, _ text: String) -> WorkerFeedEntry {
-        WorkerFeedEntry(
-            timestamp: ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: 1_800_000_000 + seconds)),
-            workerID: "w1", workerTitle: "Worker", kind: "say", text: text
-        )
+        feedEntry(at: Date(timeIntervalSince1970: 1_800_000_000 + seconds), "w1", "say", text, title: "Worker")
     }
 }

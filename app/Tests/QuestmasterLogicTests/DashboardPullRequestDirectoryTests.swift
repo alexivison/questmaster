@@ -10,11 +10,7 @@ struct DashboardPullRequestDirectoryTests {
     private static let workersKey = "github.com/owner/repo#2"
 
     private static func pr(_ number: Int, session: String) throws -> PullRequestRow {
-        let object: [String: Any] = [
-            "key": "github.com/owner/repo#\(number)", "host": "github.com", "owner": "owner", "repo": "repo", "number": number,
-            "watchers": [["session_id": session, "added_at": "2026-12-01T10:00:00Z"]],
-        ]
-        return try JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
+        try pullRequestRow(number, watchers: [(session, "2026-12-01T10:00:00Z")], status: nil)
     }
 
     /// A master with a working worker. The master watches the first pull request and the worker the second.
