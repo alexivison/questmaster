@@ -33,7 +33,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     private let runtimeStore: RuntimeStore
     private var didStartEnvironmentDependentServices = false
     private var isResolvingStartupSession = true
-    private let navigation = NavigationStore()
+    /// The app opens on the Battle Report (decided 2026-12-24).
+    private let navigation = NavigationStore(opensOnDashboard: true)
     private let dockCoordinator = DockCoordinator()
     private let workerChatStore = WorkerChatStore(
         isFullTranscript: WorkerLogTranscriptPreference.isOn(),
@@ -147,7 +148,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             runtimeStore: runtimeStore,
             terminalShell: { [weak self] in self?.shellHandles?.terminalShell },
             updateWindowTitle: { [weak self] title in self?.shellWindowController.updateTitle(title) },
-            focusTerminal: { [weak self] in self?.focusCoordinator.focusTerminal() },
+            focusTerminal: { [weak self] in self?.focusAttachedTerminal() },
             render: { [weak self] in self?.renderSnapshot() },
             showMutationFailure: { [weak self] label, description in
                 self?.errorPresenter.showMutationFailure(label: label, errorDescription: description)
@@ -279,11 +280,32 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         workerFeedClient = serveMutationClient
         sessionCoordinator = makeSessionCoordinator(mutationClient: serveMutationClient)
         createWindow()
+        showFirstPage()
         startEnvironmentDependentServicesWhenReady()
         renderSnapshot()
         shellHandles?.window.makeKeyAndOrderFront(nil)
-        focusTerminal()
+        // The terminal is the region to come back to; the page has the keys while it shows.
+        focusCoordinator.focusTerminal()
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// Puts the Battle Report on screen before the window is, so it is what the window opens with. Its cursor goes to the last viewed session,
+    /// which launch restore attaches underneath (`chooseStartupRoute`), unless the user moves it first.
+    private func showFirstPage() {
+        // The connection starts once the login shell is read; until then the page is loading too, not empty.
+        runtimeStore.apply(RuntimeUpdate(connection: .connecting))
+        focusCoordinator.applyNavigationState(animateDockVisibility: false)
+        if let sessionID = TerminalSessionChipResolver.cleanSessionID(config.tmuxSession ?? LastSessionPreference.read()) {
+            dashboardStore.selectWhenListed(sessionID)
+        }
+    }
+
+    /// The terminal attached: it takes the keys, or the page that covers it does. A message being typed on the page keeps them.
+    private func focusAttachedTerminal() {
+        guard !(navigation.isDashboardMode && dashboardStore.navigator.area == .compose) else {
+            return
+        }
+        focusCoordinator.focusTerminal()
     }
 
     /// Quit with unsaved instructions asks first (`QuitPromptSheetView`): the window is brought forward, and the quit waits on the
@@ -489,7 +511,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
                 self.terminalSessionController.start()
                 self.terminalSessionController.drainPendingTerminalAttachments()
                 self.renderSnapshot()
-                if self.navigation.focusedRegion == .terminal {
+                // The Battle Report has had the keys since the window opened.
+                if !self.navigation.isDashboardMode, self.navigation.focusedRegion == .terminal {
                     self.focusCoordinator.focusCurrentRegion()
                 }
             }
@@ -617,6 +640,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     /// Reads for the Dashboard while it shows.
     private func syncDashboard() {
         let isVisible = navigation.isDashboardMode
+        dashboardStore.setConnection(runtimeStore.snapshot.connection)
         dashboardController.sync(
             repos: runtimeStore.snapshot.tracker.repos,
             projects: runtimeStore.snapshot.tracker.projects,

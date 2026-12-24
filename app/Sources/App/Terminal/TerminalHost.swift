@@ -124,6 +124,8 @@ final class DeferredTerminalHost: TerminalPaneHosting {
     private let placeholder: UnavailableTerminalHost
     private var host: TerminalPaneHosting?
     private var shouldStartHost = false
+    /// Whether another page covers the terminal, kept for a host installed meanwhile (the app opens on the Battle Report).
+    private var pageHidden = false
 
     init(title: String, detail: String, placeholderView: NSView? = nil) {
         placeholder = UnavailableTerminalHost(title: title, detail: detail)
@@ -138,6 +140,9 @@ final class DeferredTerminalHost: TerminalPaneHosting {
         host.onDetach = onDetach
         host.onCellMetricsChanged = onCellMetricsChanged
         containerView.setTerminalView(host.view)
+        if pageHidden {
+            host.terminalDidHide()
+        }
         if shouldStartHost {
             host.start()
         }
@@ -158,10 +163,12 @@ final class DeferredTerminalHost: TerminalPaneHosting {
     }
 
     func terminalWillShow() {
+        pageHidden = false
         host?.terminalWillShow()
     }
 
     func terminalDidHide() {
+        pageHidden = true
         host?.terminalDidHide()
     }
 

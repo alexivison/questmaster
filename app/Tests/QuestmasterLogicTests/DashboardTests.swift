@@ -274,6 +274,43 @@ struct DashboardTests {
 
     // MARK: - Navigation
 
+    @Test static func theAppCanOpenOnTheDashboardOverTheUsualLayout() {
+        let navigation = NavigationStore(opensOnDashboard: true)
+        expect(navigation.isDashboardMode && navigation.state == NavigationStore().state, "the page shows over the layout the terminal view opens with")
+        expect(navigation.focus(.terminal) == .focused(.terminal) && navigation.isDashboardMode, "the session attached at launch does not close it")
+        expect(navigation.toggleDashboard() && !navigation.isDashboardMode && navigation.focusedRegion == .terminal, "leaving it lands in the terminal")
+        expect(!NavigationStore().isDashboardMode, "a store opens on the terminal view unless told")
+    }
+
+    @Test static func thePageOpenedBeforeAnySessionIsKnownLoadsAndLandsOnTheLastViewedOne() {
+        let store = DashboardStore(calendar: tokyo)
+        store.setConnection(.connecting)
+        _ = store.sync(repos: [], isVisible: true)
+        store.selectWhenListed("m2")
+        expect(store.listContent == .loading, "with no tracker yet the list is loading, not empty")
+        store.setConnection(.unavailable)
+        expect(store.listContent == .loading, "and still while the backend is slow to answer")
+        store.setConnection(.connected)
+        _ = store.sync(repos: group(masters: ["m1", "m2"], rev: "1"), isVisible: true)
+        expect(store.listContent == .sessions, "the first tracker brings the list")
+        expect(store.navigator.cursorID == "m2" && store.navigator.shownID == "m2", "the cursor and the pane are on the last viewed session, before it is attached")
+        store.setConnection(.reconnecting)
+        expect(store.listContent == .sessions, "a dropped connection keeps the last list")
+    }
+
+    @Test static func anEmptyPageSaysWhy() {
+        let store = DashboardStore(calendar: tokyo)
+        _ = store.sync(repos: [], isVisible: true)
+        expect(store.listContent == .empty, "a tracker with no sessions is an empty list")
+        store.setConnection(.incompatible("Update Questmaster"))
+        expect(store.listContent == ConnectionState.incompatible("Update Questmaster").blockingMessage.map(DashboardListContent.message), "a backend that does not fit says so")
+        store.setConnection(.connecting)
+        _ = store.sync(repos: group(masters: ["m1"], rev: "1"), isVisible: true)
+        store.selectWhenListed("gone")
+        store.setConnection(.connected)
+        expect(store.navigator.cursorID == "m1", "a last viewed session that is gone leaves the cursor on the first row")
+    }
+
     @Test static func navigationDashboardModeIsLikeZenModeButKeepsTheLayout() {
         let navigation = NavigationStore(state: AppNavigationState(focusedRegion: .tracker, trackerVisible: true, dockVisible: true))
         let before = navigation.state

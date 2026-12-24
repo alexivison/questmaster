@@ -143,7 +143,8 @@ final class MainSplitView: NSView {
     }
 
     private func begin(_ page: ShellPage, style requested: PageSwitchStyle) {
-        guard requested != .instant, let motion = dashboardMotion, window != nil, !isZenMode, panes.count == 3, let dashboard else {
+        // A window that is not on screen yet (the app opening on the Battle Report) has nothing to move from.
+        guard requested != .instant, let motion = dashboardMotion, window?.isVisible == true, !isZenMode, panes.count == 3, let dashboard else {
             switchAtOnce(page)
             return
         }
