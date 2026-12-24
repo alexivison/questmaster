@@ -2,8 +2,8 @@ import Foundation
 import QuestmasterCore
 import Testing
 
-/// The pane follows the session it was told to show, not the keyboard cursor: the keys move the cursor alone, and a pick (Space, a click, the
-/// page opening, an Attention row, a new session) shows it. The pane is always one session's, a master waiting for its first conversation shows
+/// The pane follows the session it was told to show, not the keyboard cursor: the keys move the cursor alone, and a pick (Space, a click, `i`, `a` or
+/// `p` on the list, the page opening, an Attention row, a new session) shows it. The pane is always one session's, a master waiting for its first conversation shows
 /// the skeleton, and the Log's first step is sized to its room.
 /// On the main actor: a `DashboardStore` rebuilds on the main queue, and a test holds that queue until it is done.
 @MainActor
@@ -139,8 +139,9 @@ struct DashboardShownSessionTests {
         fixture.press("j")
         expect(fixture.cursor == "w2" && fixture.shown == "w1", "the cursor is on w2, the pane on w1")
         expect(fixture.store.composeSessionID == "w1" && fixture.store.composeSessionID == fixture.paneID, "the field's session is the one the pane's header names")
+        fixture.store.navigator.focus(.detail)
         fixture.press("i")
-        expect(fixture.store.navigator.area == .compose && fixture.store.composeSessionID == "w1", "`i` enters the field of the shown session, not the cursor's")
+        expect(fixture.store.navigator.area == .compose && fixture.store.composeSessionID == "w1" && fixture.cursor == "w2", "`i` in the pane enters the field of the shown session, not the cursor's")
         fixture.store.compose.setDraft("hello", for: "w1")
         fixture.store.send()
         expect(fixture.sends == ["w1"], "a send goes to the session whose plate shows, got \(fixture.sends)")
@@ -148,6 +149,36 @@ struct DashboardShownSessionTests {
         fixture.store.navigator.leaveCompose()
         fixture.store.navigator.select("m2")
         expect(fixture.store.pane?.showsChat == true, "a master's pane does, while its Log is not drawn too, so the field does not change with it")
+    }
+
+    /// Decided 2026-12-24: `i` on the list writes to the highlighted session, as the other row keys act on it.
+    @Test static func iOnTheListWritesToTheCursorsSession() {
+        let fixture = Fixture()
+        fixture.store.compose.setDraft("for m1", for: "m1")
+        fixture.press("j")
+        expect(fixture.cursor == "m2" && fixture.shown == "m1", "the cursor is on m2, the pane on m1")
+        let requested = fixture.store.compose.focusRequest
+        fixture.press("i")
+        expect(fixture.store.navigator.area == .compose && fixture.store.compose.focusRequest == requested + 1, "`i` puts the keys in the field")
+        expect(fixture.store.composeSessionID == "m2" && fixture.paneID == "m2" && fixture.cursor == "m2", "of the cursor's session, which the pane now shows")
+        fixture.store.compose.setDraft("hello", for: "m2")
+        fixture.store.send()
+        expect(fixture.sends == ["m2"] && fixture.store.compose.draft(for: "m1") == "for m1", "the send goes there, and m1 keeps its draft, got \(fixture.sends)")
+        fixture.store.navigator.leaveCompose()
+        expect(fixture.store.navigator.area == .sessions && fixture.cursor == "m2", "leaving the field returns to the list, on that row")
+
+        fixture.press("j")
+        fixture.store.navigator.toggleArtifacts()
+        for character in ["i", "a", "p"] {
+            fixture.press(character)
+            expect(fixture.store.navigator.area == .sessions && fixture.shown == "m2", "\(character) with the Artifacts panel in the pane's place changes nothing")
+        }
+        fixture.store.navigator.toggleArtifacts()
+        fixture.store.navigator.toggleColumn()
+        for character in ["i", "a", "p"] {
+            fixture.press(character)
+            expect(fixture.store.navigator.area == .sessions && fixture.shown == "m2", "nor does \(character) with the column closed")
+        }
     }
 
     @Test static func aShownSessionThatLeavesTheListHandsThePaneToTheCursor() {

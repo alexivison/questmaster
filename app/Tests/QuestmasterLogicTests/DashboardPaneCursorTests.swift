@@ -254,8 +254,9 @@ struct DashboardPaneCursorTests {
         expect(nav.logScroll == before, "the sidebar is not asked: the list's keys only")
     }
 
-    /// Decided 2026-12-16: `a` and `p` put the keys in the pane on the first stop of the shown session's Artifacts or Pull Requests section.
-    @Test static func aAndPPutTheKeysOnTheShownSessionsSections() throws {
+    /// `a` and `p` put the keys in the pane on the first stop of the Artifacts or Pull Requests section: the cursor's session from the list
+    /// (decided 2026-12-24), the shown one from the pane.
+    @Test static func aAndPPutTheKeysOnTheSessionsSections() throws {
         let s = try store(artifacts: 7)
         let nav = s.navigator
         expect(nav.area == .sessions && nav.shownID == "m", "the list has the keys, the pane shows the master")
@@ -270,8 +271,17 @@ struct DashboardPaneCursorTests {
         nav.select("w1")
         nav.moveMaster(.up)
         expect(nav.cursorID == "m" && nav.shownID == "w1", "the premise: the cursor is on the master, the pane shows the worker")
-        expect(nav.handle(key("p")) == .none && nav.area == .detail && nav.paneCursor == .pullRequest("github.com/owner/repo#2") && nav.cursorID == "m" && nav.shownID == "w1", "`p` acts on the shown session (the worker's pull request), not the cursor's")
+        expect(nav.handle(key("p")) == .none && nav.area == .detail && nav.paneCursor == .pullRequest("github.com/owner/repo#1") && nav.cursorID == "m" && nav.shownID == "m", "`p` on the list shows the cursor's session and lands on its first pull request")
         nav.moveArea(.left)
+        nav.select("w1")
+        nav.moveMaster(.up)
+        nav.focus(.detail)
+        expect(nav.handle(key("p")) == .none && nav.paneCursor == .pullRequest("github.com/owner/repo#2") && nav.shownID == "w1", "`p` in the pane stays on the shown session")
+        nav.moveArea(.left)
+        expect(nav.handle(key("a")) == .none && nav.area == .detail && nav.paneCursor == .moreArtifacts && nav.shownID == "m", "and so does `a` on the list for the cursor's artifacts")
+        nav.moveArea(.left)
+        _ = nav.handle(key("l"))
+        expect(nav.cursorID == "w1" && nav.handle(key("a")) == .none && nav.area == .sessions && nav.shownID == "w1", "a session with no artifacts shows, and the keys stay on the list")
         let five = try store(artifacts: 5).navigator
         expect(five.handle(key("a")) == .none && five.paneCursor == .artifact("a4"), "with no +N the first stop is the first artifact row")
         // Letters with a modifier are not the page's keys.
