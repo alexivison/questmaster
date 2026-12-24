@@ -8,11 +8,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newContinueCmd(store *state.Store, client *tmux.Client, routers ...*tmuxroute.Router) *cobra.Command {
-	var router *tmuxroute.Router
-	if len(routers) > 0 {
-		router = routers[0]
-	}
+func newContinueCmd(store *state.Store, client *tmux.Client, router *tmuxroute.Router) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "continue <session-id>",
 		Short: "Resume a stopped session (a master also revives its workers)",
@@ -23,9 +19,7 @@ func newContinueCmd(store *state.Store, client *tmux.Client, routers ...*tmuxrou
 				return err
 			}
 			svc := session.NewService(store, client)
-			if router != nil {
-				svc.Router = router
-			}
+			svc.Router = router
 			result, err := svc.Continue(cmd.Context(), sessionID)
 			if err != nil {
 				return err

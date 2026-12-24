@@ -8,13 +8,12 @@ import (
 
 	"github.com/alexivison/questmaster/internal/codexnative"
 	"github.com/alexivison/questmaster/internal/state"
-	"github.com/alexivison/questmaster/internal/tmux"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 	"github.com/alexivison/questmaster/internal/workerfeed"
 	"github.com/spf13/cobra"
 )
 
-func newAgentCodexCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute.Router) *cobra.Command {
+func newAgentCodexCmd(store *state.Store, router *tmuxroute.Router) *cobra.Command {
 	var binary, resume, prompt string
 	var headless bool
 	var settings []string
@@ -34,10 +33,6 @@ func newAgentCodexCmd(store *state.Store, client *tmux.Client, routes ...*tmuxro
 				opts.ResumeID, opts.Prompt = resume, prompt
 				// A question reaches the master the way any worker report does.
 				opts.Report = func(ctx context.Context, text string) error {
-					router, err := commandRouter(store, client, routes)
-					if err != nil {
-						return err
-					}
 					return reportToMaster(ctx, store, router, sessionID, text)
 				}
 				opts.RecordThinking = thinkingRecorder(store, sessionID)

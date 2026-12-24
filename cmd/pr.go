@@ -11,7 +11,7 @@ import (
 	"github.com/alexivison/questmaster/internal/daemon"
 	"github.com/alexivison/questmaster/internal/prstatus"
 	"github.com/alexivison/questmaster/internal/state"
-	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/tmuxroute"
 	"github.com/spf13/cobra"
 )
 
@@ -69,12 +69,12 @@ func prDaemonConfig(root string) daemon.Config {
 	return daemon.Config{Root: root, Executable: path}
 }
 
-func newPRCmd(store *state.Store, client *tmux.Client) *cobra.Command {
+func newPRCmd(store *state.Store, router *tmuxroute.Router) *cobra.Command {
 	var sessionFlag string
 	cmd := &cobra.Command{Use: "pr", Short: "A watched PR alerts its session to comments, reviews, CI and conflicts: watch, unwatch, ls, events, refresh"}
 	cmd.PersistentFlags().StringVar(&sessionFlag, "session", "", "session ID (defaults to current session)")
 	resolve := func(ctx context.Context) (string, error) {
-		id, err := resolveArtifactSession(ctx, client, sessionFlag)
+		id, err := resolveArtifactSession(ctx, store, router, sessionFlag)
 		if err != nil {
 			return "", err
 		}

@@ -126,7 +126,7 @@ When invoked with no subcommand, this CLI shows help.`,
 
 	sessionCmd := newSessionCmd(o.store, o.client, router, routerErr)
 	workerCmd := newWorkerCmd(o.store, o.client, router)
-	sendCmd := newSendCmd(o.store, o.client, router)
+	sendCmd := newSendCmd(o.store, router)
 	ensureDaemonOnHandoffGate(o.store, subcommand(sessionCmd, "continue"), subcommand(sessionCmd, "delete"),
 		subcommand(workerCmd, "spawn"), subcommand(workerCmd, "tui"), subcommand(workerCmd, "headless"), sendCmd)
 
@@ -134,11 +134,11 @@ When invoked with no subcommand, this CLI shows help.`,
 	root.AddCommand(sessionCmd)
 	root.AddCommand(workerCmd)
 	root.AddCommand(newQuestCmd(o.store, o.client, router))
-	root.AddCommand(newArtifactCmd(o.store, o.client))
-	root.AddCommand(newPRCmd(o.store, o.client))
-	root.AddCommand(newGuardCmd(o.store, o.client, router))
+	root.AddCommand(newArtifactCmd(o.store, router))
+	root.AddCommand(newPRCmd(o.store, router))
+	root.AddCommand(newGuardCmd(o.store, router))
 	root.AddCommand(newInstructionsCmd(o.store))
-	root.AddCommand(newAgentCmd(o.store, o.client, router))
+	root.AddCommand(newAgentCmd(o.store, router))
 	root.AddCommand(newProjectCmd(o.store, router))
 	root.AddCommand(newHooksCmd())
 	root.AddCommand(skillsCmd)

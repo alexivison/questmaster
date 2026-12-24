@@ -11,11 +11,11 @@ import (
 	"time"
 
 	"github.com/alexivison/questmaster/internal/state"
-	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/tmuxroute"
 	"github.com/spf13/cobra"
 )
 
-func newArtifactCmd(store *state.Store, client *tmux.Client) *cobra.Command {
+func newArtifactCmd(store *state.Store, router *tmuxroute.Router) *cobra.Command {
 	var sessionFlag string
 	cmd := &cobra.Command{
 		Use:   "artifact",
@@ -23,16 +23,16 @@ func newArtifactCmd(store *state.Store, client *tmux.Client) *cobra.Command {
 	}
 	cmd.PersistentFlags().StringVar(&sessionFlag, "session", "", "session ID (defaults to current session)")
 	cmd.AddCommand(
-		newArtifactCreateCmd(store, client, &sessionFlag),
-		newArtifactAddCmd(store, client, &sessionFlag),
-		newArtifactListCmd(store, client, &sessionFlag),
-		newArtifactUnlinkCmd(store, client, &sessionFlag),
+		newArtifactCreateCmd(store, router, &sessionFlag),
+		newArtifactAddCmd(store, router, &sessionFlag),
+		newArtifactListCmd(store, router, &sessionFlag),
+		newArtifactUnlinkCmd(store, router, &sessionFlag),
 		newArtifactDeleteCmd(store),
 	)
 	return cmd
 }
 
-func newArtifactAddCmd(store *state.Store, client *tmux.Client, sessionFlag *string) *cobra.Command {
+func newArtifactAddCmd(store *state.Store, router *tmuxroute.Router, sessionFlag *string) *cobra.Command {
 	var label string
 	var kind string
 	cmd := &cobra.Command{
@@ -40,7 +40,7 @@ func newArtifactAddCmd(store *state.Store, client *tmux.Client, sessionFlag *str
 		Short: "Register an artifact file for the current session",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			sessionID, err := resolveArtifactSession(cmd.Context(), client, *sessionFlag)
+			sessionID, err := resolveArtifactSession(cmd.Context(), store, router, *sessionFlag)
 			if err != nil {
 				return err
 			}
@@ -122,7 +122,7 @@ func looksLikeArtifactID(value string) bool {
 	return true
 }
 
-func newArtifactListCmd(store *state.Store, client *tmux.Client, sessionFlag *string) *cobra.Command {
+func newArtifactListCmd(store *state.Store, router *tmuxroute.Router, sessionFlag *string) *cobra.Command {
 	var scope string
 	cmd := &cobra.Command{
 		Use:     "ls",
@@ -133,7 +133,7 @@ func newArtifactListCmd(store *state.Store, client *tmux.Client, sessionFlag *st
 			if err != nil {
 				return err
 			}
-			sessionID, projectID, err := resolveArtifactScopeContext(cmd.Context(), client, store, *sessionFlag, scope)
+			sessionID, projectID, err := resolveArtifactScopeContext(cmd.Context(), store, router, *sessionFlag, scope)
 			if err != nil {
 				return err
 			}
@@ -155,7 +155,7 @@ func newArtifactListCmd(store *state.Store, client *tmux.Client, sessionFlag *st
 	return cmd
 }
 
-func newArtifactUnlinkCmd(store *state.Store, client *tmux.Client, sessionFlag *string) *cobra.Command {
+func newArtifactUnlinkCmd(store *state.Store, router *tmuxroute.Router, sessionFlag *string) *cobra.Command {
 	var scope string
 	cmd := &cobra.Command{
 		Use:   "unlink <path|index>",
@@ -166,7 +166,7 @@ func newArtifactUnlinkCmd(store *state.Store, client *tmux.Client, sessionFlag *
 			if err != nil {
 				return err
 			}
-			sessionID, projectID, err := resolveArtifactScopeContext(cmd.Context(), client, store, *sessionFlag, scope)
+			sessionID, projectID, err := resolveArtifactScopeContext(cmd.Context(), store, router, *sessionFlag, scope)
 			if err != nil {
 				return err
 			}
@@ -195,7 +195,7 @@ func newArtifactUnlinkCmd(store *state.Store, client *tmux.Client, sessionFlag *
 	return cmd
 }
 
-func resolveArtifactSession(ctx context.Context, client *tmux.Client, sessionFlag string) (string, error) {
+func resolveArtifactSession(ctx context.Context, store *state.Store, router *tmuxroute.Router, sessionFlag string) (string, error) {
 	if sessionFlag != "" {
 		if !state.IsValidSessionID(sessionFlag) {
 			return "", fmt.Errorf("invalid session id %q (expected qm-*)", sessionFlag)
@@ -208,7 +208,7 @@ func resolveArtifactSession(ctx context.Context, client *tmux.Client, sessionFla
 		}
 		return name, nil
 	}
-	return discoverSession(ctx, client)
+	return discoverSessionRouted(ctx, store, router)
 }
 
 // artifactOwnerSession returns the session an artifact is linked to: a worker's
@@ -228,12 +228,12 @@ func artifactOwnerSession(store *state.Store, sessionID string) string {
 	return sessionID
 }
 
-func resolveArtifactScopeContext(ctx context.Context, client *tmux.Client, store *state.Store, sessionFlag, scope string) (string, string, error) {
+func resolveArtifactScopeContext(ctx context.Context, store *state.Store, router *tmuxroute.Router, sessionFlag, scope string) (string, string, error) {
 	if scope == state.ArtifactScopeAll && sessionFlag == "" {
 		sessionID := state.SessionIDFromEnv()
 		return sessionID, resolveArtifactProjectID(store, sessionID), nil
 	}
-	sessionID, err := resolveArtifactSession(ctx, client, sessionFlag)
+	sessionID, err := resolveArtifactSession(ctx, store, router, sessionFlag)
 	if err != nil {
 		return "", "", err
 	}

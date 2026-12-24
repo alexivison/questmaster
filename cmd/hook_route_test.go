@@ -67,7 +67,12 @@ func TestHookAgentOwnership(t *testing.T) {
 							t.Fatalf("hook handled=%t", handled)
 						}
 					} else {
-						cmd := newHookCmd(store, tmux.NewClient(allPassRunner()))
+						client := tmux.NewClient(allPassRunner())
+						router, err := tmuxroute.NewProduction(store, client)
+						if err != nil {
+							t.Fatal(err)
+						}
+						cmd := newHookCmd(store, client, router)
 						cmd.SetArgs(args)
 						cmd.SetIn(strings.NewReader(hook.payload))
 						cmd.SetErr(&stderr)
@@ -144,7 +149,12 @@ func TestHookStaleOriginMakesNoWrites(t *testing.T) {
 					t.Fatalf("hook handled=%t", handled)
 				}
 			} else {
-				cmd := newHookCmd(store, tmux.NewClient(allPassRunner()))
+				client := tmux.NewClient(allPassRunner())
+				router, err := tmuxroute.NewProduction(store, client)
+				if err != nil {
+					t.Fatal(err)
+				}
+				cmd := newHookCmd(store, client, router)
 				cmd.SetArgs([]string{"--session", "qm-new", "codex", "tool_start"})
 				cmd.SetIn(payload)
 				cmd.SetErr(&stderr)

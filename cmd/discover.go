@@ -33,16 +33,7 @@ func discoverMasterSessionRouted(ctx context.Context, store *state.Store, router
 	return name, nil
 }
 
-// discoverSession resolves the current managed session through recorded routes.
-func discoverSession(ctx context.Context, client *tmux.Client) (string, error) {
-	store := state.OpenStore(state.StateRoot())
-	router, err := tmuxroute.NewProduction(store, client)
-	if err != nil {
-		return "", err
-	}
-	return discoverSessionRouted(ctx, store, router)
-}
-
+// discoverSessionRouted resolves the current managed session through recorded routes.
 func discoverSessionRouted(ctx context.Context, store *state.Store, router *tmuxroute.Router) (string, error) {
 	if name := state.SessionIDFromEnv(); name != "" {
 		if !state.IsValidSessionID(name) {
@@ -82,11 +73,4 @@ func discoverSessionRouted(ctx context.Context, store *state.Store, router *tmux
 		return name, nil
 	}
 	return "", fmt.Errorf("discover session: caller is not in a managed tmux pane")
-}
-
-func commandRouter(store *state.Store, client *tmux.Client, routes []*tmuxroute.Router) (*tmuxroute.Router, error) {
-	if len(routes) > 0 && routes[0] != nil {
-		return routes[0], nil
-	}
-	return tmuxroute.NewProduction(store, client)
 }

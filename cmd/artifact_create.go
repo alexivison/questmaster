@@ -5,18 +5,18 @@ import (
 	"path/filepath"
 
 	"github.com/alexivison/questmaster/internal/state"
-	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/tmuxroute"
 	"github.com/spf13/cobra"
 )
 
-func newArtifactCreateCmd(store *state.Store, client *tmux.Client, sessionFlag *string) *cobra.Command {
+func newArtifactCreateCmd(store *state.Store, router *tmuxroute.Router, sessionFlag *string) *cobra.Command {
 	var label, sourcePath string
 	cmd := &cobra.Command{
 		Use:   "create <name>",
 		Short: "Create and register an artifact for the current session",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			sessionID, err := resolveArtifactSession(cmd.Context(), client, *sessionFlag)
+			sessionID, err := resolveArtifactSession(cmd.Context(), store, router, *sessionFlag)
 			if err != nil {
 				return err
 			}

@@ -3,7 +3,6 @@ package cmd
 import (
 	"github.com/alexivison/questmaster/internal/message"
 	"github.com/alexivison/questmaster/internal/state"
-	"github.com/alexivison/questmaster/internal/tmux"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 	"github.com/spf13/cobra"
 )
@@ -13,7 +12,7 @@ type workersJSONOutput struct {
 	Workers  []message.WorkerInfo `json:"workers"`
 }
 
-func newWorkerLsCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute.Router) *cobra.Command {
+func newWorkerLsCmd(store *state.Store, router *tmuxroute.Router) *cobra.Command {
 	var masterFlag string
 	cmd := &cobra.Command{
 		Use:     "ls",
@@ -25,10 +24,6 @@ func newWorkerLsCmd(store *state.Store, client *tmux.Client, routes ...*tmuxrout
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
-			router, err := commandRouter(store, client, routes)
-			if err != nil {
-				return err
-			}
 			masterID := masterFlag
 			if masterID == "" {
 				id, err := discoverMasterSessionRouted(ctx, store, router)

@@ -10,7 +10,6 @@ import (
 
 	"github.com/alexivison/questmaster/internal/guard"
 	"github.com/alexivison/questmaster/internal/state"
-	"github.com/alexivison/questmaster/internal/tmux"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 	"github.com/spf13/cobra"
 )
@@ -68,7 +67,7 @@ func runGuardCheck(agent, session string, in io.Reader, out, stderr io.Writer) {
 	_, _ = out.Write(guard.Output(agent, decision))
 }
 
-func newGuardCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute.Router) *cobra.Command {
+func newGuardCmd(store *state.Store, router *tmuxroute.Router) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "guard",
 		Short: "The guard blocks risky worker actions until the master approves: list, approve, deny",
@@ -86,7 +85,7 @@ in the same directory, within 10 minutes. Only the worker's master, or you
 outside any Questmaster session, can decide a grant. The guard catches mistakes;
 it is not a security boundary.`,
 	}
-	cmd.AddCommand(newGuardCheckCmd(), newGuardListCmd(store), newGuardDecideCmd(store, client, true, routes), newGuardDecideCmd(store, client, false, routes))
+	cmd.AddCommand(newGuardCheckCmd(), newGuardListCmd(store), newGuardDecideCmd(store, router, true), newGuardDecideCmd(store, router, false))
 	return cmd
 }
 
@@ -181,11 +180,7 @@ func newGuardListCmd(store *state.Store) *cobra.Command {
 // user outside any Questmaster session. A shell the environment ties to a
 // session is that session; one it cannot resolve is refused, not read as the
 // user.
-func guardCaller(ctx context.Context, store *state.Store, client *tmux.Client, routes []*tmuxroute.Router) (string, error) {
-	router, err := commandRouter(store, client, routes)
-	if err != nil {
-		return "", err
-	}
+func guardCaller(ctx context.Context, store *state.Store, router *tmuxroute.Router) (string, error) {
 	caller, err := discoverSessionRouted(ctx, store, router)
 	if err != nil {
 		if os.Getenv(state.SessionEnv) != "" {
@@ -212,7 +207,7 @@ func guardMayDecide(worker state.Manifest, caller string) error {
 	return fmt.Errorf("only %s's master (%s) or the user outside any Questmaster session can decide its guard requests, not %s", worker.SessionID, parent, caller)
 }
 
-func newGuardDecideCmd(store *state.Store, client *tmux.Client, approve bool, routes []*tmuxroute.Router) *cobra.Command {
+func newGuardDecideCmd(store *state.Store, router *tmuxroute.Router, approve bool) *cobra.Command {
 	use, short := "deny <worker-id> <grant-id>", "Drop a worker's guard request"
 	if approve {
 		use, short = "approve <worker-id> <grant-id>", "Let a worker's blocked call run once"
@@ -233,7 +228,7 @@ Tell the worker to retry.`,
 			if err != nil {
 				return err
 			}
-			caller, err := guardCaller(cmd.Context(), store, client, routes)
+			caller, err := guardCaller(cmd.Context(), store, router)
 			if err != nil {
 				return fmt.Errorf("cannot tell which session runs this command: %w", err)
 			}
