@@ -12,17 +12,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alexivison/questmaster/internal/state/statetest"
 	"github.com/coder/websocket"
 )
 
 func runtimeFixture(t *testing.T) string {
 	t.Helper()
 	// Keep Unix paths below macOS's limit even when testing.T's parent is long.
-	dir, err := os.MkdirTemp("/tmp", "qm-codex-test-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	dir := statetest.ShortDir(t, "qm-codex-test-")
 	if err := os.WriteFile(filepath.Join(dir, MarkerName), []byte("1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

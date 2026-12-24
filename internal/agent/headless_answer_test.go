@@ -12,6 +12,7 @@ import (
 
 	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/state"
+	"github.com/alexivison/questmaster/internal/state/statetest"
 )
 
 func TestSenderTagIsStrippedFromAnAnswer(t *testing.T) {
@@ -89,11 +90,7 @@ func TestOnlyARuntimeThatHoldsQuestionsOffersTheMessageToItsLauncher(t *testing.
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			// The runtime directory is named after the session.
-			parent, err := os.MkdirTemp("/tmp", "qm-hq-")
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { os.RemoveAll(parent) })
+			parent := statetest.ShortDir(t, "qm-hq-")
 			dir := filepath.Join(parent, "qm-offer")
 			if err := os.Mkdir(dir, 0o700); err != nil {
 				t.Fatal(err)
@@ -147,11 +144,7 @@ func TestOfferToOpenQuestionGivesTheUsersTextAsTyped(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			parent, err := os.MkdirTemp("/tmp", "qm-ua-")
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { os.RemoveAll(parent) })
+			parent := statetest.ShortDir(t, "qm-ua-")
 			dir := filepath.Join(parent, "qm-offer")
 			if err := os.Mkdir(dir, 0o700); err != nil {
 				t.Fatal(err)
@@ -189,11 +182,7 @@ func TestRuntimeOffersUntaggedTextToAnOpenQuestionOnlyFromTheUser(t *testing.T) 
 	for name, fromUser := range map[string]bool{"from the user": true, "no flag": false} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			parent, err := os.MkdirTemp("/tmp", "qm-hu-")
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { os.RemoveAll(parent) })
+			parent := statetest.ShortDir(t, "qm-hu-")
 			dir := filepath.Join(parent, "qm-offer")
 			if err := os.Mkdir(dir, 0o700); err != nil {
 				t.Fatal(err)

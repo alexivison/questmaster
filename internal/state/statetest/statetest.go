@@ -3,7 +3,8 @@
 // Package statetest fills a state root with synthetic stopped sessions for
 // benchmarks. Manifests go through the real state.Store and each session's
 // state.json through the real hook-state writer, so the files have the shape
-// the daemon reads on every refresh.
+// the daemon reads on every refresh. ShortDir gives other tests a directory
+// short enough for a Unix socket.
 //
 // Production code must not import this package. A test in this package fails
 // if any non-test file does.
@@ -92,11 +93,7 @@ func seedRepos(tb testing.TB) []string {
 	tb.Helper()
 	// A short path, like a real checkout's: a long temporary directory would
 	// inflate every tracker row.
-	dir, err := os.MkdirTemp("/tmp", "qm-bench-")
-	if err != nil {
-		tb.Fatalf("statetest: create repos dir: %v", err)
-	}
-	tb.Cleanup(func() { os.RemoveAll(dir) })
+	dir := ShortDir(tb, "qm-bench-")
 	repos := make([]string, repoCount)
 	for i := range repos {
 		repos[i] = filepath.Join(dir, fmt.Sprintf("example-app-%d", i))

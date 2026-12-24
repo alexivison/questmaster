@@ -20,6 +20,7 @@ import (
 	"github.com/alexivison/questmaster/internal/agent"
 	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/state"
+	"github.com/alexivison/questmaster/internal/state/statetest"
 )
 
 type claudeSessionRecord struct {
@@ -43,19 +44,21 @@ type piMessageRequest struct {
 	Message string `json:"message"`
 }
 
-func TestClaudeNativeWritesFrameWithoutTmux(t *testing.T) {
-	store := setupStore(t)
-	createManifest(t, store, "qm-claude-native", "claude", "worker")
-	configDir, err := os.MkdirTemp("/tmp", "qm-claude-native-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(configDir) })
+// claudeConfigDir points CLAUDE_CONFIG_DIR at a new directory with no session records.
+func claudeConfigDir(t *testing.T) string {
+	t.Helper()
+	configDir := statetest.ShortDir(t, "qm-claude-")
 	t.Setenv("CLAUDE_CONFIG_DIR", configDir)
-	sessionsDir := filepath.Join(configDir, "sessions")
-	if err := os.Mkdir(sessionsDir, 0o700); err != nil {
+	if err := os.Mkdir(filepath.Join(configDir, "sessions"), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	return configDir
+}
+
+// claudeInbox is a claudeConfigDir with a live messaging socket in it.
+func claudeInbox(t *testing.T) (string, net.Listener) {
+	t.Helper()
+	configDir := claudeConfigDir(t)
 	listener, err := net.Listen("unix", filepath.Join(configDir, "inbox.sock"))
 	if err != nil {
 		t.Fatal(err)
@@ -64,21 +67,19 @@ func TestClaudeNativeWritesFrameWithoutTmux(t *testing.T) {
 	if err := os.Chmod(listener.Addr().String(), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	pid := os.Getpid()
-	canonical := "qm-claude-native:@0.%1"
-	record, _ := json.Marshal(claudeSessionRecord{PID: pid, PeerProtocol: 1, Tmux: canonical, MessagingSocketPath: listener.Addr().String()})
-	if err := os.WriteFile(filepath.Join(sessionsDir, strconv.Itoa(pid)+".json"), record, 0o600); err != nil {
+	return configDir, listener
+}
+
+func writeClaudeRecord(t *testing.T, configDir string, record claudeSessionRecord) {
+	t.Helper()
+	data, _ := json.Marshal(record)
+	if err := os.WriteFile(filepath.Join(configDir, "sessions", strconv.Itoa(record.PID)+".json"), data, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	var sent []string
-	base := idleAndSendRunner(&sent)
-	runner := &mockRunner{fn: func(ctx context.Context, args ...string) (string, error) {
-		if len(args) > 0 && args[0] == "display-message" {
-			return strconv.Itoa(pid) + "\t" + canonical, nil
-		}
-		return base.Run(ctx, args...)
-	}}
-	svc := newService(store, runner)
+}
+
+// receiveClaudeFrame gets the frame listener's first connection writes.
+func receiveClaudeFrame(listener net.Listener) chan claudeMessageFrame {
 	received := make(chan claudeMessageFrame, 1)
 	go func() {
 		conn, err := listener.Accept()
@@ -95,6 +96,49 @@ func TestClaudeNativeWritesFrameWithoutTmux(t *testing.T) {
 			received <- frame
 		}
 	}()
+	return received
+}
+
+// piRuntimeDir is a private runtime directory, named as a session, short enough for pi.sock.
+func piRuntimeDir(t *testing.T) string {
+	t.Helper()
+	dir := statetest.ShortDir(t, "qm-native-pi-")
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// listenPiSocket listens on dir's pi.sock.
+func listenPiSocket(t *testing.T, dir string) net.Listener {
+	t.Helper()
+	socket := filepath.Join(dir, "pi.sock")
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	if err := os.Chmod(socket, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return listener
+}
+
+// createPiWorker records a Pi worker whose runtime directory is dir.
+func createPiWorker(t *testing.T, store *state.Store, id, dir string) {
+	t.Helper()
+	createManifest(t, store, id, "pi", "worker")
+	setAgent(t, store, id, "pi")
+	if err := store.Update(id, func(m *state.Manifest) { m.RuntimeDir = dir }); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestClaudeNativeWritesFrameWithoutTmux(t *testing.T) {
+	store := setupStore(t)
+	createManifest(t, store, "qm-claude-native", "claude", "worker")
+	runner, received, sent := claudeSocketFixture(t, store, "qm-claude-native")
+	svc := newService(store, runner)
 	delivery, err := svc.Relay(t.Context(), "qm-claude-native", "hello")
 	if err != nil {
 		t.Fatal(err)
@@ -103,8 +147,8 @@ func TestClaudeNativeWritesFrameWithoutTmux(t *testing.T) {
 		t.Fatalf("Claude native delivery = %q, want %q", delivery, DeliveryAccepted)
 	}
 	frame := <-received
-	if frame.Message.Content != "<cross-session-message from-name=\"Questmaster\">\n[FROM:external] hello\n</cross-session-message>" || len(sent) != 0 {
-		t.Fatalf("frame = %+v, tmux = %v", frame, sent)
+	if frame.Message.Content != "<cross-session-message from-name=\"Questmaster\">\n[FROM:external] hello\n</cross-session-message>" || len(*sent) != 0 {
+		t.Fatalf("frame = %+v, tmux = %v", frame, *sent)
 	}
 }
 
@@ -127,16 +171,7 @@ func TestClaudeParkedSessionDeliversToJob(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			store := setupStore(t)
 			createManifest(t, store, "qm-claude-parked", "claude", "worker")
-			configDir, err := os.MkdirTemp("/tmp", "qm-claude-parked-")
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { os.RemoveAll(configDir) })
-			t.Setenv("CLAUDE_CONFIG_DIR", configDir)
-			sessionsDir := filepath.Join(configDir, "sessions")
-			if err := os.Mkdir(sessionsDir, 0o700); err != nil {
-				t.Fatal(err)
-			}
+			configDir := claudeConfigDir(t)
 			listen := func(name string) *net.UnixListener {
 				t.Helper()
 				listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(configDir, name), Net: "unix"})
@@ -149,20 +184,13 @@ func TestClaudeParkedSessionDeliversToJob(t *testing.T) {
 				}
 				return listener
 			}
-			writeRecord := func(record claudeSessionRecord) {
-				t.Helper()
-				data, _ := json.Marshal(record)
-				if err := os.WriteFile(filepath.Join(sessionsDir, strconv.Itoa(record.PID)+".json"), data, 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
 			parked := listen("parked.sock")
 			job := listen("job.sock")
 			pid := os.Getpid()
 			canonical := "qm-claude-parked:@0.%1"
-			writeRecord(claudeSessionRecord{PID: pid, PeerProtocol: 1, Tmux: canonical, MessagingSocketPath: parked.Addr().String(), Kind: "interactive", ParkedJobID: "job1"})
+			writeClaudeRecord(t, configDir, claudeSessionRecord{PID: pid, PeerProtocol: 1, Tmux: canonical, MessagingSocketPath: parked.Addr().String(), Kind: "interactive", ParkedJobID: "job1"})
 			if tc.writeJob {
-				writeRecord(claudeSessionRecord{PID: tc.jobPID, PeerProtocol: 1, MessagingSocketPath: job.Addr().String(), Kind: "bg", JobID: "job1"})
+				writeClaudeRecord(t, configDir, claudeSessionRecord{PID: tc.jobPID, PeerProtocol: 1, MessagingSocketPath: job.Addr().String(), Kind: "bg", JobID: "job1"})
 			}
 			var sent []string
 			base := idleAndSendRunner(&sent)
@@ -279,30 +307,11 @@ func TestClaudeUndecidableSettingsUseTmux(t *testing.T) {
 }
 
 func TestPiReceiptIsUnconfirmedAndNeverRetried(t *testing.T) {
-	runtime, err := os.MkdirTemp("/tmp", "qm-native-pi-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(runtime) })
-	if err := os.Chmod(runtime, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	socket := filepath.Join(runtime, "pi.sock")
-	listener, err := net.Listen("unix", socket)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { listener.Close() })
-	if err := os.Chmod(socket, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	runtime := piRuntimeDir(t)
+	listener := listenPiSocket(t, runtime)
 	store := setupStore(t)
 	id := filepath.Base(runtime)
-	createManifest(t, store, id, "pi", "worker")
-	setAgent(t, store, id, "pi")
-	if err := store.Update(id, func(m *state.Manifest) { m.RuntimeDir = runtime }); err != nil {
-		t.Fatal(err)
-	}
+	createPiWorker(t, store, id, runtime)
 	var sent []string
 	svc := newService(store, idleAndSendRunner(&sent))
 	got := make(chan string, 1)
@@ -381,23 +390,8 @@ func TestPiAcknowledgmentDecidesDelivery(t *testing.T) {
 // piAckService is a worker whose Pi socket answers every frame with reply.
 func piAckService(t *testing.T, reply func(id string) string) (*Service, *[]string, string) {
 	t.Helper()
-	runtime, err := os.MkdirTemp("/tmp", "qm-native-pi-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(runtime) })
-	if err := os.Chmod(runtime, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	socket := filepath.Join(runtime, "pi.sock")
-	listener, err := net.Listen("unix", socket)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { listener.Close() })
-	if err := os.Chmod(socket, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	runtime := piRuntimeDir(t)
+	listener := listenPiSocket(t, runtime)
 	go func() {
 		for {
 			conn, err := listener.Accept()
@@ -414,11 +408,7 @@ func piAckService(t *testing.T, reply func(id string) string) (*Service, *[]stri
 	}()
 	store := setupStore(t)
 	id := filepath.Base(runtime)
-	createManifest(t, store, id, "pi", "worker")
-	setAgent(t, store, id, "pi")
-	if err := store.Update(id, func(m *state.Manifest) { m.RuntimeDir = runtime }); err != nil {
-		t.Fatal(err)
-	}
+	createPiWorker(t, store, id, runtime)
 	var typed []string
 	return newService(store, idleAndSendRunner(&typed)), &typed, id
 }
@@ -447,19 +437,8 @@ func TestPiDeliveryUsesTheRecordedRuntimeDir(t *testing.T) {
 	if err := state.EnsureRuntimeDir(dir); err != nil {
 		t.Fatal(err)
 	}
-	listener, err := net.Listen("unix", filepath.Join(dir, "pi.sock"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { listener.Close() })
-	if err := os.Chmod(filepath.Join(dir, "pi.sock"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	createManifest(t, store, id, "pi", "worker")
-	setAgent(t, store, id, "pi")
-	if err := store.Update(id, func(m *state.Manifest) { m.RuntimeDir = dir }); err != nil {
-		t.Fatal(err)
-	}
+	listener := listenPiSocket(t, dir)
+	createPiWorker(t, store, id, dir)
 	go func() {
 		conn, err := listener.Accept()
 		if err != nil {
@@ -487,15 +466,14 @@ func TestPiDeliveryUsesTheRecordedRuntimeDir(t *testing.T) {
 // launcher (the pane pid) and whose Claude is a separate child process (the
 // launcher's recorded child pid).
 type headlessClaudeFixture struct {
-	svc         *Service
-	sent        *[]string
-	sessionsDir string
-	configDir   string
-	runtimeDir  string
-	panePID     int // 0 reports a pane with no process, as tmux does once it has exited
-	childPID    int
-	canonical   string
-	listener    net.Listener
+	svc        *Service
+	sent       *[]string
+	configDir  string
+	runtimeDir string
+	panePID    int // 0 reports a pane with no process, as tmux does once it has exited
+	childPID   int
+	canonical  string
+	listener   net.Listener
 	// identityQueries counts the pane identity queries tmux was asked.
 	identityQueries int
 }
@@ -503,16 +481,7 @@ type headlessClaudeFixture struct {
 func newHeadlessClaudeFixture(t *testing.T, id string) *headlessClaudeFixture {
 	t.Helper()
 	store := setupStore(t)
-	configDir, err := os.MkdirTemp("/tmp", "qm-claude-headless-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(configDir) })
-	t.Setenv("CLAUDE_CONFIG_DIR", configDir)
-	sessionsDir := filepath.Join(configDir, "sessions")
-	if err := os.Mkdir(sessionsDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	configDir, listener := claudeInbox(t)
 	runtimeDir := filepath.Join(configDir, id)
 	if err := os.Mkdir(runtimeDir, 0o700); err != nil {
 		t.Fatal(err)
@@ -526,16 +495,8 @@ func newHeadlessClaudeFixture(t *testing.T, id string) *headlessClaudeFixture {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	listener, err := net.Listen("unix", filepath.Join(configDir, "inbox.sock"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { listener.Close() })
-	if err := os.Chmod(listener.Addr().String(), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	f := &headlessClaudeFixture{
-		sessionsDir: sessionsDir, configDir: configDir, runtimeDir: runtimeDir,
+		configDir: configDir, runtimeDir: runtimeDir,
 		panePID: os.Getppid(), childPID: os.Getpid(),
 		canonical: id + ":@0.%1", listener: listener, sent: new([]string),
 	}
@@ -555,10 +516,7 @@ func newHeadlessClaudeFixture(t *testing.T, id string) *headlessClaudeFixture {
 
 func (f *headlessClaudeFixture) writeRecord(t *testing.T, pid int, canonical string) {
 	t.Helper()
-	data, _ := json.Marshal(claudeSessionRecord{PID: pid, PeerProtocol: 1, Tmux: canonical, MessagingSocketPath: f.listener.Addr().String()})
-	if err := os.WriteFile(filepath.Join(f.sessionsDir, strconv.Itoa(pid)+".json"), data, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	writeClaudeRecord(t, f.configDir, claudeSessionRecord{PID: pid, PeerProtocol: 1, Tmux: canonical, MessagingSocketPath: f.listener.Addr().String()})
 }
 
 func TestClaudeHeadlessDeliversToLauncherChild(t *testing.T) {
@@ -568,22 +526,7 @@ func TestClaudeHeadlessDeliversToLauncherChild(t *testing.T) {
 	if err := launcher.WriteChildPID(f.runtimeDir, f.childPID); err != nil {
 		t.Fatal(err)
 	}
-	received := make(chan claudeMessageFrame, 1)
-	go func() {
-		conn, err := f.listener.Accept()
-		if err != nil {
-			return
-		}
-		defer conn.Close()
-		line, err := bufio.NewReader(conn).ReadBytes('\n')
-		if err != nil {
-			return
-		}
-		var frame claudeMessageFrame
-		if json.Unmarshal(line, &frame) == nil {
-			received <- frame
-		}
-	}()
+	received := receiveClaudeFrame(f.listener)
 	delivery, err := f.svc.Relay(t.Context(), "qm-claude-headless", "hello")
 	if err != nil {
 		t.Fatal(err)
@@ -640,22 +583,7 @@ func TestClaudeHeadlessNeverFallsBackToTmux(t *testing.T) {
 func TestClaudeHeadlessSendWaitsForAClaudeThatIsStillStarting(t *testing.T) {
 	f := newHeadlessClaudeFixture(t, "qm-claude-starting")
 	f.svc.inboxWait = 5 * time.Second
-	received := make(chan claudeMessageFrame, 1)
-	go func() {
-		conn, err := f.listener.Accept()
-		if err != nil {
-			return
-		}
-		defer conn.Close()
-		line, err := bufio.NewReader(conn).ReadBytes('\n')
-		if err != nil {
-			return
-		}
-		var frame claudeMessageFrame
-		if json.Unmarshal(line, &frame) == nil {
-			received <- frame
-		}
-	}()
+	received := receiveClaudeFrame(f.listener)
 	go func() {
 		time.Sleep(300 * time.Millisecond)
 		f.writeRecord(t, f.childPID, f.canonical)
@@ -796,22 +724,7 @@ func TestClaudeHeadlessMessageIsNeverOfferedToItsLauncher(t *testing.T) {
 	texts := serveLauncher(t, f.runtimeDir, func(string) (launcher.Response, error) {
 		return launcher.Response{OK: true, Answered: true}, nil
 	})
-	received := make(chan claudeMessageFrame, 1)
-	go func() {
-		conn, err := f.listener.Accept()
-		if err != nil {
-			return
-		}
-		defer conn.Close()
-		line, err := bufio.NewReader(conn).ReadBytes('\n')
-		if err != nil {
-			return
-		}
-		var frame claudeMessageFrame
-		if json.Unmarshal(line, &frame) == nil {
-			received <- frame
-		}
-	}()
+	received := receiveClaudeFrame(f.listener)
 	delivery, err := f.svc.Relay(t.Context(), "qm-claude-noquestion", "Blue")
 	if err != nil || delivery.Delivery != DeliveryAccepted {
 		t.Fatalf("delivery = %q, %v", delivery, err)
@@ -865,14 +778,7 @@ type headlessPiFixture struct {
 
 func newHeadlessPiFixture(t *testing.T, listen bool) *headlessPiFixture {
 	t.Helper()
-	runtime, err := os.MkdirTemp("/tmp", "qm-pi-headless-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(runtime) })
-	if err := os.Chmod(runtime, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	runtime := piRuntimeDir(t)
 	id := filepath.Base(runtime)
 	store := setupStore(t)
 	if err := store.Create(state.Manifest{
@@ -885,14 +791,7 @@ func newHeadlessPiFixture(t *testing.T, listen bool) *headlessPiFixture {
 	f := &headlessPiFixture{id: id, runtime: runtime, sent: new([]string)}
 	f.svc = newService(store, idleAndSendRunner(f.sent))
 	if listen {
-		socket := filepath.Join(runtime, "pi.sock")
-		if f.listener, err = net.Listen("unix", socket); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { f.listener.Close() })
-		if err := os.Chmod(socket, 0o600); err != nil {
-			t.Fatal(err)
-		}
+		f.listener = listenPiSocket(t, runtime)
 	}
 	return f
 }

@@ -21,6 +21,7 @@ import (
 
 	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/state"
+	"github.com/alexivison/questmaster/internal/state/statetest"
 )
 
 // The fake Claude is this test binary re-run with fakeEnv set. It speaks enough
@@ -309,11 +310,7 @@ func newHarness(t *testing.T, mode string) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir, err := os.MkdirTemp("/tmp", "qm-hl-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	dir := statetest.ShortDir(t, "qm-hl-")
 	if err := store.Create(state.Manifest{
 		SessionID: testSession,
 		Agents: []state.AgentManifest{{

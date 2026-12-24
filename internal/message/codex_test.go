@@ -1,23 +1,19 @@
 package message
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/alexivison/questmaster/internal/codexnative"
 	"github.com/alexivison/questmaster/internal/state"
+	"github.com/alexivison/questmaster/internal/state/statetest"
 )
 
 func TestManagedCodexNeverFallsBackToTmuxWhenOwnerUnavailable(t *testing.T) {
 	store, svc, legacy, named := routeFixture(t)
 	const id = "qm-native-worker"
 	routeManifest(t, store, id, "worker", "questmaster", "")
-	root, err := os.MkdirTemp("/tmp", "qm-native-test-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(root) })
+	root := statetest.ShortDir(t, "qm-native-test-")
 	dir := filepath.Join(root, id)
 	if err := state.EnsureRuntimeDir(dir); err != nil {
 		t.Fatal(err)
