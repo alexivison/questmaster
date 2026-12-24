@@ -180,7 +180,7 @@ public final class DashboardNavigator {
         }
     }
     /// The row whose session the pane shows (its plate, Log, pull requests, Artifacts and message field), nil on a page with no rows. The keys move
-    /// the cursor alone; this follows it only on a deliberate pick: a click, Space, the page opening, an Attention row, a new session. A row that
+    /// the cursor alone; this follows it only on a deliberate pick: a click, Space, `i`, `a` or `p` on the list, the page opening, an Attention row, a new session. A row that
     /// leaves the list hands it to the cursor's row.
     public private(set) var shownID: String? {
         didSet {
@@ -464,6 +464,14 @@ public final class DashboardNavigator {
         shownID = cursorID
     }
 
+    /// `i`, `a` and `p` on the list act on the cursor's session, so the detail pane shows it first. Without the pane on screen they do nothing,
+    /// and the shown session stays.
+    private func showCursorInDetail() {
+        if column.showsDetail {
+            showCursor()
+        }
+    }
+
     /// A click on a session's row. The first click selects at once (the cursor and the pane move there together) and the sessions list
     /// takes the keys if it had not; a second click of a double click jumps. A click on a row the page does not list does nothing.
     public func click(_ id: String, count: Int) -> DashboardKeyAction {
@@ -638,13 +646,16 @@ public final class DashboardNavigator {
 
     private func handleRows(_ press: Keymap.KeyPress) -> DashboardKeyAction {
         if Keymap.matches(press, .composeMessage) {
+            showCursorInDetail()
             return composeAction()
         }
         if Keymap.matches(press, .focusArtifacts) {
+            showCursorInDetail()
             focusPaneSection(artifacts: true)
             return .none
         }
         if Keymap.matches(press, .focusPullRequests) {
+            showCursorInDetail()
             focusPaneSection(artifacts: false)
             return .none
         }
@@ -851,7 +862,7 @@ public final class DashboardNavigator {
         }
     }
 
-    /// `a` and `p`, from the list or the pane: the keys go to the detail pane of the *shown* session (as `i` acts on it), with its cursor on the first stop of
+    /// `a` and `p`, from the list (which shows the cursor's session first) or the pane: the keys go to the detail pane, with its cursor on the first stop of
     /// the Artifacts section (its `+N` when it has one, else its first row) or of the Pull Requests section. Nothing happens when the section has no
     /// stops, when the column does not show the pane, or when the pane is not yet built for the shown session.
     private func focusPaneSection(artifacts: Bool) {
