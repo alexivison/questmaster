@@ -9,6 +9,7 @@ import (
 	"github.com/alexivison/questmaster/internal/session"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/tmux/tmuxtest"
 	"github.com/alexivison/questmaster/internal/tmuxconfig"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 	"github.com/alexivison/questmaster/internal/tracker"
@@ -26,7 +27,7 @@ func TestUnlabelledManifestDoesNotBreakAggregates(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			client := tmux.NewClient(auditRunner(func(_ context.Context, args ...string) (string, error) {
+			client := tmux.NewClient(tmuxtest.RunnerFunc(func(_ context.Context, args ...string) (string, error) {
 				switch args[0] {
 				case "list-sessions":
 					return "qm-labelled", nil
@@ -111,7 +112,7 @@ func TestUnlabelledActionsAreRefused(t *testing.T) {
 				if err := store.Create(state.Manifest{SessionID: "qm-labelled", TmuxServer: "questmaster"}); err != nil {
 					t.Fatal(err)
 				}
-				client := tmux.NewClient(auditRunner(func(context.Context, ...string) (string, error) { return "", nil }))
+				client := tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return "", nil }))
 				router := tmuxroute.New(store, map[string]*tmux.Client{"questmaster": client}, func() string { return "questmaster" }, nil)
 				cmd := NewRootCmd(WithDeps(store, client), WithTmuxRouter(router))
 				cmd.SetArgs([]string{"session", action, "qm-old"})

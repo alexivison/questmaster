@@ -8,6 +8,7 @@ import (
 	"github.com/alexivison/questmaster/internal/message"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/tmux/tmuxtest"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 )
 
@@ -29,10 +30,10 @@ func TestPRJobDeliversToEitherServer(t *testing.T) {
 	if err := state.SavePullRequestStatuses(store.Root(), map[string]state.PullRequestStatus{pr.Key: {State: "merged"}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	legacy := tmux.NewClient(jobTmux(func(context.Context, ...string) (string, error) {
+	legacy := tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) {
 		return "", &tmux.ExitError{Code: 1, Stderr: "no server running"}
 	}))
-	named := tmux.NewClient(jobTmux(func(context.Context, ...string) (string, error) { return "qm-named", nil }))
+	named := tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return "qm-named", nil }))
 	router := tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": legacy, "questmaster": named}, func() string { return "dev_previous" }, nil)
 	job := NewJob(store.Root(), nil, router)
 	called := 0
@@ -66,10 +67,10 @@ func TestPRJobRequiresWatcherOnRecordedServer(t *testing.T) {
 	if err := state.SavePullRequestStatuses(store.Root(), map[string]state.PullRequestStatus{pr.Key: {State: "merged"}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	legacy := tmux.NewClient(jobTmux(func(context.Context, ...string) (string, error) {
+	legacy := tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) {
 		return "", &tmux.ExitError{Code: 1, Stderr: "no server running"}
 	}))
-	named := tmux.NewClient(jobTmux(func(context.Context, ...string) (string, error) { return "qm-old", nil }))
+	named := tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return "qm-old", nil }))
 	router := tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": legacy, "questmaster": named}, func() string { return "dev_previous" }, nil)
 	job := NewJob(store.Root(), nil, router)
 	if job.HasWork() {

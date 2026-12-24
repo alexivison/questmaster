@@ -24,7 +24,7 @@ func TestServeTmuxConfigGoldens(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := state.OpenStore(root)
-	runner := routeRunner(func(_ context.Context, args ...string) (string, error) {
+	runner := tmuxtest.RunnerFunc(func(_ context.Context, args ...string) (string, error) {
 		switch args[0] {
 		case "display-message":
 			return "100|1", nil

@@ -8,20 +8,15 @@ import (
 	"time"
 
 	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/tmux/tmuxtest"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 )
-
-type snapshotRunner func(context.Context, ...string) (string, error)
-
-func (f snapshotRunner) Run(ctx context.Context, args ...string) (string, error) {
-	return f(ctx, args...)
-}
 
 func TestSnapshotListsEachServerOncePerRefresh(t *testing.T) {
 	env := seedServeFixture(t)
 	defaultCalls, namedCalls := 0, 0
-	legacy := tmux.NewClient(snapshotRunner(func(context.Context, ...string) (string, error) { defaultCalls++; return "qm-demo", nil }))
-	named := tmux.NewClient(snapshotRunner(func(context.Context, ...string) (string, error) {
+	legacy := tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { defaultCalls++; return "qm-demo", nil }))
+	named := tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) {
 		namedCalls++
 		return "", &tmux.ExitError{Code: 1, Stderr: "no server running"}
 	}))

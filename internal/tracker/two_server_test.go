@@ -6,22 +6,17 @@ import (
 
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/tmux/tmuxtest"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 )
-
-type inventoryRunner func(context.Context, ...string) (string, error)
-
-func (f inventoryRunner) Run(ctx context.Context, args ...string) (string, error) {
-	return f(ctx, args...)
-}
 
 func TestTrackerJoinsByServerAndID(t *testing.T) {
 	store := state.OpenStore(t.TempDir())
 	if err := store.Create(state.Manifest{SessionID: "qm-one", TmuxServer: "questmaster"}); err != nil {
 		t.Fatal(err)
 	}
-	legacy := tmux.NewClient(inventoryRunner(func(context.Context, ...string) (string, error) { return "qm-one", nil }))
-	named := tmux.NewClient(inventoryRunner(func(context.Context, ...string) (string, error) {
+	legacy := tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return "qm-one", nil }))
+	named := tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) {
 		return "", &tmux.ExitError{Code: 1, Stderr: "no server running"}
 	}))
 	router := tmuxroute.New(store, map[string]*tmux.Client{"default": legacy, "questmaster": named}, func() string { return "default" }, nil)
@@ -40,13 +35,13 @@ func TestTrackerUnavailableServerKeepsRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	broken := false
-	named := tmux.NewClient(inventoryRunner(func(context.Context, ...string) (string, error) {
+	named := tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) {
 		if broken {
 			return "", context.DeadlineExceeded
 		}
 		return "qm-one", nil
 	}))
-	router := tmuxroute.New(store, map[string]*tmux.Client{"default": tmux.NewClient(inventoryRunner(func(context.Context, ...string) (string, error) {
+	router := tmuxroute.New(store, map[string]*tmux.Client{"default": tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) {
 		return "", &tmux.ExitError{Code: 1, Stderr: "no server running"}
 	})), "questmaster": named}, func() string { return "default" }, nil)
 	fetch := NewLiveSessionFetcher(store, state.NewProjectResolver(), router)

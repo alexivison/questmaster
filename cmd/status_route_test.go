@@ -9,6 +9,7 @@ import (
 
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/tmux/tmuxtest"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 )
 
@@ -38,7 +39,7 @@ func TestStatusWithoutReadableManifestUsesCompleteInventory(t *testing.T) {
 			}
 			hasCalls := map[string]int{}
 			client := func(label string) *tmux.Client {
-				return tmux.NewClient(auditRunner(func(_ context.Context, args ...string) (string, error) {
+				return tmux.NewClient(tmuxtest.RunnerFunc(func(_ context.Context, args ...string) (string, error) {
 					live := tc.liveServer == label || tc.duplicate
 					switch args[0] {
 					case "list-sessions":

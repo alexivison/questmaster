@@ -7,12 +7,9 @@ import (
 
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/tmux/tmuxtest"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 )
-
-type routeRunner func(context.Context, ...string) (string, error)
-
-func (f routeRunner) Run(ctx context.Context, args ...string) (string, error) { return f(ctx, args...) }
 
 func TestServeTmuxRoutesDedicatedOwnership(t *testing.T) {
 	store, err := state.NewStore(t.TempDir())
@@ -23,8 +20,8 @@ func TestServeTmuxRoutesDedicatedOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 	router := tmuxroute.New(store, map[string]*tmux.Client{
-		"dev_previous": tmux.NewClient(routeRunner(func(context.Context, ...string) (string, error) { return "qm-example", nil })),
-		"questmaster": tmux.NewClient(routeRunner(func(context.Context, ...string) (string, error) {
+		"dev_previous": tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return "qm-example", nil })),
+		"questmaster": tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) {
 			return "", &tmux.ExitError{Code: 1, Stderr: "no server running"}
 		})),
 	}, func() string { return "dev_previous" }, []string{"/tmp/example/user.conf", "/tmp/example/enforced.conf"})

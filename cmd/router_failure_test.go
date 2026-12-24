@@ -12,6 +12,7 @@ import (
 
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/tmux/tmuxtest"
 )
 
 func TestPruneRejectsRouterConstructionErrorWithoutChanges(t *testing.T) {
@@ -59,7 +60,7 @@ func TestSessionLsRejectsRouterConstructionError(t *testing.T) {
 func TestRootReadersRejectInvalidNamedLabel(t *testing.T) {
 	t.Setenv("QUESTMASTER_TMUX_LABEL", "bad label")
 	store := state.OpenStore(t.TempDir())
-	client := tmux.NewClient(viewRunner(func(context.Context, ...string) (string, error) { t.Fatal("tmux was called"); return "", nil }))
+	client := tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { t.Fatal("tmux was called"); return "", nil }))
 	for _, args := range [][]string{{"session", "prune", "--days", "7"}, {"session", "ls"}, {"session", "status", "qm-named"}} {
 		cmd := NewRootCmd(WithDeps(store, client))
 		cmd.SetOut(&bytes.Buffer{})

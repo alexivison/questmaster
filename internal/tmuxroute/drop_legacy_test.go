@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/tmux/tmuxtest"
 
 	"github.com/alexivison/questmaster/internal/state"
 )
@@ -32,7 +33,7 @@ func TestAuditGateRejects(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			r := New(state.OpenStore(t.TempDir()), map[string]*tmux.Client{"default": tmux.NewClient(runnerFunc(func(context.Context, ...string) (string, error) { return tc.ids, nil })), "questmaster": tmux.NewClient(runnerFunc(func(context.Context, ...string) (string, error) {
+			r := New(state.OpenStore(t.TempDir()), map[string]*tmux.Client{"default": tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return tc.ids, nil })), "questmaster": tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) {
 				if tc.unavailable {
 					return "", context.DeadlineExceeded
 				}
@@ -74,8 +75,8 @@ func TestDefaultProbeExcludedFromInventoryAndHandles(t *testing.T) {
 	t.Parallel()
 	calls := 0
 	r := New(state.OpenStore(t.TempDir()), map[string]*tmux.Client{
-		"default":     tmux.NewClient(runnerFunc(func(context.Context, ...string) (string, error) { calls++; return "qm-sentinel", nil })),
-		"questmaster": tmux.NewClient(runnerFunc(func(context.Context, ...string) (string, error) { return "", nil })),
+		"default":     tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { calls++; return "qm-sentinel", nil })),
+		"questmaster": tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return "", nil })),
 	}, func() string { return "questmaster" }, nil)
 	handles, err := r.KnownHandles()
 	if err != nil {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/tmux/tmuxtest"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 )
 
@@ -42,7 +43,7 @@ func TestAlertTypedButNotSentIsNotTypedAgain(t *testing.T) {
 			}
 			var typed []string
 			enters := 0
-			client := tmux.NewClient(jobTmux(func(_ context.Context, args ...string) (string, error) {
+			client := tmux.NewClient(tmuxtest.RunnerFunc(func(_ context.Context, args ...string) (string, error) {
 				last := args[len(args)-1]
 				switch args[0] {
 				case "list-sessions":

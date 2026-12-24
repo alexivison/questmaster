@@ -58,7 +58,7 @@ func routedService(t *testing.T) (*Service, *mockRunner, *mockRunner) {
 	named := newMockRunner()
 	named.ownerMarker = tmuxconfig.RootMarker(svc.Store.Root(), "test_named")
 	svc.Router = tmuxroute.New(svc.Store, map[string]*tmux.Client{
-		"default": tmux.NewClient(runnerFuncForDefault(func(context.Context, ...string) (string, error) { return "", nil })), "questmaster": svc.Client, "test_named": tmux.NewClient(named),
+		"default": tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return "", nil })), "questmaster": svc.Client, "test_named": tmux.NewClient(named),
 	}, func() string { return "test_named" }, nil)
 	return svc, legacy, named
 }
@@ -460,7 +460,7 @@ func TestManifestlessDeleteProtectsDefaultOnlySession(t *testing.T) {
 	id := "qm-default-orphan"
 	readonlyCalls := 0
 	svc.Router = tmuxroute.New(svc.Store, map[string]*tmux.Client{
-		"default": tmux.NewClient(runnerFuncForDefault(func(_ context.Context, args ...string) (string, error) {
+		"default": tmux.NewClient(tmuxtest.RunnerFunc(func(_ context.Context, args ...string) (string, error) {
 			readonlyCalls++
 			if args[0] != "list-sessions" {
 				t.Fatalf("mutating default probe: %v", args)
@@ -484,10 +484,4 @@ func TestManifestlessDeleteProtectsDefaultOnlySession(t *testing.T) {
 	if _, err := os.Stat(path); err != nil {
 		t.Fatal("orphan state removed", err)
 	}
-}
-
-type runnerFuncForDefault func(context.Context, ...string) (string, error)
-
-func (f runnerFuncForDefault) Run(ctx context.Context, args ...string) (string, error) {
-	return f(ctx, args...)
 }
