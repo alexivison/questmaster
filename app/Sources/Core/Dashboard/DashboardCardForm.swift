@@ -130,7 +130,7 @@ public enum DashboardCollapsedItems {
 }
 
 /// An expanded card's workers' rows: side by side in as many columns as fit a row of `minRowWidth`, `gap` apart, filled row by row like the collapsed items
-/// (decided 2026-12-23, the user: "two workers next to each other with the same principle"). Their room is the card's less `DashboardPageGeometry.workerInset`
+/// (decided 2026-12-23, the user: "two workers next to each other with the same principle"), and in no more columns than the card has workers. Their room is the card's less `DashboardPageGeometry.workerInset`
 /// at the left and, beside the right column, the gap before it; with none, the inset at the right.
 public enum DashboardExpandedWorkers {
     /// The narrowest a row gets before the rows drop a column.
@@ -147,16 +147,17 @@ public enum DashboardExpandedWorkers {
             : listWidth - 2 * DashboardPageGeometry.workerInset
     }
 
-    /// How many rows stand side by side: as many as fit, at least one, up to the most for the card.
-    public static func columns(listWidth: Double, besideColumn: Bool) -> Int {
+    /// How many rows stand side by side: as many as fit, at least one, up to the most for the card, and never more than the card's
+    /// `count` workers, so a lone worker takes the whole room and two share it.
+    public static func columns(listWidth: Double, besideColumn: Bool, count: Int) -> Int {
         let fitting = Int(((room(listWidth: listWidth, besideColumn: besideColumn) + gap) / (minRowWidth + gap)).rounded(.down))
-        return min(besideColumn ? maxColumnsBesideColumn : maxColumnsAlone, max(1, fitting))
+        return min(besideColumn ? maxColumnsBesideColumn : maxColumnsAlone, max(1, fitting), max(1, count))
     }
 
     /// Each row's width, whole points, the columns sharing the room.
-    public static func rowWidth(listWidth: Double, besideColumn: Bool) -> Double {
-        let count = Double(columns(listWidth: listWidth, besideColumn: besideColumn))
-        return ((room(listWidth: listWidth, besideColumn: besideColumn) - gap * (count - 1)) / count).rounded(.down)
+    public static func rowWidth(listWidth: Double, besideColumn: Bool, count: Int) -> Double {
+        let columns = Double(columns(listWidth: listWidth, besideColumn: besideColumn, count: count))
+        return ((room(listWidth: listWidth, besideColumn: besideColumn) - gap * (columns - 1)) / columns).rounded(.down)
     }
 }
 
