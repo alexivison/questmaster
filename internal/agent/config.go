@@ -31,12 +31,8 @@ type ConfigOverrides struct {
 // derived from providerDefs so a new built-in harness is picked up here
 // automatically.
 func DefaultConfig() *Config {
-	agents := make(map[string]AgentConfig, len(providerDefs))
-	for _, d := range providerDefs {
-		agents[d.spec.Name] = d.defaultConfig()
-	}
 	return &Config{
-		Agents: agents,
+		Agents: buildDefaultConfigAgents(),
 		Roles: RolesConfig{
 			Agent: &RoleConfig{Agent: "claude", Window: -1},
 		},
@@ -58,21 +54,10 @@ func buildDefaultConfigAgents() map[string]AgentConfig {
 
 // LoadConfig returns the built-in config with optional per-session role
 // overrides applied.
-func LoadConfig(overrides *ConfigOverrides) (*Config, error) {
+func LoadConfig(overrides *ConfigOverrides) *Config {
 	cfg := DefaultConfig()
-	applyOverrides(cfg, overrides)
-	return cfg, nil
-}
-
-func applyOverrides(cfg *Config, overrides *ConfigOverrides) {
-	if cfg == nil || overrides == nil {
-		return
-	}
-	if cfg.Roles.Agent == nil {
-		agent := *DefaultConfig().Roles.Agent
-		cfg.Roles.Agent = &agent
-	}
-	if overrides.Agent != "" {
+	if overrides != nil && overrides.Agent != "" {
 		cfg.Roles.Agent.Agent = overrides.Agent
 	}
+	return cfg
 }

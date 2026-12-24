@@ -201,9 +201,5 @@ func validateStartCwd(cwd string) error {
 }
 
 func loadSessionRegistryWithOverrides(overrides *agent.ConfigOverrides) (*agent.Registry, error) {
-	cfg, err := agent.LoadConfig(overrides)
-	if err != nil {
-		return nil, err
-	}
-	return agent.NewRegistry(cfg)
+	return agent.NewRegistry(agent.LoadConfig(overrides))
 }
