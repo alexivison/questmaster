@@ -16,12 +16,13 @@ header's selection pill.
 - **Still animated although the user can cause it:** the Battle Report list's height motion (a card's collapse, the
   View menu ticks and the filters, as well as news; the user likes that it makes the height change look intentional),
   the Quest Log's unroll, ink, page swap and overflow cue, the artifact rows' select-mode toggle, the Return To Master
-  button, the selected-session panel's icon fade and the Worker Log familiar's slide to its tag.
+  button, the selected-session panel's icon fade, the Worker Log familiar's slide to its tag and the toast (a copy
+  or a delete raises it; asked for by the user, 2026-12-24).
 
 | Step | Seconds | Role |
 |---|---|---|
-| `MotionStep.fast` | 0.1 | a small change: the toast showing, a page swap or overflow cue in the Quest Log, the artifact rows' select-mode toggle, the cast bar's fade, the page switch's page and pane fades |
-| `MotionStep.standard` | 0.15 | a layout move: the page switch, the toast hiding, cast-row open/close and PR chips coming and going, the Quest Log's unroll, the worker chat's glide and arrival fade, the attach veil, the selected-session panel's icon fade, the status ring's crossfade, exit sweep, flash and exit fade, the cast bar's finish flash |
+| `MotionStep.fast` | 0.1 | a small change: a page swap or overflow cue in the Quest Log, the artifact rows' select-mode toggle, the cast bar's fade, the page switch's page and pane fades |
+| `MotionStep.standard` | 0.15 | a layout move: the page switch, the toast rising from the window's bottom edge as it fades in and fading out in place, cast-row open/close and PR chips coming and going, the Quest Log's unroll, the worker chat's glide and arrival fade, the attach veil, the selected-session panel's icon fade, the status ring's crossfade, exit sweep, flash and exit fade, the cast bar's finish flash |
 
 - **Pace** (decided 2026-12-24, the user: "a tad bit faster"): both steps were a fifth longer before, 0.12 and 0.18.
 - **One easing:** ease out, quick at first and settling, as the cubic Bézier (0, 0, 0.58, 1), the system's own `.easeOut`.
