@@ -19,12 +19,8 @@ type SpawnOpts struct {
 	// ResumeIDs maps agent name → resume ID.
 	ResumeIDs map[string]string
 	// Prompt is the worker's first user turn.
-	Prompt string
-	// SystemBrief is a rare worker-only system override appended after
-	// the built-in worker system prompt.
-	SystemBrief string
-	Detached    bool
-	Registry    *agent.Registry
+	Prompt   string
+	Registry *agent.Registry
 	// Model overrides the worker agent's model.
 	Model string
 	// ReasoningEffort overrides the worker agent's reasoning effort.
@@ -77,8 +73,6 @@ func (s *Service) Spawn(ctx context.Context, masterID string, opts SpawnOpts) (S
 		DisplayColor:    opts.DisplayColor,
 		ResumeIDs:       opts.ResumeIDs,
 		Prompt:          opts.Prompt,
-		SystemBrief:     opts.SystemBrief,
-		Detached:        opts.Detached,
 		Model:           opts.Model,
 		ReasoningEffort: opts.ReasoningEffort,
 		Chrome:          opts.Chrome,

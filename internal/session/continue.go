@@ -548,7 +548,7 @@ func (s *Service) buildSavedLaunch(m state.Manifest, note string) (continueLaunc
 		l.agents[role] = provider
 		brief := ""
 		if role == agent.RoleAgent && agentRole == agent.RoleWorker {
-			brief = workerParentBrief(m.ExtraString("parent_session"), "")
+			brief = workerParentBrief(m.ExtraString("parent_session"))
 		}
 		prompt := note
 		if prompt != "" {

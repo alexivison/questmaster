@@ -75,7 +75,6 @@ func TestStartShellSessionRejectsAgentOnlyOptions(t *testing.T) {
 	tests := map[string]StartOpts{
 		"worker": {Shell: true, MasterID: "qm-master"},
 		"prompt": {Shell: true, Prompt: "do work"},
-		"system": {Shell: true, SystemBrief: "brief"},
 	}
 	for name, opts := range tests {
 		t.Run(name, func(t *testing.T) {

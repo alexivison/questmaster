@@ -140,7 +140,6 @@ Example:
 				Cwd:             opts.cwd,
 				ResumeIDs:       resumeIDs,
 				Prompt:          userPrompt,
-				Detached:        true, // shell wrappers handle attach
 				Registry:        registry,
 				Model:           opts.model,
 				ReasoningEffort: opts.reasoningEffort,

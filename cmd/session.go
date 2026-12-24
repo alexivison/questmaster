@@ -151,7 +151,6 @@ Example:
 				Class:           opts.class,
 				ResumeIDs:       resumeIDs,
 				Prompt:          userPrompt,
-				Detached:        true,
 				Model:           opts.model,
 				ReasoningEffort: opts.reasoningEffort,
 			})

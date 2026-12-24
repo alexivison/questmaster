@@ -91,9 +91,6 @@ func (c *Claude) BuildCmd(opts CmdOpts) string {
 	if systemPrompt != "" {
 		flags += " --append-system-prompt " + config.ShellQuote(systemPrompt)
 	}
-	if opts.Role == RoleMaster && opts.SystemBrief != "" {
-		flags += " --append-system-prompt " + config.ShellQuote(opts.SystemBrief)
-	}
 	if opts.Title != "" {
 		flags += " --name " + config.ShellQuote(opts.Title)
 	}

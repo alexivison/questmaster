@@ -280,7 +280,6 @@ func newQuestStartCmd(store *state.Store, client *tmux.Client, repoRoot string, 
 				Cwd:       cwd,
 				Prompt:    prompt,
 				ResumeIDs: resumeIDs,
-				Detached:  true,
 			})
 			if err != nil {
 				return err
