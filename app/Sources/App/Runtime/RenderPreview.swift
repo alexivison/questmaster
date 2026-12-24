@@ -2101,18 +2101,12 @@ enum RenderPreview {
             session("k2", title: "Two", repo: "Scry", color: "magenta", role: "worker", snippet: "a", parentID: "k"),
             session("k3", title: "Three", repo: "Scry", color: "magenta", agent: "claude", role: "worker", state: "idle", snippet: "a", parentID: "k"),
         ]
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none")
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [
+        let store = PreviewSamples.trackerStore([
             TrackerRepo(id: "dotfiles", name: "Dotfiles", color: "lime", sessions: [cursor, shell]),
             TrackerRepo(id: "questmaster", name: "Questmaster", color: "yellow", sessions: [master, workerA, workerB]),
             TrackerRepo(id: "scry", name: "Scry", color: "magenta", sessions: [circled] + kids),
-        ])))
-        return TrackerRootView(
-            store: store,
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        ])
+        return PreviewSamples.tracker(store)
     }
 
     /// The terminal pane after its session ended: the real shell view with its ended icon up over the terminal's fill.
@@ -2129,12 +2123,7 @@ enum RenderPreview {
     /// The tracker with no sessions and a connected backend: the empty state alone.
     @MainActor
     private static func trackerEmptyView() -> some View {
-        TrackerRootView(
-            store: RuntimeStore(sourceLabel: "preview"),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        PreviewSamples.tracker(RuntimeStore(sourceLabel: "preview"))
     }
 
     /// `TrackerHeader` on the window colour, `Space.section` from the canvas's top left.
@@ -2150,24 +2139,14 @@ enum RenderPreview {
     private static func skeletonView() -> some View {
         let store = RuntimeStore(sourceLabel: "preview")
         store.apply(RuntimeUpdate(connection: .connecting))
-        return TrackerRootView(
-            store: store,
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        return PreviewSamples.tracker(store)
     }
 
     @MainActor
     private static func trackerView(connection: ConnectionState = .connected) -> some View {
         let store = trackerPreviewStore()
         store.apply(RuntimeUpdate(connection: connection))
-        return TrackerRootView(
-            store: store,
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        return PreviewSamples.tracker(store)
     }
 
     /// The tracker with the sessions `Property 1=Tracker (Simplified).svg` lays out: seven masters in three projects,
@@ -2206,19 +2185,12 @@ enum RenderPreview {
             session("m6", repo: "Scry", color: "blue", agent: "codex", role: "master"),
             session("m7", repo: "Scry", color: "blue", agent: "codex", role: "master"),
         ] + workers("m6", repo: "Scry", color: "blue", ["codex", "codex", "codex"])
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: selectedID ?? "none")
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [
+        let store = PreviewSamples.trackerStore([
             TrackerRepo(id: "dotfiles", name: "Dotfiles", color: "lime", sessions: dotfiles),
             TrackerRepo(id: "questmaster", name: "Questmaster", color: "yellow", sessions: questmaster),
             TrackerRepo(id: "scry", name: "Scry", color: "blue", sessions: scry),
-        ])))
-        return TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: selectedID == nil ? .terminal : .tracker)),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        ], current: selectedID ?? "none")
+        return PreviewSamples.tracker(store, focus: selectedID == nil ? .terminal : .tracker)
     }
 
     /// The health pips on the plates: masters at scores 1.0, 0.55 and 0 (the reserve pip alone), 0.9 and one with no score.
@@ -2236,15 +2208,8 @@ enum RenderPreview {
             session("h1", score: 1.0), session("h2", score: 0.55), session("h3", score: 0), session("h4", score: nil),
             session("h5", score: 0.9),
         ]
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none")
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "example", name: "Example", color: "lime", sessions: sessions)])))
-        return TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        let store = PreviewSamples.trackerStore([TrackerRepo(id: "example", name: "Example", color: "lime", sessions: sessions)])
+        return PreviewSamples.tracker(store, focus: .terminal)
     }
 
     /// Every gap in a list, all `TrackerListMetrics.spacing`: between plain sessions, after a session's row of worker
@@ -2270,19 +2235,12 @@ enum RenderPreview {
             + [session("a3", "Dotfiles"), session("a4", "Dotfiles")] + workers("a4", "Dotfiles", 3) + [session("a5", "Dotfiles")]
         let questmaster = [session("b1", "Questmaster")] + workers("b1", "Questmaster", 2)
         let scry = [session("c1", "Scry")]
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none")
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [
+        let store = PreviewSamples.trackerStore([
             TrackerRepo(id: "dotfiles", name: "Dotfiles", color: "lime", sessions: dotfiles),
             TrackerRepo(id: "questmaster", name: "Questmaster", color: "yellow", sessions: questmaster),
             TrackerRepo(id: "scry", name: "Scry", color: "blue", sessions: scry),
-        ])))
-        return TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        ])
+        return PreviewSamples.tracker(store, focus: .terminal)
     }
 
     /// The list with every status on show: a working master, a selected one that works with two worker circles (one
@@ -2352,25 +2310,14 @@ enum RenderPreview {
             }
         }
         let highlightedID = sessions.first?.id ?? ""
-        let store = RuntimeStore(
-            sourceLabel: "preview",
-            currentTerminalSessionID: flags.contains("attached") || flags.contains("selected") ? highlightedID : "none"
-        )
         // The first row is the keyboard cursor, so park a throwaway row above the fixture.
         let cursorRow = TrackerSession(id: "cursor", title: "Cursor", repoName: "Cursor", displayColor: "blue", agent: "shell", role: "shell", state: "active", snippet: "")
         var repos = [TrackerRepo(id: "title", name: repoName, color: displayColor, sessions: sessions)]
         if !highlightsFixtureRow {
             repos.insert(TrackerRepo(id: "cursor", name: "Cursor", color: "blue", sessions: [cursorRow]), at: 0)
         }
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: repos)))
-        let focusedRegion: FocusRegion = flags.contains("unfocused") ? .terminal : .tracker
-        return TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: focusedRegion)),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        let store = PreviewSamples.trackerStore(repos, current: flags.contains("attached") || flags.contains("selected") ? highlightedID : "none")
+        return PreviewSamples.tracker(store, focus: flags.contains("unfocused") ? .terminal : .tracker)
     }
 
     /// Each elemental's five poses in the worker slot. Named by RENDER_ONLY=elemental-effects.
@@ -2452,17 +2399,8 @@ enum RenderPreview {
                 session("qm-3", role: "master", title: "Fix login", narration: "Waiting for review on #312."),
             ]
         }
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none")
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [
-            TrackerRepo(id: "questmaster", name: "questmaster", color: "indigo", sessions: sessions),
-        ])))
-        return TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        let store = PreviewSamples.trackerStore([TrackerRepo(id: "questmaster", name: "questmaster", color: "indigo", sessions: sessions)])
+        return PreviewSamples.tracker(store, focus: .terminal)
     }
 
     /// A master with eight workers and a master with one, with class portraits carrying the agent's badge at the corner.
@@ -2480,15 +2418,8 @@ enum RenderPreview {
             session("b", role: "master", title: "Session Title", sessionClass: "wizard", state: "idle"),
             session("b-w", role: "worker", title: "worker-title", sessionClass: "wizard", parent: "b"),
         ]
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none")
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "project", name: "project", color: "indigo", sessions: sessions)])))
-        return TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        let store = PreviewSamples.trackerStore([TrackerRepo(id: "project", name: "project", color: "indigo", sessions: sessions)])
+        return PreviewSamples.tracker(store, focus: .terminal)
     }
 
     /// Every bundled class as a master plate with four worker circles. The master artwork, worker circles and badge
@@ -2715,21 +2646,14 @@ enum RenderPreview {
         ]
         let scry = [session("m3", "scry", sessionClass: "rogue", agent: "claude")]
             + (0..<3).map { session("m3-w\($0)", "scry", role: "worker", sessionClass: "rogue", agent: $0 == 1 ? "claude" : "codex", parent: "m3", state: "working") }
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: viewedShell)
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [
+        let store = PreviewSamples.trackerStore([
             TrackerRepo(id: "ungrouped", name: "ungrouped", sessions: [shell("qm-shell-plain")]),
             TrackerRepo(id: "dotfiles", name: "dotfiles", color: "lime", sessions: dotfiles),
             TrackerRepo(id: "scry", name: "scry", color: "indigo", sessions: scry + [shell("qm-shell-viewed", color: "green")]),
             TrackerRepo(id: "other", name: "other", sessions: [shell("qm-shell-blue", color: "blue")] + (0..<extraShells).map { shell("qm-shell-extra-\($0)") }),
             TrackerRepo(id: "more", name: "more", color: "orange", sessions: (0..<extraMasters).map { session("more-\($0)", "more", sessionClass: "bard", agent: "claude") }),
-        ])))
-        return TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        ], current: viewedShell)
+        return PreviewSamples.tracker(store, focus: .terminal)
     }
 
     /// Two masters in one project: `a` with three workers and `b` with nine, so the last circle shows the "+N" count. `attachedID` is the
@@ -2747,15 +2671,8 @@ enum RenderPreview {
             + (0..<3).map { session("a-w\($0)", role: "worker", agent: agents[$0], parent: "a", state: $0 == 0 ? "working" : "idle") }
             + [session("b", agent: "codex")]
             + (0..<9).map { session("b-w\($0)", role: "worker", agent: agents[$0], parent: "b", state: $0 % 3 == 0 ? "working" : "idle") }
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: attachedID)
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "scry", name: "scry", color: "indigo", sessions: sessions)])))
-        return TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        let store = PreviewSamples.trackerStore([TrackerRepo(id: "scry", name: "scry", color: "indigo", sessions: sessions)], current: attachedID)
+        return PreviewSamples.tracker(store, focus: .terminal)
     }
 
     /// Every class on a master, with each agent's badge, rows of worker circles, a
@@ -2783,19 +2700,12 @@ enum RenderPreview {
             session("m8", "questmaster", sessionClass: "", agent: "codex"),
         ]
         let shell = [TrackerSession(id: "s1", title: "zsh", repoName: "scry", displayColor: "blue", agent: "shell", role: "shell", state: "idle", snippet: "")]
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none")
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [
+        let store = PreviewSamples.trackerStore([
             TrackerRepo(id: "dotfiles", name: "dotfiles", color: "lime", sessions: dotfiles),
             TrackerRepo(id: "questmaster", name: "questmaster", color: "orange", sessions: questmaster),
             TrackerRepo(id: "scry", name: "scry", color: "indigo", sessions: shell),
-        ])))
-        return TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        ])
+        return PreviewSamples.tracker(store, focus: .terminal)
     }
 
     /// The same session banner that sits directly beneath the avatar in the tracker column.
@@ -2851,19 +2761,11 @@ enum RenderPreview {
             TrackerSession(id: "m2", title: "Scan packages", repoName: "sample-tools", displayColor: "lime", sessionClass: "paladin", agent: "codex", role: "master", state: "working", snippet: "Resolving package depen...", elapsedSeedMS: 36_000),
         ]
         let shells = showsShells ? (1...3).map { TrackerSession(id: "s\($0)", title: "Shell", repoName: "example-app", displayColor: "blue", agent: "shell", role: "shell", state: "idle", snippet: "") } : []
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: attachedID)
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [
+        let store = PreviewSamples.trackerStore([
             TrackerRepo(id: "tools", name: "sample-tools", color: "lime", sessions: tools),
             TrackerRepo(id: "example", name: "example-app", color: "orange", sessions: [attached] + shells),
-        ])))
-        return TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: keyboardBridge == nil ? .terminal : .tracker)),
-            keyboardBridge: keyboardBridge,
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        ], current: attachedID)
+        return PreviewSamples.tracker(store, focus: keyboardBridge == nil ? .terminal : .tracker, keyboardBridge: keyboardBridge)
     }
 
     /// Uses the tracker's existing keyboard bridge to put its cursor on the last shell while the master stays attached.

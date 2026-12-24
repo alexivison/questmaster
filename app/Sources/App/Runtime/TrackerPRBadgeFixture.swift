@@ -15,15 +15,8 @@ enum TrackerPRBadgeFixture {
             TrackerSession(id: "preview-tall-a", title: "Four states, first master", repoName: "Example App", sessionClass: "druid", agent: "codex", role: "master", snippet: "No workers or cast bar", pullRequestCounts: PullRequestCounts(open: 9, draft: 10, merged: 1, closed: 2)),
             TrackerSession(id: "preview-tall-b", title: "Four states, next master", repoName: "Example App", sessionClass: "wizard", agent: "claude", role: "master", snippet: "Starts below the first stack", pullRequestCounts: PullRequestCounts(open: 3, draft: 4, merged: 10, closed: 9)),
         ]
-        let store = RuntimeStore(sourceLabel: "preview")
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "example-app", name: "Example App", color: "lime", sessions: sessions)])))
-        return TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        let store = PreviewSamples.trackerStore([TrackerRepo(id: "example-app", name: "Example App", color: "lime", sessions: sessions)], current: nil)
+        return PreviewSamples.tracker(store, focus: .terminal)
     }
 
     @MainActor
@@ -49,15 +42,8 @@ enum TrackerPRBadgeFixture {
             master("preview-long", "A long session title that truncates at the narrower plate edge", "druid", PullRequestCounts(open: 12)),
             TrackerSession(id: "preview-shell", title: "Example shell", repoName: "Example App", role: "shell"),
         ]
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "preview-none")
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "example-app", name: "Example App", color: "lime", sessions: sessions)])))
-        return TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        let store = PreviewSamples.trackerStore([TrackerRepo(id: "example-app", name: "Example App", color: "lime", sessions: sessions)], current: "preview-none")
+        return PreviewSamples.tracker(store, focus: .terminal)
     }
 }
 #endif

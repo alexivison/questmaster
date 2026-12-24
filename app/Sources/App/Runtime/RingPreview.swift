@@ -63,14 +63,8 @@ enum RingPreview {
     }
 
     private static func view(_ store: RuntimeStore) -> some View {
-        TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
-        .frame(width: canvas.width, height: canvas.height)
+        PreviewSamples.tracker(store, focus: .terminal)
+            .frame(width: canvas.width, height: canvas.height)
     }
 
     private static func host(_ store: RuntimeStore, scale: CGFloat) -> (NSWindow, NSView) {
