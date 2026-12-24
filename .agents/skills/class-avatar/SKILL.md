@@ -10,8 +10,8 @@ worker shows its master's class's familiar in the same slot: the same director a
 master's live workers' familiars stand in the Worker Log, small, over their tabs (`WorkerLogSpriteStage`, App, and `WorkerLogSprites`, Core). The Battle Report's detail pane stands the selected session's figure at the left of its message field, inside the box, playing what the tracker's avatar plays, a familiar at the master's Small pixel (`references/behaviour.md`, *Where it shows*). Settings → Display sets one size preset for the attached sprite. Core decides
 what it does (`TrackerAvatarDirector`, `TrackerAvatarPose`, `TrackerAvatarAnimation`, `TrackerAvatarCatalog`, all pure and tested); the App
 target draws it (`TrackerAvatar*`). Each class's art is one folder of PNGs plus its `animation.json` in `Resources/Sprites/<class>/`, and each
-familiar's in `Resources/Familiars/<class>/`; both are made by a sprite pipeline outside this repo, and the palettes are documented in
-`docs/sprites/palettes/`. The familiars come from `~/Code/questmaster-sprites/tools/familiar-ship/` (its converter builds the folders
+familiar's in `Resources/Familiars/<class>/`; both are made by a sprite pipeline outside this repo, whose workspace keeps the class
+palettes in `~/Code/questmaster-sprites/palettes/`. The familiars come from `~/Code/questmaster-sprites/tools/familiar-ship/` (its converter builds the folders
 from the frozen art; rerun it, then copy the PNGs and `animation.json` byte for byte).
 
 | Changing | Read |
