@@ -165,23 +165,6 @@ func TestResolveRole_Success(t *testing.T) {
 	}
 }
 
-func TestResolveRole_LegacyPrimaryMetadata(t *testing.T) {
-	t.Parallel()
-
-	m := newMock(func(_ context.Context, _ ...string) (string, error) {
-		return "0 0 primary", nil
-	})
-	c := NewClient(m)
-
-	target, err := c.ResolveRole(t.Context(), "qm-s", RoleAgent, -1)
-	if err != nil {
-		t.Fatalf("ResolveRole: %v", err)
-	}
-	if target != "=qm-s:0.0" {
-		t.Fatalf("target = %q, want =qm-s:0.0", target)
-	}
-}
-
 func TestResolveRole_PreferredWindow(t *testing.T) {
 	t.Parallel()
 

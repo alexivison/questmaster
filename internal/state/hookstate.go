@@ -307,20 +307,6 @@ func normalizeSessionState(ss *SessionState) {
 	if ss.Panes == nil {
 		ss.Panes = map[string]PaneState{}
 	}
-	if legacy, ok := ss.Panes["primary"]; ok {
-		canonical, exists := ss.Panes["agent"]
-		if !exists || legacy.LastEvent.After(canonical.LastEvent) {
-			legacy.Role = "agent"
-			ss.Panes["agent"] = legacy
-		}
-		delete(ss.Panes, "primary")
-	}
-	for key, pane := range ss.Panes {
-		if pane.Role == "primary" {
-			pane.Role = "agent"
-			ss.Panes[key] = pane
-		}
-	}
 }
 
 // SaveSessionState writes the state.json for a session atomically. The

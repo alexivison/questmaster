@@ -70,43 +70,6 @@ func TestSaveLoadRoundtrip(t *testing.T) {
 	}
 }
 
-func TestLoadSessionState_MigratesLegacyAgentPane(t *testing.T) {
-	root := setStateRoot(t)
-	id := "qm-legacy-state"
-	path := SessionStatePath(root, id)
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatalf("MkdirAll: %v", err)
-	}
-	if err := os.WriteFile(path, []byte(`{"session_id":"qm-legacy-state","version":1,"panes":{"primary":{"role":"primary","agent":"codex","state":"working"}}}`), 0o600); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
-
-	got, err := LoadSessionStateAt(root, id)
-	if err != nil {
-		t.Fatalf("LoadSessionStateAt: %v", err)
-	}
-	if pane, ok := got.Panes["agent"]; !ok || pane.Role != "agent" || pane.Agent != "codex" {
-		t.Fatalf("migrated panes = %+v", got.Panes)
-	}
-	if _, ok := got.Panes["primary"]; ok {
-		t.Fatalf("legacy pane key remains: %+v", got.Panes)
-	}
-
-	if err := UpdateSessionState(id, func(ss *SessionState) bool {
-		ss.Panes["agent"] = PaneState{Role: "agent", Agent: "codex", State: "idle"}
-		return true
-	}); err != nil {
-		t.Fatalf("UpdateSessionState: %v", err)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("ReadFile: %v", err)
-	}
-	if strings.Contains(string(data), `"primary"`) || !strings.Contains(string(data), `"agent"`) {
-		t.Fatalf("rewritten state = %s", data)
-	}
-}
-
 func TestLoadSessionStateExchangeFields(t *testing.T) {
 	exchangeAt := time.Date(2026, 10, 29, 9, 0, 0, 0, time.UTC)
 	tests := []struct {
@@ -145,56 +108,6 @@ func TestLoadSessionStateExchangeFields(t *testing.T) {
 			pane := got.Panes["agent"]
 			if pane.LastExchangeKind != tc.wantKind || !pane.LastExchangeAt.Equal(tc.wantAt) {
 				t.Fatalf("exchange = %q at %s, want %q at %s", pane.LastExchangeKind, pane.LastExchangeAt, tc.wantKind, tc.wantAt)
-			}
-		})
-	}
-}
-
-func TestLoadSessionState_MixedPaneKeysKeepsNewestPane(t *testing.T) {
-	base := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
-	tests := []struct {
-		name       string
-		agentEvent time.Time
-		oldEvent   time.Time
-		wantAgent  string
-	}{
-		{name: "legacy pane newer", agentEvent: base, oldEvent: base.Add(time.Minute), wantAgent: "claude"},
-		{name: "canonical pane newer", agentEvent: base.Add(time.Minute), oldEvent: base, wantAgent: "codex"},
-		{name: "tie keeps canonical pane", agentEvent: base, oldEvent: base, wantAgent: "codex"},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			root := t.TempDir()
-			id := "qm-mixed-state"
-			path := SessionStatePath(root, id)
-			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-				t.Fatalf("MkdirAll: %v", err)
-			}
-			data, err := json.Marshal(SessionState{
-				SessionID: id,
-				Version:   SchemaVersion,
-				Panes: map[string]PaneState{
-					"agent":   {Role: "agent", Agent: "codex", State: "idle", LastEvent: tc.agentEvent},
-					"primary": {Role: "primary", Agent: "claude", State: "working", LastEvent: tc.oldEvent},
-				},
-			})
-			if err != nil {
-				t.Fatalf("Marshal: %v", err)
-			}
-			if err := os.WriteFile(path, data, 0o600); err != nil {
-				t.Fatalf("WriteFile: %v", err)
-			}
-
-			got, err := LoadSessionStateAt(root, id)
-			if err != nil {
-				t.Fatalf("LoadSessionStateAt: %v", err)
-			}
-			pane := got.Panes["agent"]
-			if pane.Agent != tc.wantAgent || pane.Role != "agent" {
-				t.Fatalf("agent pane = %+v, want agent %q with agent role", pane, tc.wantAgent)
-			}
-			if _, ok := got.Panes["primary"]; ok {
-				t.Fatalf("legacy pane key remains: %+v", got.Panes)
 			}
 		})
 	}
