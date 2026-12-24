@@ -250,14 +250,14 @@ func TestSnapshotterTrackerSessionChangeProjectsArtifacts(t *testing.T) {
 
 func TestSnapshotterIncludesQuests(t *testing.T) {
 	env := seedServeFixture(t)
-	if _, err := state.UpsertQuestAt(env.store.Root(), state.Quest{
+	if _, err := state.SaveQuestWithAttachmentsAt(env.store.Root(), state.Quest{
 		ID:          "qst-serve",
 		Content:     "Wire quests into serve",
 		ProjectID:   "repo",
 		ProjectPath: env.worktree,
 		ProjectName: "questmaster",
 		SessionID:   "qm-demo",
-	}); err != nil {
+	}, nil, nil); err != nil {
 		t.Fatalf("upsert quest: %v", err)
 	}
 
@@ -355,20 +355,20 @@ func TestSnapshotterProjectsUseDurableRepoSourcesWithoutManifests(t *testing.T) 
 	}); err != nil {
 		t.Fatalf("upsert bucket artifact: %v", err)
 	}
-	if _, err := state.UpsertQuestAt(root, state.Quest{
+	if _, err := state.SaveQuestWithAttachmentsAt(root, state.Quest{
 		ID:          "qst-repo",
 		Content:     "Repo quest",
 		ProjectID:   questID,
 		ProjectPath: questRoot,
 		ProjectName: "scry",
-	}); err != nil {
+	}, nil, nil); err != nil {
 		t.Fatalf("upsert repo quest: %v", err)
 	}
-	if _, err := state.UpsertQuestAt(root, state.Quest{
+	if _, err := state.SaveQuestWithAttachmentsAt(root, state.Quest{
 		ID:        "qst-bucket",
 		Content:   "Bucket quest",
 		ProjectID: "_migration",
-	}); err != nil {
+	}, nil, nil); err != nil {
 		t.Fatalf("upsert bucket quest: %v", err)
 	}
 
@@ -1337,13 +1337,13 @@ func TestQuestEditMutationUpdatesAndClearsProject(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new store: %v", err)
 	}
-	if _, err := state.UpsertQuestAt(store.Root(), state.Quest{
+	if _, err := state.SaveQuestWithAttachmentsAt(store.Root(), state.Quest{
 		ID:          "qst-edit",
 		Content:     "Original",
 		ProjectID:   "repo-a",
 		ProjectPath: "/tmp/repo-a",
 		ProjectName: "Repo A",
-	}); err != nil {
+	}, nil, nil); err != nil {
 		t.Fatalf("seed quest: %v", err)
 	}
 	server := &Server{Snapshotter: &Snapshotter{store: store}}
@@ -2160,7 +2160,7 @@ func TestServerRecolorMutationMutatesStateAndPushesTracker(t *testing.T) {
 	if !envelopeContains(repoResp, `"scope":"repo"`) || !envelopeContains(repoResp, `"color":"pink"`) {
 		t.Fatalf("repo recolor response = %#v, want repo pink", repoResp)
 	}
-	repoColor, ok, err := state.NewRepoColorStore(env.store.Root()).Get(repoIdentity)
+	repoColor, ok, err := getRepoColor(env.store.Root(), repoIdentity)
 	if err != nil {
 		t.Fatalf("get repo color: %v", err)
 	}
@@ -3542,4 +3542,11 @@ func TestSnapshotterTrackerActiveSubagentsCountsRunningChildren(t *testing.T) {
 			}
 		})
 	}
+}
+
+// getRepoColor returns a repo's color under root and whether one is set.
+func getRepoColor(root, identity string) (state.RepoColor, bool, error) {
+	m, err := state.NewRepoColorStore(root).Load()
+	rc, ok := m[identity]
+	return rc, ok, err
 }

@@ -2,6 +2,7 @@ package state
 
 import (
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -45,8 +46,8 @@ func TestPullRequestEventsDedupeBaselineAndCursors(t *testing.T) {
 	if got, err := ReadPullRequestEvents(rootAfterRestart, ref.Key, "qm-one", true); err != nil || len(got) != 0 {
 		t.Fatalf("reread = %#v, %v", got, err)
 	}
-	if got, _, err := PullRequestPendingAlerts(rootAfterRestart, ref.Key, "qm-two"); err != nil || len(got) != 0 {
-		t.Fatalf("late watcher pending = %#v, %v", got, err)
+	if pending, err := PendingPullRequestAlerts(rootAfterRestart); err != nil || slices.ContainsFunc(pending, func(a PullRequestAlert) bool { return a.SessionID == "qm-two" }) {
+		t.Fatalf("late watcher pending = %#v, %v", pending, err)
 	}
 	if err := AdvancePullRequestAlert(rootAfterRestart, ref.Key, "qm-one", 3); err != nil {
 		t.Fatal(err)

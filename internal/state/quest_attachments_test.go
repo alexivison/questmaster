@@ -54,7 +54,7 @@ func TestQuestAttachmentLifecycle(t *testing.T) {
 	stale.ID = " " + stale.ID + " "
 	stale.Attachments = nil
 	stale.Content = "Edited content"
-	quest, err = UpsertQuestAt(root, stale)
+	quest, err = SaveQuestWithAttachmentsAt(root, stale, nil, nil)
 	if err != nil || len(quest.Attachments) != 3 {
 		t.Fatalf("content edit lost attachments: %#v, %v", quest, err)
 	}

@@ -62,16 +62,6 @@ func (s *RepoColorStore) loadFrom() (map[string]RepoColor, error) {
 	return m, nil
 }
 
-// Get returns a repo's color and whether one is set.
-func (s *RepoColorStore) Get(identity string) (RepoColor, bool, error) {
-	m, err := s.Load()
-	if err != nil {
-		return RepoColor{}, false, err
-	}
-	rc, ok := m[identity]
-	return rc, ok, nil
-}
-
 // Set records a repo's color, stamping the change time. An empty color clears
 // the override so sessions fall back to their own explicit color or the
 // default. An empty identity is a no-op (a path outside any repo cannot carry

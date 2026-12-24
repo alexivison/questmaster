@@ -9,7 +9,6 @@ import (
 	"io"
 	"sort"
 	"strings"
-	"time"
 )
 
 // AssetTag is the tag value written into agent config files alongside
@@ -22,15 +21,11 @@ const AssetTag = "v1"
 type InstallOptions struct {
 	DryRun bool
 	Log    io.Writer
-	Now    func() time.Time
 }
 
 func (o InstallOptions) normalized() InstallOptions {
 	if o.Log == nil {
 		o.Log = io.Discard
-	}
-	if o.Now == nil {
-		o.Now = time.Now
 	}
 	return o
 }

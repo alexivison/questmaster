@@ -168,7 +168,7 @@ func TestSend(t *testing.T) {
 			t.Parallel()
 			dir := runtimeFixture(t)
 			submissions := mockPeer(t, dir, tc.opts)
-			err := Send(t.Context(), dir, "example-thread", "[MASTER:example] change course")
+			err := SendWithCheck(t.Context(), dir, "example-thread", "[MASTER:example] change course", nil)
 			if tc.wantErr == "" && err != nil {
 				t.Fatal(err)
 			}
@@ -214,7 +214,7 @@ func TestSendThroughLongRuntimeAlias(t *testing.T) {
 		t.Fatal(err)
 	}
 	submissions := mockPeer(t, dir, peerOptions{status: "idle", alias: true})
-	if err := Send(t.Context(), dir, "example-thread", "long runtime test"); err != nil {
+	if err := SendWithCheck(t.Context(), dir, "example-thread", "long runtime test", nil); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -246,7 +246,7 @@ func TestSendQueuesOnlyRejectedCompaction(t *testing.T) {
 				status: "active", rejection: tc.rejection, rejectionCode: tc.code,
 				queueRejection: tc.queueRejection, queueDrop: tc.queueDrop, queueEmpty: tc.queueEmpty,
 			})
-			err := Send(t.Context(), dir, "example-thread", "preserve this instruction")
+			err := SendWithCheck(t.Context(), dir, "example-thread", "preserve this instruction", nil)
 			if tc.wantErr == "" && err != nil || tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
 				t.Fatalf("error = %v, want %q", err, tc.wantErr)
 			}
@@ -354,7 +354,7 @@ func TestRuntimeValidation(t *testing.T) {
 	if _, err := Enabled(dir); err == nil {
 		t.Fatal("symlink marker accepted")
 	}
-	if err := Send(t.Context(), dir, "example-thread", strings.Repeat("x", maxMessage+1)); err == nil {
+	if err := SendWithCheck(t.Context(), dir, "example-thread", strings.Repeat("x", maxMessage+1), nil); err == nil {
 		t.Fatal("oversize message accepted")
 	}
 }

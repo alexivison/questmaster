@@ -31,10 +31,9 @@ const agentRole = "agent"
 
 // Service provides messaging operations between questmaster sessions.
 type Service struct {
-	store    *state.Store
-	router   *tmuxroute.Router
-	routeErr error
-	dial     func(context.Context, string, string) (net.Conn, error)
+	store  *state.Store
+	router *tmuxroute.Router
+	dial   func(context.Context, string, string) (net.Conn, error)
 	// inboxWait bounds a send's wait for a headless worker still starting; zero
 	// is the agent package's default. Tests shorten it.
 	inboxWait time.Duration
@@ -48,9 +47,6 @@ func NewServiceWithRouter(store *state.Store, router *tmuxroute.Router) *Service
 }
 
 func (s *Service) recipient(id string) (state.Manifest, tmuxroute.Handle, error) {
-	if s.routeErr != nil {
-		return state.Manifest{}, tmuxroute.Handle{}, s.routeErr
-	}
 	m, err := s.store.Read(id)
 	if err != nil {
 		return state.Manifest{}, tmuxroute.Handle{}, fmt.Errorf("read recipient manifest: %w", err)

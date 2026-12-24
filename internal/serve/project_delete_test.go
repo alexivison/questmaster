@@ -74,7 +74,7 @@ func TestProjectDeleteHidesADiscoveredProjectAndForgetsItsSettings(t *testing.T)
 		t.Fatalf("delete reply = %#v, want %#v", got, want)
 	}
 
-	if _, ok, err := state.NewRepoColorStore(store.Root()).Get(identity); err != nil || ok {
+	if _, ok, err := getRepoColor(store.Root(), identity); err != nil || ok {
 		t.Fatalf("color after delete: ok=%v err=%v, want none", ok, err)
 	}
 	// The project's instructions are the user's text, so a delete keeps them.

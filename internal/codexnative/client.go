@@ -131,15 +131,11 @@ func resolveSocket(dir string) (string, error) {
 	return path, nil
 }
 
-// Send starts an idle turn or steers the active one. Success acknowledges server
-// acceptance, not model consumption. All errors are final for this attempt;
-// callers must not fall back to tmux after a possibly accepted RPC.
-func Send(ctx context.Context, dir, threadID, text string) error {
-	return SendWithCheck(ctx, dir, threadID, text, nil)
-}
-
-// SendWithCheck runs beforeSend after the thread handshake, immediately before
-// each submit attempt. A check error leaves the pending input untouched.
+// SendWithCheck starts an idle turn or steers the active one. Success
+// acknowledges server acceptance, not model consumption. All errors are final for
+// this attempt; callers must not fall back to tmux after a possibly accepted RPC.
+// beforeSend, when set, runs after the thread handshake, immediately before each
+// submit attempt. A check error leaves the pending input untouched.
 func SendWithCheck(ctx context.Context, dir, threadID, text string, beforeSend func() error) error {
 	if threadID == "" || len(threadID) > 128 {
 		return errors.New("Codex thread identity is not ready")

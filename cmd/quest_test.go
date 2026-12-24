@@ -68,7 +68,7 @@ func TestQuestAddListEditRemove(t *testing.T) {
 func TestQuestEditTagsSetAndClear(t *testing.T) {
 	store := setupStore(t)
 	t.Setenv(state.StateRootEnv, store.Root())
-	quest, err := state.UpsertQuestAt(store.Root(), state.Quest{ID: "qst-edit-tags", Content: "Edit tags"})
+	quest, err := state.SaveQuestWithAttachmentsAt(store.Root(), state.Quest{ID: "qst-edit-tags", Content: "Edit tags"}, nil, nil)
 	if err != nil {
 		t.Fatalf("seed quest: %v", err)
 	}
@@ -102,7 +102,7 @@ func TestQuestListTagFilters(t *testing.T) {
 		{ID: "qst-feature-s", Content: "Feature small", Types: []string{"feature"}, Size: "S"},
 		{ID: "qst-untagged", Content: "No tags"},
 	} {
-		if _, err := state.UpsertQuestAt(store.Root(), quest); err != nil {
+		if _, err := state.SaveQuestWithAttachmentsAt(store.Root(), quest, nil, nil); err != nil {
 			t.Fatalf("seed %s: %v", quest.ID, err)
 		}
 	}
@@ -156,7 +156,7 @@ func TestQuestListByIDs(t *testing.T) {
 		{ID: "qst-b", Content: "Beta followup", ProjectID: projectBID, ProjectPath: projectB, UpdatedAt: "2026-01-01T00:00:00Z"},
 		{ID: "qst-c", Content: "Alpha docs", ProjectID: projectAID, ProjectPath: projectA, UpdatedAt: "2026-01-01T00:00:00Z"},
 	} {
-		if _, err := state.UpsertQuestAt(store.Root(), quest); err != nil {
+		if _, err := state.SaveQuestWithAttachmentsAt(store.Root(), quest, nil, nil); err != nil {
 			t.Fatalf("seed quest %q: %v", quest.ID, err)
 		}
 	}

@@ -81,7 +81,7 @@ func TestProjectAddRegistersFolderWithNameAndColor(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("added project = %#v, want %#v", got, want)
 	}
-	if rc, ok, err := state.NewRepoColorStore(store.Root()).Get(folder); err != nil || !ok || rc.Color != "green" {
+	if rc, ok, err := getRepoColor(store.Root(), folder); err != nil || !ok || rc.Color != "green" {
 		t.Fatalf("stored color = %#v, %v, %v; want green under the folder ID", rc, ok, err)
 	}
 	if ids := projectIDs(t, server); !reflect.DeepEqual(ids, []string{folder}) {

@@ -14,7 +14,6 @@ var codexRuntime = Runtime{
 	Hook:                HookCodex,
 	Headless:            true,
 	HoldsQuestions:      true,
-	NeedsPrivateRuntime: true,
 	newHookInstaller:    func(func() string) hooks.Installer { return hooks.NewCodexInstaller("") },
 	send:                sendCodex,
 	conversationRuntime: codexConversationRuntime,

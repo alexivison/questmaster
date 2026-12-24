@@ -711,9 +711,3 @@ func (s *Service) setResumeEnv(ctx context.Context, sessionID string, resume map
 	}
 	return nil
 }
-
-// shellQuoteForScript wraps a value in single quotes for safe embedding in
-// a shell script, escaping any embedded single quotes.
-func shellQuoteForScript(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'"
-}

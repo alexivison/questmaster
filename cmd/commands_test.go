@@ -269,7 +269,7 @@ func TestColorCommands_UpdateSessionAndRepo(t *testing.T) {
 	if repoResp.RepoIdentity != repoIdentity || repoResp.Color != "pink" || !repoResp.Recolored {
 		t.Fatalf("repo color response = %#v, want pink", repoResp)
 	}
-	rc, ok, err := state.NewRepoColorStore(store.Root()).Get(repoIdentity)
+	rc, ok, err := getRepoColor(store.Root(), repoIdentity)
 	if err != nil {
 		t.Fatalf("get repo color: %v", err)
 	}
@@ -278,7 +278,7 @@ func TestColorCommands_UpdateSessionAndRepo(t *testing.T) {
 	}
 
 	runCmd(t, store, sessionsRunner(), "project", "color", repoIdentity, "")
-	if _, ok, err := state.NewRepoColorStore(store.Root()).Get(repoIdentity); err != nil || ok {
+	if _, ok, err := getRepoColor(store.Root(), repoIdentity); err != nil || ok {
 		t.Fatalf("repo color after clear ok=%v err=%v, want cleared", ok, err)
 	}
 
@@ -904,4 +904,11 @@ func TestStatus_ReportsModeModelAndEffort(t *testing.T) {
 	if plain["mode"] != "tui" {
 		t.Errorf("mode = %v, want tui", plain["mode"])
 	}
+}
+
+// getRepoColor returns a repo's color under root and whether one is set.
+func getRepoColor(root, identity string) (state.RepoColor, bool, error) {
+	m, err := state.NewRepoColorStore(root).Load()
+	rc, ok := m[identity]
+	return rc, ok, err
 }

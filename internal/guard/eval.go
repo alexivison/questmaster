@@ -40,9 +40,6 @@ func (e *Env) CheckCommand(command, cwd string) (*Violation, error) {
 	return ev.script(command, shellState{dir: cwd, known: cwd != ""}, 0)
 }
 
-// ErrTooComplex reports whether err says a command was too large to inspect.
-func ErrTooComplex(err error) bool { return err == errTooComplex }
-
 // viol builds a violation, or nil when the rule is off.
 func (ev *evaluator) viol(rule, format string, args ...any) *Violation {
 	if !ev.env.Rules.On(rule) {
