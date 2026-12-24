@@ -1178,7 +1178,7 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 		if pane.State == "blocked" {
 			state.MarkRunningToolsWaitedForInput(&pane)
 		}
-		normalizeHookWorkingSince(&pane, prev.State, prev.LastEvent, now)
+		normalizeHookWorkingSince(&pane, prev.State, now)
 		if restoreWake {
 			pane.Activity = restoreActivity
 		} else if setActivity != "" {
@@ -1289,25 +1289,16 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 	}
 }
 
-// normalizeHookWorkingSince keeps renderer-visible working duration stable
-// across legacy state files that predate working_since.
-func normalizeHookWorkingSince(pane *state.PaneState, prevState string, prevLastEvent, now time.Time) {
+// normalizeHookWorkingSince keeps renderer-visible working duration stable:
+// stamped on entering working, kept while working, cleared on leaving.
+func normalizeHookWorkingSince(pane *state.PaneState, prevState string, now time.Time) {
 	if pane.State != "working" {
 		pane.WorkingSince = time.Time{}
 		return
 	}
 	if prevState != "working" {
 		pane.WorkingSince = now
-		return
 	}
-	if !pane.WorkingSince.IsZero() {
-		return
-	}
-	if !prevLastEvent.IsZero() {
-		pane.WorkingSince = prevLastEvent
-		return
-	}
-	pane.WorkingSince = now
 }
 
 // shortcut: stores at most 8 waking subagents, increase if sessions routinely exceed that.
@@ -2693,7 +2684,7 @@ func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Wr
 		if pane.State == "blocked" {
 			state.MarkRunningToolsWaitedForInput(&pane)
 		}
-		normalizeHookWorkingSince(&pane, prev.State, prev.LastEvent, now)
+		normalizeHookWorkingSince(&pane, prev.State, now)
 		if restoreWake {
 			pane.Activity = restoreActivity
 		} else if setActivity != "" {
@@ -3592,7 +3583,7 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 		if pane.State == "blocked" {
 			state.MarkRunningToolsWaitedForInput(&pane)
 		}
-		normalizeHookWorkingSince(&pane, prev.State, prev.LastEvent, now)
+		normalizeHookWorkingSince(&pane, prev.State, now)
 		if setActivity != "" {
 			pane.Activity = setActivity
 		} else if clearStaleQuestionActivity {
