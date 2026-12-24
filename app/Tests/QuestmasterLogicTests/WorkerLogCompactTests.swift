@@ -65,12 +65,12 @@ struct WorkerLogCompactTests {
             entry(9, "w1", "status", "done"),
         ])
         expect(
-            store.lines.map(\.kind) == [.thinking, .speech, .speech, .report, .orders, .uncut, .uncut, .uncut, .uncut],
+            store.lines.map(\.kind) == [.thinking, .speech, .speech, .report, .orders, .cast, .uncut, .uncut, .uncut],
             "each record kind should map to its line kind, with the working status folded into the orders"
         )
         expect(
-            try (0..<store.lines.count).map { try limit(store, $0) } == [1, 2, 2, 2, 2, nil, nil, nil, nil],
-            "compact should cut thinking to 1 line, speech, reports and orders to 2, and never cut status, cast, summon or mode lines"
+            try (0..<store.lines.count).map { try limit(store, $0) } == [1, 2, 2, 2, 2, 1, nil, nil, nil],
+            "compact should cut thinking and casts to 1 line, speech, reports and orders to 2, and never cut status, summon or mode lines"
         )
     }
 

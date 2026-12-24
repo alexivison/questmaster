@@ -6,7 +6,7 @@
   checkbox rows on `dropdownChrome(.raised)`: it stands in front of the dock, so it is
   lighter than it (`item` fill, `line` border, radius 4.5), and its rows take the
   raised looks (`RowLook.raisedPick`). A checked box's mark takes the row's text
-  colour. Ticking every box is an ordinary selection (the chip names all six
+  colour. Ticking every box is an ordinary selection (the chip names all four
   and only its x clears it). The Action ticks are app-wide: one selection shared by
   every master, kept when the attached master changes (`WorkerChatStore`, in
   memory only, so not across restarts). The Dashboard's filter ticks the same set (`dashboard.md`). The dropdown is as tall as its rows, up to the panel's height less the room under the bar and the
@@ -19,7 +19,7 @@
   on the dock, either top bar included, closes it too. Its one chip reads "Action:" in
   `textMetaHighlighted` at regular weight, then the ticked names in `textBody` **bold** (the
   current selection is what bold means), comma-separated in the dropdown's order, which is
-  alphabetical (Cast, Message, Possession, Status, Summon, Thinking; `WorkerLogAction`, `WorkerLogFilter.actionSummary`), and grows with them; with nothing attached the log is
+  alphabetical (Cast, Message, Status, Thinking; `WorkerLogAction`, `WorkerLogFilter.actionSummary`), and grows with them; with nothing attached the log is
   blank, chip included. It sits on the top bar's bottom edge, `Space.item` under the title (`PanelHeaderMetrics`), and
   stays there whatever the feed is doing (first read pending or failed, empty, lines). The feed fades in under its header,
   the bar and the chip when there is one, over its `topInset` (the Quest Log's overflow mask), so lines scrolled up under
@@ -60,37 +60,55 @@
   keeps only the model line and the session id. While the worker compacts (`compacting` on its row, working or not, `TrackerCompactingOverlay.timeSlot`) the
   time slot reads "compacting" in the same font, the badge's spacing unchanged, and the disc pulses in the compacting colour (`tracker.md`).
 - A compaction is two feed entries of kind `compact` (`text` `compacting`, then `compacted`, `failed` or `ended`; `reason` the trigger, `duration_ms` on
-  `compacted` and `failed`), drawn as two lines under Status, never cut or folded away, and like a status line they end a worker's Cast run and orders fold:
-  "Started [Compacting] (auto)" (the tag in the compacting violet, the note the trigger when it is `auto` or `manual`), then "Finished [Compacting] (41s)",
-  "Failed [Compacting] (41s)" (the tag Blocked red) or "Ended [Compacting]" (a later event showed it was over: no success and no time claimed). The time reads
-  `41s`, `1m05s`, `1h02m`, `<1s`. Other text drops the entry.
+  `compacted` and `failed`), drawn as **one line** under Status, never cut: the start draws "[Compacting] auto" (the tag in the compacting violet, the muted
+  note the trigger when it is `auto` or `manual`), and the end folds into that worker's open start line, which keeps its id, time and place:
+  "[Compacting] auto, 41s", "[Compacting] failed, 41s" (the tag Blocked red) or "[Compacting] auto, ended" (a later event showed it was over: no success
+  and no time claimed). The start stays open across the worker's other lines. An end with no start held draws the same line by itself. Like a status
+  line, the start ends the worker's Cast run and orders fold. Other text drops the entry.
 - A worker's switch between headless and a TUI is a feed entry of kind `mode`: its text is exactly `tui` or `headless`, and
-  an optional `reason` is `jump`, `manual` or `idle` (`WorkerFeedEntry.reason`). The line is drawn like the summon and
-  dismiss lines, a muted verb and a bracketed coloured tag: "Possessed by [Summoner's Will]" for a switch to the TUI and
-  "Released from [Summoner's Will]" for a return to headless, the tag in the Possession teal (`WorkerChatSegment.Style.possession`)
-  and a muted " (idle)" after it when `reason` is `idle` on a return (`jump` and `manual` read the same, and a reason on a
+  an optional `reason` is `jump`, `manual` or `idle` (`WorkerFeedEntry.reason`). The line is "[Possessed]" for a switch to
+  the TUI and "[Released]" for a return to headless, the tag in the Possession teal (`WorkerChatSegment.Style.possession`),
+  with a muted "idle" after it when `reason` is `idle` on a return (`jump` and `manual` read the same, and a reason on a
   switch to the TUI is ignored). Any other text drops the entry, as an unknown kind is dropped (the entry still decodes, so
-  an older or newer backend never breaks the feed). Mode lines have their own Action box, Possession, apart from Summon,
-  which stays for sub-agents' summon and dismiss lines (`WorkerChatRecord.Kind.logAction`): the Possession tick shows
-  only them, any other tick hides them, and like every box it narrows nothing while unticked. The worker tab narrows
-  them like every other line, and while shown they end a worker's open Cast run.
-- Orders, reports, statuses and blocked calls are all the Status box's lines (there is no Item box). The master's message to a worker is
-  "Received [Scroll of Orders]" (epic), and the Working status that follows it is the turn it started, so the orders absorb
-  it (`WorkerChatLineBuilder.build`): the next record from the same worker, when it is a Working status. Other workers'
-  lines in between leave the fold open; any other record from that worker (a Cast, a message, a second orders) closes it,
-  and so does a Done or Blocked status or a blocked call, each of which keeps its own line. The folded line keeps the orders' time, position and id, and
-  lists both records as its sources, so a trim drops them together. The store rebuilds lines from its records, so a Working
-  that arrives in a later pull folds into the orders already on screen. Orders with no Working after them (a message folded
-  into a running turn) still show the line, and a Working with no orders before it (a watcher alert, a background task, a hook)
-  stays "Started [Working]". A report is "Used [Debriefing Stone]: <its text>" (rare tag, a muted colon, then the
-  text in the normal message style, line breaks kept as a message's are); the worker's closing message after it is its own
-  Message line.
+  an older or newer backend never breaks the feed). Mode lines file under Status. The worker tab narrows them like every
+  other line, and while shown they end a worker's open Cast run.
+- Orders, reports, statuses, blocked calls, compactions and mode switches are all the Status box's lines (there is no Item
+  box). The master's message to a worker is "[Scroll] <the message>" (epic), and the Working status that follows it is the
+  turn it started, so the orders absorb it (`WorkerChatLineBuilder.build`): the next record from the same worker, when it is
+  a Working status. Leading Markdown heading marks (`#`s and the space after them) are dropped from the message's first
+  line. Other workers' lines in between leave the fold open; any other record from that worker (a Cast, a message, a second
+  orders) closes it, and so does a Done or Blocked status or a blocked call, each of which keeps its own line. The folded
+  line keeps the orders' time, position and id, and lists both records as its sources, so a trim drops them together. The
+  store rebuilds lines from its records, so a Working that arrives in a later pull folds into the orders already on screen.
+  Orders with no Working after them (a message folded into a running turn) still show the line, and a Working with no orders
+  before it (a watcher alert, a background task, a hook) stays "[Working]". A report is "[Raven] <its text>" (rare tag,
+  then the text in the normal message style, line breaks kept as a message's are). The two item names, Scroll and Raven, are
+  `WorkerChatLineBuilder.ordersItem` and `reportItem`.
+- **A Done takes the closing words.** A Done status absorbs the same worker's record directly before it when that record is
+  a say or a message: one line, "[Done] 7m05s · <the words>", which keeps the words' id, time and place. Other workers'
+  records in between do not matter; a report, thinking, tool call or anything else of the worker's own stays its own line. The
+  muted time is the turn's, from the worker's latest Working status (folded into orders or not) to the Done. With no Working
+  held the time and the " · " are left out; with no words the line ends at the time; with neither it is "[Done]". The folded
+  line files under Status and is cut as speech is (2 lines), a bare one is never cut. So a Message-only filter hides the
+  closing words with their Done.
+- **A sub-agent is one line.** A summon is "[Summon] Imp" (common tag, the name in the speech style). Its dismiss folds into
+  the same worker's newest summon of that name still out, which keeps its place and gains the muted time between the two:
+  "[Summon] Imp 2m05s". A dismiss with no summon held draws "[Dismiss] Imp". Both file under Cast.
+- **These three folds are decided before the filter** (`WorkerChatPairs.folding`, over all the records), so a line reads the
+  same whatever is ticked. The absorbed record draws no line, so it cuts no Cast run; the line lists both records as its
+  sources. Durations read `<1s`, `41s`, `1m05s`, `1h02m` (`WorkerChatLineBuilder.durationText`) for turns, sub-agents and
+  compactions alike: one style inside the log, which is not the plates' turn time.
 - A worker's blocked call is a feed entry of kind `guard`: `text` the command, `reason` the guard rule. It is drawn
-  "Blocked by [Guard]: command (rule)": a muted verb, the `[Guard]` tag in the Blocked colour
-  (`WorkerChatSegment.Style.blocked`), a muted colon, the command, and the rule as a muted note (none when the entry names
-  no rule). It files under Status and is never cut. Like a status line, it closes the worker's open orders fold and Cast
-  run, and on the All tab it cuts another worker's run as their lines do (`WorkerChatLineBuilder.build`). Its place in
-  time stays true: Cast [Bash], Blocked by [Guard], Cast [Bash], not one run with the block after both.
+  "[Guard] command (rule)": the tag in the Blocked colour (`WorkerChatSegment.Style.blocked`), the command, and the rule as
+  a muted note (none when the entry names no rule). It files under Status and is never cut. Like a status line, it closes
+  the worker's open orders fold and Cast run, and on the All tab it cuts another worker's run as their lines do
+  (`WorkerChatLineBuilder.build`). Its place in time stays true: [Bash], [Guard], [Bash], not one run with the block after
+  both.
+- **A run of tool calls** is one line, "[Bash](x2) [Read] <detail>": the tags, then the newest call's detail, updating in
+  place. The detail is the `action` entry's `summary` without its `Word: ` prefix (`Bash:`, `Read:`, `Edit:`, `Search:`,
+  `Agent:`; `WorkerChatLineBuilder.castDetail`, the same for Claude, Codex and Pi). There is none when the summary is empty,
+  is the tool's own name, has nothing after the prefix, or the daemon sends none. The tracker's cast bar shows the tags only
+  (`callLabel`).
 - A worker's thinking is a feed entry of kind `thinking` (Claude's thinking blocks, Pi's thinking, Codex's reasoning
   summaries), drawn as speech: the name, then the text dim and italic (`WorkerChatSegment.Style.thinking`: `AppPalette.dim`, the chat font's italic face; `WorkerChatMetrics.font(for:chat:name:)`) with line breaks kept, and no
   verb or tag. It has its own Action box, Thinking (`WorkerChatRecord.Kind.logAction`), last in the alphabetical list, apart
@@ -116,8 +134,9 @@
   from the start about once (12 workers joining while each pull is in flight: 12 first reads, 1,200 entries; it was 89 and
   8,900), and twice for a worker with a long history that the backend listed before the tracker did. Keep the two constants
   in step with `internal/workerfeed`. `WorkerLogBurstReadTests` holds a fake backend that applies these budgets.
-- The filter cuts the records before they are folded, so a line it hides never splits a fold (`WorkerChatStore.setShown`
-  builds the shown lines from the records `WorkerLogFilter.allows(_: WorkerChatRecord)` lets through). With Thinking unticked
+- The filter cuts the records before runs and orders are folded, so a line it hides never splits a fold
+  (`WorkerChatLineBuilder.build` cuts the records `WorkerLogFilter.allows(_: WorkerChatRecord)` does not let through, after
+  the pairs above are folded). With Thinking unticked
   a Cast run folds across the thinking between its calls, as it did before thinking existed; with it shown, Cast and thinking
   lines alternate in the order they happened. A worker's tab folds its calls across the other workers' lines, which cut
   them on the All tab, and a Status-only filter folds the orders and their Working even where a hidden Cast sat between
@@ -131,12 +150,14 @@
   `showsNames`, off when `filter.workerID` is set, and `WorkerChatLine.showsName`); wrapped lines are unchanged.
 - Each line opens with its HH:MM time in `AppPalette.chatTime` (a step dimmer than `controlBorder`, 2026-12-07), on the text's own baseline (the
   half-point lift the design gave it over the bold name is gone, so the time lines up with a worker tab's nameless text).
-- Every line but speech follows one formula: a muted past-tense verb, one bracketed tag (a Cast line's may hold several), then
-  optionally a muted colon with text or a muted parenthesised note. Speech lines (a say or a message, plain in the body grey `AppPalette.muted`, a step under the bold name's `text`; thinking, dim and italic) have no
-  verb or tag. The lines as drawn: "Started [Working]", "Became [Done]" and "Became [Blocked]" (the tag in the status's
-  colour: `working`, `done`, `blocked`), "Received [Scroll of Orders]", "Used [Debriefing Stone]: text", "Cast [Bash] [Read](x3)",
-  "Summoned [name]", "Dismissed [name]", "Possessed by [Summoner's Will]" and "Released from [Summoner's Will] (idle)", "Blocked by [Guard]: pkill node (process-kill)". A new
-  kind of line takes a verb and a tag the same way (`WorkerChatLineBuilder.segments(for:)`).
+- Every line but speech and thinking follows one formula: one bracketed tag (a Cast line's holds several), then optionally
+  a muted note, then optionally text in the speech style. **No verb** (decided 2026-12-24, the user: every line carries what
+  happened, in one short vocabulary the Worker Log and the Battle Report share). Speech lines (a say or a message, plain in
+  the body grey `AppPalette.muted`, a step under the bold name's `text`; thinking, dim and italic) have no tag. The lines:
+  "[Scroll] text", "[Working]", "[Bash](x2) [Read] detail", "[Raven] text", "[Done] 7m05s · closing words", "[Blocked]" (the
+  status tags in their status colour: `working`, `done`, `blocked`; a Blocked has no reason yet), "[Guard] pkill node
+  (process-kill)", "[Compacting] auto, 41s", "[Summon] Imp 2m05s", "[Possessed]", "[Released] idle". A new kind of line takes
+  a tag the same way (`WorkerChatLineBuilder.segments(for:)`).
 - The Worker Log's worker tabs (`WorkerLogTabRow`) are the shared text tabs (`TextTab` and `TextTabSeparator`, `TextTabRow.swift`; v3 went back to
   them from the pills of #683): "All · Implement ABC-123 · Fix UI Bug", a diamond between each pair, pinned to the bottom of the panel,
   `WorkerLogTabMetrics.bottomInset` (15, about what the title keeps from the top edge) above its edge: All, then one tab per worker of the attached
@@ -273,9 +294,9 @@
   The button enters from above with a fade and leaves the same way, like the tracker's PR chips,
   over `MotionStep.standard`; startup and Reduce Motion skip the transition.
 - The log opens compact. Each line kind has a limit in lines (`WorkerChatLineKind.compactLimit`, read through
-  `WorkerChatLine.visibleLineLimit`, which the view applies): thinking 1; a say or a closing message, a report and an
-  order 2. Status, cast, possession and summon lines are never cut. A cut line ends in a tail ellipsis. Orders draw no text
-  of their own today (`Received [Scroll of Orders]` only), so their cap applies to no text until one does.
+  `WorkerChatLine.visibleLineLimit`, which the view applies): thinking and a Cast run 1; a say or a closing message (a
+  Done with words included), a report and an order 2. Bare status, sub-agent, mode, guard and compaction lines are never
+  cut. A cut line ends in a tail ellipsis.
 - The Full transcript switch draws every line in full (`WorkerChatStore.isFullTranscript`, `toggleFullTranscript`). It is
   app-wide like the Action ticks, but unlike them it is kept across launches in `UserDefaults`
   (`Questmaster.WorkerLogFullTranscript`, `WorkerLogTranscriptPreference`), as the dock width is. Its key is `t`

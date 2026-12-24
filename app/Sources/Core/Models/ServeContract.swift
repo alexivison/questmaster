@@ -89,6 +89,9 @@ public struct WorkerFeedEntry: Decodable, Equatable {
     public var workerTitle: String?
     public var kind: String
     public var text: String
+    /// What an `action` entry's call was doing ("Bash: go test ./..."); absent on every other kind, and from a daemon that
+    /// does not send it.
+    public var summary: String?
     /// Why a `mode` entry happened (`jump`, `manual` or `idle`), or what started a `compact` one (`manual` or `auto`); absent on every
     /// other kind.
     public var reason: String?
@@ -101,6 +104,7 @@ public struct WorkerFeedEntry: Decodable, Equatable {
         workerTitle: String? = nil,
         kind: String,
         text: String,
+        summary: String? = nil,
         reason: String? = nil,
         durationMS: Int? = nil
     ) {
@@ -109,12 +113,13 @@ public struct WorkerFeedEntry: Decodable, Equatable {
         self.workerTitle = workerTitle
         self.kind = kind
         self.text = text
+        self.summary = summary
         self.reason = reason
         self.durationMS = durationMS
     }
 
     enum CodingKeys: String, CodingKey {
-        case timestamp, kind, text, reason
+        case timestamp, kind, text, summary, reason
         case durationMS = "duration_ms"
         case workerID = "worker_id"
         case workerTitle = "worker_title"

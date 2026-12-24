@@ -77,7 +77,7 @@ enum AppPalette {
     /// colour, kept as its own token so renaming a display colour leaves chat tags alone.
     static let rarityRare = NSColor(hex: 0x006caa)
     static let rarityEpic = NSColor(hex: 0xc578dd)
-    /// The Possession theme's teal: a worker running as a TUI. It colours the "Summoner's Will" tag on the Worker Log's mode
+    /// The Possession theme's teal: a worker running as a TUI. It colours the "Possessed" and "Released" tags on the Worker Log's mode
     /// lines and the TUI badge on the worker tag. Nothing else is teal, and it is not the teal display colour, so renaming
     /// a display colour leaves it alone.
     static let chatPossession = NSColor(hex: 0x2bb8a3)

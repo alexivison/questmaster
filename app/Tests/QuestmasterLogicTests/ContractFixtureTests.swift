@@ -143,6 +143,7 @@ struct ContractFixtureTests {
         expect(workerFeed.entries.first?.workerID == "qm-worker", "worker_feed worker id did not decode")
         expect(workerFeed.entries.first?.kind == "status" && workerFeed.entries.first?.text == "working", "worker_feed entry did not decode")
         expect(try workerFeed.entries.count == 9 && workerFeed.entries.at(1).kind == "action" && workerFeed.entries.at(1).text == "Bash", "worker_feed action did not decode")
+        expect(try workerFeed.entries.at(1).summary == "Bash: go test ./..." && workerFeed.entries.at(0).summary == nil, "worker_feed action summary did not decode")
         expect(try workerFeed.entries.at(2).kind == "summon" && workerFeed.entries.at(2).text == "Explore", "worker_feed summon did not decode")
         expect(try workerFeed.entries.at(3).kind == "dismiss" && workerFeed.entries.at(3).text == "Explore", "worker_feed dismiss did not decode")
         expect(try workerFeed.entries.at(4).kind == "mode" && workerFeed.entries.at(4).text == "tui" && workerFeed.entries.at(4).reason == "jump", "worker_feed jump mode entry did not decode")
@@ -160,17 +161,16 @@ struct ContractFixtureTests {
         if let request = feedStore.sync(selectedSessionID: "qm-master", sessions: feedTracker, isVisible: true) {
             _ = feedStore.receive(workerFeed, for: request)
         }
-        expect(feedStore.lines.count == 9, "the store should build a line for every golden entry it knows, got \(feedStore.lines.count)")
-        expect(feedStore.lines.dropFirst(2).prefix(2).map(\.action) == [.summon, .summon], "the golden's summon and dismiss lines should file under Summon, got \(feedStore.lines.map(\.action))")
-        expect(feedStore.lines.dropFirst(4).prefix(2).map(\.action) == [.possession, .possession], "the golden's mode lines should file under Possession, got \(feedStore.lines.map(\.action))")
-        let modeLines = feedStore.lines.dropFirst(4).prefix(2).map { $0.segments.dropFirst().map(\.text).joined() }
-        expect(modeLines == [" Possessed by [Summoner's Will]", " Released from [Summoner's Will] (idle)"], "the golden's mode lines should read as possession and an idle release, got \(modeLines)")
-        let guardLine = try feedStore.lines.at(6)
-        let guardText = guardLine.segments.dropFirst().map(\.text).joined()
-        expect(guardLine.action == .status && guardText == " Blocked by [Guard]: git push --force origin main (git-force-push)", "the golden's guard entry should read as a blocked-call status line, got \(guardText)")
-        let compactLines = feedStore.lines.dropFirst(7).prefix(2).map { $0.segments.dropFirst().map(\.text).joined() }
-        expect(feedStore.lines.dropFirst(7).prefix(2).allSatisfy { $0.action == .status && $0.kind == .uncut }, "the golden's compaction lines file under Status and are never cut")
-        expect(compactLines == [" Started [Compacting] (auto)", " Finished [Compacting] (30s)"], "the golden's compaction entries should read as a start and a finish, got \(compactLines)")
+        // The dismiss folds into its summon and the compaction's end into its start.
+        let drawn = feedStore.lines.map { $0.segments.dropFirst().map(\.text).joined() }
+        expect(
+            drawn == [
+                " [Working]", " [Bash] go test ./...", " [Summon] Explore 1s", " [Possessed]", " [Released] idle",
+                " [Guard] git push --force origin main (git-force-push)", " [Compacting] auto, 30s",
+            ],
+            "the golden's entries should read in the short form, got \(drawn)"
+        )
+        expect(feedStore.lines.map(\.action) == [.status, .cast, .cast, .status, .status, .status, .status], "the golden's lines should file under their boxes, got \(feedStore.lines.map(\.action))")
         expect(workerFeed.cursors["qm-worker"]?.offset == 128, "worker_feed cursor did not decode")
         expect(workerFeed.cursors["qm-worker"]?.fileID == "1:42", "worker_feed file identity did not decode")
         expect(workerFeed.hasMore["qm-worker"] == true, "worker_feed has_more did not decode")

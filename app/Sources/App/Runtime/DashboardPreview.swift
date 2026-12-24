@@ -88,11 +88,11 @@ extension RenderPreview {
         func workerFeed(_ worker: String) -> [WorkerChatLine] {
             (0..<workerFeedRepeats).flatMap { round in
                 [
-                    feedLine("\(worker)-\(round)-1", worker: worker, .uncut, [WorkerChatSegment("Received item ", .muted), WorkerChatSegment("[Scroll of Orders]", .rarity(.epic))]),
+                    feedLine("\(worker)-\(round)-1", worker: worker, .orders, [WorkerChatSegment("[\(WorkerChatLineBuilder.ordersItem)] ", .rarity(.epic)), WorkerChatSegment(lorem, .normal)]),
                     feedLine("\(worker)-\(round)-2", worker: worker, .speech, [WorkerChatSegment(lorem, .normal)]),
-                    feedLine("\(worker)-\(round)-3", worker: worker, .uncut, [WorkerChatSegment("Cast ", .muted), WorkerChatSegment("[Bash](x2) [Edit](x4)", .normal)]),
-                    feedLine("\(worker)-\(round)-4", worker: worker, .report, [WorkerChatSegment("Used item ", .muted), WorkerChatSegment("[Debriefing Stone]: ", .rarity(.rare)), WorkerChatSegment(lorem, .normal)]),
-                    feedLine("\(worker)-\(round)-5", worker: worker, .uncut, [WorkerChatSegment("Received status ", .muted), WorkerChatSegment("[Done]", .done)]),
+                    feedLine("\(worker)-\(round)-3", worker: worker, .cast, [WorkerChatSegment("[Bash](x2) [Edit](x4)", .rarity(.common)), WorkerChatSegment(" swift test --package-path app", .normal)]),
+                    feedLine("\(worker)-\(round)-4", worker: worker, .report, [WorkerChatSegment("[\(WorkerChatLineBuilder.reportItem)] ", .rarity(.rare)), WorkerChatSegment(lorem, .normal)]),
+                    feedLine("\(worker)-\(round)-5", worker: worker, .speech, [WorkerChatSegment("[Done]", .done), WorkerChatSegment(" 7m12s ·", .muted), WorkerChatSegment(" " + lorem, .normal)]),
                 ]
             }
         }
@@ -100,25 +100,25 @@ extension RenderPreview {
         func designFeed(_ worker: String) -> [WorkerChatLine] {
             func id(_ n: Int) -> String { "\(worker)-d\(n)" }
             let status = { (n: Int, _ state: String, _ style: WorkerChatSegment.Style) in
-                feedLine(id(n), worker: worker, .uncut, [WorkerChatSegment("Received status ", .muted), WorkerChatSegment("[\(state)]", style)])
+                feedLine(id(n), worker: worker, .uncut, [WorkerChatSegment("[\(state)]", style)])
             }
-            let cast = feedLine(id(1), worker: worker, .uncut, [WorkerChatSegment("Cast ", .muted), WorkerChatSegment("[Bash](x2) [Edit](x4)", .normal)])
+            let cast = feedLine(id(1), worker: worker, .cast, [WorkerChatSegment("[Bash](x2) [Edit](x4)", .rarity(.common)), WorkerChatSegment(" swift test --package-path app", .normal)])
             let say = feedLine(id(2), worker: worker, .speech, [WorkerChatSegment(lorem, .normal)])
-            let report = feedLine(id(3), worker: worker, .report, [WorkerChatSegment("Used item ", .muted), WorkerChatSegment("[Debriefing Stone]: ", .rarity(.rare)), WorkerChatSegment(lorem, .normal)])
+            let report = feedLine(id(3), worker: worker, .report, [WorkerChatSegment("[\(WorkerChatLineBuilder.reportItem)] ", .rarity(.rare)), WorkerChatSegment(lorem, .normal)])
             if v10, ["qm-32345678-w1", "qm-22345678-w5", "qm-22345678-w6"].contains(worker) {
                 return [status(0, "Working", .working), say]
             }
             switch worker {
-            case "qm-22345678-w7": return [say, feedLine(id(7), worker: worker, .uncut, [WorkerChatSegment("Received status ", .muted), WorkerChatSegment("[Idle]", .muted)])]
-            case "qm-22345678-w8": return [say, feedLine(id(8), worker: worker, .uncut, [WorkerChatSegment("Received status ", .muted), WorkerChatSegment("[Stopped]", .muted)])]
+            case "qm-22345678-w7": return [say, feedLine(id(7), worker: worker, .uncut, [WorkerChatSegment("[Idle]", .muted)])]
+            case "qm-22345678-w8": return [say, feedLine(id(8), worker: worker, .uncut, [WorkerChatSegment("[Stopped]", .muted)])]
             case "qm-32345678-w2": return [say, status(9, "Blocked", .blocked)]
             case "qm-32345678-w3": return [cast, status(10, "Error", .blocked)]
             case "qm-52345678-w1", "qm-52345678-w2": return [report, status(4, "Done", .done)]
             case "qm-52345678-w3": return [say]
             case "qm-22345678-w1": return [status(0, "Working", .working), say]
             case "qm-22345678-w2": return [report, status(4, "Done", .done)]
-            case "qm-22345678-w3": return [cast, feedLine(id(5), worker: worker, .uncut, [WorkerChatSegment("Summoned ", .muted), WorkerChatSegment("[Familiar]", .normal)])]
-            case "qm-22345678-w4": return [feedLine(id(6), worker: worker, .uncut, [WorkerChatSegment("Received item ", .muted), WorkerChatSegment("[Scroll of Orders]", .rarity(.epic))]), say]
+            case "qm-22345678-w3": return [cast, feedLine(id(5), worker: worker, .uncut, [WorkerChatSegment("[Summon]", .rarity(.common)), WorkerChatSegment(" Familiar", .normal), WorkerChatSegment(" 2m05s", .muted)])]
+            case "qm-22345678-w4": return [feedLine(id(6), worker: worker, .orders, [WorkerChatSegment("[\(WorkerChatLineBuilder.ordersItem)] ", .rarity(.epic)), WorkerChatSegment(lorem, .normal)]), say]
             case "qm-22345678-w5": return [cast, say, cast, report, status(4, "Done", .done)]
             default: return [say, report, say]
             }

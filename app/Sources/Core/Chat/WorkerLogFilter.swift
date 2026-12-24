@@ -3,16 +3,13 @@ import Foundation
 /// The Worker Log filter's Action boxes, in the order the dropdown lists them and the chip names them: alphabetical.
 /// Each groups the feed entries it names.
 public enum WorkerLogAction: CaseIterable, Hashable, Sendable {
-    /// Tool calls.
+    /// Tool calls, and sub-agents appearing and leaving.
     case cast
     /// A worker's free text.
     case message
-    /// A worker switching between headless and a TUI: the mode lines.
-    case possession
-    /// Status lines, the orders a worker receives, the reports it sends, the calls the guard blocks, and the compaction lines.
+    /// Status lines (a Done with its closing words), the orders a worker receives, the reports it sends, the calls the guard
+    /// blocks, the compaction lines and the switches between headless and a TUI.
     case status
-    /// Sub-agents appearing and leaving: summon and dismiss lines.
-    case summon
     /// A worker's thinking, as muted lines.
     case thinking
 
@@ -20,9 +17,7 @@ public enum WorkerLogAction: CaseIterable, Hashable, Sendable {
         switch self {
         case .cast: "Cast"
         case .message: "Message"
-        case .possession: "Possession"
         case .status: "Status"
-        case .summon: "Summon"
         case .thinking: "Thinking"
         }
     }
@@ -31,10 +26,8 @@ public enum WorkerLogAction: CaseIterable, Hashable, Sendable {
 extension WorkerChatRecord.Kind {
     var logAction: WorkerLogAction {
         switch self {
-        case .action: .cast
-        case .status, .report, .instructions, .guardBlock, .compact: .status
-        case .summon, .dismiss: .summon
-        case .mode: .possession
+        case .action, .summon, .dismiss: .cast
+        case .status, .done, .report, .instructions, .guardBlock, .compact, .mode: .status
         case .say, .message: .message
         case .thinking: .thinking
         }
@@ -73,8 +66,8 @@ public struct WorkerLogFilter: Equatable, Sendable {
         allows(action: line.action, workerID: line.workerID)
     }
 
-    /// Whether a record belongs to a line the filter lets through. The store cuts the records with this before it folds
-    /// them, so a record the filter hides never splits a fold.
+    /// Whether a record belongs to a line the filter lets through. The builder cuts the records with this before it folds
+    /// runs and orders, so a record the filter hides never splits a fold (`WorkerChatPairs` runs before the cut).
     func allows(_ record: WorkerChatRecord) -> Bool {
         allows(action: record.kind.logAction, workerID: record.workerID)
     }
