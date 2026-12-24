@@ -96,6 +96,10 @@ func (s *Service) continueLocked(ctx context.Context, sessionID, asMode string) 
 		}
 		s = s.onHandle(handle)
 	}
+	if manifestErr == nil && m.AgentSessionType() == "master" && m.DisplayClass() == "" {
+		// Best-effort: a missing class never stops a Continue.
+		_, _ = s.Store.SetSessionClassIfMissing(sessionID, s.chooseMasterClass(ctx))
+	}
 	alive, err := s.Client.HasSession(ctx, sessionID)
 	if err != nil {
 		return ContinueResult{}, fmt.Errorf("check session: %w", err)

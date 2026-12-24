@@ -103,8 +103,8 @@ public enum SessionClassKey {
 
 /// The portrait row of an Edit Session sheet: a master's class, which cycles (nil while the master has none yet, shown as
 /// Random); a worker's familiar, which only shows; or nothing, for a shell, a tmux or orphan row, and a worker whose
-/// master's class is unknown. Whether a row is a master comes from its role, never from its class, so a master the
-/// backfill hasn't reached can still be given one.
+/// master's class is unknown. Whether a row is a master comes from its role, never from its class, so a master with
+/// no class can still be given one.
 public enum EditSessionPortrait: Equatable {
     case choosing(SessionClass?)
     case familiar(SessionClass)

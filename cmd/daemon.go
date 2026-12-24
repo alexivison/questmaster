@@ -176,7 +176,6 @@ func newDaemonConfigWithRouter(store *state.Store, tmuxClient *tmux.Client, rout
 	return daemon.Config{
 		Root: root,
 		Jobs: []daemon.Job{
-			session.NewClassBackfillJob(state.OpenStore(root), tmuxClient, router),
 			workeralert.NewJob(state.OpenStore(root), router),
 			session.NewHandoffJob(state.OpenStore(root), tmuxClient, router),
 			session.NewIdleReturnJob(state.OpenStore(root), tmuxClient, router, modelsuggest.ResolveReasoningEfforts),

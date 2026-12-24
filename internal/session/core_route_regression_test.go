@@ -32,7 +32,7 @@ func TestSecondMasterStartsWithoutExplicitClassOnNamedServer(t *testing.T) {
 
 func TestMasterStartsWithLiveLegacyMasterAndNamedWorker(t *testing.T) {
 	svc, legacy, named := routedService(t)
-	createClassBackfillMaster(t, svc.Store, "qm-legacy-master", "wizard")
+	createClassMaster(t, svc.Store, "qm-legacy-master", "wizard")
 	legacy.sessions["qm-legacy-master"] = true
 	if err := svc.Store.Create(state.Manifest{SessionID: "qm-named-worker", SessionType: "worker", TmuxServer: "test_named"}); err != nil {
 		t.Fatal(err)

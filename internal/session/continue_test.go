@@ -106,6 +106,7 @@ func TestContinue_MissingAgentBinaryErrorNamesOverrideAndFallback(t *testing.T) 
 	if err := store.Create(state.Manifest{TmuxServer: "questmaster",
 		SessionID: "qm-missing-cli",
 		Cwd:       t.TempDir(),
+		Display:   &state.DisplayMetadata{Class: "wizard"},
 		Agents: []state.AgentManifest{
 			{Name: "claude", Role: "agent", Window: 1},
 		},
