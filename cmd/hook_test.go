@@ -3840,8 +3840,8 @@ func TestPiToolActivityUsesClaudeVocabulary(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := piToolActivity(tt.payload); got != tt.want {
-				t.Fatalf("piToolActivity() = %q, want %q", got, tt.want)
+			if got := piToolCall(tt.payload).activity(); got != tt.want {
+				t.Fatalf("piToolCall().activity() = %q, want %q", got, tt.want)
 			}
 		})
 	}
