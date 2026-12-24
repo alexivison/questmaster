@@ -36,6 +36,7 @@ struct ModalPromptEditor: NSViewRepresentable {
         textView.onCreate = onCreate
         textView.placeholder = placeholder
         textView.isRichText = false
+        textView.allowsUndo = true
         textView.importsGraphics = false
         textView.font = ModalPromptEditorMetrics.font
         textView.textColor = AppPalette.textBody
@@ -64,7 +65,7 @@ struct ModalPromptEditor: NSViewRepresentable {
         textView.isEditable = isEditable
         textView.insertionPointColor = AppPalette.accent
         if textView.string != text {
-            textView.string = text
+            textView.replaceTextFromOutside(text)
         }
         // Focus comes in when the form moves it here, not on every update: an update while the form still says
         // "focused" must not take focus back from wherever it went since (the closing New Session sheet's editor
@@ -90,6 +91,8 @@ struct ModalPromptEditor: NSViewRepresentable {
         var wasFocused = false
         var wantsFocus = false
         var allowsFocus: @MainActor () -> Bool = { true }
+        /// The field's own history: the window's would mix the edits of every field in it.
+        private let undoManager = UndoManager()
 
         /// Makes `textView` first responder on the next turn, once it has a window and its modal still allows it.
         @MainActor
@@ -115,6 +118,10 @@ struct ModalPromptEditor: NSViewRepresentable {
 
         func textDidBeginEditing(_ notification: Notification) {
             onFocus()
+        }
+
+        func undoManager(for view: NSTextView) -> UndoManager? {
+            undoManager
         }
 
         func textDidChange(_ notification: Notification) {

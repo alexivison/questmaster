@@ -65,6 +65,10 @@ final class MenuController {
 
         let editItem = NSMenuItem()
         let editMenu = NSMenu(title: "Edit")
+        // The window answers both, from the focused field's own undo manager, and disables them when it has nothing to undo.
+        editMenu.addItem(commandMenuItem(Keymap.Command.undo, action: NSSelectorFromString("undo:")))
+        editMenu.addItem(commandMenuItem(Keymap.Command.redo, action: NSSelectorFromString("redo:")))
+        editMenu.addItem(NSMenuItem.separator())
         editMenu.addItem(commandMenuItem(Keymap.Command.copy, action: #selector(NSText.copy(_:))))
         editMenu.addItem(commandMenuItem(Keymap.Command.paste, action: #selector(NSText.paste(_:))))
         editMenu.addItem(commandMenuItem(Keymap.Command.selectAll, action: #selector(NSText.selectAll(_:))))

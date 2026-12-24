@@ -31,3 +31,6 @@
   is its box, for a dropdown that isn't a list of suggestions), `FilterChip` for
   filter chips (`ClearableChip` for a selection with an x), the `AngledButton`
   styles for buttons.
+- ⌘Z and ⇧⌘Z work in every text field through the Edit menu. A multi-line field sets `allowsUndo` and hands out its own
+  `UndoManager`; text it takes from outside the user's typing goes through `replaceTextFromOutside` (`TextUndo.swift`),
+  since old undo steps name ranges of the old text.
