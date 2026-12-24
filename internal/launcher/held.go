@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
 	"syscall"
 
@@ -121,22 +120,10 @@ func (h *Held) sync() {
 // question it has reported to the master. It is false when the marker is missing,
 // is not a plain file, or names a process that is gone.
 func QuestionHeld(dir string) bool {
-	if dir == "" {
+	pid := readPIDFile(dir, HeldName)
+	if pid == 0 {
 		return false
 	}
-	path := filepath.Join(dir, HeldName)
-	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > 32 {
-		return false
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return false
-	}
-	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
-	if err != nil || pid <= 1 {
-		return false
-	}
-	err = syscall.Kill(pid, 0)
+	err := syscall.Kill(pid, 0)
 	return err == nil || err == syscall.EPERM
 }
