@@ -81,7 +81,6 @@ func (c *Client) NewSession(ctx context.Context, name, windowName, cwd string) (
 
 // tmuxClient is one attached tmux client.
 type tmuxClient struct {
-	name          string
 	width, height int
 }
 
@@ -147,7 +146,7 @@ func (c *Client) callerClient(ctx context.Context) (tmuxClient, bool, error) {
 		}
 		width, _ := strconv.Atoi(fields[2])
 		height, _ := strconv.Atoi(fields[3])
-		best, bestActivity = tmuxClient{name: fields[1], width: width, height: height}, activity
+		best, bestActivity = tmuxClient{width: width, height: height}, activity
 	}
 	return best, bestActivity >= 0, nil
 }
@@ -168,41 +167,6 @@ func (c *Client) RespawnPane(ctx context.Context, target, cwd, cmd string) error
 	return nil
 }
 
-// SplitWindow creates a new pane by splitting an existing one.
-// If horizontal is true, splits horizontally (-h); otherwise vertically.
-// An optional pct sets the new pane's size as a percentage (-p).
-func (c *Client) SplitWindow(ctx context.Context, target, cwd, cmd string, horizontal bool, pct ...int) error {
-	args := []string{"split-window"}
-	if horizontal {
-		args = append(args, "-h")
-	}
-	if len(pct) > 0 && pct[0] > 0 {
-		args = append(args, "-p", fmt.Sprintf("%d", pct[0]))
-	}
-	args = append(args, "-t", target, "-c", cwd)
-	if cmd != "" {
-		args = append(args, cmd)
-	}
-	_, err := c.runner.Run(ctx, args...)
-	if err != nil {
-		return fmt.Errorf("split-window %s: %w", target, err)
-	}
-	return nil
-}
-
-// KillWindow destroys a tmux window. Returns nil if the window does not exist.
-func (c *Client) KillWindow(ctx context.Context, target string) error {
-	_, err := c.runner.Run(ctx, "kill-window", "-t", target)
-	if err != nil {
-		var exitErr *ExitError
-		if errors.As(err, &exitErr) {
-			return nil
-		}
-		return fmt.Errorf("kill-window %s: %w", target, err)
-	}
-	return nil
-}
-
 // NewWindow opens a window named name in a session, starting in cwd and running
 // command, and returns the new window's ID. The window closes when command exits.
 func (c *Client) NewWindow(ctx context.Context, session, name, cwd, command string) (string, error) {
@@ -211,24 +175,6 @@ func (c *Client) NewWindow(ctx context.Context, session, name, cwd, command stri
 		return "", fmt.Errorf("new-window in %s: %w", session, err)
 	}
 	return strings.TrimSpace(out), nil
-}
-
-// RenameWindow renames a window.
-func (c *Client) RenameWindow(ctx context.Context, target, name string) error {
-	_, err := c.runner.Run(ctx, "rename-window", "-t", target, name)
-	if err != nil {
-		return fmt.Errorf("rename-window %s: %w", target, err)
-	}
-	return nil
-}
-
-// SelectPane makes a pane the active pane.
-func (c *Client) SelectPane(ctx context.Context, target string) error {
-	_, err := c.runner.Run(ctx, "select-pane", "-t", target)
-	if err != nil {
-		return fmt.Errorf("select-pane %s: %w", target, err)
-	}
-	return nil
 }
 
 // SelectPaneTitle sets a pane's title via select-pane -T.
@@ -271,15 +217,6 @@ func (c *Client) SetManagedPaneTitle(ctx context.Context, target, title string) 
 		}
 	}
 	return c.SelectPaneTitle(ctx, target, title)
-}
-
-// SelectWindow makes a window active.
-func (c *Client) SelectWindow(ctx context.Context, target string) error {
-	_, err := c.runner.Run(ctx, "select-window", "-t", target)
-	if err != nil {
-		return fmt.Errorf("select-window %s: %w", target, err)
-	}
-	return nil
 }
 
 // SetPaneOption sets a pane option (-p).
@@ -328,44 +265,6 @@ func (c *Client) UnsetEnvironment(ctx context.Context, session, key string) erro
 			return nil
 		}
 		return fmt.Errorf("unset-environment %s: %w", key, err)
-	}
-	return nil
-}
-
-// ShowEnvironment reads a session environment variable.
-// Returns the value and true if set, or "" and false if not set.
-func (c *Client) ShowEnvironment(ctx context.Context, session, key string) (string, bool, error) {
-	out, err := c.runner.Run(ctx, "show-environment", "-t", SessionTarget(session), key)
-	if err != nil {
-		var exitErr *ExitError
-		if errors.As(err, &exitErr) {
-			return "", false, nil
-		}
-		return "", false, fmt.Errorf("show-environment %s in %s: %w", key, session, err)
-	}
-	// Output format: "KEY=VALUE" or "-KEY" (unset)
-	if len(out) > 0 && out[0] == '-' {
-		return "", false, nil
-	}
-	if _, v, ok := strings.Cut(out, "="); ok {
-		return v, true, nil
-	}
-	return "", false, nil
-}
-
-// SwitchClient moves the caller's own client to a session. The caller must run
-// in a pane on this server; the client is the one showing that pane's session,
-// never a guess among other clients.
-func (c *Client) SwitchClient(ctx context.Context, sessionID string) error {
-	client, ok, err := c.callerClient(ctx)
-	if err != nil {
-		return fmt.Errorf("switch-client to %s: %w", sessionID, err)
-	}
-	if !ok {
-		return fmt.Errorf("switch-client to %s: this terminal shows no session on Questmaster's tmux server", sessionID)
-	}
-	if _, err := c.runner.Run(ctx, "switch-client", "-c", client.name, "-t", SessionTarget(sessionID)); err != nil {
-		return fmt.Errorf("switch-client to %s: %w", sessionID, err)
 	}
 	return nil
 }

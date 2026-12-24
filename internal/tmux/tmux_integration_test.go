@@ -196,8 +196,8 @@ func TestIntegrationSessionTargetsMissAPrefixSibling(t *testing.T) {
 	if err := client.SetEnvironment(ctx, base, "MARK", "base"); err == nil {
 		t.Error("SetEnvironment on a missing session succeeded")
 	}
-	if value, ok, err := client.ShowEnvironment(ctx, base, "MARK"); err != nil || ok {
-		t.Errorf("ShowEnvironment on a missing session = %q, %v, %v; want not set", value, ok, err)
+	if err := client.UnsetEnvironment(ctx, base, "MARK"); err != nil {
+		t.Errorf("UnsetEnvironment on a missing session: %v", err)
 	}
 	if _, err := client.ListPanes(ctx, base); err == nil {
 		t.Error("ListPanes on a missing session succeeded")
@@ -358,44 +358,6 @@ func TestIntegrationInheritedTMUXDoesNotSteerAServer(t *testing.T) {
 	}
 }
 
-// Commands run without the caller's TMUX_PANE, so tmux cannot tell which client
-// is the caller's. SwitchClient finds it from the caller's pane: the client
-// showing that pane's session. A pane on another server has none.
-func TestIntegrationSwitchClientMovesTheCallersClient(t *testing.T) {
-	tmuxtest.RequireIntegration(t)
-	runner := tmuxtest.NewRunner(t)
-	mustRun(t, runner, "new-session", "-d", "-s", "qm-from", "sleep 60")
-	mustRun(t, runner, "new-session", "-d", "-s", "qm-other", "sleep 60")
-	mustRun(t, runner, "new-session", "-d", "-s", "qm-to", "sleep 60")
-	startControlClient(t, runner, "qm-other")
-	caller := startControlClient(t, runner, "qm-from")
-	serverPID := mustRun(t, runner, "display-message", "-p", "#{pid}")
-	callerPane := mustRun(t, runner, "display-message", "-t", "qm-from", "-p", "#{pane_id}")
-	client := tmux.NewClient(runner)
-	ctx := t.Context()
-
-	t.Run("on another server", func(t *testing.T) {
-		t.Setenv("TMUX", fmt.Sprintf("%s,%s,0", filepath.Join(t.TempDir(), "other.sock"), serverPID))
-		t.Setenv("TMUX_PANE", callerPane)
-		if err := client.SwitchClient(ctx, "qm-to"); err == nil {
-			t.Fatal("SwitchClient succeeded for a pane on another server")
-		}
-		assertClientSessions(t, runner, "qm-from", "qm-other")
-	})
-
-	t.Run("on this server", func(t *testing.T) {
-		t.Setenv("TMUX", fmt.Sprintf("%s,%s,0", runner.Socket(), serverPID))
-		t.Setenv("TMUX_PANE", callerPane)
-		if err := client.SwitchClient(ctx, "qm-to"); err != nil {
-			t.Fatalf("SwitchClient: %v", err)
-		}
-		if got := mustRun(t, runner, "display-message", "-c", caller, "-p", "#{client_session}"); got != "qm-to" {
-			t.Errorf("caller's client shows %s, want qm-to", got)
-		}
-		assertClientSessions(t, runner, "qm-other", "qm-to")
-	})
-}
-
 // Two senders to one pane must not interleave: each message's text and Enter
 // go in together. cat prints every line it reads, so interleaved sends come
 // back as one line holding both texts.
@@ -505,49 +467,6 @@ func assertHasSession(t *testing.T, client *tmux.Client, name string, want bool)
 	}
 	if got != want {
 		t.Fatalf("HasSession(%s) = %v, want %v", name, got, want)
-	}
-}
-
-// startControlClient attaches a control-mode client to session and returns its
-// name. The client stays attached until the test ends.
-func startControlClient(t *testing.T, runner *tmuxtest.Runner, session string) string {
-	t.Helper()
-	before := strings.Fields(mustRun(t, runner, "list-clients", "-F", "#{client_name}"))
-	cmd := exec.Command("tmux", "-S", runner.Socket(), "-C", "attach-session", "-t", "="+session+":")
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := cmd.Start(); err != nil {
-		t.Fatalf("start control client: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = stdin.Close()
-		_ = cmd.Wait()
-	})
-	deadline := time.Now().Add(serverExitTimeout)
-	for {
-		for _, name := range strings.Fields(mustRun(t, runner, "list-clients", "-F", "#{client_name}")) {
-			if !slices.Contains(before, name) {
-				return name
-			}
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("control client on %s never attached", session)
-		}
-		time.Sleep(serverExitPoll)
-	}
-}
-
-// assertClientSessions checks which sessions the server's clients show.
-func assertClientSessions(t *testing.T, runner *tmuxtest.Runner, want ...string) {
-	t.Helper()
-	got := strings.Fields(mustRun(t, runner, "list-clients", "-F", "#{client_session}"))
-	slices.Sort(got)
-	slices.Sort(want)
-	if !slices.Equal(got, want) {
-		t.Fatalf("client sessions = %q, want %q", got, want)
 	}
 }
 

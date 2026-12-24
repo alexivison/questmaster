@@ -1362,7 +1362,6 @@ type tmuxPaneOptionCall struct {
 
 type tmuxEnvStub struct {
 	calls           []tmuxEnvCall
-	renameCalls     []tmuxRenameCall
 	paneTitleCalls  []tmuxRenameCall
 	paneOptionCalls []tmuxPaneOptionCall
 	resolvedPane    string
@@ -1371,11 +1370,6 @@ type tmuxEnvStub struct {
 
 func (s *tmuxEnvStub) SetEnvironment(_ context.Context, session, key, value string) error {
 	s.calls = append(s.calls, tmuxEnvCall{session: session, key: key, value: value})
-	return s.err
-}
-
-func (s *tmuxEnvStub) RenameWindow(_ context.Context, target, name string) error {
-	s.renameCalls = append(s.renameCalls, tmuxRenameCall{target: target, name: name})
 	return s.err
 }
 
@@ -3143,9 +3137,6 @@ func TestHookClaudeSessionEndPreservesLockedTitle(t *testing.T) {
 	if len(tmuxEnv.paneTitleCalls) != 1 || tmuxEnv.paneTitleCalls[0] != (tmuxRenameCall{target: "%7", name: ""}) {
 		t.Fatalf("managed title was not cleared: %+v", tmuxEnv.paneTitleCalls)
 	}
-	if len(tmuxEnv.renameCalls) != 0 {
-		t.Fatalf("rename calls: %+v", tmuxEnv.renameCalls)
-	}
 }
 
 func TestHookClaudeSessionEndDoesNotClearSpawnedAgent(t *testing.T) {
@@ -3176,8 +3167,8 @@ func TestHookClaudeSessionEndDoesNotClearSpawnedAgent(t *testing.T) {
 	if store.manifest.Title != "Old title" || store.manifest.WindowName != "party (Old title)" {
 		t.Fatalf("title/window changed: title=%q window=%q", store.manifest.Title, store.manifest.WindowName)
 	}
-	if len(tmuxEnv.paneOptionCalls) != 0 || len(tmuxEnv.renameCalls) != 0 {
-		t.Fatalf("tmux calls: pane=%+v rename=%+v", tmuxEnv.paneOptionCalls, tmuxEnv.renameCalls)
+	if len(tmuxEnv.paneOptionCalls) != 0 {
+		t.Fatalf("pane option calls: %+v", tmuxEnv.paneOptionCalls)
 	}
 }
 
@@ -3214,9 +3205,6 @@ func TestHookPiStyleSessionShutdownClearsAdoptedAgent(t *testing.T) {
 			}
 			if len(tmuxEnv.paneOptionCalls) != 1 || tmuxEnv.paneOptionCalls[0] != (tmuxPaneOptionCall{target: "%7", key: tmux.PaneRoleOption, value: tmux.RoleShell}) {
 				t.Fatalf("pane option calls: %+v", tmuxEnv.paneOptionCalls)
-			}
-			if len(tmuxEnv.renameCalls) != 0 {
-				t.Fatalf("rename calls: %+v", tmuxEnv.renameCalls)
 			}
 		})
 	}

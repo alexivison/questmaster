@@ -111,7 +111,6 @@ type hookManifestStore interface {
 type hookTmuxEnvironmentSetter interface {
 	SetEnvironment(ctx context.Context, session, key, value string) error
 	SetPaneOption(ctx context.Context, target, key, value string) error
-	RenameWindow(ctx context.Context, target, name string) error
 	ResolveRole(ctx context.Context, sessionID, role string, preferredWindow int) (string, error)
 	SetManagedPaneTitle(ctx context.Context, target, title string) error
 }
