@@ -150,11 +150,6 @@ func serveContractFixtures() []contractFixture {
 		ObservedAt:           observedAt,
 		HealthLimitTokens:    250000,
 		HealthBudgetContexts: 4,
-		Current: &CurrentSession{
-			ID:          "qm-demo",
-			Title:       "Serve runtime JSON",
-			SessionType: "master",
-		},
 		Sessions: []SessionSnapshot{{
 			ID:     "qm-demo",
 			Title:  "Serve runtime JSON",

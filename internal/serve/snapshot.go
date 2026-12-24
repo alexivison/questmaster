@@ -70,7 +70,6 @@ func (s *Snapshotter) StateRoot() string {
 // TrackerSnapshot is the native tracker's read model.
 type TrackerSnapshot struct {
 	ObservedAt      time.Time                `json:"observed_at"`
-	Current         *CurrentSession          `json:"current,omitempty"`
 	Sessions        []SessionSnapshot        `json:"sessions"`
 	Projects        []ProjectSnapshot        `json:"projects,omitempty"`
 	UnlistedFolders []UnlistedFolderSnapshot `json:"unlisted_folders,omitempty"`
@@ -100,14 +99,6 @@ type TrackerSnapshot struct {
 type UsageLimitsSnapshot struct {
 	Account string `json:"account"`
 	state.UsageAccount
-}
-
-// CurrentSession identifies the session the current process is attached to,
-// when QUESTMASTER_SESSION gives serve that context.
-type CurrentSession struct {
-	ID          string `json:"id"`
-	Title       string `json:"title,omitempty"`
-	SessionType string `json:"session_type,omitempty"`
 }
 
 // ArtifactSnapshot is a tracker-visible runtime artifact reference.
@@ -563,8 +554,7 @@ func (s *Snapshotter) refreshTracker() (TrackerSnapshot, error) {
 }
 
 func (s *Snapshotter) fullTracker() (TrackerSnapshot, error) {
-	current := s.currentSession()
-	snap, err := s.fetcher(current)
+	snap, err := s.fetcher()
 	if err != nil {
 		return TrackerSnapshot{}, err
 	}
@@ -587,7 +577,6 @@ func (s *Snapshotter) fullTracker() (TrackerSnapshot, error) {
 	health := state.ReadHealthSettings(s.StateRoot())
 	return s.cacheTracker(TrackerSnapshot{
 		ObservedAt:      observedAt,
-		Current:         currentSessionSnapshot(current),
 		Sessions:        s.sessionSnapshots(snap.Sessions, observedAt, artifacts, prs),
 		Projects:        projects,
 		UnlistedFolders: unlisted,
@@ -736,35 +725,6 @@ func (s *Snapshotter) applySessionState(row *SessionSnapshot, ss *state.SessionS
 	row.ElapsedSince = timePtr(elapsedSince)
 }
 
-func (s *Snapshotter) currentSession() tracker.SessionInfo {
-	id := state.SessionIDFromEnv()
-	if id == "" || !state.IsValidSessionID(id) {
-		return tracker.SessionInfo{}
-	}
-	m, err := s.store.Read(id)
-	if err != nil {
-		return tracker.SessionInfo{ID: id}
-	}
-	return tracker.SessionInfo{
-		ID:          id,
-		Title:       m.Title,
-		Cwd:         m.Cwd,
-		SessionType: m.SessionRole(),
-		Manifest:    m,
-	}
-}
-
-func currentSessionSnapshot(current tracker.SessionInfo) *CurrentSession {
-	if current.ID == "" {
-		return nil
-	}
-	return &CurrentSession{
-		ID:          current.ID,
-		Title:       current.Title,
-		SessionType: current.SessionType,
-	}
-}
-
 func (s *Snapshotter) sessionSnapshots(rows []tracker.SessionRow, observedAt time.Time, artifacts []state.Artifact, prs []state.PullRequest) []SessionSnapshot {
 	var typicalCache toolTypicalDurationCache
 	var prScopes map[string]map[string]bool
@@ -802,26 +762,6 @@ func (s *Snapshotter) sessionSnapshots(rows []tracker.SessionRow, observedAt tim
 			running = result.RunningTool
 		}
 		typicals := s.toolTypicalsForRunningTool(&typicalCache, running)
-		stateName := row.State
-		if row.Status != "active" {
-			stateName = "stopped"
-		}
-		if stateName == "" {
-			stateName = result.State
-		}
-		lastKind := row.LastKind
-		if row.Status != "active" {
-			lastKind = ""
-		}
-		if lastKind == "" {
-			lastKind = result.LastKind
-		}
-		snippet := row.Snippet
-		if row.Status != "active" {
-			snippet = ""
-		} else if result.Activity != "" {
-			snippet = result.Activity
-		}
 		elapsedSince := result.WorkingSince
 		if elapsedSince.IsZero() {
 			elapsedSince = result.LastEvent
@@ -846,7 +786,7 @@ func (s *Snapshotter) sessionSnapshots(rows []tracker.SessionRow, observedAt tim
 			ID:                row.ID,
 			Title:             row.Title,
 			Status:            row.Status,
-			State:             stateName,
+			State:             result.State,
 			Health:            state.SessionHealthFromState(row.Agent, row.CreatedAt, ss, scoring),
 			ElapsedMS:         elapsedMS(observedAt, elapsedSince),
 			ElapsedSince:      timePtr(elapsedSince),
@@ -859,8 +799,8 @@ func (s *Snapshotter) sessionSnapshots(rows []tracker.SessionRow, observedAt tim
 			Compacting:        result.Compacting(),
 			PiProgress:        result.PiProgress,
 			Cast:              castSnapshot(result, row.Agent, typicals),
-			LatestActivity:    snippet,
-			LastKind:          lastKind,
+			LatestActivity:    result.Activity,
+			LastKind:          result.LastKind,
 			WorktreePath:      row.Cwd,
 			Agent:             row.Agent,
 			SessionType:       row.SessionType,

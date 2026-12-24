@@ -22,18 +22,7 @@ var builtinAgentRegistry = func() *agent.Registry {
 	return registry
 }()
 
-// SessionInfo holds resolved session metadata.
-type SessionInfo struct {
-	ID          string
-	Title       string
-	Cwd         string
-	SessionType string
-	Manifest    state.Manifest
-}
-
 // SessionRow is the display-ready session data for the tracker.
-//
-// State / LastKind come from the per-session state.json that hooks write.
 type SessionRow struct {
 	ID           string
 	Title        string
@@ -46,7 +35,6 @@ type SessionRow struct {
 	WorkerCount  int
 	DisplayColor string // effective (last-write-wins) gutter color
 	Class        string
-	Snippet      string
 	// Mode is the agent's mode, "headless" or "tui"; empty for a plain terminal.
 	Mode string
 	// Model and ReasoningEffort are what a headless harness reported at start.
@@ -66,27 +54,16 @@ type SessionRow struct {
 	RepoIdentity string
 	RepoName     string
 	RepoColor    string
-	State        string // working|blocked|done|idle|starting|stopped|unknown
-	LastKind     string // last hook event kind (drives streaming-prose suffix)
-	IsCurrent    bool
 }
 
 // TrackerSnapshot is the full rendered data set for one refresh tick.
 type TrackerSnapshot struct {
 	Sessions   []SessionRow
-	Current    CurrentSessionDetail
 	ObservedAt time.Time
 }
 
-// CurrentSessionDetail carries the current session metadata needed by the
-// tracker header.
-type CurrentSessionDetail struct {
-	Title       string
-	SessionType string
-}
-
 // SessionFetcher loads all session data for the tracker.
-type SessionFetcher func(current SessionInfo) (TrackerSnapshot, error)
+type SessionFetcher func() (TrackerSnapshot, error)
 
 type sessionIndex struct {
 	liveSessions map[string]struct{}
@@ -103,7 +80,7 @@ func NewLiveSessionFetcher(tmuxClient *tmux.Client, store *state.Store, projects
 		router = routers[0]
 	}
 	if router == nil {
-		return func(SessionInfo) (TrackerSnapshot, error) {
+		return func() (TrackerSnapshot, error) {
 			return TrackerSnapshot{}, fmt.Errorf("tmux router is required for tracker")
 		}
 	}
@@ -111,7 +88,7 @@ func NewLiveSessionFetcher(tmuxClient *tmux.Client, store *state.Store, projects
 	var fetchMu sync.Mutex
 	repoColors := state.NewRepoColorStore(store.Root())
 	projectRegistry := state.NewProjectStore(store.Root())
-	return func(current SessionInfo) (TrackerSnapshot, error) {
+	return func() (TrackerSnapshot, error) {
 		fetchMu.Lock()
 		defer fetchMu.Unlock()
 		manifests, err := store.DiscoverSessions()
@@ -132,10 +109,6 @@ func NewLiveSessionFetcher(tmuxClient *tmux.Client, store *state.Store, projects
 		lookup := projectLookup{resolver: projects, registry: registry, colors: repoColorMap}
 		rows := make([]SessionRow, 0, len(manifests))
 		nextStatus := make(map[string]string, len(manifests))
-		manifestByID := make(map[string]state.Manifest, len(manifests))
-		for _, manifest := range manifests {
-			manifestByID[manifest.SessionID] = manifest
-		}
 
 		for _, manifest := range manifests {
 			label := ""
@@ -158,7 +131,6 @@ func NewLiveSessionFetcher(tmuxClient *tmux.Client, store *state.Store, projects
 				row.Status = prior
 			}
 			nextStatus[key] = row.Status
-			row.IsCurrent = manifest.SessionID == current.ID
 
 			resolvedAgent := resolveManifestAgent(manifest, agent.RoleAgent)
 			if resolvedAgent != nil {
@@ -174,7 +146,6 @@ func NewLiveSessionFetcher(tmuxClient *tmux.Client, store *state.Store, projects
 
 		return TrackerSnapshot{
 			Sessions:   GroupRowsByRepo(OrderSessionRows(rows), state.NewProjectOrder(registry.Order)),
-			Current:    buildCurrentSessionDetail(current, manifestByID),
 			ObservedAt: observedAt,
 		}, nil
 	}
@@ -412,30 +383,6 @@ func buildSessionIndex(ctx context.Context, router *tmuxroute.Router) sessionInd
 func (i sessionIndex) hasSession(label, sessionID string) bool {
 	_, ok := i.liveSessions[label+"\x00"+sessionID]
 	return ok
-}
-
-func buildCurrentSessionDetail(current SessionInfo, manifestByID map[string]state.Manifest) CurrentSessionDetail {
-	if current.ID == "" {
-		return CurrentSessionDetail{}
-	}
-
-	manifest := current.Manifest
-	if manifest.SessionID == "" {
-		if m, ok := manifestByID[current.ID]; ok {
-			manifest = m
-		}
-	}
-
-	detail := CurrentSessionDetail{Title: current.Title, SessionType: current.SessionType}
-	if manifest.SessionID != "" {
-		if detail.Title == "" {
-			detail.Title = manifest.Title
-		}
-		if detail.SessionType == "" {
-			detail.SessionType = manifest.SessionRole()
-		}
-	}
-	return detail
 }
 
 // lessRepoSection orders project sections by the user's project order, with the

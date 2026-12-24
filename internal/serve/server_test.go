@@ -95,9 +95,6 @@ func TestSnapshotterSurfacesTracker(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Tracker: %v", err)
 	}
-	if got.Current == nil || got.Current.ID != "qm-demo" {
-		t.Fatalf("tracker current = %#v, want qm-demo", got.Current)
-	}
 	if len(got.Sessions) != 1 {
 		t.Fatalf("tracker sessions = %d, want 1", len(got.Sessions))
 	}
@@ -273,7 +270,6 @@ func TestSnapshotterIncludesQuests(t *testing.T) {
 func TestSnapshotterProjectsCollapseHistoricalWorktrees(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "state")
 	t.Setenv(state.StateRootEnv, root)
-	t.Setenv("QUESTMASTER_SESSION", "")
 
 	store, err := state.NewStore(root)
 	if err != nil {
@@ -327,7 +323,6 @@ func TestSnapshotterProjectsCollapseHistoricalWorktrees(t *testing.T) {
 func TestSnapshotterProjectsUseDurableRepoSourcesWithoutManifests(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "state")
 	t.Setenv(state.StateRootEnv, root)
-	t.Setenv("QUESTMASTER_SESSION", "")
 
 	store, err := state.NewStore(root)
 	if err != nil {
@@ -549,7 +544,7 @@ func TestSnapshotterTrackerIncrementalSessionChangeReusesCachedSnapshot(t *testi
 	env := seedServeFixture(t)
 	snap := testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now })
 	fetches := 0
-	snap.fetcher = func(tracker.SessionInfo) (tracker.TrackerSnapshot, error) {
+	snap.fetcher = func() (tracker.TrackerSnapshot, error) {
 		fetches++
 		return tracker.TrackerSnapshot{
 			ObservedAt: env.now,
@@ -663,7 +658,7 @@ func TestSnapshotterTrackerBroadRepoColorChangeCoalescedWithSessionRefreshes(t *
 	snap := testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now })
 	color := "#111111"
 	fetches := 0
-	snap.fetcher = func(tracker.SessionInfo) (tracker.TrackerSnapshot, error) {
+	snap.fetcher = func() (tracker.TrackerSnapshot, error) {
 		fetches++
 		return tracker.TrackerSnapshot{
 			ObservedAt: env.now,
@@ -671,7 +666,6 @@ func TestSnapshotterTrackerBroadRepoColorChangeCoalescedWithSessionRefreshes(t *
 				ID:           "qm-demo",
 				Title:        "Serve runtime JSON",
 				Status:       "active",
-				State:        "working",
 				SessionType:  "master",
 				Agent:        "codex",
 				RepoColor:    color,
@@ -754,9 +748,9 @@ func TestSnapshotterClockLoadsTypicalWhenDoneRowFindsRunningTool(t *testing.T) {
 		}
 	}
 	snap := testSnapshotter(env.store, env.tmuxClient, func() time.Time { return now })
-	snap.fetcher = func(tracker.SessionInfo) (tracker.TrackerSnapshot, error) {
+	snap.fetcher = func() (tracker.TrackerSnapshot, error) {
 		return tracker.TrackerSnapshot{ObservedAt: env.now, Sessions: []tracker.SessionRow{{
-			ID: "qm-demo", Status: "active", State: "done", Agent: "codex",
+			ID: "qm-demo", Status: "active", Agent: "codex",
 		}}}, nil
 	}
 	if _, err := snap.TrackerForChange(Change{}); err != nil {
@@ -2786,7 +2780,6 @@ func seedServeFixture(t *testing.T) serveFixture {
 		t.Fatalf("create worktree: %v", err)
 	}
 	t.Setenv(state.StateRootEnv, root)
-	t.Setenv("QUESTMASTER_SESSION", "qm-demo")
 
 	store, err := state.NewStore(root)
 	if err != nil {
@@ -3176,8 +3169,8 @@ func TestStoppedTrackerRowsCopyOnlyNarrationFromSessionState(t *testing.T) {
 	}
 
 	full := testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now })
-	full.fetcher = func(tracker.SessionInfo) (tracker.TrackerSnapshot, error) {
-		return tracker.TrackerSnapshot{ObservedAt: env.now, Sessions: []tracker.SessionRow{{ID: "qm-demo", Status: "stopped", State: "stopped"}}}, nil
+	full.fetcher = func() (tracker.TrackerSnapshot, error) {
+		return tracker.TrackerSnapshot{ObservedAt: env.now, Sessions: []tracker.SessionRow{{ID: "qm-demo", Status: "stopped"}}}, nil
 	}
 	got, err := full.TrackerForChange(Change{BroadTracker: true})
 	if err != nil {
@@ -3186,7 +3179,7 @@ func TestStoppedTrackerRowsCopyOnlyNarrationFromSessionState(t *testing.T) {
 	assertStopped("full refresh", got.Sessions[0])
 
 	incremental := testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now })
-	incremental.fetcher = func(tracker.SessionInfo) (tracker.TrackerSnapshot, error) {
+	incremental.fetcher = func() (tracker.TrackerSnapshot, error) {
 		return tracker.TrackerSnapshot{ObservedAt: env.now, Sessions: []tracker.SessionRow{{ID: "qm-demo", Status: "active", Agent: "codex"}}}, nil
 	}
 	if _, err := incremental.TrackerForChange(Change{}); err != nil {
