@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -68,7 +69,11 @@ func Status(ctx context.Context, client *tmux.Client, root string) (StatusResult
 	if !running {
 		return result, nil
 	}
-	result.Running, result.StartedUnix, result.Sessions = true, started, sessions
+	shells, err := dashboardShells(ctx, client, label)
+	if err != nil {
+		return StatusResult{}, err
+	}
+	result.Running, result.StartedUnix, result.Sessions = true, started, max(sessions-shells, 0)
 	info, err := os.Stat(paths.Config)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return StatusResult{}, err
@@ -190,20 +195,50 @@ func requireOwnedServer(ctx context.Context, client *tmux.Client, root string) (
 	return true, nil
 }
 
-// RestartIfEmpty asks tmux to test the session count and kill the server in
-// one command. The else branch prints the count from that same decision.
+// dashboardShells is 1 while the Battle Report's own session is on the server,
+// else 0. It is not counted as one of the user's sessions.
+func dashboardShells(ctx context.Context, client *tmux.Client, label string) (int, error) {
+	names, _, err := client.ListSessionsStatus(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if slices.Contains(names, tmux.DashboardShellName(label)) {
+		return 1, nil
+	}
+	return 0, nil
+}
+
+// RestartIfEmpty asks tmux to test for sessions and kill the server in one
+// command. The other branch prints what that same test counted. The Battle
+// Report's session does not keep the server and ends with it, so tmux itself
+// does the counting: a count read before the command could go stale, and the
+// kill would take a session that started in between.
+//
+// The count is the number of sessions, then an x when the Battle Report's is
+// one of them. The kill needs positive proof, the count reading "0" or "1x":
+// tmux bounds the time and depth of a format expansion, and one that fails or
+// is cut short must not read as an empty server.
 func RestartIfEmpty(ctx context.Context, client *tmux.Client, root string) (RestartResult, error) {
 	running, err := requireOwnedServer(ctx, client, root)
 	if err != nil || !running {
 		return RestartResult{}, err
 	}
-	out, err := client.RunBatch(ctx, []string{"if-shell", "-F", "#{==:#{server_sessions},0}", "kill-server", `display-message -p -F "#{server_sessions}"`})
+	label, err := tmux.EffectiveLabel()
+	if err != nil {
+		return RestartResult{}, err
+	}
+	// A valid label holds no character that means anything inside a format.
+	count := "#{server_sessions}#{S:#{?#{==:#{session_name}," + tmux.DashboardShellName(label) + "},x,}}"
+	empty := "#{||:#{==:" + count + ",0},#{==:" + count + ",1x}}"
+	out, err := client.RunBatch(ctx, []string{"if-shell", "-F", empty, "kill-server", `display-message -p -F "` + count + `"`})
 	if isNoServer(err) {
 		return RestartResult{}, nil
 	}
 	if err != nil {
 		return RestartResult{}, err
 	}
+	// The kill prints nothing. A refusal that printed nothing lands here too,
+	// and the wait then fails because the server is still there.
 	if strings.TrimSpace(out) == "" {
 		// kill-server returns before the server process is gone, so a status or a
 		// new session right after this call could still reach the dying server.
@@ -212,11 +247,26 @@ func RestartIfEmpty(ctx context.Context, client *tmux.Client, root string) (Rest
 		}
 		return RestartResult{Restarted: true}, nil
 	}
-	sessions, err := strconv.Atoi(strings.TrimSpace(out))
-	if err != nil || sessions < 0 {
-		return RestartResult{}, fmt.Errorf("invalid tmux restart refusal count %q", out)
+	sessions, err := refusedSessions(strings.TrimSpace(out))
+	if err != nil {
+		return RestartResult{}, err
 	}
 	return RestartResult{Refused: true, Sessions: sessions}, nil
+}
+
+// refusedSessions reads the count a refused restart printed: the sessions on
+// the server, less the Battle Report's when an x says it is one of them. A
+// refusal leaves at least one.
+func refusedSessions(count string) (int, error) {
+	digits, shell := strings.CutSuffix(count, "x")
+	sessions, err := strconv.ParseUint(digits, 10, 31)
+	if shell && sessions > 0 {
+		sessions--
+	}
+	if err != nil || sessions == 0 {
+		return 0, fmt.Errorf("invalid tmux restart refusal count %q", count)
+	}
+	return int(sessions), nil
 }
 
 // serverExitTimeout bounds how long a restart waits for the killed server to go.

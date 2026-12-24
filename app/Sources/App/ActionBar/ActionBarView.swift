@@ -48,7 +48,9 @@ struct ActionBarView: View {
     let onOpenNewQuest: () -> Void
     let onOpenWorkerChat: () -> Void
     let onOpenWatcher: () -> Void
+    let onToggleSidebar: () -> Void
     let onToggleRightColumn: () -> Void
+    let onToggleDashboardTerminal: () -> Void
     let onToggleCaffeine: () -> Void
     let onOpenSettings: () -> Void
 
@@ -146,6 +148,23 @@ struct ActionBarView: View {
         case .watcher:
             return ActionBarButtonSpec(
                 icon: .watcherEye, tooltip: tooltip("Open Watcher", Keymap.Command.toggleWatcherDock), isActive: model.dockPanels.top, action: onOpenWatcher
+            )
+        case .sidebar:
+            // The tracker's binding on purpose: ⌘\ is the chord that works here (`PageChordPolicy`).
+            let shown = model.dashboard?.sidebarShown ?? true
+            return ActionBarButtonSpec(
+                icon: .leftPanel,
+                tooltip: tooltip(shown ? "Hide Sidebar" : "Show Sidebar", Keymap.Command.toggleTracker),
+                isActive: shown,
+                action: onToggleSidebar
+            )
+        case .dashboardTerminal:
+            let open = model.dashboard?.terminalOpen ?? false
+            return ActionBarButtonSpec(
+                icon: .terminalPanel,
+                tooltip: tooltip(open ? "Hide Terminal" : "Show Terminal", Keymap.Command.toggleDashboardTerminal),
+                isActive: open,
+                action: onToggleDashboardTerminal
             )
         case .rightColumn:
             return ActionBarButtonSpec(

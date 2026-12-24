@@ -1,13 +1,15 @@
 import Foundation
 import Observation
 
-/// The page's keyboard areas, left to right: the sidebar (projects, statuses, Attention and Unrated Quests), the sessions list and, in the column at the right, the
-/// panel that shows (the detail pane or the Artifacts panel, `DashboardColumn`; none while the column is closed). The message field at the
-/// pane's foot is entered by `i` and left by Esc, back to the area it came from, so it is not a stop of the chain and not one of the
+/// The page's keyboard areas, left to right: the sidebar (projects, statuses, Attention and Unrated Quests), the sessions list, the terminal
+/// column while it is open and, in the column at the right, the panel that shows (the detail pane or the Artifacts panel, `DashboardColumn`;
+/// none while the column is closed). The message field at the pane's foot is entered by `i` and left by Esc, back to the area it came from, so it is not a stop of the chain and not one of the
 /// column's panels.
 public enum DashboardArea: Equatable, Sendable {
     case sidebar
     case sessions
+    /// The page's terminal has the keys: the shell takes them, and only the chords are the page's.
+    case terminal
     case detail
     /// The message field has the keys: the text takes them, and only Return and Esc are the page's (`composeKey`).
     case compose
@@ -79,6 +81,8 @@ public enum DashboardKeyAction: Equatable, Sendable {
     case artifactAction(DashboardArtifactAction, String)
     /// Return or `o` on a pull request row of the pane: open its page in the browser, as a click on it does. The App does it.
     case openPullRequest(URL)
+    /// `d` on a pull request row of the pane: open its diff in the page's terminal, which the App opens first if it is closed.
+    case openPullRequestDiff(key: String, url: URL)
     /// `y` or `Y` on a pull request row of the pane: copy its ID (`host/owner/repo#number`) or its URL, as the Watcher's keys do. The App runs it
     /// through the Watcher's own copy effect (`PullRequestEffect.copy`), so the confirmation is the Watcher's.
     case copyPullRequest(String)
@@ -154,7 +158,7 @@ public enum DashboardLook {
 /// stopping at the ends, and `gg` and `G` go to the first and last master; l goes into the group's first worker (a master with none goes on
 /// to the pane). On a worker, j/k step over its group's workers: past the last, j goes to the next master, and before the first, k goes to
 /// the group's own master; h goes back to the master. Return jumps to the row; `f` opens the Action filter. ⇧⌘J and ⇧⌘K (`moveMaster`)
-/// step over the masters from anywhere. Between the three areas the keys move only with ⇧⌘H and ⇧⌘L (`moveArea`), as in the terminal view
+/// step over the masters from anywhere. Between the areas the keys move only with ⇧⌘H and ⇧⌘L (`moveArea`), as in the terminal view
 /// (decided 2026-12-10); h and l (and the arrows) never cross an area. In the list they are the tree's own moves, and where they would have
 /// crossed (l on a worker or a master with no workers, h on a master) they do nothing; in the sidebar and the pane they do nothing. In the
 /// pane j/k and `gg`/`G` move the cursor over the pane's items (`DashboardPaneStops`, wrapping at the ends), Return acts on one, and the page keys scroll.
@@ -200,6 +204,15 @@ public final class DashboardNavigator {
     public private(set) var paneCursor: DashboardPaneStop?
     /// The right column: open or closed, and which panel shows. Kept across page opens, as the dock keeps its panels.
     public private(set) var column = DashboardColumn()
+    /// Whether the page's terminal column is open. Kept across page opens, as the right column is.
+    public private(set) var terminalOpen = false
+    /// Whether the open terminal can take the keyboard, as its controller last reported it: attached, with its view on screen.
+    public private(set) var terminalReady = false
+    /// The terminal has the keys but cannot take the keyboard yet, so the page's view still has it: a press that reaches the page was
+    /// typed for the terminal and does nothing.
+    public var awaitsTerminal: Bool { area == .terminal && !terminalReady }
+    /// Whether the page has room for the right column beside the terminal (`DashboardPagePlan.columnFitsBesideTerminal`), as the page last reported it.
+    public private(set) var columnFits = true
     /// The row of the Artifacts panel's list the cursor is on, nil while the list is empty.
     public private(set) var artifactCursor: String?
     /// Counts the viewer's reloads (`r`, the title bar's refresh): the viewer loads the artifact again when it changes.
@@ -230,6 +243,8 @@ public final class DashboardNavigator {
     @ObservationIgnored private var columnPanel = DashboardArea.column.first ?? .sessions
     /// The area that had the keys when the message field took them, which Esc returns them to. The cursor stays where it was meanwhile.
     @ObservationIgnored private var composeReturn = DashboardArea.sessions
+    /// True while the right column is closed only because the terminal took its room: it reopens when the terminal closes or the page widens.
+    @ObservationIgnored private var columnYielded = false
     @ObservationIgnored private var keys = ListKeyResolver()
     @ObservationIgnored private var scrollSerial = 0
 
@@ -238,7 +253,8 @@ public final class DashboardNavigator {
     static let sessionKeys: ListCapabilities = [.opensOnReturn, .mark, .edit, .editRepo, .delete, .copyID]
     /// The detail pane's cursor takes the shared moves (j, k, `gg`, `G`) and Return; the page keys scroll the pane or the Log. `o`, `y` and `Y` act on a pull
     /// request stop as the Watcher's do and on an artifact stop as the Artifacts panel's list's do (`Y` is `copyURL` here for both; an artifact reads it as its path).
-    static let paneKeys: ListCapabilities = [.opensOnReturn, .externalOpen, .copyID, .copyURL]
+    /// `d` acts on a pull request stop only, as the Watcher's does.
+    static let paneKeys: ListCapabilities = [.opensOnReturn, .externalOpen, .openDiff, .copyID, .copyURL]
     /// The Artifacts panel's list: the shared moves, Return, and the dock's `o`, `y`, `Y` and `r` for the row.
     static let artifactListKeys: ListCapabilities = [.opensOnReturn, .externalOpen, .copyID, .copyPath, .refresh]
     /// The viewer scrolls under the shared moves and takes the same four.
@@ -356,9 +372,9 @@ public final class DashboardNavigator {
         }
     }
 
-    /// The terminal view's chords: ⇧⌘H and ⇧⌘L step the keys one area left or right (the sidebar, the sessions list, the right column's
-    /// panel while the column is open), from anywhere on the page, and stay at the ends. They are the only way between areas, the detail pane's
-    /// `i`, `a`, `p` and Esc aside. ⇧⌘K and ⇧⌘J are
+    /// The terminal view's chords: ⇧⌘H and ⇧⌘L step the keys one area left or right (the sidebar, the sessions list, the terminal column while it
+    /// is open, the right column's panel while that is), from anywhere on the page, and stay at the ends. They are the only way between areas, the
+    /// detail pane's `i`, `a`, `p` and Esc and the terminal's click and ⇧⌘S aside. ⇧⌘K and ⇧⌘J are
     /// `moveMaster`'s. The sidebar is skipped while it has no stops. From an Attention row, going right selects that row's master first, so the
     /// list and the pane show it. Keys that come back to the list bring the cursor's group into view, so a cursor scrolled away meanwhile shows
     /// where they landed.
@@ -372,12 +388,19 @@ public final class DashboardNavigator {
         switch (direction, from) {
         case (.left, .sidebar): break
         case (.left, .sessions): focus(.sidebar)
-        case (.left, _): focus(.sessions)
+        case (.left, .terminal): focus(.sessions)
+        case (.left, _):
+            if terminalOpen {
+                focusTerminal()
+            } else {
+                focus(.sessions)
+            }
         case (.right, .sidebar):
             if case .attention(let id)? = sidebarCursor, rowIDs.contains(id) {
                 land(on: id)
             }
             focus(.sessions)
+        case (.right, .sessions) where terminalOpen: focusTerminal()
         case (.right, _): focus(columnPanel)
         case (.up, _), (.down, _): break
         }
@@ -390,6 +413,9 @@ public final class DashboardNavigator {
 
     public func focus(_ next: DashboardArea) {
         if next == .sidebar, sidebarStops.isEmpty {
+            return
+        }
+        if next == .terminal, !terminalOpen {
             return
         }
         if DashboardArea.column.contains(next), !column.isOpen {
@@ -496,7 +522,8 @@ public final class DashboardNavigator {
             return false
         }
         if area != .compose {
-            composeReturn = area
+            // The terminal gave up the keyboard to the field, so Esc must not name it as the keys' owner again.
+            composeReturn = area == .terminal ? .sessions : area
             if area == .detail {
                 // Esc returns the keys to the pane, with its cursor on the field they were in.
                 paneCursor = .compose
@@ -528,6 +555,14 @@ public final class DashboardNavigator {
 
     /// Handles a plain key on the page. Esc steps back within it and never leaves it; the rest is the focused area's keys.
     public func handle(_ press: Keymap.KeyPress) -> DashboardKeyAction {
+        if awaitsTerminal {
+            // Read as the list's, `d` and Return typed for a terminal that is still starting would delete a session.
+            return .none
+        }
+        if area == .terminal {
+            // A plain key reached the page, so the page has the keys.
+            pageTookKeys()
+        }
         if area == .compose {
             // The field should hold the keys. A press that reaches the page means it lost them: the page takes them back first.
             leaveCompose()
@@ -551,7 +586,7 @@ public final class DashboardNavigator {
             return handleRows(press)
         case .detail:
             return handlePane(press)
-        case .compose:
+        case .terminal, .compose:
             return .none
         }
     }
@@ -727,6 +762,7 @@ public final class DashboardNavigator {
         case .halfPage(let delta)?: scrollPane(.pages(Double(delta) / 2))
         case .open?: return openPaneStop()
         case .openExternal?: return paneStopAction(.open)
+        case .openDiff?: return paneStopAction(.diff)
         case .copyID?: return paneStopAction(.copyID)
         case .copyURL?: return paneStopAction(.copyLocation)
         default: break
@@ -736,12 +772,15 @@ public final class DashboardNavigator {
 
     private enum PaneStopKey {
         case open, copyID
+        /// `d`: a pull request's diff.
+        case diff
         /// `Y`: a pull request's URL, an artifact's path.
         case copyLocation
     }
 
-    /// `o`, `y` and `Y` on the cursor's stop. A pull request: its page, its ID, its URL (the Watcher's keys; a pull request with no page offers
-    /// neither the page nor the URL). An artifact row: the Artifacts panel's list's keys, external app, ID, path. The `+N` and the message field take none.
+    /// `o`, `y`, `Y` and `d` on the cursor's stop. A pull request: its page, its ID, its URL, its diff (the Watcher's keys; a pull request with no page
+    /// offers neither the page, the URL nor the diff). An artifact row: the Artifacts panel's list's keys, external app, ID, path (it has no diff).
+    /// The `+N` and the message field take none.
     private func paneStopAction(_ key: PaneStopKey) -> DashboardKeyAction {
         switch paneCursor {
         case .pullRequest(let pullKey)?:
@@ -750,12 +789,14 @@ public final class DashboardNavigator {
             case .open: return url.map { .openPullRequest($0) } ?? .none
             case .copyID: return .copyPullRequest(pullKey)
             case .copyLocation: return url.map { .copyPullRequest($0.absoluteString) } ?? .none
+            case .diff: return url.map { .openPullRequestDiff(key: pullKey, url: $0) } ?? .none
             }
         case .artifact(let id)?:
             switch key {
             case .open: return .artifactAction(.openExternal, id)
             case .copyID: return .artifactAction(.copyID, id)
             case .copyLocation: return .artifactAction(.copyPath, id)
+            case .diff: return .none
             }
         case .moreArtifacts?, .compose?, nil:
             return .none
@@ -857,19 +898,116 @@ public final class DashboardNavigator {
         return .none
     }
 
+    // MARK: - The terminal column
+
+    /// Opens the terminal column. The keys stay where they are until `focusTerminal`.
+    public func openTerminal() {
+        guard !terminalOpen else {
+            return
+        }
+        terminalOpen = true
+        yieldColumnIfNeeded()
+    }
+
+    /// Closes the terminal column, and reopens a right column that had given it its room.
+    public func closeTerminal() {
+        guard terminalOpen else {
+            return
+        }
+        shutTerminal()
+        reopenYieldedColumn()
+    }
+
+    /// The controller's report, whenever it may have changed. A closed terminal is never ready, and the next one starts as not.
+    public func setTerminalReady(_ ready: Bool) {
+        terminalReady = ready && terminalOpen
+    }
+
+    public func focusTerminal() {
+        guard terminalOpen else {
+            return
+        }
+        leaveCompose()
+        focus(.terminal)
+    }
+
+    /// The page took the keyboard while the terminal had it (a click on the page, a plain key).
+    public func pageTookKeys() {
+        guard area == .terminal else {
+            return
+        }
+        keys.reset()
+        area = .sessions
+    }
+
+    /// The page's width now does or does not hold the right column beside the terminal.
+    public func setColumnFits(_ fits: Bool) {
+        columnFits = fits
+        if !fits {
+            yieldColumnIfNeeded()
+        } else if terminalOpen {
+            reopenYieldedColumn()
+        }
+    }
+
+    private func shutTerminal() {
+        terminalOpen = false
+        terminalReady = false
+        if area == .terminal {
+            keys.reset()
+            area = .sessions
+            revealCursorGroup()
+        }
+    }
+
+    private func yieldColumnIfNeeded() {
+        guard terminalOpen, !columnFits, column.isOpen else {
+            return
+        }
+        column.toggleOpen()
+        leaveColumn()
+        columnYielded = true
+    }
+
+    private func reopenYieldedColumn() {
+        guard columnYielded else {
+            return
+        }
+        columnYielded = false
+        if !column.isOpen {
+            column.toggleOpen()
+        }
+    }
+
+    /// The right column is about to open where only one of it and the terminal fits: the terminal closes for it.
+    private func columnWillOpen() {
+        guard terminalOpen, !columnFits else {
+            return
+        }
+        columnYielded = false
+        shutTerminal()
+    }
+
     // MARK: - The right column
 
     /// The column's own button: closes an open column, opens a closed one on the panel it had. Closing it takes the keys back to the sessions list
     /// when the column had them.
     public func toggleColumn() {
+        if !column.isOpen {
+            columnWillOpen()
+        }
         column.toggleOpen()
         if !column.isOpen {
+            columnYielded = false
             leaveColumn()
         }
     }
 
     /// The Artifacts button and ⇧⌘A: see `DashboardColumn.toggleArtifacts`. The message field is not in the Artifacts panel, so it gives the keys back.
     public func toggleArtifacts() {
+        if !column.isOpen {
+            columnWillOpen()
+        }
         column.toggleArtifacts()
         if !column.showsDetail {
             leaveCompose()
@@ -885,6 +1023,7 @@ public final class DashboardNavigator {
             return false
         }
         let changed = shownID != sessionID
+        columnWillOpen()
         leaveCompose()
         if changed {
             land(on: sessionID)
@@ -898,6 +1037,7 @@ public final class DashboardNavigator {
 
     /// A click on a row of the pane's Artifacts section, or on one of the panel's list: its viewer shows in the column, which has the keys.
     public func openArtifact(_ id: String) {
+        columnWillOpen()
         leaveCompose()
         column.openViewer(id)
         artifactCursor = id

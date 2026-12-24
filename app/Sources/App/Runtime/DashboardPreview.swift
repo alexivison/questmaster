@@ -332,13 +332,13 @@ extension RenderPreview {
         )
         let paneView = DashboardPaneView(
             pane: pane, store: figureStore, hasKeys: paneCursor != nil, cursor: paneCursor, compose: composeBinding,
-            onOpenPullRequest: { _ in }, previewHoveredMore: moreHovered
+            onOpenPullRequest: { _ in }, onOpenPullRequestDiff: { _, _ in }, previewHoveredMore: moreHovered
         )
-        // The list's width on a page of `pageWidth`, as the real page's layout makes it (the `.rows` part stands alone at 1547 wide).
-        let sidebarShown = DashboardSidebarVisibility.shows(pageWidth: Double(pageWidth))
-        // An open artifact widens the right column (`DashboardPageGeometry.columnWidth`); the list takes what is left.
-        let columnWidth = DashboardLayout.columnWidth(viewerOpen: viewerOpen, pageWidth: pageWidth)
-        let listWidth = part == .rows ? 1547 - 2 * DashboardLayout.inset : DashboardLayout.listWidth(pageWidth: pageWidth, sidebarShown: sidebarShown, columnWidth: columnWidth)
+        // The columns of a page of `pageWidth`, as the real page lays them out (the `.rows` part stands alone at 1547 wide).
+        let plan = DashboardPageGeometry.plan(pageWidth: Double(pageWidth), sidebarWanted: true, terminalOpen: false, columnOpen: true, viewerOpen: viewerOpen)
+        let sidebarShown = plan.sidebarShown
+        let columnWidth = CGFloat(plan.columnWidth)
+        let listWidth = part == .rows ? 1547 - 2 * DashboardLayout.inset : CGFloat(plan.listWidth)
         // The rows keep their natural height: a stack in a fixed frame squeezes them, and a squeezed Text drops a line.
         let rowViews = VStack(alignment: .leading, spacing: 0) {
             ForEach(page.groups) { group in

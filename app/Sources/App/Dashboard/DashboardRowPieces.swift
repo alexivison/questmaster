@@ -8,11 +8,12 @@ struct DashboardPullRequestColumnView: View {
     let column: DashboardPullRequestColumn
     let width: CGFloat
     let onOpen: (URL) -> Void
+    let onOpenDiff: (String, URL) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(column.lines) { line in
-                DashboardPullRequestLineView(line: line, onOpen: onOpen)
+                DashboardPullRequestLineView(line: line, onOpen: onOpen, onOpenDiff: onOpenDiff)
                     .transition(.opacity)
             }
         }
@@ -22,11 +23,13 @@ struct DashboardPullRequestColumnView: View {
 
 /// One pull request, the compact form of the Watcher's row: its git state icon, the review icon and `CI` in the CI colour, then `#number title` (cut
 /// at its tail). The marks are the Watcher's (`PullRequestDisplayRow`), so the line, the pane's rows and the Watcher show one fact one way; the line
-/// leaves out the diff counter, the author and the watchers for room. Hover is the standard look; a click opens the pull request. It is no stop of
-/// the cursor.
+/// leaves out the diff counter, the author and the watchers for room. Hover is the standard look; a click opens the pull request, and a right click
+/// offers its diff or its page. It is no stop of the cursor.
 struct DashboardPullRequestLineView: View {
     let line: DashboardPullRequestLine
     let onOpen: (URL) -> Void
+    /// The menu's Open Diff, with the pull request's key and page.
+    let onOpenDiff: (String, URL) -> Void
 
     var body: some View {
         HStack(spacing: 0) {
@@ -55,6 +58,12 @@ struct DashboardPullRequestLineView: View {
         .onTapGesture {
             if let url = line.url {
                 onOpen(url)
+            }
+        }
+        .contextMenu {
+            if let url = line.url {
+                Button("Open Diff") { onOpenDiff(line.id, url) }
+                Button("Open in Browser") { onOpen(url) }
             }
         }
         .accessibilityElement(children: .ignore)

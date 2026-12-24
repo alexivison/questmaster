@@ -1103,6 +1103,15 @@ func TestServerSessionMutationEndpointsReexecQM(t *testing.T) {
 			wantArgs: []string{"session", "continue", "qm-stopped"},
 		},
 		{
+			name: "dashboard terminal",
+			request: map[string]any{
+				"id":     "dashboard-terminal",
+				"method": "dashboard.terminal",
+				"data":   map[string]any{"cwd": "/tmp/project"},
+			},
+			wantArgs: []string{"tmux", "dashboard-shell", "--cwd", "/tmp/project"},
+		},
+		{
 			name: "tui",
 			request: map[string]any{
 				"id":     "tui",
@@ -1269,6 +1278,18 @@ func TestServerSessionMutationEndpointsReexecQM(t *testing.T) {
 	cancel()
 	if err := receiveServeTestValue(t, errc, "serve goroutine to return"); err != nil {
 		t.Fatalf("server returned error: %v", err)
+	}
+}
+
+func TestDashboardTerminalMutationNeedsCwd(t *testing.T) {
+	runner := &recordingMutationRunner{}
+	srv := &Server{MutationRunner: runner}
+	_, err := srv.mutate(context.Background(), Request{Method: "dashboard.terminal", Data: json.RawMessage(`{}`)})
+	if err == nil || !strings.Contains(err.Error(), "cwd is required") {
+		t.Fatalf("mutate error = %v, want cwd is required", err)
+	}
+	if commands := runner.Commands(); len(commands) != 0 {
+		t.Fatalf("commands = %#v, want none", commands)
 	}
 }
 

@@ -6,7 +6,7 @@ import QuestmasterCore
 /// toggle sits alone at the leading end. The rest sit at the trailing end in two groups, a 1pt seam between
 /// the buttons of a group and `Space.item` between the groups, with the caffeinate toggle `Space.section` past them.
 /// The first trailing group is New Session, Quest Log, New Quest and Settings; the second is Artifacts, Worker Log and Watcher. While the Battle Report
-/// shows, the header carries only what works on it (`HeaderButtons.on`): no tracker toggle, and the second group is Artifacts and the right column's toggle.
+/// shows, the header carries only what works on it (`HeaderButtons.on`): no tracker toggle, and the second group is the sidebar's toggle, Artifacts and the right column's toggle.
 /// The page switch (Terminal | Battle Report) sits after the tracker toggle, `toggleGap` past it; while the Battle Report shows, its session
 /// tally takes the room between the switch and the trailing groups.
 enum ActionBarMetrics {

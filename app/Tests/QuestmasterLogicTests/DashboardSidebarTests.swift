@@ -437,10 +437,9 @@ struct DashboardSidebarTests {
     }
 
     @Test static func theSidebarHidesBelowTheMinimumWidth() {
-        let minimum = DashboardSidebarVisibility.minPageWidth
-        expect(minimum == DashboardPageGeometry.minPageWidthWithSidebar, "the threshold is the geometry's, derived from the row minimums")
-        expect(DashboardSidebarVisibility.shows(pageWidth: minimum) && DashboardSidebarVisibility.shows(pageWidth: 1962), "it shows from the minimum up")
-        expect(!DashboardSidebarVisibility.shows(pageWidth: minimum - 1) && !DashboardSidebarVisibility.shows(pageWidth: 1050), "and hides below it")
+        let minimum = DashboardPageGeometry.minPageWidthWithSidebar
+        expect(terminallessPlan(minimum).sidebarShown && terminallessPlan(1962).sidebarShown, "it shows from the minimum up")
+        expect(!terminallessPlan(minimum - 1).sidebarShown && !terminallessPlan(1050).sidebarShown, "and hides below it")
         let store = DashboardStore()
         _ = store.sync(repos: [TrackerRepo(id: "r", name: "A", sessions: [session("m", project: "a")])], projects: [project("a")], isVisible: false)
         store.navigator.focus(.sidebar)
@@ -455,6 +454,43 @@ struct DashboardSidebarTests {
         store.setSidebarShown(true)
         store.navigator.focus(.sidebar)
         expect(store.navigator.area == .sidebar, "showing it again gives the stops back")
+    }
+
+    @Test static func theSidebarPreferenceIsWantedUntilTheUserHidesIt() throws {
+        let suite = "questmaster.dashboard-sidebar-tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        expect(DashboardSidebarPreference.load(in: defaults), "the sidebar is wanted until the user hides it")
+        DashboardSidebarPreference.save(false, in: defaults)
+        expect(!DashboardSidebarPreference.load(in: defaults), "a hidden sidebar is kept")
+        DashboardSidebarPreference.save(true, in: defaults)
+        expect(DashboardSidebarPreference.load(in: defaults), "and a shown one")
+        expect(DashboardSidebarPreference.hiddenKey == "Questmaster.DashboardSidebarHidden", "under its own key")
+    }
+
+    @Test static func theStoreTogglesTheUsersSidebarChoiceAndSavesIt() {
+        var saved: [Bool] = []
+        let store = DashboardStore(saveSidebarWanted: { saved.append($0) })
+        expect(store.sidebarWanted, "a store with no kept choice wants the sidebar")
+        store.toggleSidebar()
+        expect(!store.sidebarWanted && saved == [false], "a toggle hides it and saves")
+        store.toggleSidebar()
+        expect(store.sidebarWanted && saved == [false, true], "and another brings it back")
+        expect(!DashboardStore(sidebarWanted: false).sidebarWanted, "a store starts from the kept choice")
+    }
+
+    @Test static func aPageTooNarrowForTheSidebarKeepsTheUsersChoice() {
+        var saved: [Bool] = []
+        let store = DashboardStore(saveSidebarWanted: { saved.append($0) })
+        store.setSidebarShown(false)
+        store.toggleSidebar()
+        expect(store.sidebarWanted && saved.isEmpty, "a wanted sidebar with no room is not turned off unseen")
+        store.setSidebarShown(true)
+        store.toggleSidebar()
+        expect(!store.sidebarWanted && saved == [false], "with room again, a toggle hides it")
+        store.setSidebarShown(false)
+        store.toggleSidebar()
+        expect(store.sidebarWanted && saved == [false, true], "a hidden one can be asked for at any width")
     }
 
     @Test static func theStoreDerivesTheSidebarAndPublishesOnlyChanges() {

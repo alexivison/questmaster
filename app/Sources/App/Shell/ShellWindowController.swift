@@ -137,13 +137,17 @@ final class ShellWindowController {
             onEditQuest: dashboard.onEditQuest,
             onSessionAction: dashboard.onSessionAction,
             onOpenPullRequest: dashboard.onOpenPullRequest,
+            onOpenPullRequestDiff: dashboard.onOpenPullRequestDiff,
             onOpenArtifact: dashboard.onOpenArtifact,
             onShowArtifacts: dashboard.onShowArtifacts,
             onArtifactAction: dashboard.onArtifactAction,
             onFocusPage: dashboard.onFocusPage,
             page: pages.dashboard,
             slide: dashboardSlide,
-            scroller: listScroller
+            scroller: listScroller,
+            terminalView: dashboard.terminalView,
+            onCloseTerminal: dashboard.onCloseTerminal,
+            onTerminalVisible: dashboard.onTerminalVisible
         ))
         // The split view sets the page's frame; its content mustn't push back on it.
         dashboardHosting.sizingOptions = []

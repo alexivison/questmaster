@@ -176,17 +176,17 @@ public struct DashboardSidebar: Equatable {
     }
 }
 
-/// When the sidebar shows. The page's width decides, in one place: below `minPageWidth` the list would be left narrower than its rows with
-/// need with the pull request column dropped (`DashboardPageGeometry.minListWidth`), so the sidebar hides and its keys step aside (`DashboardStore.setSidebarShown`).
-public enum DashboardSidebarVisibility {
-    /// The page's width from which the sidebar shows: the sidebar, the list at its minimum and the detail pane, with the page's insets and
-    /// gaps, fit.
-    public static var minPageWidth: Double { DashboardPageGeometry.minPageWidthWithSidebar }
+/// Whether the user wants the Battle Report's sidebar, kept across launches. The choice is app-wide, like the cards' form (`DashboardCardFormPreference`). Wanted until
+/// the user hides it. The key stores "hidden", so an unset key reads as wanted.
+public enum DashboardSidebarPreference {
+    public static let hiddenKey = "Questmaster.DashboardSidebarHidden"
 
-    /// With the right column closed the list has its room, so the sidebar shows from a narrower page.
-    public static func minPageWidth(columnShown: Bool) -> Double { DashboardPageGeometry.minPageWidthWithSidebar(columnShown: columnShown) }
+    /// Whether the sidebar is wanted.
+    public static func load(in defaults: UserDefaults = .standard) -> Bool {
+        !defaults.bool(forKey: hiddenKey)
+    }
 
-    public static func shows(pageWidth: Double, columnShown: Bool = true) -> Bool {
-        pageWidth >= minPageWidth(columnShown: columnShown)
+    public static func save(_ wanted: Bool, in defaults: UserDefaults = .standard) {
+        defaults.set(!wanted, forKey: hiddenKey)
     }
 }

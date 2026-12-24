@@ -11,7 +11,7 @@ struct DashboardArtifactsPanel: View {
     let store: DashboardStore
     /// The column has the keys: its frame lifts one step.
     let hasKeys: Bool
-    /// The width the column has when it stands still (`DashboardPageGeometry.columnWidth`); it moves to it when an artifact opens or closes.
+    /// The width the column has when it stands still (`DashboardPagePlan.columnWidth`); it moves to it when an artifact opens or closes.
     var width = DashboardLayout.paneWidth
     let onAction: (DashboardArtifactAction, String) -> Void
     let onOpenURL: (URL) -> Void

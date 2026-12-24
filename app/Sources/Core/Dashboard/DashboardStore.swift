@@ -61,7 +61,10 @@ public final class DashboardStore {
     public private(set) var cardForms: DashboardCardForms
     /// The list-wide form, which the summary bar's switch shows.
     public var cardForm: DashboardCardForm { cardForms.listWide }
-    /// Whether the sidebar is on screen (`DashboardSidebarVisibility`). While it is not, the navigator has no sidebar stops.
+    /// The user's own choice of sidebar (the header's button and ⌘\), kept across launches (`saveSidebarWanted`). A wanted sidebar still hides on a
+    /// page too narrow for it (`sidebarShown`).
+    public private(set) var sidebarWanted: Bool
+    /// Whether the sidebar is on screen (`DashboardPagePlan.sidebarShown`). While it is not, the navigator has no sidebar stops.
     public private(set) var sidebarShown = true
     /// The page's keyboard state: the focused area and the sessions list's cursor.
     public let navigator = DashboardNavigator()
@@ -80,6 +83,7 @@ public final class DashboardStore {
     @ObservationIgnored private let appLog: WorkerChatStore
     @ObservationIgnored private let saveCardContent: (Set<DashboardCardContent>) -> Void
     @ObservationIgnored private let saveCardForm: (DashboardCardForm) -> Void
+    @ObservationIgnored private let saveSidebarWanted: (Bool) -> Void
     @ObservationIgnored private var feeds: [String: WorkerChatStore] = [:]
     @ObservationIgnored private var pullRequestStores: [String: PullRequestStore] = [:]
     @ObservationIgnored private var messages = DashboardMessageCache()
@@ -123,6 +127,8 @@ public final class DashboardStore {
         saveCardContent: @escaping (Set<DashboardCardContent>) -> Void = { _ in },
         cardForm: DashboardCardForm = .expanded,
         saveCardForm: @escaping (DashboardCardForm) -> Void = { _ in },
+        sidebarWanted: Bool = true,
+        saveSidebarWanted: @escaping (Bool) -> Void = { _ in },
         now: @escaping () -> Date = Date.init,
         schedule: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
     ) {
@@ -133,6 +139,8 @@ public final class DashboardStore {
         self.saveCardContent = saveCardContent
         cardForms = DashboardCardForms(listWide: cardForm)
         self.saveCardForm = saveCardForm
+        self.sidebarWanted = sidebarWanted
+        self.saveSidebarWanted = saveSidebarWanted
         self.now = now
         self.schedule = schedule
         navigator.onShownChange = { [weak self] in self?.shownChanged() }
@@ -170,6 +178,24 @@ public final class DashboardStore {
 
     /// The right column: open or closed, which panel shows, and the Artifacts panel's route.
     public var column: DashboardColumn { navigator.column }
+
+    /// Whether the page's terminal column is open.
+    public var terminalOpen: Bool { navigator.terminalOpen }
+
+    /// The page's width now does or does not hold the right column beside the terminal.
+    public func setColumnFits(_ fits: Bool) {
+        navigator.setColumnFits(fits)
+    }
+
+    /// Where a pull request's diff opens: the worktree of the session that owns it on the page, else the shown session's. Nil when neither has one.
+    public func pullRequestDirectory(forKey key: String) -> String? {
+        let owner = page.groups.lazy
+            .flatMap { [$0.master] + $0.workers + $0.hiddenWorkers }
+            .first { row in row.pullRequests.contains { $0.pullRequest.key == key } }
+        return [owner?.id, navigator.shownID]
+            .compactMap { $0.flatMap { session(for: $0) }?.worktreePath.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
+    }
 
     /// An artifact of any session on the page by its ID: the viewer keeps an artifact the shown session does not list, as the dock's does.
     public func artifact(id: String) -> ArtifactReference? {
@@ -267,6 +293,10 @@ public final class DashboardStore {
     /// the navigator decides it, and this adds what touches the filter menu: `f` opens it. What is left for the App comes back (`none`
     /// for those).
     public func handle(_ press: Keymap.KeyPress) -> DashboardKeyAction {
+        if navigator.awaitsTerminal {
+            // Typed for the terminal, so no open menu takes it either.
+            return .none
+        }
         if filterMenu.isOpen, handleFilterMenuKey(press) {
             return .none
         }
@@ -340,7 +370,17 @@ public final class DashboardStore {
         return true
     }
 
-    /// The page's width changed what shows: a hidden sidebar has no stops, so no key lands in it.
+    /// The header's Sidebar button and ⌘\ on the page. The page hides or shows it and says so through `setSidebarShown`, which clears the filters of a hidden sidebar.
+    /// A wanted sidebar the page is too narrow for stays wanted: the button says "Show Sidebar" there, and must not turn it off unseen.
+    public func toggleSidebar() {
+        guard !sidebarWanted || sidebarShown else {
+            return
+        }
+        sidebarWanted.toggle()
+        saveSidebarWanted(sidebarWanted)
+    }
+
+    /// The page's width or the user's choice changed what shows: a hidden sidebar has no stops, so no key lands in it.
     public func setSidebarShown(_ shown: Bool) {
         guard shown != sidebarShown else {
             return

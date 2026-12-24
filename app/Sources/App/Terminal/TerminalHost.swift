@@ -55,6 +55,16 @@ func makeTerminalHost(
     try GhosttyKitTerminalHost(config: config, onTitle: onTitle)
 }
 
+/// A second terminal on the engine of `primary` (the terminal page's host): one Ghostty app, two surfaces. Throws while `primary` has no engine.
+@MainActor
+func makeSecondaryTerminalHost(sharingEngineOf primary: TerminalPaneHosting?, config: TerminalLaunchConfig) throws -> TerminalPaneHosting {
+    let installed = (primary as? DeferredTerminalHost)?.installedHost ?? primary
+    guard let primaryHost = installed as? GhosttyKitTerminalHost else {
+        throw TerminalHostConnectionError.unavailable("The terminal engine is not running yet.")
+    }
+    return try GhosttyKitTerminalHost(config: config, onTitle: { _ in }, engine: primaryHost.engine)
+}
+
 @MainActor
 final class UnavailableTerminalHost: TerminalPaneHosting {
     let view: NSView
@@ -91,6 +101,7 @@ final class UnavailableTerminalHost: TerminalPaneHosting {
 final class DeferredTerminalHost: TerminalPaneHosting {
     let view: NSView
     var isInstalled: Bool { host != nil }
+    var installedHost: TerminalPaneHosting? { host }
     var onFocusRequested: (() -> Void)? {
         didSet {
             placeholder.onFocusRequested = onFocusRequested
@@ -307,9 +318,13 @@ final class GhosttyKitTerminalHost: TerminalPaneHosting {
         containerView
     }
 
-    init(config: TerminalLaunchConfig, onTitle: @escaping (String) -> Void) throws {
-        let host = try GhosttyTerminalHost(loadDefaultTheme: false)
-        logGhosttyConfiguration(host: host)
+    var engine: GhosttyTerminalHost { host }
+
+    init(config: TerminalLaunchConfig, onTitle: @escaping (String) -> Void, engine: GhosttyTerminalHost? = nil) throws {
+        let host = try engine ?? GhosttyTerminalHost(loadDefaultTheme: false)
+        if engine == nil {
+            logGhosttyConfiguration(host: host)
+        }
 
         self.onTitle = onTitle
         self.host = host

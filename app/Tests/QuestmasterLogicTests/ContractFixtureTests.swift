@@ -397,6 +397,19 @@ struct ContractFixtureTests {
                "project delete reply fields drifted from the golden")
     }
 
+    @Test static func dashboardTerminalFixturesMatch() throws {
+        let request = try ServeMutationRequests.dashboardTerminal(cwd: "/tmp/questmaster")
+        let golden = try decodeFixture(DashboardTerminalRequestFixture.self, "dashboard_terminal_request.json")
+        expect(golden.method == request.method, "dashboard terminal method drifted from the golden")
+        expect(golden.data == request.data, "dashboard terminal data drifted from the golden")
+
+        let response = try decodeFixture(DashboardTerminalEnvelopeFixture.self, "dashboard_terminal_response_envelope.json")
+        expect(response.ok, "the dashboard terminal reply should be ok")
+        expect(response.topic == request.method, "dashboard terminal reply topic drifted from the request method")
+        expect(response.data.sessionID == "battle-report-questmaster" && response.data.label == "questmaster" && response.data.live,
+               "dashboard terminal route drifted from the golden")
+    }
+
     @Test static func sessionSendFixturesMatch() throws {
         let request = try ServeMutationRequests.sessionSend(sessionID: "qm-demo", text: "Please rebase on main.")
         let golden = try decodeFixture(SessionSendRequestFixture.self, "session_send_request.json")
@@ -484,6 +497,17 @@ private struct SessionSendEnvelopeFixture: Decodable {
 private struct ProjectDeleteRequestFixture: Decodable {
     let method: String
     let data: [String: String]
+}
+
+private struct DashboardTerminalRequestFixture: Decodable {
+    let method: String
+    let data: [String: String]
+}
+
+private struct DashboardTerminalEnvelopeFixture: Decodable {
+    let ok: Bool
+    let topic: String
+    let data: TmuxRoute
 }
 
 private struct ProjectDeleteEnvelopeFixture: Decodable {

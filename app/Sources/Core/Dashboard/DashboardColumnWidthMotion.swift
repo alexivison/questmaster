@@ -1,6 +1,6 @@
 import Foundation
 
-/// How the right column's width changes when an artifact opens in it or closes (`DashboardPageGeometry.columnWidth`): the column's drawn width
+/// How the right column's width changes when an artifact opens in it or closes (`DashboardPagePlan.columnWidth`): the column's drawn width
 /// moves over `standard` on the Snappy easing, and the list does not re-lay out frame by frame while it does. As `DashboardColumnMotion` does for
 /// opening and closing, the list takes the room the column will need at the start of a widening (under the column as it grows) and gives it back at the
 /// end of a narrowing, so the list stands in the larger of the two widths while the column moves and only the column's own frame animates.

@@ -161,26 +161,30 @@ struct DashboardPaneCursorTests {
         let y = key("y", keyCode: 16)
         let shiftY = key("Y", [.shift], keyCode: 16)
         let o = key("o", keyCode: 31)
-        // A pull request stop: the Watcher's keys. `d` (the Watcher's diff) is no pane key.
+        // A pull request stop: the Watcher's keys.
         expect(nav.handle(o) == .openPullRequest(page), "o on a pull request opens its page")
         expect(nav.handle(y) == .copyPullRequest("github.com/owner/repo#1"), "y copies its ID, host/owner/repo#number")
         expect(nav.handle(shiftY) == .copyPullRequest(page.absoluteString), "Y copies its URL")
-        expect(nav.handle(key("d", keyCode: 2)) == .none && nav.handle(key("D", [.shift], keyCode: 2)) == .none, "d does nothing on the pane")
+        expect(nav.handle(key("d", keyCode: 2)) == .openPullRequestDiff(key: "github.com/owner/repo#1", url: page), "d opens its diff")
+        expect(nav.handle(key("D", [.shift], keyCode: 2)) == .none, "D is not d")
         expect(nav.paneCursor == .pullRequest("github.com/owner/repo#1"), "the keys move no cursor")
         // The artifact rows: the Artifacts panel list's keys, whose actions the App already runs.
         _ = nav.handle(key("j"))
         _ = nav.handle(key("j"))
         expect(nav.paneCursor == .moreArtifacts, "on the +N")
         expect(nav.handle(o) == .none && nav.handle(y) == .none && nav.handle(shiftY) == .none, "the +N takes none of the three")
+        expect(nav.handle(key("d", keyCode: 2)) == .none, "and no d")
         _ = nav.handle(key("j"))
         expect(nav.paneCursor == .artifact("a6"), "on an artifact row")
         expect(nav.handle(o) == .artifactAction(.openExternal, "a6"), "o opens it in its external app")
         expect(nav.handle(y) == .artifactAction(.copyID, "a6"), "y copies its ID")
         expect(nav.handle(shiftY) == .artifactAction(.copyPath, "a6"), "Y copies its path")
+        expect(nav.handle(key("d", keyCode: 2)) == .none && nav.handle(key("D", [.shift], keyCode: 2)) == .none, "an artifact has no diff")
         expect(nav.paneCursor == .artifact("a6") && nav.column.showsDetail, "the pane keeps the keys and its cursor")
         _ = nav.handle(key("G"))
         expect(nav.paneCursor == .compose, "G")
         expect(nav.handle(o) == .none && nav.handle(y) == .none && nav.handle(shiftY) == .none, "the message field takes none of the three")
+        expect(nav.handle(key("d", keyCode: 2)) == .none && nav.handle(key("D", [.shift], keyCode: 2)) == .none, "and has no diff")
     }
 
     @Test static func oYAndShiftYNeedThePaneAndItsCursorOnAnItem() throws {
@@ -204,6 +208,7 @@ struct DashboardPaneCursorTests {
         expect(bare.paneCursor == .pullRequest("k#1"), "a pull request stop with no page")
         expect(bare.handle(key("o", keyCode: 31)) == .none && bare.handle(key("Y", [.shift], keyCode: 16)) == .none, "o and Y have nothing to act on")
         expect(bare.handle(key("y", keyCode: 16)) == .copyPullRequest("k#1"), "y still copies the ID")
+        expect(bare.handle(key("d", keyCode: 2)) == .none, "a pull request with no page has no diff to open")
     }
 
     @Test static func theLogTakesThePageKeysWhereverTheCursorIs() throws {
@@ -375,25 +380,25 @@ struct DashboardPaneCursorTests {
 
     @Test static func anOpenArtifactWidensTheColumnToAShareOfThePage() {
         typealias G = DashboardPageGeometry
-        expect(G.columnWidth(viewerOpen: false, pageWidth: 1962) == 640 && G.columnWidth(viewerOpen: false, pageWidth: 2560) == 640, "with no artifact open the column is the pane's 640")
-        expect(G.columnWidth(viewerOpen: true, pageWidth: 2560) == 1152, "an open artifact: 45% of a 2560 page, 1152")
-        expect(G.columnWidth(viewerOpen: true, pageWidth: 2200) == 990, "45% of 2200")
-        expect(G.columnWidth(viewerOpen: true, pageWidth: 1728) == 778 && G.columnWidth(viewerOpen: true, pageWidth: 1512) == 672, "on the sizes without a sidebar: 45% of 1728, and 1512 less what the list's minimum needs")
-        expect(G.columnWidth(viewerOpen: true, pageWidth: 1000) == 640, "never under 640")
+        let viewing = { (page: Double) in terminallessPlan(page, viewerOpen: true) }
+        expect(terminallessPlan(1962).columnWidth == 640 && terminallessPlan(2560).columnWidth == 640, "with no artifact open the column is the pane's 640")
+        expect(viewing(2560).columnWidth == 1152, "an open artifact: 45% of a 2560 page, 1152")
+        expect(viewing(2200).columnWidth == 990, "45% of 2200")
+        expect(viewing(1728).columnWidth == 778 && viewing(1512).columnWidth == 672, "on the sizes without a sidebar: 45% of 1728, and 1512 less what the list's minimum needs")
+        expect(viewing(1000).columnWidth == 640, "never under 640")
         // With the sidebar the list keeps its minimum: the column takes what is left of the 45%.
         for page in [1740.0, 1800, 1962, 2000, 2100] {
-            let width = G.columnWidth(viewerOpen: true, pageWidth: page)
-            let sidebar = DashboardSidebarVisibility.shows(pageWidth: page)
-            expect(sidebar == (page >= G.minPageWidthWithSidebar) && width >= 640 && width <= (page * 0.45).rounded(), "\(page): the width is within 640 and 45%, got \(width)")
-            expect(G.listWidth(pageWidth: page, sidebarShown: sidebar, columnWidth: width) >= G.minListWidth || width == 640, "\(page): the list keeps its minimum beside the wide column")
+            let plan = viewing(page)
+            let width = plan.columnWidth
+            expect(plan.sidebarShown == (page >= G.minPageWidthWithSidebar) && width >= 640 && width <= (page * 0.45).rounded(), "\(page): the width is within 640 and 45%, got \(width)")
+            expect(plan.listWidth >= G.minListWidth || width == 640, "\(page): the list keeps its minimum beside the wide column")
         }
-        expect(G.columnWidth(viewerOpen: true, pageWidth: 1962) == 862, "1962 gives the column 862, so the sidebar stays and the list keeps its 780")
-        expect(G.columnWidth(viewerOpen: true, pageWidth: 1740) == 640, "at the sidebar's own threshold there is no room to widen")
-        let wide = G.listWidth(pageWidth: 2560, sidebarShown: true, columnWidth: G.columnWidth(viewerOpen: true, pageWidth: 2560))
-        expect(wide == 2560 - 40 - 240 - 20 - 1152 - 20, "the list takes what the wide column leaves")
+        expect(viewing(1962).columnWidth == 862, "1962 gives the column 862, so the sidebar stays and the list keeps its 780")
+        expect(viewing(1740).columnWidth == 640, "at the sidebar's own threshold there is no room to widen")
+        expect(viewing(2560).listWidth == 2560 - 40 - 240 - 20 - 1152 - 20, "the list takes what the wide column leaves")
         // The sidebar is decided by the narrow column, so opening an artifact never hides it (and never clears its filters).
         for page in stride(from: 1000.0, through: 2600, by: 20) {
-            expect(DashboardSidebarVisibility.shows(pageWidth: page) == (page >= G.minPageWidthWithSidebar), "\(page): the sidebar's visibility reads the pane's width, not the artifact's")
+            expect(viewing(page).sidebarShown == (page >= G.minPageWidthWithSidebar), "\(page): the sidebar's visibility reads the pane's width, not the artifact's")
         }
     }
 
