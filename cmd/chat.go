@@ -5,12 +5,12 @@ import (
 	"sort"
 
 	"github.com/alexivison/questmaster/internal/state"
-	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/tmuxroute"
 	"github.com/alexivison/questmaster/internal/workerfeed"
 	"github.com/spf13/cobra"
 )
 
-func newWorkerLogCmd(store *state.Store, client *tmux.Client) *cobra.Command {
+func newWorkerLogCmd(store *state.Store, router *tmuxroute.Router) *cobra.Command {
 	var workerID, masterFlag, beforeText string
 	var limit int
 	var textOutput, expand, noThinking bool
@@ -23,7 +23,7 @@ page last. --master defaults to the current session, which must be a master.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			masterID := masterFlag
 			if masterID == "" {
-				id, err := discoverMasterSession(cmd.Context(), store, client)
+				id, err := discoverMasterSessionRouted(cmd.Context(), store, router)
 				if err != nil {
 					return err
 				}
