@@ -79,11 +79,9 @@ extension DashboardPageGeometry {
     /// Unless it stands beside a terminal, an artifact open in the column's viewer (`viewerOpen`) widens the column to `viewerColumnFraction` of the page, whole points, never
     /// under `paneWidth` and never so wide that the list falls under its minimum (`minListWidth`) beside the sidebar. Whether the sidebar shows is decided by
     /// the narrow column, so opening an artifact never hides it, and with it the filters it carries. A window too narrow for the sidebar and the minimum
-    /// list keeps `paneWidth`. `columnLayoutWidth` is the room the right column takes while its width animates (the larger of the old and new); nil uses
-    /// `columnWidth`.
+    /// list keeps `paneWidth`.
     public static func plan(
-        pageWidth: Double, sidebarWanted: Bool, terminalOpen: Bool, columnOpen: Bool, viewerOpen: Bool,
-        columnLayoutWidth: Double? = nil
+        pageWidth: Double, sidebarWanted: Bool, terminalOpen: Bool, columnOpen: Bool, viewerOpen: Bool
     ) -> DashboardPagePlan {
         // A terminal takes the room the right column would have: the sidebar hides below list + terminal at their least.
         let minWithSidebar = terminalOpen
@@ -102,8 +100,7 @@ extension DashboardPageGeometry {
         } else {
             columnWidth = paneWidth
         }
-        // With a terminal the column never animates its width, so a width still in motion is not its room.
-        let columnRoom = columnShown ? ((terminalOpen ? nil : columnLayoutWidth) ?? columnWidth) + columnGap : 0
+        let columnRoom = columnShown ? columnWidth + columnGap : 0
         var terminalWidth: Double?
         if terminalOpen {
             let room = available - columnRoom - columnGap - minListWidth

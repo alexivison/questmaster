@@ -14,17 +14,12 @@ struct DashboardPagePlanTests {
     /// The plan, checked to fill its page: the insets, the shown columns and the gaps between them add up to the page's width.
     private static func plan(
         _ pageWidth: Double, sidebarWanted: Bool = true, terminalOpen: Bool = false, columnOpen: Bool = true, viewerOpen: Bool = false,
-        columnLayoutWidth: Double? = nil, sourceLocation: SourceLocation = #_sourceLocation
+        sourceLocation: SourceLocation = #_sourceLocation
     ) -> DashboardPagePlan {
-        let plan = G.plan(
-            pageWidth: pageWidth, sidebarWanted: sidebarWanted, terminalOpen: terminalOpen, columnOpen: columnOpen, viewerOpen: viewerOpen,
-            columnLayoutWidth: columnLayoutWidth
-        )
+        let plan = G.plan(pageWidth: pageWidth, sidebarWanted: sidebarWanted, terminalOpen: terminalOpen, columnOpen: columnOpen, viewerOpen: viewerOpen)
         let sidebar = plan.sidebarShown ? G.sidebarWidth + G.columnGap : 0
         let terminal = plan.terminalWidth.map { $0 + G.columnGap } ?? 0
-        // Beside a terminal the column's room is its own width; a width still in motion counts only without one.
-        let room = (terminalOpen ? plan.columnWidth : columnLayoutWidth ?? plan.columnWidth) + G.columnGap
-        let filled = 2 * G.inset + sidebar + plan.listWidth + terminal + (plan.columnShown ? room : 0)
+        let filled = 2 * G.inset + sidebar + plan.listWidth + terminal + (plan.columnShown ? plan.columnWidth + G.columnGap : 0)
         expect(filled == pageWidth, "\(pageWidth): the columns fill the page, got \(filled)", sourceLocation: sourceLocation)
         return plan
     }
@@ -113,12 +108,14 @@ struct DashboardPagePlanTests {
         expect(!plan.columnShown && plan.columnFitsBesideTerminal, "a closed column shows nowhere, though it would fit")
     }
 
-    @Test static func aWidthInMotionIsTheColumnsRoomOnlyWithoutATerminal() {
-        let resting = plan(2560, viewerOpen: true)
-        expect(resting.columnWidth == 1152 && resting.listWidth == 1088, "the wide viewer column, got \(resting.columnWidth) and \(resting.listWidth)")
-        expect(plan(2560, viewerOpen: true, columnLayoutWidth: 1152).listWidth == 1088, "the same with its own width as the room")
-        expect(plan(2560, viewerOpen: true, columnLayoutWidth: 640).listWidth == 1600, "the list stands in the room given")
-        let beside = plan(2560, terminalOpen: true, columnLayoutWidth: 1152)
-        expect(beside.listWidth == 780 && beside.terminalWidth == 800, "beside a terminal the room in motion is ignored, got \(beside.listWidth)")
+    /// A column, the sidebar or an artifact toggled is in the next plan whole, and the list has its new width in that same one.
+    @Test static func aToggleGivesTheListItsFinalWidthInOneStep() {
+        let open = plan(2560)
+        expect(plan(2560, columnOpen: false).listWidth == open.listWidth + open.columnWidth + G.columnGap, "a closed column's room goes to the list at once")
+        expect(plan(2560, sidebarWanted: false).listWidth == open.listWidth + G.sidebarWidth + G.columnGap, "and a hidden sidebar's")
+        let viewing = plan(2560, viewerOpen: true)
+        expect(viewing.listWidth == open.listWidth - (viewing.columnWidth - open.columnWidth), "an opening artifact takes its width from the list at once")
+        let terminal = plan(2560, terminalOpen: true)
+        expect(terminal.listWidth == open.listWidth - (terminal.terminalWidth ?? 0) - G.columnGap, "and an opening terminal takes its")
     }
 }

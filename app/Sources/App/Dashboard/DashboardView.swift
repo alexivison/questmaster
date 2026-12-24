@@ -435,6 +435,8 @@ struct DashboardPaneView: View {
     var onShowArtifacts: (String) -> Void = { _ in }
     /// The `+N` drawn with the pointer over it, for the renders.
     var previewHoveredMore = false
+    /// The right column's width (`DashboardPagePlan.columnWidth`).
+    var width = DashboardLayout.paneWidth
     @Environment(\.displayScale) private var displayScale
     /// Where the stops stand in the scrolling column, for bringing the cursor's into view.
     @State private var stopFrames = DashboardPaneStopFrames()
@@ -479,8 +481,7 @@ struct DashboardPaneView: View {
                 EmptyState()
             }
         }
-        // The pane follows the column's drawn width, so closing the viewer narrows it over the step instead of snapping to 640.
-        .modifier(DashboardColumnWidth(fallback: DashboardLayout.paneWidth))
+        .frame(width: width)
         .frame(maxHeight: .infinity, alignment: .top)
         .scoopedPanel(border: OutlineLook.frame(focused: hasKeys).border.color)
     }
@@ -693,19 +694,6 @@ struct DashboardFilterChipView: View {
     }
 }
 
-/// What moves the right column's width: the width the page computes, whether an artifact is open and whether the column is.
-private struct DashboardColumnWidthKey: Equatable {
-    let width: CGFloat
-    let viewerOpen: Bool
-    let columnOpen: Bool
-}
-
-/// What the sidebar's coming and going is decided on.
-private struct DashboardSidebarKey: Equatable {
-    let shown: Bool
-    let pageWidth: CGFloat
-}
-
 /// The Battle Report page (the Dashboard): the sidebar (projects and Attention) at the left, a summary bar over every master's group in the
 /// tracker's order, scrolling, the terminal column while it is open, and the detail pane at the right. Which columns show and how wide is `DashboardPageGeometry.plan`'s: the sidebar shows
 /// while the user wants it and the page is wide enough.
@@ -738,39 +726,17 @@ struct DashboardRootView: View {
     var terminalView: NSView?
     /// Whether the terminal column is on a page that shows, so a covered terminal stops drawing.
     var onTerminalVisible: (Bool) -> Void = { _ in }
-    /// The right column's drawn width; it keeps the room while the width moves.
-    @State private var columnState = DashboardColumnState()
-    /// The right column, the terminal and the sidebar coming and going.
-    @State private var columnPresence = DashboardPresenceState()
-    @State private var terminalPresence = DashboardPresenceState(open: false)
-    @State private var sidebarPresence = DashboardPresenceState()
 
     var body: some View {
         GeometryReader { proxy in
-            // A closed right column leaves its room to the list, so the sidebar shows from a narrower page. The room is the column's until it is gone.
-            let columnOpen = columnPresence.layoutOpen || store.column.isOpen
-            // An open artifact widens the column. The list stands in the room the column has at its widest while the width moves (`layoutWidth`); the
-            // column's drawn width is read by the panel's own leaf modifier, so no page body runs for a frame of it.
-            let viewerOpen = store.column.viewerArtifactID != nil
-            // The list takes and gives back the terminal's room as it does the column's, so tmux reflows once a toggle.
-            let terminalOpen = terminalView != nil && (terminalPresence.layoutOpen || store.terminalOpen)
+            let terminalOpen = terminalView != nil && store.terminalOpen
             let plan = DashboardPageGeometry.plan(
                 pageWidth: proxy.size.width, sidebarWanted: store.sidebarWanted, terminalOpen: terminalOpen,
-                columnOpen: columnOpen, viewerOpen: viewerOpen, columnLayoutWidth: columnState.layoutWidth
+                columnOpen: store.column.isOpen, viewerOpen: store.column.viewerArtifactID != nil
             )
-            let columnWidth = CGFloat(plan.columnWidth)
             // A page laid out at no width (hidden under Zen Mode) says nothing about what fits.
             let fits: Bool? = proxy.size.width > 0 ? plan.columnFitsBesideTerminal : nil
-            // With a terminal the column's width never moves, so it takes its own width and no room held for a move.
-            page(plan: plan, columnDrawn: columnOpen, layoutWidth: terminalOpen ? columnWidth : columnState.layoutWidth.map { CGFloat($0) } ?? columnWidth)
-            .onChange(of: DashboardColumnWidthKey(width: columnWidth, viewerOpen: viewerOpen, columnOpen: store.column.isOpen), initial: true) { old, new in
-                // Only an artifact opening or closing in a column that stays open, on a page that shows, moves the width; a resize or an opening column snaps.
-                columnState.request(
-                    width: Double(new.width),
-                    animated: self.page.isShowing && old.viewerOpen != new.viewerOpen && old.columnOpen == new.columnOpen && new.columnOpen
-                        && !store.terminalOpen
-                )
-            }
+            page(plan: plan)
             .onChange(of: fits, initial: true) { _, fits in
                 guard let fits else {
                     return
@@ -785,55 +751,36 @@ struct DashboardRootView: View {
             .onChange(of: terminalOpen && self.page.isShowing, initial: true) { _, visible in
                 onTerminalVisible(visible)
             }
-            .onChange(
-                of: DashboardOpenColumns(column: store.column.isOpen, terminal: store.terminalOpen, fits: plan.columnFitsBesideTerminal), initial: true
-            ) { old, new in
-                let passage = DashboardColumnPassage.of(old, new)
-                columnPresence.request(open: new.column, animated: self.page.isShowing && passage != .snap, staysPut: passage == .leaveUnderTerminal)
-                terminalPresence.request(open: new.terminal, animated: self.page.isShowing)
-            }
-            .onChange(of: DashboardSidebarKey(shown: plan.sidebarShown, pageWidth: proxy.size.width), initial: true) { old, new in
-                store.setSidebarShown(new.shown)
-                // A resize of the window snaps.
-                sidebarPresence.request(open: new.shown, animated: self.page.isShowing && old.pageWidth == new.pageWidth)
+            .onChange(of: plan.sidebarShown, initial: true) { _, shown in
+                store.setSidebarShown(shown)
             }
         }
         .environment(\.pageVisibility, self.page)
         .environment(\.dashboardSlide, slide)
-        .environment(\.dashboardColumn, columnState)
     }
 
-    /// Each column stands at its own edge, so one can pass over another: the terminal over the right column where the page has room for only one of them.
-    /// `columnDrawn` keeps the right column on the page while it leaves or the terminal covers it; `layoutWidth` is the room it takes, which the menus
-    /// stand beside.
-    private func page(plan: DashboardPagePlan, columnDrawn: Bool, layoutWidth: CGFloat) -> some View {
+    /// Each column stands at its own edge of the page.
+    private func page(plan: DashboardPagePlan) -> some View {
         let sidebarShown = plan.sidebarShown
         let columnShown = plan.columnShown
         let columnWidth = CGFloat(plan.columnWidth)
         let terminalWidth = plan.terminalWidth.map { CGFloat($0) }
-        let slotWidth = CGFloat(max(0, plan.listWidth))
-        let sidebarArriving = sidebarShown && (sidebarPresence.isArriving || !sidebarPresence.layoutOpen)
-        let listWidth = CGFloat(DashboardSidebarMotion.listWidth(slotWidth: plan.listWidth, sidebarArriving: sidebarArriving))
+        let listWidth = CGFloat(max(0, plan.listWidth))
         return ZStack(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: DashboardLayout.summaryBarGap) {
                 DashboardSummaryBar(store: store)
                 list(listWidth: listWidth)
             }
             .frame(width: listWidth)
-            .dashboardListMotion(sidebar: sidebarPresence, sidebarShown: sidebarShown, slotWidth: slotWidth)
-            .padding(.leading, sidebarShown ? CGFloat(DashboardSidebarMotion.room) : 0)
-            if sidebarShown || sidebarPresence.layoutOpen {
+            .padding(.leading, sidebarShown ? DashboardLayout.sidebarWidth + DashboardLayout.columnGap : 0)
+            if sidebarShown {
                 DashboardSidebarView(store: store, navigation: navigation, onJump: onJump, onEditQuest: onEditQuest)
                     .equatable()
-                    .dashboardSidebarMotion(sidebarPresence)
                     .dashboardEntrance(from: .leading)
-                    .allowsHitTesting(sidebarShown)
             }
-            if columnDrawn {
+            if store.column.isOpen {
                 rightColumn(plan: plan)
-                    .dashboardColumnMotion(columnPresence, width: columnWidth)
                     .dashboardEntrance(from: .trailing)
-                    .allowsHitTesting(store.column.isOpen)
                     .frame(maxWidth: .infinity, alignment: .topTrailing)
             }
             if let terminalView, let terminalWidth {
@@ -842,16 +789,14 @@ struct DashboardRootView: View {
                     hasKeys: store.navigator.hasKeys(.terminal, modalDrawn: navigation.isModalDrawn),
                     width: terminalWidth
                 )
-                .dashboardTerminalMotion(terminalPresence, width: terminalWidth)
-                .allowsHitTesting(store.terminalOpen)
-                .padding(.trailing, columnShown ? layoutWidth + DashboardLayout.columnGap : 0)
+                .padding(.trailing, columnShown ? columnWidth + DashboardLayout.columnGap : 0)
                 .frame(maxWidth: .infinity, alignment: .topTrailing)
             }
         }
         .padding(DashboardLayout.inset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .overlay(alignment: .topLeading) {
-            menus(sidebarShown: sidebarShown, terminalWidth: terminalWidth, columnShown: columnShown, columnWidth: layoutWidth)
+            menus(sidebarShown: sidebarShown, terminalWidth: terminalWidth, columnShown: columnShown, columnWidth: columnWidth)
         }
         .background(AppPalette.window.swiftUI)
     }
@@ -872,7 +817,8 @@ struct DashboardRootView: View {
                 onOpenPullRequest: onOpenPullRequest,
                 onOpenPullRequestDiff: onOpenPullRequestDiff,
                 onOpenArtifact: onOpenArtifact,
-                onShowArtifacts: onShowArtifacts
+                onShowArtifacts: onShowArtifacts,
+                width: CGFloat(plan.columnWidth)
             )
         } else {
             DashboardArtifactsPanel(

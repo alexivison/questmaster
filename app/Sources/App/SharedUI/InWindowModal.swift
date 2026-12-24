@@ -17,18 +17,16 @@ final class InWindowModalStack: ObservableObject {
         let id: AnyHashable
         var kind: ModalKind = .other
         let view: AnyView
-        /// Dismissed and fading out: still drawn, no longer interactive, removed when the fade ends.
-        var closing = false
     }
 
-    /// Every drawn modal, the closing ones included.
+    /// Every open modal, oldest first.
     @Published private(set) var entries: [Entry] = []
 
-    /// No modal is open (closing ones don't count).
-    var isEmpty: Bool { !entries.contains { !$0.closing } }
+    /// No modal is open.
+    var isEmpty: Bool { entries.isEmpty }
 
-    /// The newest modal still open: the one that takes the keys.
-    var top: Entry? { entries.last { !$0.closing } }
+    /// The newest open modal: the one that takes the keys.
+    var top: Entry? { entries.last }
 
     /// Whether the modal `id` takes the keys; nil is a view outside the stack, which always does.
     func isTop(_ id: AnyHashable?) -> Bool {
@@ -45,16 +43,11 @@ final class InWindowModalStack: ObservableObject {
         entries.append(Entry(id: id, kind: kind, view: view))
     }
 
-    /// Closes the entry: it is removed after the closing duration.
     func dismiss(id: AnyHashable) {
-        guard let index = entries.firstIndex(where: { $0.id == id && !$0.closing }) else {
+        guard let index = entries.firstIndex(where: { $0.id == id }) else {
             return
         }
-        entries[index].closing = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.duration(.fast)) { [weak self] in
-            guard let self else { return }
-            self.entries.removeAll { $0.id == id && $0.closing }
-        }
+        entries.remove(at: index)
     }
 }
 
@@ -96,8 +89,8 @@ extension EnvironmentValues {
     }
 
     /// Whether a view drawn here may take keyboard focus, asked when the grab runs: outside the stack always;
-    /// inside it only while its modal is open and on top, as `SheetKeyEventMonitor` takes keys. A closing modal
-    /// (fading out, or gone by the time a queued grab runs) never takes focus back from where the shell put it.
+    /// inside it only while its modal is open and on top, as `SheetKeyEventMonitor` takes keys. A modal closed by
+    /// the time a queued grab runs never takes focus back from where the shell put it.
     var modalAllowsFocus: @MainActor () -> Bool {
         { [stack = inWindowModalStack, entryID = inWindowModalEntryID] in stack.isTop(entryID) }
     }
@@ -145,63 +138,46 @@ private struct InWindowSheetModifier<Item: Identifiable, Sheet: View>: ViewModif
 }
 
 /// One modal over the window: a hit-testable scrim, so clicks never reach the panes underneath, and the
-/// modal centred and scaled down to fit a window shorter or narrower than it. It fades in as it comes, the scrim
-/// alone and the modal with a scale up from `enterScale`; both run back when `closing`, which also stops clicks.
+/// modal centred and scaled down to fit a window shorter or narrower than it.
 struct ModalLayer<Content: View>: View {
-    let closing: Bool
     @ViewBuilder var content: Content
     @Environment(\.inWindowModalStack) private var stack
     @Environment(\.inWindowModalEntryID) private var entryID
-    /// False for the first frame, so the entrance animates from the hidden state.
-    @State private var entered = false
 
     private static var scrimOpacity: Double { 0.35 }
-    private static var enterScale: CGFloat { 0.97 }
-
-    private var isShown: Bool { entered && !closing }
 
     var body: some View {
         GeometryReader { proxy in
             ZStack {
-                AppPalette.shadow.swiftUI.opacity(isShown ? Self.scrimOpacity : 0)
+                AppPalette.shadow.swiftUI.opacity(Self.scrimOpacity)
                     .contentShape(Rectangle())
                     .onTapGesture {}
-                ModalScaledContent(
-                    rootView: AnyView(content
-                        .fixedSize()
-                        .environment(\.modalRoom, CGSize(
-                            width: max(0, proxy.size.width - 2 * InWindowModal.margin),
-                            height: max(0, proxy.size.height - 2 * InWindowModal.margin)
-                        ))
-                        .environment(\.inWindowModalStack, stack)
-                        .environment(\.inWindowModalEntryID, entryID)),
-                    enterScale: isShown ? 1 : Self.enterScale,
-                    closing: closing
-                )
-                .opacity(isShown ? 1 : 0)
+                ModalFittedContent(rootView: AnyView(content
+                    .fixedSize()
+                    .environment(\.modalRoom, CGSize(
+                        width: max(0, proxy.size.width - 2 * InWindowModal.margin),
+                        height: max(0, proxy.size.height - 2 * InWindowModal.margin)
+                    ))
+                    .environment(\.inWindowModalStack, stack)
+                    .environment(\.inWindowModalEntryID, entryID)))
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .ignoresSafeArea()
-        .allowsHitTesting(!closing)
-        .animation(Motion.animation(closing ? .fast : .standard), value: isShown)
-        .onAppear { entered = true }
     }
 }
 
-/// A modal's content, hosted in AppKit. The fit to the window and the entrance are both view scaling (`ModalScaleView`),
-/// so events, tracking areas and text geometry follow them.
-private struct ModalScaledContent: NSViewRepresentable {
+/// A modal's content, hosted in AppKit. The fit to the window is view scaling (`ModalFitView`), so events, tracking
+/// areas and text geometry follow it.
+private struct ModalFittedContent: NSViewRepresentable {
     let rootView: AnyView
-    let enterScale: CGFloat
-    let closing: Bool
 
-    func makeNSView(context: Context) -> ModalScaleView {
-        ModalScaleView()
+    func makeNSView(context: Context) -> ModalFitView {
+        ModalFitView()
     }
 
-    func updateNSView(_ view: ModalScaleView, context: Context) {
-        view.update(rootView: rootView, enterScale: enterScale, closing: closing)
+    func updateNSView(_ view: ModalFitView, context: Context) {
+        view.update(rootView: rootView)
     }
 }
 
@@ -216,33 +192,18 @@ private final class ModalHostingView: NSHostingView<AnyView> {
     }
 }
 
-/// Scales the modal about its centre in two parts. The fit to the window is the view's own bounds: they are the frame
-/// divided by the fit, centred on the frame, so the content lays out at its real size and AppKit maps every event, hit
-/// test and tracking area through the fit. The entrance (`enterScale` to 1, and back on close) is a Core Animation
-/// transform on `entrance`, a view AppKit never scales, so no geometry a native scroll view reads changes while it runs.
-/// AppKit can't map a click through that transform, so nothing in the modal takes a click until the entrance has finished.
-private final class ModalScaleView: NSView {
-    private static let entranceKey = "modalEntrance"
-
-    /// Holds the hosted content and the entrance transform. Its bounds are its frame, so AppKit leaves its layer alone.
-    private let entrance = NSView()
+/// Scales the modal about its centre to fit the window. The fit is the view's own bounds: they are the frame divided by
+/// the fit, centred on the frame, so the content lays out at its real size and AppKit maps every event, hit test and
+/// tracking area through the fit.
+private final class ModalFitView: NSView {
     private let hosting = ModalHostingView(rootView: AnyView(EmptyView()))
-    /// The entrance scale the modal is heading to: 1 once shown, `ModalLayer`'s start scale while it comes in or goes out.
-    private var enterScale: CGFloat = 1
-    /// The entrance scale the transform was last moved to. nil until the first update, whose value is where the modal starts.
-    private var shownEnterScale: CGFloat?
-    /// The transform the entrance was last moved to. A pass that leaves it as it is must not restart a running entrance.
-    private var targetTransform: CATransform3D?
-    private var closing = false
 
     init() {
         super.init(frame: .zero)
         wantsLayer = true
-        entrance.wantsLayer = true
-        addSubview(entrance)
         hosting.sizingOptions = [.intrinsicContentSize]
-        hosting.onLayout = { [weak self] in self?.applyScale() }
-        entrance.addSubview(hosting)
+        hosting.onLayout = { [weak self] in self?.applyFit() }
+        addSubview(hosting)
     }
 
     @available(*, unavailable)
@@ -250,30 +211,18 @@ private final class ModalScaleView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func update(rootView: AnyView, enterScale: CGFloat, closing: Bool) {
-        shownEnterScale = shownEnterScale ?? enterScale
-        self.enterScale = enterScale
-        self.closing = closing
+    func update(rootView: AnyView) {
         hosting.rootView = rootView
-        applyScale()
+        applyFit()
     }
 
     override func layout() {
         super.layout()
-        applyScale()
-    }
-
-    /// While the entrance or a close runs, nothing in the modal takes a click: it is drawn at a scale AppKit doesn't map.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        isScaling ? self : super.hitTest(point)
-    }
-
-    private var isScaling: Bool {
-        entrance.layer?.animation(forKey: Self.entranceKey) != nil
+        applyFit()
     }
 
     /// The scale that fits the content in the window with the shell gap around it, at most 1. nil until the window and
-    /// the content have a size: no scale is applied before then, so an entrance never starts from the wrong fit.
+    /// the content have a size: no scale is applied before then.
     private func fitScale() -> CGFloat? {
         let content = hosting.intrinsicContentSize
         guard frame.width > 0, frame.height > 0, content.width > 0, content.height > 0 else {
@@ -283,72 +232,22 @@ private final class ModalScaleView: NSView {
         return max(0.1, min(1, (frame.width - margin) / content.width, (frame.height - margin) / content.height))
     }
 
-    /// Applies the fit to the bounds, and the entrance to the transform. An entrance change animates from where the
-    /// transform is (AppKit's presentation), over the Motion step for its direction (`fast` on the way out). Reduce
-    /// Motion, and a fit change at rest, set it at once.
-    private func applyScale() {
-        guard let shown = shownEnterScale, let fit = fitScale() else {
+    private func applyFit() {
+        guard let fit = fitScale() else {
             return
         }
         let fitBounds = Self.centredBounds(frame: frame.size, scale: fit)
         if !Self.sameRect(bounds, fitBounds) {
             bounds = fitBounds
         }
-        entrance.frame = bounds
         placeHosting()
-        if targetTransform == nil {
-            // The first transform is where the modal starts, so an entrance change made before this layout animates from it.
-            entrance.layer?.transform = Self.aboutCentre(shown, size: entrance.bounds.size)
-        }
-        let entranceChanged = enterScale != shown
-        shownEnterScale = enterScale
-        let target = Self.aboutCentre(enterScale, size: entrance.bounds.size)
-        let isUnchanged = targetTransform.map { CATransform3DEqualToTransform($0, target) } ?? false
-        guard entranceChanged || !isUnchanged else {
-            return
-        }
-        targetTransform = target
-        let step: MotionStep = closing ? .fast : .standard
-        guard entranceChanged || isScaling, !Motion.reducesMotion(), Motion.duration(step) > 0 else {
-            entrance.layer?.removeAnimation(forKey: Self.entranceKey)
-            entrance.layer?.transform = target
-            return
-        }
-        animateEntrance(to: target, step: step)
-    }
-
-    private func animateEntrance(to target: CATransform3D, step: MotionStep) {
-        guard let layer = entrance.layer else {
-            return
-        }
-        let animation = CABasicAnimation(keyPath: "transform")
-        animation.fromValue = layer.presentation()?.transform ?? layer.transform
-        animation.toValue = target
-        animation.duration = Motion.duration(step)
-        animation.timingFunction = Motion.timingFunction
-        layer.transform = target
-        layer.removeAnimation(forKey: Self.entranceKey)
-        layer.add(animation, forKey: Self.entranceKey)
     }
 
     /// Centres the hosted content at its intrinsic size, by hand: Auto Layout rounds a view's frame to whole device pixels,
     /// and under a fractional fit that shortened the sheet by a point on a 1x display.
     private func placeHosting() {
         let size = hosting.intrinsicContentSize
-        hosting.frame = CGRect(
-            x: (entrance.bounds.width - size.width) / 2,
-            y: (entrance.bounds.height - size.height) / 2,
-            width: size.width,
-            height: size.height
-        )
-    }
-
-    /// `scale` about the centre of a layer `size` wide and high. AppKit anchors a layer-backed view at its origin, so the
-    /// centre is brought to the origin, scaled and moved back.
-    private static func aboutCentre(_ scale: CGFloat, size: CGSize) -> CATransform3D {
-        let toOrigin = CATransform3DMakeTranslation(-size.width / 2, -size.height / 2, 0)
-        let scaled = CATransform3DConcat(toOrigin, CATransform3DMakeScale(scale, scale, 1))
-        return CATransform3DConcat(scaled, CATransform3DMakeTranslation(size.width / 2, size.height / 2, 0))
+        hosting.frame = CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2, width: size.width, height: size.height)
     }
 
     /// The bounds that show the frame at `scale`, centred so the frame's centre stays the centre of the scaled content.
@@ -373,7 +272,7 @@ struct InWindowModalStackView: View {
     var body: some View {
         ZStack {
             ForEach(stack.entries) { entry in
-                ModalLayer(closing: entry.closing) { entry.view }
+                ModalLayer { entry.view }
                     .environment(\.inWindowModalStack, stack)
                     .environment(\.inWindowModalEntryID, entry.id)
             }
@@ -384,7 +283,7 @@ struct InWindowModalStackView: View {
 /// Draws the modal stack over the whole window. Hidden while the stack is empty so it never takes a click.
 /// Whenever a modal opens the host takes first responder until the modal's own text field takes focus.
 /// When a modal closes, focus goes back to what had it in the modal it uncovers (the host when that is gone).
-/// Once the last modal's fade-out ends, focus goes back to what had it before the first one opened, or to
+/// Once the last modal closes, focus goes back to what had it before the first one opened, or to
 /// `onEmpty` when that is gone or a shell focus request came in meanwhile (`deferFocus`).
 final class InWindowModalHost: NSHostingView<InWindowModalStackView> {
     var onEmpty: (() -> Void)?
@@ -418,7 +317,7 @@ final class InWindowModalHost: NSHostingView<InWindowModalStackView> {
         // constraints, which would drag the window toward the modal's size.
         sizingOptions = []
         isHidden = stack.entries.isEmpty
-        openCount = stack.entries.filter { !$0.closing }.count
+        openCount = stack.entries.count
         topID = stack.top?.id
         subscription = stack.$entries.sink { [weak self] entries in
             self?.entriesWillChange(to: entries)
@@ -437,7 +336,7 @@ final class InWindowModalHost: NSHostingView<InWindowModalStackView> {
 
     override var acceptsFirstResponder: Bool { true }
 
-    /// Whether a modal is drawn, closing ones included: the keys go to the modals, not the panes.
+    /// Whether a modal is drawn: the keys go to the modals, not the panes.
     var isDrawing: Bool { !isHidden }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -457,7 +356,7 @@ final class InWindowModalHost: NSHostingView<InWindowModalStackView> {
 
     /// A shell focus request (a region, the terminal, the dock) while a modal is drawn: the keys stay on the
     /// modal, and the request replaces the focus recorded before the first modal, so `onEmpty` carries it out
-    /// once the last modal has faded out. False when nothing is drawn and the caller should focus now.
+    /// once the last modal closes. False when nothing is drawn and the caller should focus now.
     func deferFocus() -> Bool {
         guard !isHidden else {
             return false
@@ -466,8 +365,7 @@ final class InWindowModalHost: NSHostingView<InWindowModalStackView> {
         return true
     }
 
-    /// Visible while anything is drawn, closing modals included. Runs before `entries` changes, from whichever
-    /// path opened or closed a modal.
+    /// Visible while a modal is open. Runs before `entries` changes, from whichever path opened or closed a modal.
     private func entriesWillChange(to entries: [InWindowModalStack.Entry]) {
         let wasDrawing = !isHidden
         if !wasDrawing, !entries.isEmpty {
@@ -477,19 +375,18 @@ final class InWindowModalHost: NSHostingView<InWindowModalStackView> {
         if wasDrawing != isDrawing {
             onDrawingChange?()
         }
-        let open = entries.filter { !$0.closing }
-        let nextTopID = open.last?.id
-        if open.count > openCount, let topID, let record = FocusRecord(Self.focusTarget(window?.firstResponder)) {
+        let nextTopID = entries.last?.id
+        if entries.count > openCount, let topID, let record = FocusRecord(Self.focusTarget(window?.firstResponder)) {
             focusUnderChild[topID] = record
         }
-        if open.count != openCount {
+        if entries.count != openCount, !entries.isEmpty {
             let uncovered = nextTopID.flatMap { focusUnderChild[$0] }
             if !refocus(uncovered) {
                 window?.makeFirstResponder(self)
             }
         }
-        focusUnderChild = focusUnderChild.filter { id, _ in id != nextTopID && open.contains { $0.id == id } }
-        openCount = open.count
+        focusUnderChild = focusUnderChild.filter { id, _ in id != nextTopID && entries.contains { $0.id == id } }
+        openCount = entries.count
         topID = nextTopID
         if wasDrawing, entries.isEmpty {
             restoreFocus()

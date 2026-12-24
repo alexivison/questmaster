@@ -47,7 +47,7 @@ final class MainSplitView: NSView {
     private let firstDivider = NSView()
     private let secondDividerGrab = DockResizeDividerView()
     private var panes: [NSView] = []
-    /// The action bar header over the terminal column, laid out and animated with the panes.
+    /// The action bar header over the terminal column, laid out with the panes.
     private var header: NSView?
     /// The Dashboard page, over the panes and under the header.
     private var dashboard: NSView?
@@ -56,8 +56,6 @@ final class MainSplitView: NSView {
     private var dockWidthMode: RightDockWidthMode = .standard
     private var dockDragStartWidth: CGFloat = 0
     private var currentDockWidth: CGFloat = 0
-    private var isAnimatingCanonicalLayout = false
-    private var layoutAnimationGeneration = 0
     /// What a page switch moves on the Battle Report's side. Without it (a fixture, a render) a page switch is immediate.
     var dashboardMotion: PageSwitchDashboard?
     /// Brings the Battle Report's data up to date once it is about to show, before its row frames are read.
@@ -165,8 +163,6 @@ final class MainSplitView: NSView {
         }
 
         // Prepare: both pages laid out, the old one still showing.
-        layoutAnimationGeneration += 1
-        isAnimatingCanonicalLayout = false
         running = (bounds.size, page)
         if opening {
             motion.slide.place(present: false)
@@ -263,7 +259,7 @@ final class MainSplitView: NSView {
             guard trackerVisible != oldValue else {
                 return
             }
-            applyCanonicalLayout(animated: true)
+            applyCanonicalLayout()
         }
     }
 
@@ -315,10 +311,9 @@ final class MainSplitView: NSView {
         needsLayout = true
     }
 
-    /// Both side cards must render above the terminal, or the terminal's frame
-    /// growing into a closing card's space visually covers the card's own
-    /// close animation mid-flight (only the tracker happened to end up above
-    /// the terminal from insertion order; the dock did not).
+    /// Both side cards render above the terminal, so a card's shadow is never
+    /// cut by it (only the tracker ends up above the terminal from insertion
+    /// order; the dock does not).
     func sendTerminalToBack() {
         guard panes.count == 3 else {
             return
@@ -326,42 +321,35 @@ final class MainSplitView: NSView {
         addSubview(panes[1], positioned: .below, relativeTo: nil)
     }
 
-    func applyCanonicalLayout(animated: Bool = false) {
+    func applyCanonicalLayout() {
         guard let layout = canonicalLayout() else {
             return
         }
         currentDockWidth = layout.dockWidth
-        if animated, !isZenMode, !isDashboardMode, running == nil, window != nil {
-            animate(to: layout)
-        } else {
-            apply(layout)
-        }
+        apply(layout)
     }
 
-    func layoutCanonicalFramesIfIdle() {
-        guard !isAnimatingCanonicalLayout else {
-            return
-        }
+    func layoutCanonicalFrames() {
         needsLayout = true
         layoutSubtreeIfNeeded()
     }
 
-    func setDockVisible(_ visible: Bool, animated: Bool = true) {
+    func setDockVisible(_ visible: Bool) {
         guard dockVisible != visible else {
             return
         }
         dockVisible = visible
-        applyCanonicalLayout(animated: animated)
+        applyCanonicalLayout()
     }
 
-    func setDockPreferredFraction(_ fraction: Double?, animated: Bool = false) {
+    func setDockPreferredFraction(_ fraction: Double?) {
         let nextFraction = fraction ?? defaultPreferredDockFraction
         guard preferredDockFraction != nextFraction else {
             return
         }
         preferredDockFraction = nextFraction
         if dockWidthMode == .standard {
-            applyCanonicalLayout(animated: animated)
+            applyCanonicalLayout()
         }
     }
 
@@ -378,16 +366,16 @@ final class MainSplitView: NSView {
             trackerVisible: trackerVisible,
             dockVisible: dockVisible
         )
-        applyCanonicalLayout(animated: true)
+        applyCanonicalLayout()
         commitDockFraction()
     }
 
-    func setDockWidthMode(_ mode: RightDockWidthMode, animated: Bool = true) {
+    func setDockWidthMode(_ mode: RightDockWidthMode) {
         guard dockWidthMode != mode else {
             return
         }
         dockWidthMode = mode
-        applyCanonicalLayout(animated: animated)
+        applyCanonicalLayout()
     }
 
     private func canonicalLayout() -> CanonicalLayout? {
@@ -445,8 +433,6 @@ final class MainSplitView: NSView {
         guard running == nil else {
             return
         }
-        layoutAnimationGeneration += 1
-        isAnimatingCanonicalLayout = false
         let showTracker = trackerVisible && !isZenMode && !isDashboardMode
         let showDock = dockVisible && !isZenMode && !isDashboardMode
         header?.isHidden = isZenMode
@@ -459,7 +445,6 @@ final class MainSplitView: NSView {
         secondDividerGrab.isHidden = !showDock
         panes[0].alphaValue = showTracker ? 1 : 0
         panes[2].alphaValue = showDock ? 1 : 0
-        secondDividerGrab.alphaValue = showDock ? 1 : 0
         firstDivider.frame = layout.firstDividerFrame
         secondDividerGrab.frame = layout.secondDividerFrame
         setPaneFrame(panes[0], layout.trackerFrame)
@@ -471,54 +456,6 @@ final class MainSplitView: NSView {
         if let dashboard {
             setPaneFrame(dashboard, layout.dashboardFrame)
         }
-    }
-
-    private func animate(to layout: CanonicalLayout) {
-        layoutAnimationGeneration += 1
-        let generation = layoutAnimationGeneration
-        let trackerWasHidden = panes[0].isHidden
-        let dockWasHidden = panes[2].isHidden
-        prepareAnimatedPane(panes[0], isVisible: trackerVisible, wasHidden: trackerWasHidden)
-        prepareAnimatedPane(panes[2], isVisible: dockVisible, wasHidden: dockWasHidden)
-        firstDivider.isHidden = true
-        let dockDividerParticipates = dockVisible || !dockWasHidden
-        secondDividerGrab.isHidden = !dockDividerParticipates
-        if dockVisible, dockWasHidden {
-            secondDividerGrab.alphaValue = 0
-        }
-        isAnimatingCanonicalLayout = true
-        NSAnimationContext.runAnimationGroup { context in
-            Motion.configure(context, .standard)
-            animatePane(panes[0], to: layout.trackerFrame, isVisible: trackerVisible)
-            panes[1].animator().frame = layout.terminalFrame
-            animatePane(panes[2], to: layout.dockFrame, isVisible: dockVisible)
-            header?.animator().frame = layout.headerFrame
-            if dockDividerParticipates {
-                secondDividerGrab.animator().frame = layout.secondDividerFrame
-                secondDividerGrab.animator().alphaValue = dockVisible ? 1 : 0
-            }
-        } completionHandler: { [weak self] in
-            guard let self, self.layoutAnimationGeneration == generation else {
-                return
-            }
-            self.isAnimatingCanonicalLayout = false
-            self.apply(layout)
-        }
-    }
-
-    private func prepareAnimatedPane(_ pane: NSView, isVisible: Bool, wasHidden: Bool) {
-        guard isVisible || !wasHidden else {
-            return
-        }
-        pane.isHidden = false
-        if isVisible, wasHidden {
-            pane.alphaValue = 0
-        }
-    }
-
-    private func animatePane(_ pane: NSView, to frame: NSRect, isVisible: Bool) {
-        pane.animator().frame = frame
-        pane.animator().alphaValue = isVisible ? 1 : 0
     }
 
     /// Sets a pane's frame and re-lays out its subtree only when the frame
@@ -546,9 +483,6 @@ final class MainSplitView: NSView {
     }
 
     override func layout() {
-        guard !isAnimatingCanonicalLayout else {
-            return
-        }
         super.layout()
         if let running, running.size != bounds.size {
             cutTransitionShort()

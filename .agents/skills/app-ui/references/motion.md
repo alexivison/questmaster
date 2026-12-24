@@ -4,15 +4,29 @@ Every one-shot transition takes a step from the motion tokens, so the app moves 
 states a duration or a curve. Core holds the numbers (`MotionStep`, `MotionEasing` in `Core/Rendering/Motion.swift`), the
 App target the forms each framework takes (`Motion` in `SharedUI/DesignTokens.swift`).
 
+**A change the user caused lands at once; a change that happened to them animates** (decided 2026-12-24, the user). A
+toggle tells the user nothing they do not know, so motion only delays the result. A card that grows because a worker
+joined is news, and its motion says what changed. The user's one exception is the **page switch** between the terminal
+view and the Battle Report (`app-surfaces` `references/dashboard.md`), which keeps its fades, slides and rise and the
+header's selection pill.
+
+- **At once**, with no fade, slide or scale: the dock and its panels, the tracker column and Zen Mode, the Battle
+  Report's own sidebar, right column and terminal, and every in-window modal's opening and closing. The dock keeps one
+  path when it opens or hides by itself too.
+- **Still animated although the user can cause it:** the Battle Report list's height motion (a card's collapse, the
+  View menu ticks and the filters, as well as news; the user likes that it makes the height change look intentional),
+  the Quest Log's unroll, ink, page swap and overflow cue, the artifact rows' select-mode toggle, the Return To Master
+  button, the selected-session panel's icon fade and the Worker Log familiar's slide to its tag.
+
 | Step | Seconds | Role |
 |---|---|---|
-| `MotionStep.fast` | 0.1 | a small change: the modals' fade-out, the toast showing, a page swap or overflow cue in the Quest Log, the artifact rows' select-mode toggle, the cast bar's fade, a modal's scale back on close |
-| `MotionStep.standard` | 0.15 | a panel, modal or layout move: the modals' fade-in and scale-in, the toast hiding, the split view's panes, the dock's panels (`DockPanelMotion`), the Battle Report's right column, terminal and sidebar fading and sliding in and out (`DashboardPresenceState`), cast-row open/close and PR chips coming and going, the Quest Log's unroll, the worker chat's glide and arrival fade, the attach veil, the selected-session panel's icon fade, the status ring's crossfade, exit sweep, flash and exit fade, the cast bar's finish flash |
+| `MotionStep.fast` | 0.1 | a small change: the toast showing, a page swap or overflow cue in the Quest Log, the artifact rows' select-mode toggle, the cast bar's fade, the page switch's page and pane fades |
+| `MotionStep.standard` | 0.15 | a layout move: the page switch, the toast hiding, cast-row open/close and PR chips coming and going, the Quest Log's unroll, the worker chat's glide and arrival fade, the attach veil, the selected-session panel's icon fade, the status ring's crossfade, exit sweep, flash and exit fade, the cast bar's finish flash |
 
 - **Pace** (decided 2026-12-24, the user: "a tad bit faster"): both steps were a fifth longer before, 0.12 and 0.18.
 - **One easing:** ease out, quick at first and settling, as the cubic Bézier (0, 0, 0.58, 1), the system's own `.easeOut`.
   `Motion.timingFunction` is its Core Animation and AppKit form, `Motion.animation(_:after:)` its SwiftUI form, and
-  `MotionEasing.eased` the same curve for a transition stepped by hand (the dock column).
+  `MotionEasing.eased` the same curve for a transition stepped by hand (the Worker Log's tabs and familiar).
 - **A second easing, Snappy**, for a thing that travels across the window (decided 2026-12-14): the Bézier (0.2, 0, 0, 1): it leaves
   faster and settles longer than the ease-out (at half the time it is 0.88 of the way, the ease-out 0.68). Numbers in `MotionEasing.snappyControlPoints`;
   `Motion.snappyTimingFunction` is its Core Animation form, `Motion.snappyAnimation(_:)` its SwiftUI form, and `MotionEasing.snapped` the same curve sampled.
@@ -28,11 +42,8 @@ App target the forms each framework takes (`Motion` in `SharedUI/DesignTokens.sw
   transition is skipped, not shortened; a fade is skipped too. A Core Animation view that already gets `reduceMotion`
   from the SwiftUI environment (the status ring, the cast bar) skips on that and takes its step lengths from
   `Motion.duration`; the ring's exit and crossfade are skipped under it, so the ring just goes.
-- **Modal entrance.** Every in-window modal fades in and scales from 0.97 to 1 about its centre over `standard`, and on
-  close fades out and scales back over `fast` (`ModalLayer`, then `ModalScaleView`). The fit to the window is the scale
-  view's AppKit bounds, so events and text geometry map exactly. The entrance is a Core Animation transform on a child
-  view that AppKit never scales: animating the bounds moved a native scroll view's offset during the scale (the Quest
-  Log list's first row). While the transform runs, nothing in the modal takes a click; it takes them once it has settled.
+- **A modal opens and closes at once** and takes clicks as soon as it shows (`ModalLayer`, then `ModalFitView`). The
+  fit to the window is the fit view's AppKit bounds, so events and text geometry map exactly.
 - **Modal sizing.** A modal is sized by its content, at a fixed size (`QuestLogMetrics.sheetSize`, `ModalFormMetrics.size`), and
   the fit scales it down for a smaller window. `InWindowModal.margin` (the shell gap) is kept clear on each side. A modal that
   should follow its window reads `EnvironmentValues.modalRoom` instead: the window's area less that margin on each side,
@@ -46,7 +57,7 @@ App target the forms each framework takes (`Motion` in `SharedUI/DesignTokens.sw
   Settings' pill tabs (sidebar, agent tabs, Display's segments) take `PillTabMetrics.Size.large`: a 30 pill, 35 disc and 12pt
   label, the page's text size; every other pill tab keeps `.regular`.
 - **Sequencing** is a step too: `Motion.animation(.standard, after: .fast)` starts one step late (the Quest Log's paper
-  unrolls as the modal's fade-in ends, then the ink follows).
+  unrolls as the log opens, and the ink follows 0.1 s behind it, so ink never shows past the paper's edge).
 - **One-shot only.** The terminal shares the main thread, so a transition runs once and nothing keeps running. Prefer
   Core Animation; SwiftUI's `withAnimation` and `.animation(_:value:)` are fine for a short one-shot. Continuous
   animations (`SpinnerRing`/`WorkingSpinner`, the cast bar's fill, pulse and shimmer, the skeleton

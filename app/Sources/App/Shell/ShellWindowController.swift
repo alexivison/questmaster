@@ -126,7 +126,7 @@ final class ShellWindowController {
         splitView.addArrangedSubview(dockColumn)
         splitView.sendTerminalToBack()
         splitView.trackerVisible = navigation.trackerVisible
-        splitView.setDockVisible(navigation.dockVisible, animated: false)
+        splitView.setDockVisible(navigation.dockVisible)
 
         TrackerAvatarLibrary.load()
         DashboardFigureLibrary.warm()
