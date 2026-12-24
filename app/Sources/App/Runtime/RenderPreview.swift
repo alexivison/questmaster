@@ -1088,16 +1088,11 @@ enum RenderPreview {
             let model = DockChromeModel(topBar: .make(mode: .artifacts, artifactRoute: .viewer, artifactTitle: "Quest log mock", logAttached: false))
             return DockShellView(body: NSHostingView(rootView: artifactViewerView(lightDocument: false)), model: model)
         case .workerChat:
-            let model = DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
-            return DockShellView(body: NSHostingView(rootView: workerChatView()), model: model)
+            return PreviewSamples.workerLogDock(body: workerChatView())
         case .workerChatEmpty:
             // A master whose workers' logs were read and had nothing in them.
-            let store = WorkerChatStore()
-            if let request = store.sync(selectedSessionID: "m", sessions: [PreviewSamples.logMaster], isVisible: true) {
-                _ = store.receive(WorkerFeedPayload(), for: request)
-            }
-            let model = DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
-            return DockShellView(body: NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true).background(AppPalette.panel.swiftUI)), model: model)
+            let store = PreviewSamples.attachedLogStore([], entries: [])
+            return PreviewSamples.workerLogDock(body: WorkerChatDockView(store: store, areaFocused: true).background(AppPalette.panel.swiftUI))
         }
     }
 
@@ -1312,10 +1307,7 @@ enum RenderPreview {
         let bottomShell: DockShellView
         switch bottom {
         case .workerChat:
-            bottomShell = DockShellView(
-                body: NSHostingView(rootView: workerChatView()),
-                model: DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
-            )
+            bottomShell = PreviewSamples.workerLogDock(body: workerChatView())
         case .workerLog(let menuOpen, let workers, let cursor):
             bottomShell = workerLogDockView(menuOpen: menuOpen, workers: workers, cursor: cursor)
         case .artifacts, nil:
@@ -1581,15 +1573,12 @@ enum RenderPreview {
     }
 
     @MainActor
-    private static func workerChatStore(rounds: Int = 0, entryLimit: Int? = nil) -> (WorkerChatStore, WorkerFeedRequest?) {
-        let store = WorkerChatStore()
-        let tracker = [
-            PreviewSamples.logMaster,
+    private static func workerChatStore(rounds: Int = 0, entryLimit: Int? = nil) -> WorkerChatStore {
+        let workers = [
             PreviewSamples.logWorker("w1", "Implement ABC-123", agent: "codex"),
             PreviewSamples.logWorker("w2", "Fix UI Bug", agent: "claude"),
             PreviewSamples.logWorker("w3", "A worker title that is far too long", agent: "pi"),
         ]
-        let request = store.sync(selectedSessionID: "m", sessions: tracker, isVisible: true)
         var entries = [
             entry(20, 0, "w1", "status", "working"),
             entry(20, 5, "w1", "say", "Understood. I will start by looking at the ticket and the related files."),
@@ -1609,10 +1598,7 @@ enum RenderPreview {
         if let entryLimit {
             entries = Array(entries.prefix(entryLimit))
         }
-        if let request {
-            _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
-        }
-        return (store, request)
+        return PreviewSamples.attachedLogStore(workers, entries: entries)
     }
 
     /// Ticks `actions` by their dropdown rows, so a fixture keeps its ticks when a box is added.
@@ -1629,22 +1615,17 @@ enum RenderPreview {
     /// Status and Cast, and the All tab selected. With more `workers` the extra ones are named "Worker 06" on.
     @MainActor
     private static func workerLogStore(workers: Int = 4, filtered: Bool = true, familiars: Bool = false, health: Double? = nil, tui: Bool = false, classID: String = "wizard") -> WorkerChatStore {
-        let store = WorkerChatStore()
         let named = [("Fix UI Bug", "claude"), ("Implement-ABC-123", "codex"), ("Review API", "codex"), ("Add Tests", "claude"), ("Update Docs", "codex")]
-        let tracker = [PreviewSamples.logMaster]
-            + (1...workers).map { index in
-                let (title, agent) = index <= named.count ? named[index - 1] : (String(format: "Worker %02d", index), index.isMultiple(of: 2) ? "claude" : "codex")
-                // With familiars the workers are wizards in different states, so the sprites play their poses.
-                let states = ["working", "idle", "done", "blocked", "working"]
-                return TrackerSession(
-                    id: "w\(index)", title: title, repoName: "Repo", sessionClass: familiars ? classID : "", agent: agent, role: "worker",
-                    state: familiars ? states[(index - 1) % states.count] : "idle", parentID: "m",
-                    elapsedSince: familiars ? Date().addingTimeInterval(-776) : nil, healthScore: health,
-                    mode: tui && index == 1 ? "tui" : "", model: familiars ? "claude-haiku-5-5" : "", reasoningEffort: familiars ? "max" : ""
-                )
-            }
-        guard let request = store.sync(selectedSessionID: "m", sessions: tracker, isVisible: true) else {
-            return store
+        let rows = (1...workers).map { index in
+            let (title, agent) = index <= named.count ? named[index - 1] : (String(format: "Worker %02d", index), index.isMultiple(of: 2) ? "claude" : "codex")
+            // With familiars the workers are wizards in different states, so the sprites play their poses.
+            let states = ["working", "idle", "done", "blocked", "working"]
+            return TrackerSession(
+                id: "w\(index)", title: title, repoName: "Repo", sessionClass: familiars ? classID : "", agent: agent, role: "worker",
+                state: familiars ? states[(index - 1) % states.count] : "idle", parentID: "m",
+                elapsedSince: familiars ? Date().addingTimeInterval(-776) : nil, healthScore: health,
+                mode: tui && index == 1 ? "tui" : "", model: familiars ? "claude-haiku-5-5" : "", reasoningEffort: familiars ? "max" : ""
+            )
         }
         let entries = [
             entry(20, 0, "w2", "status", "working"),
@@ -1669,7 +1650,7 @@ enum RenderPreview {
             entry(26, 20, "w1", "mode", "headless", reason: "idle"),
             entry(26, 30, "w4", "say", "The regression suite passes. Both the UI fix and the previous patch are covered."),
         ]
-        _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
+        let store = PreviewSamples.attachedLogStore(rows, entries: entries)
         // The design's ticks: Message, Status and Cast, by their dropdown rows.
         if filtered {
             tick([.message, .status, .cast], in: store)
@@ -1690,11 +1671,7 @@ enum RenderPreview {
             store.toggleMenu()
             (0..<cursor).forEach { _ in _ = store.handle(.moveDown) }
         }
-        let model = DockChromeModel(
-            topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true),
-            isFullTranscript: { [store] in store.isFullTranscript }
-        )
-        return DockShellView(body: NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true, stage: stage)), model: model)
+        return PreviewSamples.workerLogDock(store, stage: stage)
     }
 
     /// The All tab with a familiar of `classID` `ticks` entrance ticks into the entrance it plays on its landed pill: the first three workers
@@ -1743,13 +1720,10 @@ enum RenderPreview {
     /// under the top bar.
     @MainActor
     private static func workerLogPendingView() -> DockShellView {
-        let store = WorkerChatStore()
-        let sessions = [PreviewSamples.logMaster]
-            + (1...2).map { PreviewSamples.logWorker("w\($0)", "Worker \($0)", agent: "codex") }
-        _ = store.sync(selectedSessionID: "m", sessions: sessions, isVisible: true)
+        let workers = (1...2).map { PreviewSamples.logWorker("w\($0)", "Worker \($0)", agent: "codex") }
+        let store = PreviewSamples.attachedLogStore(workers, entries: nil)
         tick([.message, .status], in: store)
-        let model = DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
-        return DockShellView(body: NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true)), model: model)
+        return PreviewSamples.workerLogDock(store)
     }
 
     /// Scrolls the first scroll view under `root` to its top, as a user who scrolled all the way up leaves it.
@@ -1778,8 +1752,7 @@ enum RenderPreview {
         store.clearActions()
         store.toggleAction(at: 0)
         store.selectWorker("w5")
-        let model = DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
-        return DockShellView(body: NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true)), model: model)
+        return PreviewSamples.workerLogDock(store)
     }
 
     /// A worker row as the tag draws it: working for 12m56s on a model and effort the harness reported, the familiar of a
@@ -1873,79 +1846,69 @@ enum RenderPreview {
     /// the tag of the selected worker's tab, its lines under it and the tabs at the bottom.
     @MainActor
     private static func workerLogFocusView(compacting: Bool = false) -> DockShellView {
-        let store = WorkerChatStore()
         let titles = ["Implement ABC-123", "Fix UI Bug", "Review API", "Add Tests", "Update Docs"]
-        let tracker = [PreviewSamples.logMaster]
-            + titles.enumerated().map { index, title in
-                index == 0
-                    ? workerTagRow(title: title, state: compacting ? "idle" : "working", compacting: compacting)
-                    : TrackerSession(id: "w\(index + 1)", title: title, repoName: "Repo", sessionClass: "wizard", agent: "claude", role: "worker", parentID: "m")
-            }
-        if let request = store.sync(selectedSessionID: "m", sessions: tracker, isVisible: true) {
-            let entries = [
-                entry(20, 0, "w1", "status", "working"),
-                entry(20, 5, "w1", "say", "Understood. I will start by looking at the ticket and the related files."),
-                entry(20, 28, "w1", "message", "Found a contradiction in the referenced files, I should confirm this with the master."),
-                entry(20, 40, "w1", "report", "Found a contradiction in the referenced files. Waiting for the master to confirm."),
-                entry(20, 52, "w1", "say", "Sent a message to the master. Awaiting response."),
-                entry(20, 59, "w1", "status", "done"),
-            ] + (compacting ? [
-                entry(21, 5, "w1", "compact", "compacting", reason: "auto"),
-                WorkerFeedEntry(timestamp: "2026-10-07T08:21:46Z", workerID: "w1", kind: "compact", text: "compacted", reason: "auto", durationMS: 41_000),
-                entry(22, 10, "w1", "compact", "compacting", reason: "manual"),
-                WorkerFeedEntry(timestamp: "2026-10-07T08:22:13Z", workerID: "w1", kind: "compact", text: "failed", reason: "manual", durationMS: 3_000),
-                entry(23, 0, "w1", "compact", "compacting", reason: "auto"),
-                entry(23, 30, "w1", "compact", "ended", reason: "auto"),
-                entry(24, 0, "w1", "compact", "compacting", reason: "manual"),
-            ] : [])
-            _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
+        let workers = titles.enumerated().map { index, title in
+            index == 0
+                ? workerTagRow(title: title, state: compacting ? "idle" : "working", compacting: compacting)
+                : TrackerSession(id: "w\(index + 1)", title: title, repoName: "Repo", sessionClass: "wizard", agent: "claude", role: "worker", parentID: "m")
         }
+        let entries = [
+            entry(20, 0, "w1", "status", "working"),
+            entry(20, 5, "w1", "say", "Understood. I will start by looking at the ticket and the related files."),
+            entry(20, 28, "w1", "message", "Found a contradiction in the referenced files, I should confirm this with the master."),
+            entry(20, 40, "w1", "report", "Found a contradiction in the referenced files. Waiting for the master to confirm."),
+            entry(20, 52, "w1", "say", "Sent a message to the master. Awaiting response."),
+            entry(20, 59, "w1", "status", "done"),
+        ] + (compacting ? [
+            entry(21, 5, "w1", "compact", "compacting", reason: "auto"),
+            WorkerFeedEntry(timestamp: "2026-10-07T08:21:46Z", workerID: "w1", kind: "compact", text: "compacted", reason: "auto", durationMS: 41_000),
+            entry(22, 10, "w1", "compact", "compacting", reason: "manual"),
+            WorkerFeedEntry(timestamp: "2026-10-07T08:22:13Z", workerID: "w1", kind: "compact", text: "failed", reason: "manual", durationMS: 3_000),
+            entry(23, 0, "w1", "compact", "compacting", reason: "auto"),
+            entry(23, 30, "w1", "compact", "ended", reason: "auto"),
+            entry(24, 0, "w1", "compact", "compacting", reason: "manual"),
+        ] : [])
+        let store = PreviewSamples.attachedLogStore(workers, entries: entries)
         // The design's ticks: Message, Status and Cast, by their dropdown rows.
         tick([.message, .status, .cast], in: store)
         store.selectWorker("w1")
-        let model = DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
-        return DockShellView(body: NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true)), model: model)
+        return PreviewSamples.workerLogDock(store)
     }
 
     /// The Worker Log as the v3 design draws it: five workers of a Sorcerer's company on three agents (two Claude, two Codex, one Pi), the first
     /// on Claude Sonnet at xhigh with a health score, their lines under the Action chip, and either the All tab or the first worker's.
     @MainActor
     private static func workerLogV3View(selectsWorker: Bool) -> DockShellView {
-        let store = WorkerChatStore()
         let named = [("Implement ABC-123", "codex"), ("Fix UI Bug", "claude"), ("Review API", "codex"), ("Add Tests", "claude"), ("Update Docs", "pi")]
         let ids = (1...named.count).map { "qm-12345678\(90 + $0)" }
-        let tracker = [PreviewSamples.logMaster]
-            + named.enumerated().map { index, worker in
-                TrackerSession(
-                    id: ids[index], title: worker.0, repoName: "Repo", sessionClass: "sorcerer", agent: worker.1, role: "worker",
-                    state: index == 0 ? "working" : "idle", parentID: "m", elapsedSince: Date().addingTimeInterval(-80),
-                    healthScore: index == 0 ? 0.55 : nil, mode: "headless", model: index == 0 ? "claude-sonnet-5-5" : "", reasoningEffort: index == 0 ? "xhigh" : ""
-                )
-            }
-        if let request = store.sync(selectedSessionID: "m", sessions: tracker, isVisible: true) {
-            let entries = [
-                entry(20, 0, ids[0], "status", "working"),
-                entry(20, 5, ids[0], "say", "Understood. I will start by looking at the ticket and the related files."),
-                entry(20, 10, ids[1], "say", "Hmm, it seems the changes would revert the previous fix from yesterday. I will confirm with the master."),
-                entry(20, 20, ids[0], "message", "Found a contradiction in the referenced files, I should confirm this with the master."),
-                entry(20, 30, ids[2], "say", "I will check ABC-123 against the API contract and flag any breaking changes."),
-                entry(20, 40, ids[4], "say", "I will document the new behavior and update the migration notes for ABC-123."),
-                entry(20, 45, ids[0], "report", "Found a contradiction in the referenced files."),
-                entry(20, 52, ids[3], "status", "working"),
-                entry(20, 55, ids[0], "say", "Sent a message to the master. Awaiting response."),
-                entry(20, 59, ids[0], "status", "done"),
-                entry(21, 5, ids[1], "action", "Bash"),
-                entry(21, 9, ids[1], "action", "Read"),
-                entry(21, 30, ids[4], "status", "done"),
-            ]
-            _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
+        let workers = named.enumerated().map { index, worker in
+            TrackerSession(
+                id: ids[index], title: worker.0, repoName: "Repo", sessionClass: "sorcerer", agent: worker.1, role: "worker",
+                state: index == 0 ? "working" : "idle", parentID: "m", elapsedSince: Date().addingTimeInterval(-80),
+                healthScore: index == 0 ? 0.55 : nil, mode: "headless", model: index == 0 ? "claude-sonnet-5-5" : "", reasoningEffort: index == 0 ? "xhigh" : ""
+            )
         }
+        let entries = [
+            entry(20, 0, ids[0], "status", "working"),
+            entry(20, 5, ids[0], "say", "Understood. I will start by looking at the ticket and the related files."),
+            entry(20, 10, ids[1], "say", "Hmm, it seems the changes would revert the previous fix from yesterday. I will confirm with the master."),
+            entry(20, 20, ids[0], "message", "Found a contradiction in the referenced files, I should confirm this with the master."),
+            entry(20, 30, ids[2], "say", "I will check ABC-123 against the API contract and flag any breaking changes."),
+            entry(20, 40, ids[4], "say", "I will document the new behavior and update the migration notes for ABC-123."),
+            entry(20, 45, ids[0], "report", "Found a contradiction in the referenced files."),
+            entry(20, 52, ids[3], "status", "working"),
+            entry(20, 55, ids[0], "say", "Sent a message to the master. Awaiting response."),
+            entry(20, 59, ids[0], "status", "done"),
+            entry(21, 5, ids[1], "action", "Bash"),
+            entry(21, 9, ids[1], "action", "Read"),
+            entry(21, 30, ids[4], "status", "done"),
+        ]
+        let store = PreviewSamples.attachedLogStore(workers, entries: entries)
         tick([.message, .status, .cast], in: store)
         if selectsWorker {
             store.selectWorker(ids[0])
         }
-        let model = DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
-        return DockShellView(body: NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true)), model: model)
+        return PreviewSamples.workerLogDock(store)
     }
 
     /// The dropdown of `Chat Filter.svg` without its worker section: the keyboard cursor on the first row, every Action
@@ -2003,7 +1966,7 @@ enum RenderPreview {
     /// The chat feed's rows (static, so the off-screen renderer sees them all) over the dock's panel fill.
     @MainActor
     private static func workerChatView() -> some View {
-        let (store, _) = workerChatStore()
+        let store = workerChatStore()
         return VStack(alignment: .leading, spacing: 0) { WorkerChatRows(lines: store.lines) }
             .padding(WorkerChatMetrics.inset)
             .frame(maxHeight: .infinity, alignment: .top)
@@ -2014,7 +1977,7 @@ enum RenderPreview {
     /// The real scrolling feed at the dock's width, for checking the bottom anchor.
     @MainActor
     private static func workerChatFeedView(rounds: Int, entryLimit: Int? = nil) -> some View {
-        let (store, _) = workerChatStore(rounds: rounds, entryLimit: entryLimit)
+        let store = workerChatStore(rounds: rounds, entryLimit: entryLimit)
         return WorkerChatFeedView(lines: store.lines, revision: store.revision, trimCount: store.trimCount, appended: store.lastUpdateAppended)
             .frame(width: DockWidthPreference.panelWidth)
             .background(AppPalette.panel.swiftUI)

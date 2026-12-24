@@ -1,4 +1,5 @@
 #if DEBUG
+import AppKit
 import QuestmasterCore
 import SwiftUI
 
@@ -93,6 +94,35 @@ enum PreviewSamples {
         ]
         if let author { status["author"] = author }
         return displayRow(pullRequest(number, status: status))
+    }
+
+    // MARK: Worker Log
+
+    /// A Worker Log store attached to `logMaster` with `workers` under it, holding `entries`; nil leaves its first read on
+    /// the way.
+    static func attachedLogStore(_ workers: [TrackerSession], entries: [WorkerFeedEntry]?) -> WorkerChatStore {
+        let store = WorkerChatStore()
+        if let request = store.sync(selectedSessionID: "m", sessions: [logMaster] + workers, isVisible: true), let entries {
+            _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
+        }
+        return store
+    }
+
+    /// `body` in a dock under the Worker Log's top bar.
+    static func workerLogDock(body: some View, isFullTranscript: @escaping () -> Bool = { false }) -> DockShellView {
+        let model = DockChromeModel(
+            topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true),
+            isFullTranscript: isFullTranscript
+        )
+        return DockShellView(body: NSHostingView(rootView: body), model: model)
+    }
+
+    /// The Worker Log dock over `store`, with the keys.
+    static func workerLogDock(_ store: WorkerChatStore, stage: WorkerLogSpriteStage? = nil) -> DockShellView {
+        workerLogDock(
+            body: WorkerChatDockView(store: store, areaFocused: true, stage: stage),
+            isFullTranscript: { [store] in store.isFullTranscript }
+        )
     }
 }
 #endif
