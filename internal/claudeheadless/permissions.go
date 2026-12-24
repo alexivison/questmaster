@@ -68,7 +68,7 @@ func (r *run) allow(requestID string) {
 		return
 	}
 	go func() {
-		if err := r.send(append(line, '\n')); err != nil {
+		if err := r.stdin.Send(append(line, '\n')); err != nil {
 			r.logf("answer permission request %s: %v", requestID, err)
 		}
 	}()

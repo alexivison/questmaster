@@ -183,7 +183,7 @@ func Run(ctx context.Context, opts Options) error {
 		// Off this goroutine: a Claude that never reads its stdin must not keep the
 		// launcher from acting on a signal.
 		go func() {
-			if err := r.send(userTurn(opts.Prompt)); err != nil {
+			if err := r.stdin.Send(userTurn(opts.Prompt)); err != nil {
 				r.logf("send first turn: %v", err)
 			}
 		}()
@@ -219,13 +219,10 @@ type run struct {
 	server *launcher.Server
 
 	cmd   *exec.Cmd
-	stdin io.WriteCloser
+	stdin *launcher.Stdin
 	done  chan struct{}
 	// waitErr is the child's exit status, set before done closes.
 	waitErr error
-
-	writeMu   sync.Mutex
-	closeOnce sync.Once
 
 	mu sync.Mutex
 	// sessionID is the conversation: chosen up front for a new one, then whatever
@@ -303,7 +300,7 @@ func (r *run) start() error {
 		stdout.Close()
 		return fmt.Errorf("start Claude: %w", err)
 	}
-	r.cmd, r.stdin, r.done = cmd, stdin, make(chan struct{})
+	r.cmd, r.stdin, r.done = cmd, launcher.NewStdin(stdin), make(chan struct{})
 	r.settled = make(chan struct{}, 1)
 	if err := launcher.WriteChildPID(r.opts.RuntimeDir, cmd.Process.Pid); err != nil {
 		r.logf("record child pid: %v", err)
@@ -374,19 +371,6 @@ func userTurn(text string) []byte {
 }
 
 const interruptRequest = `{"type":"control_request","request_id":"qm-interrupt","request":{"subtype":"interrupt"}}` + "\n"
-
-func (r *run) send(line []byte) error {
-	r.writeMu.Lock()
-	defer r.writeMu.Unlock()
-	_, err := r.stdin.Write(line)
-	return err
-}
-
-// closeStdin does not wait for writeMu: closing the pipe is what ends a write
-// stuck on a Claude that has stopped reading.
-func (r *run) closeStdin() {
-	r.closeOnce.Do(func() { _ = r.stdin.Close() })
-}
 
 // readEvents reads Claude's stream-json output a line at a time, keeping only
 // what the launcher uses: the system/init event, permission requests and the
@@ -867,16 +851,16 @@ func (r *run) failSwitch(err error) (launcher.Response, func(), error) {
 // bounded. It reports whether Claude is gone.
 func (r *run) stopChild() bool {
 	r.interruptAndDrain()
-	r.closeStdin()
-	if r.waitDone(closeGrace) {
+	r.stdin.Close()
+	if launcher.WaitDone(r.done, closeGrace) {
 		return true
 	}
-	r.signalChild(syscall.SIGTERM)
-	if r.waitDone(termGrace) {
+	launcher.SignalGroup(r.cmd, syscall.SIGTERM)
+	if launcher.WaitDone(r.done, termGrace) {
 		return true
 	}
-	r.signalChild(syscall.SIGKILL)
-	return r.waitDone(termGrace)
+	launcher.SignalGroup(r.cmd, syscall.SIGKILL)
+	return launcher.WaitDone(r.done, termGrace)
 }
 
 // interruptAndDrain leaves Claude idle. An interrupt ends only the turn it
@@ -933,25 +917,8 @@ func (r *run) interruptAndDrain() {
 // interrupt asks Claude to end the turn in flight, without waiting for the write.
 func (r *run) interrupt() {
 	go func() {
-		if err := r.send([]byte(interruptRequest)); err != nil {
+		if err := r.stdin.Send([]byte(interruptRequest)); err != nil {
 			r.logf("send interrupt: %v", err)
 		}
 	}()
-}
-
-func (r *run) waitDone(d time.Duration) bool {
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-r.done:
-		return true
-	case <-timer.C:
-		return false
-	}
-}
-
-func (r *run) signalChild(sig syscall.Signal) {
-	if r.cmd.Process != nil {
-		_ = syscall.Kill(-r.cmd.Process.Pid, sig)
-	}
 }

@@ -78,7 +78,7 @@ func stoppingRun(t *testing.T) (*run, *gatedStdin) {
 	t.Cleanup(func() { logFile.Close() })
 	done := make(chan struct{})
 	stdin := newGatedStdin(func() { close(done) })
-	r := &run{log: logFile, stdin: stdin, done: done, pending: map[string]chan response{}}
+	r := &run{log: logFile, stdin: launcher.NewStdin(stdin), done: done, pending: map[string]chan response{}}
 	return r, stdin
 }
 

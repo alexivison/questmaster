@@ -1048,7 +1048,7 @@ func TestReadEventsKeepsMemoryBounded(t *testing.T) {
 		}
 	}()
 	r := &run{
-		opts: h.opts, log: logFile, stdin: stdinW,
+		opts: h.opts, log: logFile, stdin: launcher.NewStdin(stdinW),
 		pending: map[string]chan response{}, reports: make(chan report, 4),
 	}
 	reply := make(chan response, 1)
@@ -1199,7 +1199,7 @@ func TestAnswerForAQuestionThatEndedMeanwhileIsAnOrdinaryMessage(t *testing.T) {
 	defer logFile.Close()
 	r := &run{opts: h.opts, log: logFile, exit: make(chan error, 1), pending: map[string]chan response{}}
 	r.held = launcher.NewHeld(h.dir, r.logf)
-	r.stdin = stdinHook{before: func() { r.remove("u1") }}
+	r.stdin = launcher.NewStdin(stdinHook{before: func() { r.remove("u1") }})
 	r.questions = []*question{{id: "u1", method: methodInput, q: launcher.Question{Text: "Name?"}}}
 	r.held.Open("u1")
 
@@ -1312,7 +1312,7 @@ func TestAnswerToAPiThatStoppedReadingGivesUp(t *testing.T) {
 	r := &run{opts: h.opts, log: logFile, exit: make(chan error, 1), pending: map[string]chan response{}}
 	r.held = launcher.NewHeld(h.dir, r.logf)
 	stdin := blockedStdin{closed: make(chan struct{})}
-	r.stdin = stdin
+	r.stdin = launcher.NewStdin(stdin)
 	r.questions = []*question{{id: "u1", method: methodInput, q: launcher.Question{Text: "Name?"}}}
 	r.held.Open("u1")
 

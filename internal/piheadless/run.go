@@ -218,13 +218,10 @@ type run struct {
 	server *launcher.Server
 
 	cmd   *exec.Cmd
-	stdin io.WriteCloser
+	stdin *launcher.Stdin
 	done  chan struct{}
 	// waitErr is the child's exit status, set before done closes.
 	waitErr error
-
-	writeMu   sync.Mutex
-	closeOnce sync.Once
 
 	mu           sync.Mutex
 	conversation string
@@ -291,7 +288,7 @@ func (r *run) start() error {
 		stdout.Close()
 		return fmt.Errorf("start Pi: %w", err)
 	}
-	r.cmd, r.stdin, r.done = cmd, stdin, make(chan struct{})
+	r.cmd, r.stdin, r.done = cmd, launcher.NewStdin(stdin), make(chan struct{})
 	r.reports = make(chan report, maxOpenQuestions+1)
 	go r.reportLoop()
 	r.logf("started pi pid %d, conversation %s", cmd.Process.Pid, r.conversation)
@@ -466,7 +463,7 @@ func (r *run) request(typ string, fields map[string]any) (<-chan response, error
 	}
 	line, err := json.Marshal(msg)
 	if err == nil {
-		err = r.send(append(line, '\n'))
+		err = r.stdin.Send(append(line, '\n'))
 	}
 	if err != nil {
 		r.mu.Lock()
@@ -495,19 +492,6 @@ func (r *run) await(ch <-chan response, d time.Duration) (response, bool) {
 	case <-timer.C:
 		return response{}, false
 	}
-}
-
-func (r *run) send(line []byte) error {
-	r.writeMu.Lock()
-	defer r.writeMu.Unlock()
-	_, err := r.stdin.Write(line)
-	return err
-}
-
-// closeStdin does not wait for writeMu: closing the pipe is what ends a write
-// stuck on a Pi that has stopped reading.
-func (r *run) closeStdin() {
-	r.closeOnce.Do(func() { _ = r.stdin.Close() })
 }
 
 // readEvents reads Pi's output a line at a time, keeping only the responses to
@@ -725,13 +709,13 @@ func (r *run) stopChild(interrupt bool) {
 	// A dialog refused while stopping is written apart from the reader; it must
 	// reach Pi before the pipe closes, or Pi sees EOF with the dialog open.
 	r.waitRefusals(refuseGrace)
-	r.closeStdin()
-	if r.waitDone(closeGrace) {
+	r.stdin.Close()
+	if launcher.WaitDone(r.done, closeGrace) {
 		return
 	}
 	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGTERM, syscall.SIGKILL} {
-		r.signalChild(sig)
-		if r.waitDone(termGrace) {
+		launcher.SignalGroup(r.cmd, sig)
+		if launcher.WaitDone(r.done, termGrace) {
 			return
 		}
 	}
@@ -786,23 +770,6 @@ func (r *run) carriedMessages() []string {
 		r.logf("carrying %d queued message(s) to the TUI", len(kept))
 	}
 	return kept
-}
-
-func (r *run) waitDone(d time.Duration) bool {
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-r.done:
-		return true
-	case <-timer.C:
-		return false
-	}
-}
-
-func (r *run) signalChild(sig syscall.Signal) {
-	if r.cmd.Process != nil {
-		_ = syscall.Kill(-r.cmd.Process.Pid, sig)
-	}
 }
 
 // promptRecorded reports whether Pi's session file holds a user message, so the
