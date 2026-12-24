@@ -68,4 +68,44 @@ struct DashboardColumnMotionTests {
         expect(DashboardColumnMotion.offset(presence: 0.25, columnWidth: 640) == 480, "a quarter in, three quarters out")
         expect(DashboardColumnMotion.offset(presence: 2, columnWidth: 640) == 0 && DashboardColumnMotion.offset(presence: -1, columnWidth: 640) == 640, "presence is clamped")
     }
+
+    // MARK: The right column beside the terminal
+
+    private static func passage(column: (Bool, Bool), terminal: (Bool, Bool), fits: (Bool, Bool) = (false, false)) -> DashboardColumnPassage {
+        .of(DashboardOpenColumns(column: column.0, terminal: terminal.0, fits: fits.0), DashboardOpenColumns(column: column.1, terminal: terminal.1, fits: fits.1))
+    }
+
+    @Test static func theColumnSlidesByItselfAndTradesPlacesUnderTheTerminal() {
+        expect(passage(column: (false, true), terminal: (false, false)) == .slide, "with no terminal the column slides in")
+        expect(passage(column: (true, false), terminal: (false, false)) == .slide, "and out")
+        expect(passage(column: (true, false), terminal: (false, true)) == .leaveUnderTerminal, "an arriving terminal covers the column that gives way")
+        expect(passage(column: (false, true), terminal: (true, false)) == .snap, "a leaving terminal uncovers the column that comes back")
+        expect(passage(column: (true, false), terminal: (true, true), fits: (true, true)) == .slide, "beside a terminal its own toggle slides it")
+        expect(passage(column: (true, false), terminal: (true, true), fits: (true, false)) == .snap, "a window made narrower takes it at once")
+        expect(passage(column: (false, true), terminal: (true, true), fits: (false, true)) == .snap, "and a wider one brings it back at once")
+    }
+
+    // MARK: The sidebar and the list
+
+    @Test static func theListTravelsWithTheSidebar() {
+        let room = DashboardPageGeometry.sidebarWidth + DashboardPageGeometry.columnGap
+        for presence in [0, 0.25, 0.5, 1] {
+            // Where the list stands on the page, from the slot over the sidebar's room and from the slot beside the sidebar.
+            let leaving = DashboardSidebarMotion.listShift(presence: presence, sidebarShown: false)
+            let arriving = room + DashboardSidebarMotion.listShift(presence: presence, sidebarShown: true)
+            expect(leaving == arriving, "a toggle mid-step moves nothing: \(leaving) and \(arriving) at \(presence)")
+            let sidebarEdge = room - DashboardColumnMotion.offset(presence: presence, columnWidth: room)
+            expect(leaving == sidebarEdge, "the list keeps its gap to the sidebar at \(presence)")
+        }
+        expect(DashboardSidebarMotion.listShift(presence: 1, sidebarShown: true) == 0, "at rest beside the sidebar it stands in its slot")
+        expect(DashboardSidebarMotion.listShift(presence: 0, sidebarShown: false) == 0, "and with no sidebar too")
+    }
+
+    @Test static func theListKeepsItsWiderWidthWhileTheSidebarMoves() {
+        let wide = DashboardPageGeometry.plan(pageWidth: 1962, sidebarWanted: false, terminalOpen: false, columnOpen: true, viewerOpen: false)
+        let narrow = DashboardPageGeometry.plan(pageWidth: 1962, sidebarWanted: true, terminalOpen: false, columnOpen: true, viewerOpen: false)
+        expect(DashboardSidebarMotion.listWidth(slotWidth: narrow.listWidth, sidebarArriving: true) == wide.listWidth, "an arriving sidebar leaves the list as it was")
+        expect(DashboardSidebarMotion.listWidth(slotWidth: narrow.listWidth, sidebarArriving: false) == narrow.listWidth, "until it is in")
+        expect(DashboardSidebarMotion.listWidth(slotWidth: -50, sidebarArriving: false) == 0, "a page with no room for a list draws none")
+    }
 }

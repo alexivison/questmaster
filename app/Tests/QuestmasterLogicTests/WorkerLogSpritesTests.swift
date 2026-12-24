@@ -181,7 +181,7 @@ struct WorkerLogSpritesTests {
         selected.observe(master: "m", selectedID: nil, workerIDs: ids, animated: true, at: 0)
         selected.observe(master: "m", selectedID: "b", workerIDs: ids, animated: true, at: 10)
         let end = 10 + WorkerLogSpriteMotion.Slide.step.seconds
-        for time in [10.0, 10.1, end - 0.001] {
+        for time in [10.0, 10.05, end - 0.001] {
             expect(selected.place(of: "b", workerIDs: ids, at: time) == .moving, "the focused familiar is moving at \(time)")
         }
         for time in [end, end + 0.001, 500] {

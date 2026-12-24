@@ -48,7 +48,7 @@
   `Terminal` and `Battle Report` in `AppFonts.chat`, each `switchLabelPadding` (15) in from its segment's edge, so the segments differ in width and the pill
   changes width as it slides; the selected name is `textSelected` and bold, the other `textMeta`, lit to `textSelected` under the pointer. The pill slides
   once on selection, over `standard` on the Snappy easing (`Motion.snappyAnimation`; nothing under Reduce Motion). A click on the page already showing
-  does nothing, a click on the other is the ⇧⌘B toggle, which runs the page transition (`dashboard.md`: a fade with slides; the pill slide rides the same 180 ms). **The width threshold comes from the content, not a guess:** the App measures the two names in the font in use
+  does nothing, a click on the other is the ⇧⌘B toggle, which runs the page transition (`dashboard.md`: a fade with slides; the pill slide rides the same 150 ms). **The width threshold comes from the content, not a guess:** the App measures the two names in the font in use
   and Core takes the labelled form when the header is at least `ActionBarMetrics.contentBesideSwitch(on:)` (the end insets, the page's leading toggle and trailing buttons
   and the gaps; the Terminal's is 385, the Battle Report's 366) plus the labelled switch wide, else the **icon form**: the same capsule with a glyph a segment (the terminal glyph `discShellTerminal` and
   `dashboardPage`, `switchIconSegment` 30 wide each, `iconSide` 25), the pill a circle sliding one segment. At 1962 with the tracker and dock open the
