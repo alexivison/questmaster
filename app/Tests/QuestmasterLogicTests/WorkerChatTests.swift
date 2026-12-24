@@ -29,10 +29,10 @@ struct WorkerChatTests {
         let store = makeStore()
         try feed(store, [entry(0, "w1", "status", "working"), entry(1, "w2", "status", "done"), entry(2, "w1", "status", "blocked")])
         expect(
-            try segments(store, 0) == [WorkerChatSegment("Worker One:", .name), WorkerChatSegment(" [Working]", .working)],
+            try segments(store, 0) == [WorkerChatSegment("Worker One:", .name), WorkerChatSegment(" [Awoken]", .working)],
             try "a Working with no orders should be its tag alone, got \(segments(store, 0))"
         )
-        expect(try segments(store, 1) == [WorkerChatSegment("Worker Two:", .name), WorkerChatSegment(" [Done]", .done)], try "a Done with no turn start and no words should be its tag alone, got \(segments(store, 1))")
+        expect(try segments(store, 1) == [WorkerChatSegment("Worker Two:", .name), WorkerChatSegment(" [Rest]", .done)], try "a Done with no turn start and no words should be its tag alone, got \(segments(store, 1))")
         expect(try segments(store, 2) == [WorkerChatSegment("Worker One:", .name), WorkerChatSegment(" [Blocked]", .blocked)], try "blocked line mismatch: \(segments(store, 2))")
         expect(store.lines.allSatisfy { $0.action == .status && $0.kind == .uncut }, "bare status lines file under Status and are never cut")
     }
@@ -78,7 +78,7 @@ struct WorkerChatTests {
         expect(
             try segments(store, 1) == [
                 WorkerChatSegment("Worker One:", .name),
-                WorkerChatSegment(" [Raven]", .rarity(.rare)),
+                WorkerChatSegment(" [Tidings]", .rarity(.rare)),
                 WorkerChatSegment(" Tests pass.", .normal),
             ],
             try "report line mismatch: \(segments(store, 1))"
@@ -120,7 +120,7 @@ struct WorkerChatTests {
         expect(
             try segments(store, 0) == [
                 WorkerChatSegment("Worker One:", .name),
-                WorkerChatSegment(" [Raven]", .rarity(.rare)),
+                WorkerChatSegment(" [Tidings]", .rarity(.rare)),
                 WorkerChatSegment(" Done.\n\n- one\n- two", .normal),
             ],
             try "a multi-line report should keep its line breaks, got \(segments(store, 0))"
@@ -190,11 +190,11 @@ struct WorkerChatTests {
         let tails = store.lines.map { $0.segments.dropFirst().map(\.text).joined() }
         expect(
             tails == [
-                " [Scroll] one", " [Bash]", " [Working]",
-                " [Scroll] two", " ok", " [Working]",
-                " [Scroll] three", " [Done] 9s", " [Working]",
+                " [Scroll] one", " [Bash]", " [Awoken]",
+                " [Scroll] two", " ok", " [Awoken]",
+                " [Scroll] three", " [Rest] 9s", " [Awoken]",
                 " [Scroll] four", " [Blocked]",
-                " [Scroll] five", " [Scroll] six", " [Working]",
+                " [Scroll] five", " [Scroll] six", " [Awoken]",
             ],
             "only a Working straight after the orders should fold, got \(tails)"
         )
@@ -209,10 +209,10 @@ struct WorkerChatTests {
         ])
         let tails = store.lines.map { $0.segments.dropFirst().map(\.text).joined() }
         expect(
-            tails == [" [Working]", " [Scroll] for the other worker", " [Working]"],
+            tails == [" [Awoken]", " [Scroll] for the other worker", " [Awoken]"],
             "a Working with no orders of its own worker before it should keep its line, got \(tails)"
         )
-        expect(try segments(store, 0).last == WorkerChatSegment(" [Working]", .working), try "and its working colour, got \(segments(store, 0))")
+        expect(try segments(store, 0).last == WorkerChatSegment(" [Awoken]", .working), try "and its working colour, got \(segments(store, 0))")
     }
 
     /// The store rebuilds every line from its records, so a Working that arrives in a later pull folds into the orders
@@ -270,7 +270,7 @@ struct WorkerChatTests {
         expect(
             try segments(store, 1) == [
                 WorkerChatSegment("Worker One:", .name),
-                WorkerChatSegment(" [Dismiss]", .rarity(.common)),
+                WorkerChatSegment(" [Banish]", .rarity(.common)),
                 WorkerChatSegment(" general-purpose", .normal),
             ],
             try "a dismiss with no summon held should draw its own line, got \(segments(store, 1))"
@@ -309,7 +309,7 @@ struct WorkerChatTests {
             entry(110, "w1", "dismiss", "Explore"),
         ])
         expect(
-            tails(both) == [" [Summon] Explore 1m40s", " [Summon] Explore 20s", " [Dismiss] Explore"],
+            tails(both) == [" [Summon] Explore 1m40s", " [Summon] Explore 20s", " [Banish] Explore"],
             "two out at once should each take one dismiss, and a third has none to join, got \(tails(both))"
         )
     }
@@ -349,7 +349,7 @@ struct WorkerChatTests {
         expect(store.lines.allSatisfy { $0.action == .status }, "mode lines should file under Status, got \(store.lines.map(\.action))")
     }
 
-    /// A blocked call reads "[Guard] command (rule)": the tag in the Blocked colour, the rule a muted note, and no note when
+    /// A blocked call reads "[Ward] command (rule)": the tag in the Blocked colour, the rule a muted note, and no note when
     /// the entry names no rule. It files under Status and is never cut.
     @Test static func guardBlocksNameTheRuleAndKeepTheirOwnLine() throws {
         let store = makeStore()
@@ -361,7 +361,7 @@ struct WorkerChatTests {
         expect(
             try segments(store, 0) == [
                 WorkerChatSegment("Worker One:", .name),
-                WorkerChatSegment(" [Guard]", .blocked),
+                WorkerChatSegment(" [Ward]", .blocked),
                 WorkerChatSegment(" pkill node", .normal),
                 WorkerChatSegment(" (process-kill)", .muted),
             ],
@@ -458,7 +458,7 @@ struct WorkerChatTests {
         ])
         let orderTails = orders.lines.map { $0.segments.dropFirst().map(\.text).joined() }
         expect(
-            orderTails == [" [Scroll] Write the migration first.", " [Guard] pkill node (process-kill)", " [Working]"],
+            orderTails == [" [Scroll] Write the migration first.", " [Ward] pkill node (process-kill)", " [Awoken]"],
             "a blocked call should close the orders fold, so the Working reads as its own line, got \(orderTails)"
         )
         expect(orders.lines.first?.id == "e0", "the orders line keeps its own id, got \(orders.lines.first?.id ?? "none")")
@@ -471,7 +471,7 @@ struct WorkerChatTests {
         ])
         let runTails = runs.lines.map { $0.segments.dropFirst().map(\.text).joined() }
         expect(
-            runTails == [" [Bash]", " [Guard] pkill node (process-kill)", " [Bash]"],
+            runTails == [" [Bash]", " [Ward] pkill node (process-kill)", " [Bash]"],
             "a blocked call should end a Cast run, so the calls either side read as two runs, got \(runTails)"
         )
 
@@ -483,7 +483,7 @@ struct WorkerChatTests {
         ])
         let otherTails = others.lines.map { $0.segments.dropFirst().map(\.text).joined() }
         expect(
-            otherTails == [" [Bash]", " [Guard] pkill node (process-kill)", " [Bash]"],
+            otherTails == [" [Bash]", " [Ward] pkill node (process-kill)", " [Bash]"],
             "another worker's blocked call should cut Worker One's run, got \(otherTails)"
         )
 
@@ -799,11 +799,11 @@ struct WorkerChatTests {
                 entry(400, "w1", kind, "  The draft PR is open.  "),
                 entry(420, "w1", "status", "done"),
             ])
-            expect(tails(store) == [" [Working]", " [Done] 7m00s · The draft PR is open."], "\(kind): got \(tails(store))")
+            expect(tails(store) == [" [Awoken]", " [Rest] 7m00s · The draft PR is open."], "\(kind): got \(tails(store))")
             expect(
                 try segments(store, 1) == [
                     WorkerChatSegment("Worker One:", .name),
-                    WorkerChatSegment(" [Done]", .done),
+                    WorkerChatSegment(" [Rest]", .done),
                     WorkerChatSegment(" 7m00s", .muted),
                     WorkerChatSegment(" ·", .muted),
                     WorkerChatSegment(" The draft PR is open.", .normal),
@@ -824,11 +824,11 @@ struct WorkerChatTests {
             try feed(store, entries + [entry(100, "w1", "status", "done")])
             return tails(store).last
         }
-        expect(try done([entry(0, "w1", "instructions", "Go."), entry(10, "w1", "status", "working"), entry(20, "w1", "say", "Finished.")]) == " [Done] 1m30s · Finished.", "a Working folded into its orders still starts the turn")
-        expect(try done([entry(0, "w1", "status", "working"), entry(50, "w1", "status", "working")]) == " [Done] 50s", "the latest Working starts the turn, and with no words the line ends at the time")
-        expect(try done([entry(20, "w1", "say", "Finished.")]) == " [Done] Finished.", "with no turn start the note and its separator are left out")
-        expect(try done([]) == " [Done]", "with neither the tag stands alone")
-        expect(try done([entry(0, "w2", "status", "working")]) == " [Done]", "another worker's Working is not this turn's start")
+        expect(try done([entry(0, "w1", "instructions", "Go."), entry(10, "w1", "status", "working"), entry(20, "w1", "say", "Finished.")]) == " [Rest] 1m30s · Finished.", "a Working folded into its orders still starts the turn")
+        expect(try done([entry(0, "w1", "status", "working"), entry(50, "w1", "status", "working")]) == " [Rest] 50s", "the latest Working starts the turn, and with no words the line ends at the time")
+        expect(try done([entry(20, "w1", "say", "Finished.")]) == " [Rest] Finished.", "with no turn start the note and its separator are left out")
+        expect(try done([]) == " [Rest]", "with neither the tag stands alone")
+        expect(try done([entry(0, "w2", "status", "working")]) == " [Rest]", "another worker's Working is not this turn's start")
     }
 
     /// Only the record directly before the Done folds, and only words: a report, a thinking block or a tool call stays its
@@ -842,18 +842,18 @@ struct WorkerChatTests {
             entry(3, "w2", "action", "Read"),
             entry(4, "w1", "status", "done"),
         ])
-        expect(tails(report) == [" [Raven] Tests pass.", " [Done] Sent the report.", " Unrelated.", " [Read]"], "got \(tails(report))")
+        expect(tails(report) == [" [Tidings] Tests pass.", " [Rest] Sent the report.", " Unrelated.", " [Read]"], "got \(tails(report))")
 
         for (kind, text) in [("report", "Tests pass."), ("thinking", "Hm."), ("action", "Bash")] {
             let store = makeStore()
             try feed(store, [entry(0, "w1", "say", "Earlier."), entry(1, "w1", kind, text), entry(2, "w1", "status", "done")])
             expect(store.lines.count == 3, "a \(kind) before the Done should keep every line, got \(tails(store))")
-            expect(tails(store).last == " [Done]", "and leave the Done bare, got \(tails(store))")
+            expect(tails(store).last == " [Rest]", "and leave the Done bare, got \(tails(store))")
         }
 
         let twice = makeStore()
         try feed(twice, [entry(0, "w1", "say", "Done."), entry(1, "w1", "status", "done"), entry(2, "w1", "status", "done")])
-        expect(tails(twice) == [" [Done] Done.", " [Done]"], "words are taken once, got \(tails(twice))")
+        expect(tails(twice) == [" [Rest] Done.", " [Rest]"], "words are taken once, got \(tails(twice))")
     }
 
     /// The fold is decided before the filter: a Status-only filter still draws the closing words, a Message-only one hides
@@ -868,13 +868,13 @@ struct WorkerChatTests {
         ])
         let row = { try #require(WorkerLogAction.allCases.firstIndex(of: $0)) }
         try store.toggleAction(at: row(.status))
-        expect(tails(store) == [" [Working]", " [Done] 1m01s · All in."], "Status alone should keep the words, got \(tails(store))")
+        expect(tails(store) == [" [Awoken]", " [Rest] 1m01s · All in."], "Status alone should keep the words, got \(tails(store))")
         try store.toggleAction(at: row(.status))
         try store.toggleAction(at: row(.message))
         expect(store.lines.isEmpty, "the folded line files under Status, so Message alone hides it, got \(tails(store))")
         try store.toggleAction(at: row(.message))
         store.selectWorker("w1")
-        expect(store.lines.last?.segments.map(\.text).joined() == "[Done] 1m01s · All in.", "the worker's tab reads the same, got \(store.lines.last?.segments ?? [])")
+        expect(store.lines.last?.segments.map(\.text).joined() == "[Rest] 1m01s · All in.", "the worker's tab reads the same, got \(store.lines.last?.segments ?? [])")
     }
 
     /// A Done arriving after its words are on screen turns their line into the Done line, which keeps its id.
@@ -885,7 +885,7 @@ struct WorkerChatTests {
         let id = try store.lines.at(0).id
         store.toggleLineOpen(id)
         _ = store.receive(WorkerFeedPayload(entries: [entry(5, "w1", "status", "done")]), for: first)
-        expect(store.lines.map(\.id) == [id] && tails(store) == [" [Done] All in."], "got \(tails(store))")
+        expect(store.lines.map(\.id) == [id] && tails(store) == [" [Rest] All in."], "got \(tails(store))")
         expect(!store.lastUpdateAppended && store.openedLineIDs == [id], "the line changes in place and stays open")
     }
 
@@ -897,10 +897,10 @@ struct WorkerChatTests {
         try feed(store, [entry(0, "w1", "status", "working"), entry(0, "w1", "summon", "Explore")] + calls
             + [entry(100, "w1", "dismiss", "Explore"), entry(119, "w1", "say", "All in."), entry(120, "w1", "status", "done")])
         let recent = store.recentLines(forWorker: "w1", limit: 4)
-        expect(recent.last?.segments.map(\.text).joined() == "[Done] 2m00s · All in.", "got \(recent.last?.segments ?? [])")
-        expect(!recent.contains { $0.segments.first?.text == "[Dismiss]" }, "a sub-agent summoned before the window is not dismissed in it, got \(recent.map(\.segments))")
+        expect(recent.last?.segments.map(\.text).joined() == "[Rest] 2m00s · All in.", "got \(recent.last?.segments ?? [])")
+        expect(!recent.contains { $0.segments.first?.text == "[Banish]" }, "a sub-agent summoned before the window is not dismissed in it, got \(recent.map(\.segments))")
         let status = store.recentLines(forWorker: "w1", limit: 4, excluding: [.cast, .message, .thinking])
-        expect(status.map { $0.segments.map(\.text).joined() } == ["[Working]", "[Done] 2m00s · All in."], "got \(status.map(\.segments))")
+        expect(status.map { $0.segments.map(\.text).joined() } == ["[Awoken]", "[Rest] 2m00s · All in."], "got \(status.map(\.segments))")
     }
 
     /// A trim that drops a turn's Working takes the time off its Done in the same update, so the next arrival only appends.
@@ -912,7 +912,7 @@ struct WorkerChatTests {
             + [entry(80, "w1", "say", "All in."), entry(81, "w1", "status", "done")]
         _ = store.receive(WorkerFeedPayload(entries: turn + filler(100, WorkerChatStore.trimTarget - 1)), for: first)
         expect(store.lines.count == WorkerChatStore.trimTarget, "the overflow should trim, got \(store.lines.count)")
-        expect(tails(store).first == " [Done] All in.", "the Done should lose the trimmed turn start at once, got \(tails(store).prefix(2))")
+        expect(tails(store).first == " [Rest] All in.", "the Done should lose the trimmed turn start at once, got \(tails(store).prefix(2))")
         _ = store.receive(WorkerFeedPayload(entries: [entry(400, "w2", "say", "next")]), for: first)
         expect(store.lastUpdateAppended, "the next arrival should only append")
     }

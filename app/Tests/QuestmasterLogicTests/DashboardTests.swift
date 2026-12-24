@@ -243,7 +243,7 @@ struct DashboardTests {
         store.flushPendingRebuild()
         let workers = try store.page.groups.at(0).workers
         expect(try workers.at(0).lines.map(\.time) == ["09:00", "09:00", "09:00"], try "w1 shows its status, its message and its thinking, got \(workers.at(0).lines.map(\.time))")
-        expect(try workers.at(0).lines.map { $0.segments.map(\.text).joined() } == ["[Working]", "on it", "hidden"], try "with nothing ticked thinking shows as in the Worker Log, and no line names the worker, got \(workers.at(0).lines.map { $0.segments.map(\.text).joined() })")
+        expect(try workers.at(0).lines.map { $0.segments.map(\.text).joined() } == ["[Awoken]", "on it", "hidden"], try "with nothing ticked thinking shows as in the Worker Log, and no line names the worker, got \(workers.at(0).lines.map { $0.segments.map(\.text).joined() })")
         expect(try workers.at(1).lines.count == 1, "w2 shows its cast")
         expect(try store.page.groups.at(0).master.lines.isEmpty, "the feed never gives a master text")
     }

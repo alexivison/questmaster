@@ -47,7 +47,7 @@ struct WorkerLogFilterTests {
         let (store, _) = try openStore(entries: entries)
         store.toggleAction(at: row(.status))
         expect(
-            store.lines.filter { $0.segments.contains { $0.text == " [Guard]" } }.count == 1,
+            store.lines.filter { $0.segments.contains { $0.text == " [Ward]" } }.count == 1,
             "Status should show the blocked call, got \(store.lines.map(\.action))"
         )
         store.toggleAction(at: row(.status))
@@ -63,7 +63,7 @@ struct WorkerLogFilterTests {
         let (store, _) = try openStore(entries: entries)
         store.toggleAction(at: row(.cast))
         let tails = store.lines.map { $0.segments.dropFirst().map(\.text).joined() }
-        expect(tails == [" [Bash](x2)", " [Summon] Explore 1m00s", " [Dismiss] Plan"], "Cast should show the runs and the sub-agents, got \(tails)")
+        expect(tails == [" [Bash](x2)", " [Summon] Explore 1m00s", " [Banish] Plan"], "Cast should show the runs and the sub-agents, got \(tails)")
         expect(store.filter.actionSummary == "Cast", "and name itself on the chip, got \(String(describing: store.filter.actionSummary))")
     }
 
@@ -148,9 +148,9 @@ struct WorkerLogFilterTests {
         expect(
             tails == [
                 " [Scroll] Write the migration first.",
-                " [Raven] Migration written.",
+                " [Tidings] Migration written.",
                 " [Scroll] Review it.",
-                " [Done] 1s",
+                " [Rest] 1s",
             ],
             "Status should show the orders (with the Working the hidden Cast no longer cuts off), the report and the statuses, got \(tails)"
         )
@@ -598,7 +598,7 @@ struct WorkerLogFilterTests {
         expect(store.lines.count == 3 && store.lines.allSatisfy { !$0.showsName }, "a worker's tab shows its three lines with no name or logo, got \(store.lines.map(\.showsName))")
         expect(
             store.lines.map(\.segments) == [
-                [WorkerChatSegment("[Working]", .working)],
+                [WorkerChatSegment("[Awoken]", .working)],
                 [WorkerChatSegment("Reading the failing test.", .normal)],
                 [WorkerChatSegment("[Bash]", .rarity(.common))],
             ],

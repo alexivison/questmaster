@@ -81,28 +81,31 @@
   line keeps the orders' time, position and id, and lists both records as its sources, so a trim drops them together. The
   store rebuilds lines from its records, so a Working that arrives in a later pull folds into the orders already on screen.
   Orders with no Working after them (a message folded into a running turn) still show the line, and a Working with no orders
-  before it (a watcher alert, a background task, a hook) stays "[Working]". A report is "[Raven] <its text>" (rare tag,
-  then the text in the normal message style, line breaks kept as a message's are). The two item names, Scroll and Raven, are
-  `WorkerChatLineBuilder.ordersItem` and `reportItem`.
+  before it (a watcher alert, a background task, a hook) draws "[Awoken]", in the working colour: something other than orders woke
+  the worker. A report is "[Tidings] <its text>" (rare tag,
+  then the text in the normal message style, line breaks kept as a message's are). The two item names, Scroll and Tidings, are
+  `WorkerChatLineBuilder.ordersItem` and `reportItem`. **The tag names are the user's picks** (2026-12-24): Scroll, Tidings, Rest (a
+  Done), Awoken (a Working with no orders), Blocked, Ward (the guard), Compacting, Summon, Banish (a dismiss with no summon held),
+  Possessed and Released. The tracker, the status filter and the CLI keep their own words (Done, Working, guard).
 - **A Done takes the closing words.** A Done status absorbs the same worker's record directly before it when that record is
-  a say or a message: one line, "[Done] 7m05s · <the words>", which keeps the words' id, time and place. Other workers'
+  a say or a message: one line, "[Rest] 7m05s · <the words>" (the tag in the done colour), which keeps the words' id, time and place. Other workers'
   records in between do not matter; a report, thinking, tool call or anything else of the worker's own stays its own line. The
   muted time is the turn's, from the worker's latest Working status (folded into orders or not) to the Done. With no Working
-  held the time and the " · " are left out; with no words the line ends at the time; with neither it is "[Done]". The folded
+  held the time and the " · " are left out; with no words the line ends at the time; with neither it is "[Rest]". The folded
   line files under Status and is cut as speech is (2 lines), a bare one is never cut. So a Message-only filter hides the
   closing words with their Done.
 - **A sub-agent is one line.** A summon is "[Summon] Imp" (common tag, the name in the speech style). Its dismiss folds into
   the same worker's newest summon of that name still out, which keeps its place and gains the muted time between the two:
-  "[Summon] Imp 2m05s". A dismiss with no summon held draws "[Dismiss] Imp". Both file under Cast.
+  "[Summon] Imp 2m05s". A dismiss with no summon held draws "[Banish] Imp". Both file under Cast.
 - **These three folds are decided before the filter** (`WorkerChatPairs.folding`, over all the records), so a line reads the
   same whatever is ticked. The absorbed record draws no line, so it cuts no Cast run; the line lists both records as its
   sources. Durations read `<1s`, `41s`, `1m05s`, `1h02m` (`WorkerChatLineBuilder.durationText`) for turns, sub-agents and
   compactions alike: one style inside the log, which is not the plates' turn time.
 - A worker's blocked call is a feed entry of kind `guard`: `text` the command, `reason` the guard rule. It is drawn
-  "[Guard] command (rule)": the tag in the Blocked colour (`WorkerChatSegment.Style.blocked`), the command, and the rule as
+  "[Ward] command (rule)": the tag in the Blocked colour (`WorkerChatSegment.Style.blocked`), the command, and the rule as
   a muted note (none when the entry names no rule). It files under Status and is never cut. Like a status line, it closes
   the worker's open orders fold and Cast run, and on the All tab it cuts another worker's run as their lines do
-  (`WorkerChatLineBuilder.build`). Its place in time stays true: [Bash], [Guard], [Bash], not one run with the block after
+  (`WorkerChatLineBuilder.build`). Its place in time stays true: [Bash], [Ward], [Bash], not one run with the block after
   both.
 - **A run of tool calls** is one line, "[Bash](x2) [Read] <detail>": the tags, then the newest call's detail, updating in
   place. The detail is the `action` entry's `summary` without its `Word: ` prefix (`Bash:`, `Read:`, `Edit:`, `Search:`,
@@ -154,8 +157,8 @@
   a muted note, then optionally text in the speech style. **No verb** (decided 2026-12-24, the user: every line carries what
   happened, in one short vocabulary the Worker Log and the Battle Report share). Speech lines (a say or a message, plain in
   the body grey `AppPalette.muted`, a step under the bold name's `text`; thinking, dim and italic) have no tag. The lines:
-  "[Scroll] text", "[Working]", "[Bash](x2) [Read] detail", "[Raven] text", "[Done] 7m05s · closing words", "[Blocked]" (the
-  status tags in their status colour: `working`, `done`, `blocked`; a Blocked has no reason yet), "[Guard] pkill node
+  "[Scroll] text", "[Awoken]", "[Bash](x2) [Read] detail", "[Tidings] text", "[Rest] 7m05s · closing words", "[Blocked]" (the
+  status tags in their status colour: `working`, `done`, `blocked`; a Blocked has no reason yet), "[Ward] pkill node
   (process-kill)", "[Compacting] auto, 41s", "[Summon] Imp 2m05s", "[Possessed]", "[Released] idle". A new kind of line takes
   a tag the same way (`WorkerChatLineBuilder.segments(for:)`).
 - The Worker Log's worker tabs (`WorkerLogTabRow`) are the shared text tabs (`TextTab` and `TextTabSeparator`, `TextTabRow.swift`; v3 went back to

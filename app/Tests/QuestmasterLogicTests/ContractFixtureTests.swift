@@ -165,8 +165,8 @@ struct ContractFixtureTests {
         let drawn = feedStore.lines.map { $0.segments.dropFirst().map(\.text).joined() }
         expect(
             drawn == [
-                " [Working]", " [Bash] go test ./...", " [Summon] Explore 1s", " [Possessed]", " [Released] idle",
-                " [Guard] git push --force origin main (git-force-push)", " [Compacting] auto, 30s",
+                " [Awoken]", " [Bash] go test ./...", " [Summon] Explore 1s", " [Possessed]", " [Released] idle",
+                " [Ward] git push --force origin main (git-force-push)", " [Compacting] auto, 30s",
             ],
             "the golden's entries should read in the short form, got \(drawn)"
         )
