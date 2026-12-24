@@ -35,16 +35,7 @@ type SessionRow struct {
 	WorkerCount  int
 	DisplayColor string // effective (last-write-wins) gutter color
 	Class        string
-	// Mode is the agent's mode, "headless" or "tui"; empty for a plain terminal.
-	Mode string
-	// Model and ReasoningEffort are what a headless harness reported at start.
-	// Empty for a session that never ran headless, and after a relaunch.
-	Model, ReasoningEffort string
-	// ModelName is the harness's own display name for Model, when it gave one.
-	ModelName string
-	// RequestedModel and RequestedReasoningEffort are what the agent was
-	// launched with on request, empty when it took its default.
-	RequestedModel, RequestedReasoningEffort string
+	state.AgentRuntime
 
 	// Repo grouping. RepoIdentity is the canonical parent-repo key (shared by
 	// all worktrees of a repo); "" means the cwd is not in a git repo and the
@@ -163,8 +154,6 @@ func ManifestToSessionRow(id string, m state.Manifest, alive bool) SessionRow {
 		status = "active"
 	}
 
-	model, effort := m.ActualAgentRuntime()
-	requestedModel, requestedEffort := m.RequestedAgentRuntime()
 	return SessionRow{
 		ID:           id,
 		Title:        m.Title,
@@ -177,14 +166,7 @@ func ManifestToSessionRow(id string, m state.Manifest, alive bool) SessionRow {
 		WorkerCount:  len(m.Workers),
 		DisplayColor: m.DisplayColor(),
 		Class:        class,
-
-		Mode:            m.AgentMode(),
-		Model:           model,
-		ReasoningEffort: effort,
-		ModelName:       m.ActualModelName(),
-
-		RequestedModel:           requestedModel,
-		RequestedReasoningEffort: requestedEffort,
+		AgentRuntime: m.AgentRuntime(),
 	}
 }
 

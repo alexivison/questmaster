@@ -220,28 +220,32 @@ func (m Manifest) ExtraString(key string) string {
 	return s
 }
 
-// AgentName returns the harness recorded for the agent pane.
-func (m Manifest) AgentName() string {
+// agentSpec returns the first named agent-role entry, zero when there is none.
+func (m Manifest) agentSpec() AgentManifest {
 	for _, spec := range m.Agents {
 		if spec.Role == "agent" && spec.Name != "" {
-			return spec.Name
+			return spec
 		}
 	}
-	return ""
+	return AgentManifest{}
+}
+
+// AgentName returns the harness recorded for the agent pane.
+func (m Manifest) AgentName() string {
+	return m.agentSpec().Name
 }
 
 // AgentMode returns how the agent process runs: ModeHeadless or ModeTUI, or ""
 // for a plain terminal session. A manifest without a recorded mode is ModeTUI.
 func (m Manifest) AgentMode() string {
-	for _, spec := range m.Agents {
-		if spec.Role == "agent" && spec.Name != "" {
-			if spec.Mode == ModeHeadless {
-				return ModeHeadless
-			}
-			return ModeTUI
-		}
+	switch spec := m.agentSpec(); {
+	case spec.Name == "":
+		return ""
+	case spec.Mode == ModeHeadless:
+		return ModeHeadless
+	default:
+		return ModeTUI
 	}
-	return ""
 }
 
 // RecordedAgentMode returns the mode the agent's manifest entry records, "" when
@@ -249,60 +253,48 @@ func (m Manifest) AgentMode() string {
 // AgentMode reads the second as ModeTUI; this tells the two apart, for a decision
 // that must act only on a mode someone chose.
 func (m Manifest) RecordedAgentMode() string {
-	for _, spec := range m.Agents {
-		if spec.Role == "agent" && spec.Name != "" {
-			return spec.Mode
-		}
-	}
-	return ""
+	return m.agentSpec().Mode
 }
 
 // ActualAgentRuntime returns the model and reasoning effort a headless
 // worker's launcher recorded when its current process started, empty when unknown.
 func (m Manifest) ActualAgentRuntime() (model, reasoningEffort string) {
-	for _, spec := range m.Agents {
-		if spec.Role == "agent" && spec.Name != "" {
-			return spec.ActualModel, spec.ActualReasoningEffort
-		}
-	}
-	return "", ""
+	spec := m.agentSpec()
+	return spec.ActualModel, spec.ActualReasoningEffort
 }
 
 // ActualModelName returns the harness's own display name for the model
 // ActualAgentRuntime returns, empty when it gave none.
 func (m Manifest) ActualModelName() string {
-	for _, spec := range m.Agents {
-		if spec.Role == "agent" && spec.Name != "" {
-			return spec.ActualModelName
-		}
-	}
-	return ""
+	return m.agentSpec().ActualModelName
 }
 
 // RequestedAgentRuntime returns the model and reasoning effort the agent was
 // launched with on request, empty for a value that took its default.
 func (m Manifest) RequestedAgentRuntime() (model, reasoningEffort string) {
-	for _, spec := range m.Agents {
-		if spec.Role == "agent" && spec.Name != "" {
-			return spec.Model, spec.ReasoningEffort
-		}
-	}
-	return "", ""
+	spec := m.agentSpec()
+	return spec.Model, spec.ReasoningEffort
 }
 
 // AgentRuntime is how a session's agent runs, as the CLI listings and the tracker
 // rows report it. Every field is omitted when unknown, so a listing that embeds it
 // only gains keys. The JSON names are the tracker rows'.
 type AgentRuntime struct {
-	// Mode is ModeHeadless or ModeTUI; empty for a plain terminal.
+	// Mode is ModeHeadless (no terminal UI, under a launcher) or ModeTUI; empty
+	// for a plain terminal. A worker that jumped to its TUI goes back to headless
+	// by hand or once the daemon finds it idle.
 	Mode string `json:"mode,omitempty"`
-	// Model and ReasoningEffort are what a headless harness reported at start.
+	// Model and ReasoningEffort are what a headless harness reported when it
+	// started. A switch to the TUI keeps them (it resumes with the same flags);
+	// a relaunch drops them. Empty for a session that never ran headless.
 	Model           string `json:"model,omitempty"`
 	ReasoningEffort string `json:"reasoning_effort,omitempty"`
-	// ModelName is the harness's own display name for Model.
+	// ModelName is the harness's own display name for Model, as it gave it; empty
+	// when it gave none (only Pi does).
 	ModelName string `json:"model_name,omitempty"`
 	// RequestedModel and RequestedReasoningEffort are what the agent was launched
-	// with on request.
+	// with on request (the manifest's, whatever its mode), so a client can show
+	// them when the harness reported nothing. Empty when the launch took the default.
 	RequestedModel           string `json:"requested_model,omitempty"`
 	RequestedReasoningEffort string `json:"requested_reasoning_effort,omitempty"`
 }
