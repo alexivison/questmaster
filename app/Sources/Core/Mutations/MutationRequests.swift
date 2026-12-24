@@ -345,6 +345,12 @@ public enum ServeMutationRequests {
         ServeMutationRequest(method: "session.send", data: ["session_id": try required("session_id", sessionID), "text": try required("text", text)])
     }
 
+    /// Asks the daemon to read Claude's plan usage from the account: `usage.refresh`. The figures come with the next snapshot; a read
+    /// that failed is an error reply that says why.
+    public static func usageRefresh() -> ServeMutationRequest {
+        ServeMutationRequest(method: "usage.refresh")
+    }
+
     /// Opens one audience's instructions in an editor window of the attached session, which may be in any project. A nil
     /// `projectID` edits the general instructions; a project's must name one. The backend refuses a project the tracker does
     /// not list, an unknown audience and a session it does not know.

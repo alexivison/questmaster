@@ -76,12 +76,50 @@ struct DashboardLimitsTests {
     @Test static func theTooltipNamesPercentsResetDatesAndAge() throws {
         let current = try rows(window(44, resetsIn: 6, seenAgo: 0.5), window(16, resetsIn: 50, seenAgo: 125)).at(0)
         expect(
-            current.tooltip == "5-hour: 44% used, resets Mon 5 Jan 18:00, read just now\nWeekly: 16% used, resets Wed 7 Jan 14:00, read 2h ago",
+            current.tooltip == "5-hour: 44% used, resets Mon 5 Jan 18:00, read just now\nWeekly: 16% used, resets Wed 7 Jan 14:00, read 2h ago\nClick to refresh",
             "got \(current.tooltip)"
         )
         let over = try rows(window(44, resetsIn: -1), window(16, resetsIn: 50)).at(0)
         expect(over.tooltip.hasPrefix("5-hour: reset Mon 5 Jan 11:00, no reading since\n"), "got \(over.tooltip)")
         let unreported = try rows(nil, window(16, resetsIn: 50)).at(0)
         expect(unreported.tooltip.hasPrefix("5-hour: no reading\n"), "got \(unreported.tooltip)")
+    }
+
+    @Test static func onlyClaudesRowRefreshes() throws {
+        let reading = window(44, resetsIn: 6)
+        let rows = DashboardLimits.rows(
+            for: [AccountUsage(account: "claude", fiveHour: reading), AccountUsage(account: "other", fiveHour: reading)],
+            now: now, calendar: calendar
+        )
+        try expect(rows.at(0).canRefresh && rows.at(0).tooltip.hasSuffix("\nClick to refresh"), "got \(rows)")
+        try expect(!rows.at(1).canRefresh && !rows.at(1).tooltip.contains("refresh"), "got \(rows)")
+    }
+
+    private struct Refusal: LocalizedError {
+        var errorDescription: String? { "claude reports no plan usage; is it signed in?" }
+    }
+
+    @Test static func oneRefreshRunsAtATime() throws {
+        let claude = try rows(window(44, resetsIn: 6), nil).at(0)
+        let other = try DashboardLimits.rows(for: [AccountUsage(account: "other", fiveHour: window(1, resetsIn: 6))], now: now).at(0)
+        let refresh = DashboardUsageRefresh()
+        var sent: [ServeMutationRequest] = []
+        refresh.start(claude)
+        expect(!refresh.isRunning, "nothing to send it with")
+
+        refresh.onRequest = { sent.append($0) }
+        refresh.start(other)
+        expect(sent.isEmpty && !refresh.isRunning, "only Claude's row asks")
+        refresh.start(claude)
+        refresh.start(claude)
+        expect(sent == [ServeMutationRequests.usageRefresh()] && refresh.isRunning, "a second click does nothing: \(sent)")
+
+        expect(refresh.finish(.success(())) == nil && !refresh.isRunning, "a stored reading says nothing")
+        refresh.start(claude)
+        expect(sent.count == 2, "and the next click asks again")
+        expect(
+            refresh.finish(.failure(Refusal())) == "Could not refresh usage: claude reports no plan usage; is it signed in?" && !refresh.isRunning,
+            "a failed read says why"
+        )
     }
 }

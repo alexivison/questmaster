@@ -470,8 +470,11 @@ left, a list of groups beside it, the page's own terminal while its column is op
     and a `wk` line of ten pips, the percent and the reset (the time within 24 hours, else the weekday). From 80% the line's pips and percent are `warn` and its
     reset body text. A reading over 15 minutes old marks its percent `~`, and the row dims once both lines are old. A window whose reset has passed shows
     0% and no reset time, never marked old, until the next reading; one never reported is a dash. The section stays once an account has reported a window, and
-    is absent only before the first reading (decided 2026-12-24, the user). It is no stop of the sidebar's keys and a click does
-    nothing; the tooltip has the exact percents, the full reset dates and the reading's age. It counts on the page-visible clock (`TrackerPulseClock.durations`)
+    is absent only before the first reading (decided 2026-12-24, the user). A click anywhere on Claude's row reads the account's
+    usage again (`usage.refresh`; Core `DashboardUsageRefresh`, tested): the row takes the sidebar rows' hover outline, has no press look as
+    they have none, and is still no stop of the sidebar's keys. While the read runs the working spinner stands where the logo does, the
+    figures stay and further clicks do nothing; a failed read keeps them too and says why in the snackbar. Nothing refreshes by itself.
+    The tooltip has the exact percents, the full reset dates and the reading's age, and says a click refreshes. It counts on the page-visible clock (`TrackerPulseClock.durations`)
     in its own view, so nothing else redraws.
   - *The user's toggle* (decided 2026-12-23): the header's Sidebar button (`dock-and-action-bar.md`) and ⌘\ (`Keymap.Command.toggleTracker`, the chord that hides and shows the tracker on the terminal page) hide and show the sidebar;
     its room goes to the list. The sidebar goes and comes at once (decided 2026-12-24, the user), and the list takes its room in the same layout pass; a sidebar that comes or goes because a column did does the same. Only the page switch slides it. The choice (`DashboardStore.sidebarWanted`) is kept across launches (`DashboardSidebarPreference`, UserDefaults `Questmaster.DashboardSidebarHidden`); shown by default. Hiding it clears both filters,

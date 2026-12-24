@@ -134,6 +134,8 @@ final class UnixSocketMutationClient: ServeMutationSending {
     /// A jump to a headless worker waits for the reply up to `ServeMutationTimeout.tui`. Its own concurrent queue keeps
     /// that wait from holding up the other mutations, and a later jump from queueing behind an earlier one.
     private let jumpQueue = DispatchQueue(label: "Questmaster.UnixSocketMutationClient.jumps", attributes: .concurrent)
+    /// A usage read waits for a subprocess that talks to the account, so it has its own queue.
+    private let usageQueue = DispatchQueue(label: "Questmaster.UnixSocketMutationClient.usage")
     /// A one-shot request may race daemon startup or an upgrade. Retry only
     /// before writing bytes, so a mutation in flight is never repeated.
     static let connectRetryDelays: [TimeInterval] = [0, 0.15, 0.3, 0.6, 1.0]
@@ -144,7 +146,12 @@ final class UnixSocketMutationClient: ServeMutationSending {
 
     func send(_ request: ServeMutationRequest, completion: @escaping (Result<ServeMutationAck, Error>) -> Void) {
         let responseTimeout = Int(request.responseTimeout)
-        (request.method == "tui" ? jumpQueue : queue).async { [connection] in
+        let target = switch request.method {
+        case "tui": jumpQueue
+        case "usage.refresh": usageQueue
+        default: queue
+        }
+        target.async { [connection] in
             do {
                 let id = UUID().uuidString
                 let ack = try Self.sendObject(request.jsonObject(id: id), connection: connection, responseTimeoutSeconds: responseTimeout)

@@ -435,6 +435,29 @@ struct ContractFixtureTests {
         }
     }
 
+    @Test static func usageRefreshFixturesMatch() throws {
+        let request = ServeMutationRequests.usageRefresh()
+        let golden = try JSONSerialization.jsonObject(with: fixtureData("usage_refresh_request.json")) as? [String: Any]
+        expect(golden?["method"] as? String == request.method && golden?["data"] == nil && request.data.isEmpty, "usage.refresh drifted from the golden")
+        let reply = try UsageRefreshEnvelopeFixture.decode(fixtureData("usage_refresh_response_envelope.json"))
+        expect(reply.ok && reply.topic == request.method && reply.data?.account == DashboardUsageRefresh.account, "usage.refresh reply drifted from the golden")
+        let failed = try UsageRefreshEnvelopeFixture.decode(fixtureData("usage_refresh_failed_response_envelope.json"))
+        expect(!failed.ok && failed.error?.isEmpty == false, "a failed read should be an error reply that says why")
+    }
+
+    private struct UsageRefreshEnvelopeFixture: Decodable {
+        struct Payload: Decodable { let account: String }
+
+        let ok: Bool
+        let topic: String?
+        let data: Payload?
+        let error: String?
+
+        static func decode(_ data: Data) throws -> UsageRefreshEnvelopeFixture {
+            try JSONDecoder().decode(UsageRefreshEnvelopeFixture.self, from: data)
+        }
+    }
+
     @Test static func healthSettingsFixturesMatch() throws {
         let request = try ServeMutationRequests.healthSettings(contextLimitTokens: 175_000, budgetContexts: 6)
         let sent = request.jsonObject(id: "health-settings-request")

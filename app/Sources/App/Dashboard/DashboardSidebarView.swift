@@ -213,13 +213,16 @@ struct DashboardQuestRowView: View, Equatable {
 
 /// The panel-filled rounded rectangle behind a sidebar row, with the shared row look on top: the cursor while the sidebar
 /// has the keys (an outline), a project filter's selection (the fill and bold), and the hover outline under the pointer.
-private struct DashboardSidebarRowSurface: View {
+struct DashboardSidebarRowSurface: View {
     let look: RowLook
     let previewHovered: Bool
+    /// Dims the fill alone (a stale Limits row), never the outline.
+    var fillOpacity = 1.0
 
     var body: some View {
         RoundedRectangle(cornerRadius: DashboardLayout.rowRadius)
             .fill(AppPalette.panel.swiftUI)
+            .opacity(fillOpacity)
             .overlay {
                 Color.clear
                     .stateRow(look.underPointer(previewHovered), cornerRadius: DashboardLayout.rowRadius)
@@ -235,6 +238,8 @@ struct DashboardSidebarView: View, Equatable {
     let navigation: NavigationStore
     let onJump: (String) -> Void
     var onEditQuest: (String) -> Void = { _ in }
+    /// Draws the Limits row as if the pointer were over it, for renders.
+    var previewLimitsHovered = false
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.store === rhs.store && lhs.navigation === rhs.navigation
@@ -302,7 +307,7 @@ struct DashboardSidebarView: View, Equatable {
                     }
                 }
             }
-            DashboardLimitsSection(store: store)
+            DashboardLimitsSection(store: store, previewHovered: previewLimitsHovered)
         }
         .frame(width: DashboardLayout.sidebarWidth)
     }
