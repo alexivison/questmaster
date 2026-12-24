@@ -4,7 +4,7 @@
 // benchmarks. Manifests go through the real state.Store and each session's
 // state.json through the real hook-state writer, so the files have the shape
 // the daemon reads on every refresh. ShortDir gives other tests a directory
-// short enough for a Unix socket.
+// short enough for a Unix socket, and WaitFor polls for a condition.
 //
 // Production code must not import this package. A test in this package fails
 // if any non-test file does.

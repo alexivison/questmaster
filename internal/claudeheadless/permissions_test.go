@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/alexivison/questmaster/internal/launcher"
+	"github.com/alexivison/questmaster/internal/state/statetest"
 )
 
 // startRun runs the launcher in the background and stops it with the test.
@@ -59,7 +60,7 @@ func TestPermissionRequestsAreAllowedWithoutHoldingThem(t *testing.T) {
 	h := newHarness(t, "perm")
 	h.opts.Prompt = "start"
 	startRun(t, h)
-	waitFor(t, "both requests to be allowed", func() bool { return len(h.responses()) == 2 })
+	statetest.WaitFor(t, "both requests to be allowed", func() bool { return len(h.responses()) == 2 })
 	seen := map[string]bool{}
 	for _, resp := range h.responses() {
 		id, behavior, updated := decision(t, resp)
@@ -81,7 +82,7 @@ func TestClaudeIsStartedWithAskUserQuestionDisallowed(t *testing.T) {
 	h := newHarness(t, "idle")
 	h.opts.Prompt = "start"
 	startRun(t, h)
-	waitFor(t, "Claude to take its first turn", func() bool { return strings.Contains(h.fakeLog(), "user ") })
+	statetest.WaitFor(t, "Claude to take its first turn", func() bool { return strings.Contains(h.fakeLog(), "user ") })
 	var args []string
 	for _, line := range strings.Split(h.fakeLog(), "\n") {
 		if rest, ok := strings.CutPrefix(line, "args "); ok {

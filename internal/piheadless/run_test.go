@@ -267,7 +267,7 @@ func (h *harness) run() *running {
 		case <-time.After(20 * time.Second):
 		}
 	})
-	waitFor(h.t, "the control socket to listen", func() bool {
+	statetest.WaitFor(h.t, "the control socket to listen", func() bool {
 		select {
 		case <-r.done:
 			h.t.Fatalf("Run ended before it listened: %v", r.err)
@@ -296,7 +296,7 @@ func (r *running) stop(t *testing.T) error {
 // enough.
 func waitForListener(t *testing.T, dir string) {
 	t.Helper()
-	waitFor(t, "the control socket to listen", func() bool { return listening(dir) })
+	statetest.WaitFor(t, "the control socket to listen", func() bool { return listening(dir) })
 }
 
 func listening(dir string) bool {
@@ -310,18 +310,6 @@ func listening(dir string) bool {
 	}
 	conn.Close()
 	return true
-}
-
-func waitFor(t *testing.T, what string, cond func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
-		if cond() {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatalf("timed out waiting for %s", what)
 }
 
 func (h *harness) nextReport() string {
@@ -347,11 +335,11 @@ func TestRunStartsRPCRecordsStateAndSendsPrompt(t *testing.T) {
 	h.opts.Prompt = "do the thing"
 	r := h.run()
 
-	waitFor(t, "the model to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
+	statetest.WaitFor(t, "the model to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
 	if name := h.manifestAgent().ActualModelName; name != "Fake Model" {
 		t.Errorf("recorded model name = %q, want Pi's", name)
 	}
-	waitFor(t, "the prompt to arrive", func() bool { return h.logHas("cmd prompt do the thing") })
+	statetest.WaitFor(t, "the prompt to arrive", func() bool { return h.logHas("cmd prompt do the thing") })
 	agent := h.manifestAgent()
 	if agent.ActualReasoningEffort != "low" || agent.Mode != state.ModeHeadless {
 		t.Errorf("agent = %+v, want the thinking level as effort and headless mode", agent)
@@ -393,7 +381,7 @@ func TestRunResumesTheGivenConversation(t *testing.T) {
 	const id = "11111111-2222-3333-4444-555555555555"
 	h.opts.ResumeID = id
 	r := h.run()
-	waitFor(t, "Pi to start", func() bool { return h.logHas("args --mode rpc") })
+	statetest.WaitFor(t, "Pi to start", func() bool { return h.logHas("args --mode rpc") })
 	if want := "--session-id " + id; !h.logHas(want) {
 		t.Errorf("fake Pi lacks %q:\n%s", want, h.fakeLog())
 	}
@@ -499,7 +487,7 @@ func TestDialogsBecomeQuestionsAndAnswersResolveThem(t *testing.T) {
 			if err != nil || !answered {
 				t.Fatalf("answer = %v, %v", answered, err)
 			}
-			waitFor(t, "Pi to get the answer", func() bool { return h.logHas(append([]string{"ui "}, tt.want...)...) })
+			statetest.WaitFor(t, "Pi to get the answer", func() bool { return h.logHas(append([]string{"ui "}, tt.want...)...) })
 			if answered, err := h.answer("again"); err != nil || answered {
 				t.Errorf("a second answer = %v, %v, want it left for ordinary delivery", answered, err)
 			}
@@ -575,7 +563,7 @@ func TestQuestionsAreReportedInOrderOneAtATime(t *testing.T) {
 	if _, err := h.answer("blue"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "both answers to reach Pi", func() bool {
+	statetest.WaitFor(t, "both answers to reach Pi", func() bool {
 		return h.logHas(`"id":"u1"`, `"value":"red"`) && h.logHas(`"id":"u2"`, `"value":"blue"`)
 	})
 	if err := r.stop(t); err != nil {
@@ -593,7 +581,7 @@ func TestDialogsPastTheLimitAreCancelled(t *testing.T) {
 	h.withDialogs(dialogs...)
 	r := h.run()
 	last := fmt.Sprintf(`"id":"u%d"`, maxOpenQuestions+1)
-	waitFor(t, "the overflowing dialog to be cancelled", func() bool { return h.logHas("ui ", last, `"cancelled":true`) })
+	statetest.WaitFor(t, "the overflowing dialog to be cancelled", func() bool { return h.logHas("ui ", last, `"cancelled":true`) })
 	if h.logHas("ui ", `"id":"u1"`) {
 		t.Errorf("an open question was cancelled:\n%s", h.fakeLog())
 	}
@@ -657,7 +645,7 @@ func TestFireAndForgetRequestsAreIgnored(t *testing.T) {
 		`{"type":"extension_ui_request","id":"n3","method":"setWidget","widgetKey":"w"}`,
 	)
 	r := h.run()
-	waitFor(t, "the prompt", func() bool { return h.logHas("cmd prompt") })
+	statetest.WaitFor(t, "the prompt", func() bool { return h.logHas("cmd prompt") })
 	time.Sleep(100 * time.Millisecond)
 	select {
 	case got := <-h.reports:
@@ -718,7 +706,7 @@ func TestSwitchToTUIStopsPiAndResumesTheConversation(t *testing.T) {
 	go func() { runErr <- Run(context.Background(), h.opts) }()
 	waitForListener(t, h.dir)
 	h.nextReport() // a dialog is open and a turn is in flight
-	waitFor(t, "the model to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
+	statetest.WaitFor(t, "the model to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
 	id := h.manifestAgent().ResumeID
 
 	start := time.Now()
@@ -803,9 +791,9 @@ func jumpWithCards(t *testing.T, queue, cards, stale, prompt string, record bool
 			t.Fatal(err)
 		}
 	}
-	waitFor(t, "the model to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
+	statetest.WaitFor(t, "the model to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
 	if prompt != "" {
-		waitFor(t, "the prompt", func() bool { return h.logHas("cmd prompt") })
+		statetest.WaitFor(t, "the prompt", func() bool { return h.logHas("cmd prompt") })
 	}
 	id := h.manifestAgent().ResumeID
 	call := h.jump(execs)
@@ -931,7 +919,7 @@ func TestSwitchToTUIPassesTheAssignmentAgainWhenPiNeverRecordedIt(t *testing.T) 
 	runErr := make(chan error, 1)
 	go func() { runErr <- Run(context.Background(), h.opts) }()
 	waitForListener(t, h.dir)
-	waitFor(t, "the model to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
+	statetest.WaitFor(t, "the model to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
 	id := h.manifestAgent().ResumeID
 
 	call := h.jump(execs)
@@ -1005,7 +993,7 @@ func TestStopChildEscalatesToKill(t *testing.T) {
 	if err := r.start(); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "the deaf child to be ready", func() bool { return strings.Contains(h.fakeLog(), "deaf ready") })
+	statetest.WaitFor(t, "the deaf child to be ready", func() bool { return strings.Contains(h.fakeLog(), "deaf ready") })
 	pid := r.cmd.Process.Pid
 
 	begin := time.Now()
@@ -1166,7 +1154,7 @@ func TestSystemPromptReachesHeadlessPiAndTheTUI(t *testing.T) {
 	runErr := make(chan error, 1)
 	go func() { runErr <- Run(context.Background(), h.opts) }()
 	waitForListener(t, h.dir)
-	waitFor(t, "the model to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
+	statetest.WaitFor(t, "the model to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
 	call := h.jump(execs)
 	if err := <-runErr; err != nil {
 		t.Fatalf("Run: %v", err)
@@ -1227,7 +1215,7 @@ func TestClosingAWorkerMidTurnReportsIt(t *testing.T) {
 			var told atomic.Int32
 			h.opts.ClosedMidTurn = func() { told.Add(1) }
 			r := h.run()
-			waitFor(t, "Pi to report its state", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
+			statetest.WaitFor(t, "Pi to report its state", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
 			if err := r.stop(t); err != nil {
 				t.Fatalf("Run: %v", err)
 			}
@@ -1259,7 +1247,7 @@ func TestClosingAWorkerWhosePiStoppedReadingStillStops(t *testing.T) {
 			h.opts.Prompt = strings.Repeat("x", size)
 			h.opts.ClosedMidTurn = func() {}
 			r := h.run()
-			waitFor(t, "the deaf child to be ready", func() bool { return strings.Contains(h.fakeLog(), "deaf ready") })
+			statetest.WaitFor(t, "the deaf child to be ready", func() bool { return strings.Contains(h.fakeLog(), "deaf ready") })
 			time.Sleep(200 * time.Millisecond) // the first prompt is written, and stuck when it is large
 
 			begin := time.Now()

@@ -363,7 +363,7 @@ func (h *harness) manifestAgent() state.AgentManifest {
 // enough.
 func waitForListener(t *testing.T, dir string) {
 	t.Helper()
-	waitFor(t, "the control socket to listen", func() bool {
+	statetest.WaitFor(t, "the control socket to listen", func() bool {
 		conn, err := net.Dial("unix", filepath.Join(dir, launcher.SocketName))
 		if err != nil {
 			return false
@@ -371,18 +371,6 @@ func waitForListener(t *testing.T, dir string) {
 		conn.Close()
 		return true
 	})
-}
-
-func waitFor(t *testing.T, what string, cond func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
-		if cond() {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatalf("timed out waiting for %s", what)
 }
 
 func TestRunHeadlessLaunchRecordsInitAndExits(t *testing.T) {
@@ -467,7 +455,7 @@ func TestSwitchToTUIInterruptsBusyTurnAndExecsResume(t *testing.T) {
 	go func() { runErr <- Run(context.Background(), h.opts) }()
 
 	// The turn is in flight once init has been seen and recorded.
-	waitFor(t, "init to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
+	statetest.WaitFor(t, "init to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
 	pid := launcher.ChildPID(h.dir)
 	if pid == 0 {
 		t.Fatal("no child pid recorded while headless")
@@ -561,7 +549,7 @@ func runJump(t *testing.T, h *harness) execCall {
 	}
 	runErr := make(chan error, 1)
 	go func() { runErr <- Run(context.Background(), h.opts) }()
-	waitFor(t, "init to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
+	statetest.WaitFor(t, "init to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
 	if resp, err := launcher.Send(context.Background(), h.dir, launcher.OpTUI); err != nil || !resp.OK {
 		t.Fatalf("Send tui = %+v, %v", resp, err)
 	}
@@ -722,7 +710,7 @@ func TestStopChildEscalatesToKill(t *testing.T) {
 	if err := r.start(); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "the deaf child to be ready", func() bool { return strings.Contains(h.fakeLog(), "deaf ready") })
+	statetest.WaitFor(t, "the deaf child to be ready", func() bool { return strings.Contains(h.fakeLog(), "deaf ready") })
 	pid := r.cmd.Process.Pid
 
 	begin := time.Now()
@@ -914,7 +902,7 @@ func TestSwitchToTUIInterruptsTheTurnsQueuedBehindIt(t *testing.T) {
 	}
 	runErr := make(chan error, 1)
 	go func() { runErr <- Run(context.Background(), h.opts) }()
-	waitFor(t, "init to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
+	statetest.WaitFor(t, "init to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
 	pid := launcher.ChildPID(h.dir)
 
 	start := time.Now()
@@ -966,7 +954,7 @@ func TestStopWithoutStateReportsWaitsOnlyForTheInterrupt(t *testing.T) {
 	h.opts.execTUI = func(string, []string, []string) error { return nil }
 	runErr := make(chan error, 1)
 	go func() { runErr <- Run(context.Background(), h.opts) }()
-	waitFor(t, "init to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
+	statetest.WaitFor(t, "init to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
 
 	start := time.Now()
 	if _, err := launcher.Send(context.Background(), h.dir, launcher.OpTUI); err != nil {
