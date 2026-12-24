@@ -3,7 +3,7 @@ import Foundation
 public enum RightDockWidthMode: Equatable {
     /// The artifact viewer: the user's resizable share of the window.
     case standard
-    /// Everything else (Watcher, the artifact list, worker chat): one fixed share of the window.
+    /// Everything else (Watcher, the artifact list, worker chat): one fixed width, the Battle Report's right column's.
     case panel
 }
 
@@ -251,7 +251,7 @@ public enum ShellSplitLayoutPlanner {
         ))
         let trackerWidth = trackerVisible ? min(metrics.trackerMaxWidth, availableWidth) : 0
         let width = DockWidthPreference.clampedWidth(
-            max(startWidth - deltaX, DockWidthPreference.panelWidth(forWindowWidth: windowWidth)),
+            max(startWidth - deltaX, DockWidthPreference.panelWidth),
             availableWidth: availableWidth,
             trackerWidth: trackerWidth
         )
@@ -280,7 +280,7 @@ public enum ShellSplitLayoutPlanner {
         case .standard:
             return DockWidthPreference.viewerWidth(fraction: preferredDockFraction, windowWidth: windowWidth)
         case .panel:
-            return DockWidthPreference.panelWidth(forWindowWidth: windowWidth)
+            return DockWidthPreference.panelWidth
         }
     }
 
