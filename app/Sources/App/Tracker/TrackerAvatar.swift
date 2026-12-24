@@ -147,14 +147,6 @@ final class TrackerAvatarFrameCache {
 
     private init() {}
 
-    var cachedFrameCount: Int {
-        entries.count
-    }
-
-    var cachedByteCount: Int {
-        retainedBytes
-    }
-
     func image(ownerID: UUID, name: String) -> CGImage? {
         let key = Key(ownerID: ownerID, name: name)
         guard var entry = entries[key] else {
@@ -163,10 +155,6 @@ final class TrackerAvatarFrameCache {
         entry.access = nextAccess()
         entries[key] = entry
         return entry.image
-    }
-
-    func byteCount(ownerID: UUID) -> Int {
-        entries.reduce(0) { $0 + ($1.key.ownerID == ownerID ? $1.value.byteCount : 0) }
     }
 
     func isPrepared(ownerID: UUID, pose: TrackerAvatarPose) -> Bool {
@@ -815,11 +803,6 @@ final class TrackerAvatarSprites {
         return nil
     }
 
-    /// The decoded size of the cached frames, in bytes (width × height × 4 each).
-    var cachedByteCount: Int {
-        TrackerAvatarFrameCache.shared.byteCount(ownerID: cacheID)
-    }
-
     func hasPreparedPose(_ pose: TrackerAvatarPose) -> Bool {
         TrackerAvatarFrameCache.shared.isPrepared(ownerID: cacheID, pose: pose)
     }
@@ -1072,9 +1055,6 @@ final class TrackerAvatarSprites {
 
     private func adopt(_ frames: [(name: String, image: CGImage)], for pose: TrackerAvatarPose) {
         guard demandedPoses.contains(pose) else { return }
-        #if DEBUG
-        TrackerAvatarDecodeProbe.recordPrefetched(frames)
-        #endif
         TrackerAvatarFrameCache.shared.insertPrefetched(
             frames, ownerID: cacheID, priority: priority(for: pose), pose: pose
         )
@@ -1135,9 +1115,6 @@ final class TrackerAvatarSprites {
     /// The PNG at `url`, decoded when it is read rather than at its first draw (`kCGImageSourceShouldCacheImmediately`). The pixels and
     /// their format are the same as a lazy read gives; only the time of the decode moves.
     nonisolated static func decodeFrame(at url: URL) -> CGImage? {
-        #if DEBUG
-        TrackerAvatarDecodeProbe.recordDecode()
-        #endif
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
             return nil
         }
@@ -1293,35 +1270,6 @@ struct TrackerAvatarOutlineInk: Sendable {
         UInt8((component * 255).rounded())
     }
 }
-
-#if DEBUG
-/// Dev-only count of PNG decodes, by thread. The switch must decode none on the main thread: the switch timing reads it.
-enum TrackerAvatarDecodeProbe {
-    private static let lock = NSLock()
-    private static var mainThread = 0
-    private static var background = 0
-    private(set) static var prefetchedFrameCount = 0
-    private(set) static var prefetchedByteCount = 0
-
-    /// Decodes that ran on the main thread, and on any other.
-    static var counts: (main: Int, background: Int) {
-        lock.lock()
-        defer { lock.unlock() }
-        return (mainThread, background)
-    }
-
-    static func recordDecode() {
-        lock.lock()
-        if Thread.isMainThread { mainThread += 1 } else { background += 1 }
-        lock.unlock()
-    }
-
-    static func recordPrefetched(_ frames: [(name: String, image: CGImage)]) {
-        prefetchedFrameCount += frames.count
-        prefetchedByteCount += frames.reduce(0) { $0 + $1.image.width * $1.image.height * 4 }
-    }
-}
-#endif
 
 /// The class avatar in the tracker column, in its slot. `beat` is the director's beat count: it rises whenever a pose's cue
 /// starts, so a one-shot that repeats on the same pose plays again. `finish` is how far into the pose's finish the avatar is, while it
@@ -2245,18 +2193,6 @@ final class TrackerAvatarView: NSView {
         }
         return rig
     }
-
-    #if DEBUG
-    /// The pose on screen, for the switch timing: a fidget shows as idle, and nil with no rig on screen.
-    var probePose: TrackerAvatarPose? {
-        switch shownKey {
-        case .pose(let pose)?: pose
-        case .fidget?: .idle
-        case .entrance?: .idle
-        case nil: nil
-        }
-    }
-    #endif
 
     /// Shows the eyelids over the eyes of an idle that has them, for the render previews; a blink does the same for a moment.
     func showEyelids(_ shown: Bool) {

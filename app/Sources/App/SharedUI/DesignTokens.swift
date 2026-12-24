@@ -50,7 +50,7 @@ enum Space {
     static let item: CGFloat = 10
     /// The shell gap, every panel's edge margin, blocks inside a panel; a panel's header → its content (`PanelHeaderMetrics`).
     static let section: CGFloat = 20
-    /// Between groups of blocks: the selected-session panel → the list.
+    /// Between groups of blocks.
     static let group: CGFloat = 40
 }
 

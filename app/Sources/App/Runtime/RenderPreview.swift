@@ -18,10 +18,6 @@ enum RenderPreview {
             : NSTemporaryDirectory()
         // The previews read sprite frames at once, without waiting on the background queue.
         TrackerAvatarSprites.decodesOnDemandForTesting = true
-        // Review switch for the avatar's gap above the banner (0, 5 or 10).
-        if let gap = ProcessInfo.processInfo.environment["RENDER_AVATAR_GAP"].flatMap(Double.init) {
-            TrackerListMetrics.avatarBannerGapOverride = CGFloat(gap)
-        }
 
         // RENDER_ONLY=dashboard-limits-normal,... (each file stem), RENDER_SCALE=2: the sidebar's Limits section in each of its states.
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-limits") == true {
@@ -37,15 +33,6 @@ enum RenderPreview {
         // RENDER_ONLY=display-colors, RENDER_SCALE=2: every display colour (base, bright, dark) on the window background.
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("display-colors") == true {
             render(displayColorSheetView(), size: displayColorSheetSize, to: "\(outputDir)/display-colors.png")
-            return true
-        }
-
-        // RENDER_ONLY=pr-parity-card,pr-parity-pane,pr-parity-watcher (each file stem), RENDER_SCALE=2: the same pull requests as the Battle Report's list card, its pane and the Watcher.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("pr-parity") == true {
-            let rows = pullRequestParityRows()
-            render(pullRequestParityCard(rows), size: CGSize(width: 1122, height: 1), autoHeight: true, to: "\(outputDir)/pr-parity-card.png")
-            render(pullRequestParityPane(rows), size: CGSize(width: DashboardLayout.paneWidth, height: 1), autoHeight: true, to: "\(outputDir)/pr-parity-pane.png")
-            render(pullRequestParityWatcher(rows), size: CGSize(width: 480, height: 1), autoHeight: true, to: "\(outputDir)/pr-parity-watcher.png")
             return true
         }
 
@@ -218,10 +205,6 @@ enum RenderPreview {
             render(dashboardPreviewView(pageWidth: 1962, pageHeight: 1075, cursorRowID: "qm-32345678"), size: size, to: "\(outputDir)/dashboard-no-filters.png")
             return true
         }
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains("dashboard-log-growth") == true {
-            renderFamiliarLogGrowth(to: outputDir)
-            return true
-        }
         // The Log's chat bubbles: the pane mid-turn (a user and an agent bubble with code and a table, the live entry and Pondering), its receipt
         // outlines and its skeleton. RENDER_ONLY=dashboard-chat-bubbles-pane,dashboard-chat-bubbles-receipts,dashboard-chat-bubbles-skeleton (each file stem it renders), RENDER_SCALE=2.
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-chat-bubbles") == true {
@@ -268,15 +251,9 @@ enum RenderPreview {
         render(dashboardPreviewView(cursorRowID: "qm-22345678", designChat: true, designRows: true, v10: true, paneLogPhase: .awaitingConversation, part: .pane), size: settleSize, to: "\(outputDir)/dashboard-pane-settle-master-awaiting.png")
         render(dashboardPreviewView(pageWidth: 1500), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard.png")
         render(dashboardPreviewView(pageWidth: 1500, cursorRowID: "qm-22345678"), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-master.png")
-        // The v8 design frames (scale 1): the pane alone, 480 wide and as tall as the master (1155) and worker (970) frames, and the list's rows alone.
+        // The pane alone, 480 wide and as tall as the v8 design's master (1155) and worker (970) frames.
         let paneSize = CGSize(width: DashboardLayout.paneWidth, height: 1155)
         let workerPaneSize = CGSize(width: DashboardLayout.paneWidth, height: 970)
-        render(dashboardPreviewView(cursorRowID: "qm-22345678", pendingSends: [.sending], designChat: true, part: .pane), size: paneSize, to: "\(outputDir)/dashboard-v8-master.png")
-        render(dashboardPreviewView(cursorRowID: "qm-22345678", receipts: true, pendingSends: [.sent, .sending, .held("a dialog is open")], part: .pane), size: paneSize, to: "\(outputDir)/dashboard-v8-master-overflow.png")
-        render(dashboardPreviewView(cursorRowID: "qm-22345678", designChat: true, part: .pane), size: CGSize(width: DashboardLayout.paneWidth, height: 1305), to: "\(outputDir)/dashboard-v8-master-plain.png")
-        render(dashboardPreviewView(cursorRowID: "qm-22345678-w3", part: .pane), size: workerPaneSize, to: "\(outputDir)/dashboard-v8-worker.png")
-        render(dashboardPreviewView(cursorRowID: "qm-22345678-w3", workerFeedRepeats: 3, part: .pane), size: workerPaneSize, to: "\(outputDir)/dashboard-v8-worker-overflow.png")
-        render(dashboardPreviewView(cursorRowID: "qm-22345678", part: .rows), size: CGSize(width: 1547, height: 800), to: "\(outputDir)/dashboard-v8-rows.png")
         // A master mid-turn (its latest message is the chat's italic, dimmer live entry; the list row's snippet is the same) and after the turn (the reply upright in both).
         render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .running), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-turn-running.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .ended), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-turn-ended.png")
@@ -293,8 +270,6 @@ enum RenderPreview {
         }
         dashboardClassOverrides = [:]
         render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .ended, part: .pane), size: paneSize, to: "\(outputDir)/dashboard-pane-turn-ended.png")
-        // The master Log made readable: a table, user bubbles, replies and the live thinking entry (the before/after fixture).
-        render(dashboardPreviewView(cursorRowID: "qm-22345678", readableChat: true, turn: .running, part: .pane), size: CGSize(width: DashboardLayout.paneWidth, height: 1800), to: "\(outputDir)/dashboard-log-readable.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .running, part: .rows), size: CGSize(width: 1547, height: 1300), to: "\(outputDir)/dashboard-rows-turn-running.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .ended, part: .rows), size: CGSize(width: 1547, height: 1300), to: "\(outputDir)/dashboard-rows-turn-ended.png")
         render(dashboardPreviewView(pageWidth: 1500, cursorRowID: "qm-22345678"), size: CGSize(width: 1500, height: 800), to: "\(outputDir)/dashboard-master-short.png")
@@ -408,7 +383,6 @@ enum RenderPreview {
         render(classPlatesView(), size: CGSize(width: 340, height: 360), to: "\(outputDir)/class-plates.png")
         render(trackerAllClassPlatesView(), size: CGSize(width: 580, height: 1240), to: "\(outputDir)/tracker-all-class-plates.png")
         render(classTrackerView(), size: CGSize(width: 340, height: 960), to: "\(outputDir)/class-tracker.png")
-        render(trackerAvatarView(state: "idle"), size: CGSize(width: 340, height: 960), to: "\(outputDir)/tracker-avatar-idle.png")
         renderTrackerBannerPreview(sessionClass: "wizard", to: "\(outputDir)/tracker-banner-wizard-shells.png")
         renderTrackerBannerPreview(sessionClass: "wizard", attachedID: "s1", to: "\(outputDir)/tracker-banner-shell-attached.png")
         renderTrackerBannerPreview(sessionClass: "wizard", showsShells: false, to: "\(outputDir)/tracker-banner-wizard-no-shells.png")
@@ -424,7 +398,6 @@ enum RenderPreview {
             render(trackerAvatarFrontView(sprites: fixture.sprites), size: TrackerAvatarFrontPreviewMetrics.canvas, to: "\(outputDir)/tracker-avatar-front.png")
             try? FileManager.default.removeItem(at: fixture.folder)
         }
-        render(trackerAvatarView(state: "idle", sessionClass: "wizard"), size: CGSize(width: 340, height: 960), to: "\(outputDir)/tracker-avatar-no-avatar.png")
         render(trackerAvatarView(state: "idle", sessionClass: "bard"), size: CGSize(width: 340, height: 960), to: "\(outputDir)/tracker-tag-bard.png")
         render(trackerAvatarView(state: "idle", sessionClass: "wizard"), size: CGSize(width: 340, height: 960), to: "\(outputDir)/tracker-tag-wizard.png")
         render(trackerAvatarView(state: "idle", sessionClass: "paladin"), size: CGSize(width: 340, height: 960), to: "\(outputDir)/tracker-tag-paladin.png")
@@ -443,7 +416,6 @@ enum RenderPreview {
         render(trackerWithShellsView(viewedShell: "m3-w1"), size: CGSize(width: 340, height: 960), to: "\(outputDir)/tracker-attached-dot-worker.png")
         render(trackerCirclesView(attachedID: nil), size: CGSize(width: 340, height: 420), to: "\(outputDir)/tracker-circles.png")
         render(trackerCirclesView(attachedID: "b-w2"), size: CGSize(width: 340, height: 960), to: "\(outputDir)/tracker-circles-worker-attached.png")
-        render(attachedDotMockView(), size: CGSize(width: 340, height: 380), to: "\(outputDir)/attached-dot-mock.png")
         // 14 shells at the 600pt minimum window, the last one attached: the section stops at 175 and scrolls to it.
         render(trackerWithShellsView(extraMasters: 9, extraShells: 11, viewedShell: "qm-shell-extra-10"), size: CGSize(width: 340, height: 600), to: "\(outputDir)/tracker-shells-crowded.png")
         render(editSheetCanvas(TrackerEditRepoSheet(repo: editRepo, dismiss: {}, save: { _ in true })), size: editCanvas, to: "\(outputDir)/edit-repo.png")
@@ -451,7 +423,6 @@ enum RenderPreview {
         render(confirmationView(), size: CGSize(width: 420, height: 300), autoHeight: true, to: "\(outputDir)/confirmation.png")
         renderView(shellView(size: CGSize(width: 1100, height: 700)), size: CGSize(width: 1100, height: 700), to: "\(outputDir)/shell.png")
         masterScaleSheet(outputDir)
-        familiarEffectsSheet(outputDir)
         render(breathingListView(), size: CGSize(width: 300, height: 720), to: "\(outputDir)/breathing-list.png")
         render(skeletonView(), size: CGSize(width: 340, height: 330), to: "\(outputDir)/tracker-skeleton.png")
         render(trackerEmptyView(), size: CGSize(width: 340, height: 330), to: "\(outputDir)/tracker-empty.png")
@@ -644,18 +615,9 @@ enum RenderPreview {
         for fixture in ["master", "list", "shimmer"] {
             render(castFixtureView(fixture), size: CGSize(width: 340, height: 420), to: "\(outputDir)/cast-\(fixture).png")
         }
-        render(selectedSessionPanelView(), size: SelectedSessionPanel.canvasSize, to: "\(outputDir)/selected-session-panel.png")
-        render(selectedSessionPanelView(withText: false), size: SelectedSessionPanel.canvasSize, to: "\(outputDir)/selected-session-panel-plain.png")
-        render(selectedSessionPanelView(portrait: .master(.cleric)), size: SelectedSessionPanel.canvasSize, to: "\(outputDir)/selected-session-panel-class.png")
-        render(selectedSessionPanelView(portrait: .familiar(.wizard)), size: SelectedSessionPanel.canvasSize, to: "\(outputDir)/selected-session-panel-familiar.png")
-        render(selectedSessionPanelView(isShell: true), size: SelectedSessionPanel.canvasSize, to: "\(outputDir)/selected-session-panel-shell.png")
         render(familiarSlotsView(), size: CGSize(width: 1290, height: 1925), to: "\(outputDir)/familiar-slots.png")
         render(elementalEffectsView(), size: CGSize(width: 1300, height: 1), autoHeight: true, to: "\(outputDir)/elemental-effects.png")
         render(portraitNumbersView(), size: CGSize(width: 140, height: 60), to: "\(outputDir)/portrait-numbers.png")
-        render(plateBandsView(), size: CGSize(width: 320, height: 800), to: "\(outputDir)/plate-bands.png")
-        render(trackerCursorView(), size: CGSize(width: 320, height: 260), to: "\(outputDir)/tracker-cursor.png")
-        render(hoverLooksView(), size: CGSize(width: 420, height: 230), to: "\(outputDir)/hover-looks.png")
-        render(trackerColorGalleryView(), size: CGSize(width: 520, height: 740), to: "\(outputDir)/tracker-color-gallery.png")
         render(dockTopBarView(route: .list), size: CGSize(width: 344, height: 40), to: "\(outputDir)/dock-top-bar-list.png")
         render(dockTopBarView(route: .viewer), size: CGSize(width: 344, height: 40), to: "\(outputDir)/dock-top-bar-viewer.png")
         render(artifactViewerView(lightDocument: false), size: CGSize(width: 344, height: 470), to: "\(outputDir)/artifact-viewer-dark.png")
@@ -685,12 +647,10 @@ enum RenderPreview {
         render(QuestLogView(store: questLogStore(empty: true), filter: questLogFilter(), layout: layout, onCommand: { _ in }), size: layout.sheetSize, to: "\(outputDir)/quest-log-empty.png")
         renderView(questLogWindowView(), size: questLogWindow, to: "\(outputDir)/quest-log-window.png")
         recordQuestLogAnimations(to: outputDir)
-        recordSelectedSessionFade(to: outputDir)
         recordCompactingPulse(to: outputDir)
         recordRefreshSpinner(to: outputDir)
         recordTrackerAvatarMotion(to: outputDir)
         recordTrackerAvatarRound2(to: outputDir)
-        AvatarSwitchTiming.runIfRequested(to: outputDir)
         recordTrackerAvatarAllPoses(to: outputDir)
         renderTrackerAvatarStills(to: outputDir)
         // A long quest scrolled partway down, with the overflow cue at the page's bottom edge.
@@ -1022,83 +982,6 @@ enum RenderPreview {
         }
         try? png.write(to: URL(fileURLWithPath: path))
         print("RenderPreview: wrote \(path)")
-    }
-
-    // MARK: Familiar effects sheet: the round-2 poses alone in the worker slot, and a company with effects
-
-    /// The round-2 familiars and the poses whose effects changed, in the order of the sheet.
-    private static let familiarEffectPicks: [(classID: String, familiar: String, poses: [TrackerAvatarPose])] = [
-        ("fighter", "War Hound", [.working, .callingOut, .bow]),
-        ("paladin", "Animated Armour", [.working, .callingOut]),
-        ("necromancer", "Skeleton", [.working]),
-        ("druid", "Treant", [.working]),
-        ("cleric", "Light Spirit", [.pondering, .working]),
-        ("rogue", "Shadow", [.pondering]),
-        ("bard", "Imp", [.idle, .working, .bow]),
-        ("ranger", "Hawk", [.working]),
-        ("wizard", "Fire Elemental", [.pondering]),
-        ("sorcerer", "Lightning Elemental", [.pondering]),
-    ]
-    private static let familiarSheetMargin: CGFloat = 40
-
-    /// Each changed familiar pose alone in the worker slot, at the frame where its art covers the most area. Named by
-    /// RENDER_ONLY=familiar-effects-sheet; writes `familiar-effects-sheet.png`.
-    @MainActor
-    private static func familiarEffectsSheet(_ outputDir: String) {
-        guard ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains("familiar-effects-sheet") == true else {
-            return
-        }
-        warmUpFirstWindow()
-        var cells: [(label: String, image: CGImage, guides: [CGFloat])] = []
-        for pick in familiarEffectPicks {
-            for pose in pick.poses {
-                guard let image = familiarPoseShot(classID: pick.classID, pose: pose) else {
-                    print("FAMILIAR-FX \(pick.classID) \(pose.resourceName): no shot")
-                    continue
-                }
-                print("FAMILIAR-FX \(pick.classID) \(pose.resourceName): shot")
-                cells.append(("\(pick.classID) · \(pick.familiar) · \(pose.resourceName)", image, []))
-            }
-        }
-        masterSheetWriteSheet(cells, columns: 4, to: "\(outputDir)/familiar-effects-sheet.png", legend: "Each cell: a round-2 familiar alone in the worker slot at the frame where its art covers the most area.")
-    }
-
-    /// One familiar alone in the worker slot at `pose`, sampled over the pose for the frame where its visible art covers the most area.
-    @MainActor
-    private static func familiarPoseShot(classID: String, pose: TrackerAvatarPose) -> CGImage? {
-        guard let sprites = TrackerAvatarSprites.bundledFamiliars()[classID], sprites.animation.animation(for: pose) != nil else {
-            return nil
-        }
-        let slot = CGSize(width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight)
-        let margin = familiarSheetMargin
-        let view = TrackerAvatarView(frame: NSRect(x: margin, y: margin, width: slot.width, height: slot.height))
-        view.sprites = sprites
-        view.scale = sprites.pixelPoints
-        let container = NSView(frame: NSRect(origin: .zero, size: CGSize(width: slot.width + 2 * margin, height: slot.height + 2 * margin)))
-        container.wantsLayer = true
-        container.layer?.backgroundColor = AppPalette.window.cgColor
-        container.addSubview(view)
-        let window = HeadlessWindow(size: container.frame.size, scale: 2)
-        window.contentView = container
-        window.show()
-        defer { window.orderOut(nil) }
-        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
-        view.configure(pose: pose, beat: 0, finish: nil, enter: nil, reduceMotion: false)
-        var cache: [ObjectIdentifier: (columns: ClosedRange<Int>, rows: ClosedRange<Int>)] = [:]
-        var best: (image: CGImage, area: CGFloat)?
-        let began = Date()
-        while Date().timeIntervalSince(began) < masterSheetSampleSeconds {
-            RunLoop.current.run(until: Date().addingTimeInterval(1.0 / 30))
-            guard let reach = masterSheetReach(of: view, cache: &cache) else {
-                continue
-            }
-            let area = reach.width * reach.height
-            guard area > (best?.area ?? -1), let image = masterSheetCapture(container) else {
-                continue
-            }
-            best = (image, area)
-        }
-        return best?.image
     }
 
     /// Artifact rows at rest, under the pointer, on the keyboard cursor, and a missing file under the pointer. The
@@ -1454,28 +1337,6 @@ enum RenderPreview {
         canvas.layer?.backgroundColor = AppPalette.window.cgColor
         canvas.addSubview(column)
         return (canvas, column)
-    }
-
-    /// The selected-session panel's class icon fading in as the attached session changes, sampled frame by frame: the
-    /// paladin's icon, then the wizard's. Ends past the fade so the last frames are the settled icon.
-    @MainActor
-    private static func recordSelectedSessionFade(to dir: String) {
-        let size = SelectedSessionPanel.canvasSize
-        let model = SelectedSessionPanelFadeModel(SelectedSessionPanelContent(
-            title: "Improve fuzzy search ranking", id: "qm-1789532989", projectName: "Questmaster",
-            projectColor: NSColor(hex: 0x7A7AF0), portrait: .master(.paladin)
-        ))
-        let host = NSHostingView(rootView: SelectedSessionPanelFadeHarness(model: model).background(AppPalette.window.swiftUI))
-        // The fade is Core Animation's, so the frames are its presentation layers, captured from a plain (non-flipped) container.
-        let container = NSView(frame: NSRect(origin: .zero, size: size))
-        host.frame = container.bounds
-        container.addSubview(host)
-        recordAnimation("selected-session-fade-gif", root: container, size: size, crop: CGRect(origin: .zero, size: size), duration: (MotionStep.standard.seconds + 0.12) * Motion.slowdown, capturesLayers: true, to: dir) {
-            model.content = SelectedSessionPanelContent(
-                title: "Wire up the worker chat", id: "qm-1789533001", projectName: "Questmaster",
-                projectColor: NSColor(hex: 0x7A7AF0), portrait: .master(.wizard)
-            )
-        }
     }
 
     /// The Watcher title bar at rest and while a refresh spins its mark: the presentation layers sampled over one
@@ -2512,111 +2373,6 @@ enum RenderPreview {
         .background(AppPalette.window.swiftUI)
     }
 
-    /// One master plate per state, 80 points apart from y 20: idle, the cursor (the tracker focused, or the plate under the
-    /// pointer), the cursor in an unfocused tracker away from the pointer (no band), the cursor on a working plate,
-    /// working, blocked. The plates are drawn directly, with their logos.
-    @MainActor
-    private static func plateBandsView() -> some View {
-        func status(_ state: String) -> NSColor {
-            TrackerRenderer.status(for: TrackerSession(id: "s", title: "", repoName: "", agent: "codex", role: "master", state: state)).color
-        }
-        let states: [(highlighted: Bool, focused: Bool, status: NSColor?)] = [
-            (false, true, nil), (true, true, nil), (true, false, nil),
-            (true, true, status("working")), (false, true, status("working")),
-            (false, true, status("blocked")),
-        ]
-        let rowYs = states.indices.map { 20 + CGFloat($0) * 80 }
-        return ZStack(alignment: .topLeading) {
-            ForEach(Array(states.enumerated()), id: \.offset) { index, state in
-                ZStack(alignment: .topLeading) {
-                    TrackerNameplateBackground(
-                        artwork: TrackerMasterPlate.artwork,
-                        rowHeight: TrackerMasterPlate.canvasSize.height,
-                        color: AppPalette.displayColor("lime") ?? AppPalette.accent,
-                        showsCursor: PlateBand.showsCursor(highlighted: state.highlighted, areaFocused: state.focused),
-                        statusColor: state.status,
-                        ring: state.status == nil ? .none : (state.status == status("blocked") ? .steady : .spinning),
-                        text: EmptyView()
-                    )
-                    TrackerAgentMark(agent: "codex", shortcutNumber: nil, diameter: TrackerMasterPlate.portraitDiameter, logoSide: TrackerMasterPlate.logoSide)
-                        .offset(x: TrackerMasterPlate.portraitOrigin.x, y: TrackerMasterPlate.portraitOrigin.y)
-                }
-                .offset(x: 20, y: rowYs[index])
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(AppPalette.window.swiftUI)
-    }
-
-    /// The pointer's hover look beside the keys' looks: a dropdown (shared chrome) with a resting row, the row under
-    /// the pointer and the keyboard row; Quest Log rows at rest, under the pointer and selected. Drawn from the looks,
-    /// as `stateRow` does.
-    @MainActor
-    private static func hoverLooksView() -> some View {
-        func row(_ title: String, _ look: RowLook, radius: CGFloat) -> some View {
-            BaselineText(title, font: look.bold ? AppFonts.questLogRowSelected : AppFonts.questLogBody, color: look.text.color, baseline: 20)
-                .padding(.horizontal, 10)
-                .frame(width: 180, height: 30, alignment: .topLeading)
-                .background {
-                    if let fill = look.fill {
-                        RoundedRectangle(cornerRadius: radius).fill(fill.color.swiftUI)
-                    }
-                    if let outline = look.outline {
-                        RoundedRectangle(cornerRadius: radius).strokeBorder(outline.color.swiftUI, lineWidth: Token.Size.divider)
-                    }
-                }
-        }
-        return HStack(alignment: .top, spacing: 20) {
-            VStack(spacing: 0) {
-                row("@project: rest", .rest, radius: 0)
-                row("@project: pointer", RowLook.rest.underPointer(true), radius: 0)
-                row("@project: keys", .highlighted, radius: 0)
-                row("@project: rest", .rest, radius: 0)
-            }
-            .padding(Token.Size.divider)
-            .background(AppPalette.window.swiftUI)
-            .clipShape(RoundedRectangle(cornerRadius: FormFieldMetrics.cornerRadius))
-            .overlay(RoundedRectangle(cornerRadius: FormFieldMetrics.cornerRadius).strokeBorder(AppPalette.controlBorder.swiftUI, lineWidth: Token.Size.divider))
-            VStack(spacing: 5) {
-                row("Quest rest", .rest, radius: 3)
-                row("Quest pointer", RowLook.rest.underPointer(true), radius: 3)
-                row("Quest selected", .selected, radius: 3)
-            }
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(AppPalette.window.swiftUI)
-    }
-
-    /// The cursor's plate three ways, 80 apart: the tracker focused; the tracker unfocused (no band); the tracker
-    /// unfocused with the pointer on the plate (the hover band, one step below the cursor's).
-    @MainActor
-    private static func trackerCursorView() -> some View {
-        let cases = [(focused: true, pointerOver: false), (focused: false, pointerOver: false), (focused: false, pointerOver: true)]
-        return ZStack(alignment: .topLeading) {
-            ForEach(Array(cases.enumerated()), id: \.offset) { index, state in
-                let showsCursor = PlateBand.showsCursor(highlighted: true, areaFocused: state.focused)
-                ZStack(alignment: .topLeading) {
-                    TrackerNameplateBackground(
-                        artwork: TrackerMasterPlate.artwork,
-                        rowHeight: TrackerMasterPlate.canvasSize.height,
-                        color: AppPalette.displayColor("lime") ?? AppPalette.accent,
-                        showsCursor: showsCursor,
-                        pointerOver: state.pointerOver,
-                        statusColor: nil,
-                        ring: .none,
-                        text: EmptyView()
-                    )
-                    TrackerAgentMark(agent: "codex", shortcutNumber: nil, diameter: TrackerMasterPlate.portraitDiameter, logoSide: TrackerMasterPlate.logoSide)
-                        .offset(x: TrackerMasterPlate.portraitOrigin.x, y: TrackerMasterPlate.portraitOrigin.y)
-                }
-                .offset(x: 20, y: 20 + CGFloat(index) * 80)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(AppPalette.window.swiftUI)
-    }
-
     /// Each elemental's five poses in the worker slot. Named by RENDER_ONLY=elemental-effects.
     @MainActor
     private static func elementalEffectsView() -> some View {
@@ -2735,8 +2491,8 @@ enum RenderPreview {
         .background(AppPalette.window.swiftUI)
     }
 
-    /// Every bundled class as a master plate with four worker circles, beside a pair of selected-session panels. The
-    /// master artwork, worker circles, badge marks, and panels are production views.
+    /// Every bundled class as a master plate with four worker circles. The master artwork, worker circles and badge
+    /// marks are production views.
     @MainActor
     private static func trackerAllClassPlatesView() -> some View {
         let classes: [SessionClass] = [.cleric, .rogue, .paladin, .wizard, .barbarian, .druid, .bard]
@@ -2775,38 +2531,20 @@ enum RenderPreview {
         ])))
         let groups = TrackerRenderer.tracker(snapshot).repos.flatMap(\.groups)
 
-        return HStack(alignment: .top, spacing: Space.section) {
-            VStack(alignment: .leading, spacing: Space.group) {
-                Text("Tracker plates")
-                    .font(AppFonts.trackerTitle.swiftUI)
-                    .foregroundStyle(AppPalette.accent.swiftUI)
-                VStack(alignment: .leading, spacing: Space.section) {
-                    ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
-                        VStack(alignment: .leading, spacing: Space.row) {
-                            Text(SessionClass(id: group.root.session.sessionClass)?.displayName ?? "Class")
-                                .font(AppFonts.monoSmall.swiftUI)
-                                .foregroundStyle(AppPalette.textMeta.swiftUI)
-                            classPlateFixtureRow(group.root, workers: group.workers)
-                        }
+        return VStack(alignment: .leading, spacing: Space.group) {
+            Text("Tracker plates")
+                .font(AppFonts.trackerTitle.swiftUI)
+                .foregroundStyle(AppPalette.accent.swiftUI)
+            VStack(alignment: .leading, spacing: Space.section) {
+                ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+                    VStack(alignment: .leading, spacing: Space.row) {
+                        Text(SessionClass(id: group.root.session.sessionClass)?.displayName ?? "Class")
+                            .font(AppFonts.monoSmall.swiftUI)
+                            .foregroundStyle(AppPalette.textMeta.swiftUI)
+                        classPlateFixtureRow(group.root, workers: group.workers)
                     }
                 }
             }
-            VStack(alignment: .leading, spacing: Space.group) {
-                Text("Selected session panel")
-                    .font(AppFonts.trackerTitle.swiftUI)
-                    .foregroundStyle(AppPalette.accent.swiftUI)
-                selectedSessionPortraitPanel(
-                    .master(.cleric),
-                    title: "Cleric session",
-                    id: "qm-cleric"
-                )
-                selectedSessionPortraitPanel(
-                    .familiar(.wizard),
-                    title: "Wizard familiar",
-                    id: "qm-wizard-worker"
-                )
-            }
-            .frame(width: SelectedSessionPanel.canvasSize.width, alignment: .leading)
         }
         .padding(Space.section)
         .frame(width: 580, height: 1240, alignment: .topLeading)
@@ -2904,21 +2642,6 @@ enum RenderPreview {
             }
         }
         .frame(width: TrackerPlateDesign.badgeDiameter, height: TrackerPlateDesign.badgeDiameter)
-    }
-
-    @MainActor
-    private static func selectedSessionPortraitPanel(_ portrait: SessionPortrait, title: String, id: String) -> some View {
-        SelectedSessionPanel(
-            content: SelectedSessionPanelContent(
-                title: title,
-                id: id,
-                projectName: "Questmaster",
-                projectColor: NSColor(hex: 0x7A7AF0),
-                portrait: portrait
-            ),
-            onCopyID: { _ in }
-        )
-        .frame(width: SelectedSessionPanel.canvasSize.width, height: SelectedSessionPanel.canvasSize.height)
     }
 
     /// The shell row in each state: rest, under the pointer, the keyboard cursor (an outline), the attached shell (filled and
@@ -3035,30 +2758,6 @@ enum RenderPreview {
         .background(AppPalette.window.swiftUI)
     }
 
-    /// The master in the user's attached-dot mock (2026-10-26): `scry` in indigo, a bard working on "Trace events" at 02m46s, nine
-    /// workers, attached. Rendered at a large scale, it sits beside the mock.
-    @MainActor
-    private static func attachedDotMockView() -> some View {
-        func session(_ id: String, role: String, agent: String, parent: String = "") -> TrackerSession {
-            TrackerSession(
-                id: id, title: role == "worker" ? "worker-title" : "Trace events", repoName: "scry", displayColor: "indigo", sessionClass: "bard",
-                agent: agent, role: role, state: "working", snippet: "Following event dispatch c...", parentID: parent, elapsedSeedMS: 166_000
-            )
-        }
-        let agents = ["codex", "codex", "codex", "claude", "claude", "codex", "claude", "codex", "codex"]
-        let sessions = [session("qm-1", role: "master", agent: "codex")]
-            + agents.enumerated().map { session("qm-1-w\($0.offset)", role: "worker", agent: $0.element, parent: "qm-1") }
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "qm-1")
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "scry", name: "scry", color: "indigo", sessions: sessions)])))
-        return TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
-    }
-
     /// Every class on a master, with each agent's badge, rows of worker circles, a
     /// shell, and a master with no class, which keeps today's agent-logo disc.
     @MainActor
@@ -3095,24 +2794,6 @@ enum RenderPreview {
             navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
             newSessionPresenter: NewSessionSheetPresenter(),
             destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
-    }
-
-    /// The selected-session panel with the strings and the bar colour `Selected Session.svg` shows, or with no text, to
-    /// compare the plate alone against the SVG's raster. With neither a portrait nor `isShell` the disc is empty.
-    @MainActor
-    private static func selectedSessionPanelView(withText: Bool = true, portrait: SessionPortrait? = nil, isShell: Bool = false) -> some View {
-        SelectedSessionPanel(
-            content: SelectedSessionPanelContent(
-                title: withText ? "Improve fuzzy search ranking" : "",
-                id: withText ? "qm-1789532989" : "",
-                projectName: withText ? "Questmaster" : "",
-                projectColor: NSColor(hex: 0x7A7AF0),
-                portrait: portrait,
-                isShell: isShell
-            ),
-            onCopyID: { _ in }
         )
         .background(AppPalette.window.swiftUI)
     }
@@ -3328,29 +3009,6 @@ enum RenderPreview {
         return store
     }
 
-    private static func trackerColorGalleryView() -> some View {
-        let displayColors = AppPalette.displayColorNames.keys.sorted().compactMap { name in
-            AppPalette.displayColorNames[name].map { (name, $0) }
-        }
-        return VStack(alignment: .leading, spacing: 3) {
-            ForEach(displayColors + [("none", AppPalette.muted)], id: \.0) { name, color in
-                HStack(spacing: 8) {
-                    Text(name)
-                        .font(AppFonts.monoSmall.swiftUI)
-                        .foregroundStyle(AppPalette.muted.swiftUI)
-                        .frame(width: 108, alignment: .leading)
-                    Rectangle()
-                        .fill(TrackerNameplateColor.barLightness(color).swiftUI)
-                        .frame(width: 241, height: 8)
-                }
-                .frame(height: 13)
-            }
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(AppPalette.window.swiftUI)
-    }
-
     private static func dockTopBarView(route: ArtifactDockRoute) -> some View {
         let model = DockChromeModel(topBar: .make(
             mode: .artifacts,
@@ -3453,24 +3111,6 @@ enum RenderPreview {
                 completion(nil, NSError(domain: "RenderPreview", code: 1, userInfo: [NSLocalizedDescriptionKey: "content rule list failed to compile"]))
             }
         }
-    }
-
-    /// RENDER_ONLY=dashboard-log-growth,dashboard-familiar-<class>-before,...: the dock's worker familiar before (half a master's pixel) and after (the master's), and the rows' logs
-    /// growing with their pull request columns.
-    @MainActor
-    private static func renderFamiliarLogGrowth(to outputDir: String) {
-        // A worker's familiar before (half a master's pixel, the earlier size) and after (the master's pixel), in the same pane.
-        for (name, classID) in [("druid", "druid"), ("paladin", "paladin"), ("ranger", "ranger"), ("barbarian", "barbarian")] {
-            for (when, factor) in [("before", CGFloat(0.5)), ("after", 1)] {
-                DashboardFigureLibrary.previewFamiliarFactor = factor
-                dashboardClassOverrides = ["qm-22345678-w1": classID]
-                render(dashboardPreviewView(cursorRowID: "qm-22345678-w1", part: .pane), size: CGSize(width: DashboardLayout.paneWidth, height: 620), to: "\(outputDir)/dashboard-familiar-\(name)-\(when).png")
-            }
-        }
-        DashboardFigureLibrary.previewFamiliarFactor = 1
-        dashboardClassOverrides = [:]
-        // The worker log growing with its row: the rows of the page with several pull requests (5 on one worker, 1 on another, none on a third), each log with many entries.
-        render(dashboardPreviewView(cursorRowID: "qm-22345678", workerFeedRepeats: 4, part: .rows), size: CGSize(width: 1547, height: 1000), to: "\(outputDir)/dashboard-log-growth.png")
     }
 
     private static func previewHTMLArtifact(lightDocument: Bool) -> ArtifactReference {
@@ -4693,21 +4333,4 @@ private final class SettingsPreviewEffortClient: ServeReasoningEffortSuggesting 
     }
 }
 
-/// The selected-session panel over a model its content can change in, for the fade's recording.
-@MainActor
-final class SelectedSessionPanelFadeModel: ObservableObject {
-    @Published var content: SelectedSessionPanelContent
-
-    init(_ content: SelectedSessionPanelContent) {
-        self.content = content
-    }
-}
-
-struct SelectedSessionPanelFadeHarness: View {
-    @ObservedObject var model: SelectedSessionPanelFadeModel
-
-    var body: some View {
-        SelectedSessionPanel(content: model.content, onCopyID: { _ in })
-    }
-}
 #endif

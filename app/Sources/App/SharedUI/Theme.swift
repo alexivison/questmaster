@@ -86,7 +86,7 @@ enum AppPalette {
     static let chatTime = NSColor(hex: 0x6a7682)
     /// The chat design's Working tag amber. It was borrowed from `trackerNeedsInput` until that became blue.
     static let chatWorking = NSColor(hex: 0xe8b34a)
-    /// The black the tracker plates and the selected-session panel shade with, always at a partial opacity.
+    /// The black the tracker plates shade with, always at a partial opacity.
     static let shadow = NSColor.black
     /// The white highlights and blends lift toward (the item card's bezel, the cast bar's light edge), always partial.
     static let light = NSColor.white
@@ -258,7 +258,7 @@ enum AppFonts {
 
     /// Tracker plate titles at 12pt semibold, as the plate SVGs set them.
     static let trackerTitle = monospaced(size: 12, weight: .semibold)
-    /// The selected-session panel's title at 12pt bold, as its SVG sets it.
+    /// The session banner's title at 12pt bold.
     static let trackerPanelTitle = monospaced(size: 12, weight: .bold)
     /// Plate snippets at 11pt italic, as main set them.
     static let trackerSummary = monospaced(size: 11, italic: true)

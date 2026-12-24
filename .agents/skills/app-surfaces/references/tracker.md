@@ -84,13 +84,13 @@ Every attached plate shows its own title, id and project, including a class with
 when no sprite is available. The banner resolver (`SelectedSessionTagContent.make`) returns no content for shell rows,
 nothing attached or an unknown id, so neither banner nor avatar slot appears. A click copies the attached id. The sprite
 draws over the list; the banner draws in front of the sprite, keeping its raised shadow; art hanging below the sole shows in the gap.
-`SelectedSessionPanel` is for its standalone previews. An attached worker's slot draws its master's class's familiar
+An attached worker's slot draws its master's class's familiar
 in the same slot and above the same banner (`.agents/skills/class-avatar/SKILL.md`). A master's workers' familiars do not
 stand beside it here: they stand over the Worker Log's text tabs ([worker-log](worker-log.md)). The slot, banner and plate list stay put.
 
 Master plates are `TrackerPlateDesign.plateWidth` (250pt). Worker discs keep their 20-60pt column and their plates
 and cast bars end flush with the masters at x250. The straight SVG runs set the width and preserve the shapes of
-portraits, corners and borders. The standalone selected-session panel uses the same width. The tracker content reserves
+portraits, corners and borders. The tracker content reserves
 `TrackerListMetrics.contentWidth` (292pt), plus its 20pt leading gutter: the plate column, a permanent 40pt badge column
 (5pt gap and 35pt chip), and the existing 2pt band allowance. No watches leaves that column empty; its width never jumps.
 

@@ -60,10 +60,10 @@ extension RenderPreview {
     /// The card of a group with `workers` workers, `pulls` pull requests and `artifacts` artifacts (the artifact cap's renders).
     @MainActor
     static func dashboardCardView(
-        workers: Int, pulls: Int, artifacts: Int, listWidth: CGFloat = 1122, hoveredMore: Bool = false, pullRequests: [PullRequestDisplayRow]? = nil
+        workers: Int, pulls: Int, artifacts: Int, listWidth: CGFloat = 1122, hoveredMore: Bool = false
     ) -> some View {
         dashboardCardView(
-            group: dashboardCardGroup(workers: workers, pulls: pulls, artifacts: artifacts, pullRequests: pullRequests), listWidth: listWidth, lit: true, cursor: nil, hovered: nil,
+            group: dashboardCardGroup(workers: workers, pulls: pulls, artifacts: artifacts), listWidth: listWidth, lit: true, cursor: nil, hovered: nil,
             shown: nil, hoveredMore: hoveredMore
         )
     }

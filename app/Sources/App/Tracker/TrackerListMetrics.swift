@@ -20,14 +20,8 @@ enum TrackerListMetrics {
     static let avatarClearance = Space.group
     /// The avatar stands this far above the session banner: the gap from the slot's bottom (the sole line, which every
     /// pose is measured from) to the banner's top. The slot keeps its size and the plate
-    /// list above gives up the room. Review switch (2026-11-13, 0, 5 or 10 pt): the debug render preview sets the
-    /// override; a release build is always `Space.item`.
-    #if DEBUG
-    nonisolated(unsafe) static var avatarBannerGapOverride: CGFloat?
-    static var avatarBannerGap: CGFloat { avatarBannerGapOverride ?? Space.item }
-    #else
+    /// list above gives up the room.
     static let avatarBannerGap = Space.item
-    #endif
     /// Every gap in the list (2026-10-21): between project groups and between masters. Each runs from the visible bottom of the item above (its disc, its
     /// workers' circles, or its open cast row) to the top of the next disc, and each row is exactly that tall,
     /// so the spacing is the gap.

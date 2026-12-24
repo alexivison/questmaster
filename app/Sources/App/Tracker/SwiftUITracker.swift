@@ -982,7 +982,7 @@ struct TrackerPlateTextLayout {
 }
 
 enum TrackerNameplateColor {
-    /// Every coloured bar in the tracker (the plates' project bars, the selected-session panel's, and the cast bar's
+    /// Every coloured bar in the tracker (the plates' project bars, the session banner's, and the cast bar's
     /// amber fill) ships at this fraction of its colour's brightness: full brightness reads too loud against the flat
     /// terminal chrome (90% from 2026-10-02, 80% from 2026-10-21). Hue and saturation are untouched.
     static let barBrightness: CGFloat = 0.8
@@ -1293,7 +1293,7 @@ struct TrackerPortraitOnly: View {
     /// The surface the portrait is on, handed to the `Equatable` pieces below so they redraw when it changes.
     @Environment(\.surfaceLevel) private var surface
 
-    /// A master's disc and ring are the old selected-session panel's (`TrackerPlateDesign.panelPortrait`); a worker's are its plate's.
+    /// A master's disc and ring are `TrackerPlateDesign.panelPortrait`'s; a worker's are its plate's.
     private var artwork: TrackerPlateArtwork {
         isMaster ? TrackerPlateDesign.panelPortrait : WorkerPlateDesign.portraitArtwork
     }

@@ -193,16 +193,6 @@ enum TrackerAvatarLibrary {
         return TrackerAvatarCatalog(animations: animations, familiars: familiars)
     }()
 
-    /// The frames the shared LRU currently retains across every class, familiar and company size.
-    static var cachedFrameCount: Int {
-        TrackerAvatarFrameCache.shared.cachedFrameCount
-    }
-
-    /// The decoded size of the retained frames across the library, in bytes.
-    static var cachedByteCount: Int {
-        TrackerAvatarFrameCache.shared.cachedByteCount
-    }
-
     /// Decodes, ahead of any switch, the art the tracker's sessions show when switched to: each session's pose on its own art. The tracker
     /// calls it on every update, so a session's frames decode before the attach that shows them. Each pose is prefetched once while it
     /// remains demanded; unchanged snapshots do not restart work after eviction; an evicted pose may be retried when demand returns or it
