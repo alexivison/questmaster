@@ -625,7 +625,7 @@ func TestHookCodexCapturesThreadIDFromTranscriptPathWhenEnvUnset(t *testing.T) {
 	resumeID := "019e7173-dce6-7951-a780-ec5331cd9ca9"
 	stderr := runHookWithStdin(r, "codex", "working", "qm-abc", map[string]interface{}{
 		"prompt":          "continue",
-		"transcript_path": "/Users/aleksi.tuominen/.codex/sessions/2026/05/29/rollout-2026-05-29T10-57-59-" + resumeID + ".jsonl",
+		"transcript_path": "/Users/dev/.codex/sessions/2026/05/29/rollout-2026-05-29T10-57-59-" + resumeID + ".jsonl",
 	})
 	if stderr != "" {
 		t.Fatalf("stderr: %q", stderr)

@@ -23,6 +23,12 @@ enum PreviewSamples {
         ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains(part) == true
     }
 
+    // MARK: Paths
+
+    /// The Code folder under this machine's home directory. A fixture's paths sit under it, so they show as `~` and
+    /// no fixture spells out a home directory.
+    nonisolated static let codeFolder = (NSHomeDirectory() as NSString).appendingPathComponent("Code")
+
     // MARK: Tracker
 
     /// A store holding `repos`, with `current` the session open in the terminal.

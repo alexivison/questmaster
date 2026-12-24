@@ -7,7 +7,7 @@ struct NewTerminalLogicTests {
         let plan = NewTerminalLogic.plan(
             selectedWorktreePath: " /repos/app ",
             configWorkingDirectory: "/config",
-            homeDirectory: "/Users/aleksi"
+            homeDirectory: "/Users/dev"
         )
 
         expect(plan.cwd == "/repos/app", "selected worktree should win")
@@ -18,7 +18,7 @@ struct NewTerminalLogicTests {
         let configPlan = NewTerminalLogic.plan(
             selectedWorktreePath: nil,
             configWorkingDirectory: "/config/work",
-            homeDirectory: "/Users/aleksi"
+            homeDirectory: "/Users/dev"
         )
         expect(configPlan.cwd == "/config/work", "config directory should be first fallback")
         expect(configPlan.title == "Shell", "config title should be static")
@@ -26,9 +26,9 @@ struct NewTerminalLogicTests {
         let homePlan = NewTerminalLogic.plan(
             selectedWorktreePath: nil,
             configWorkingDirectory: nil,
-            homeDirectory: "/Users/aleksi"
+            homeDirectory: "/Users/dev"
         )
-        expect(homePlan.cwd == "/Users/aleksi", "home should be final fallback")
+        expect(homePlan.cwd == "/Users/dev", "home should be final fallback")
         expect(homePlan.title == "Shell", "home title should be static")
     }
 
@@ -36,7 +36,7 @@ struct NewTerminalLogicTests {
         let plan = NewTerminalLogic.plan(
             selectedWorktreePath: " ",
             configWorkingDirectory: "\n/tmp/fallback\t",
-            homeDirectory: "/Users/aleksi"
+            homeDirectory: "/Users/dev"
         )
 
         expect(plan.cwd == "/tmp/fallback", "blank selected path should be ignored")

@@ -150,7 +150,7 @@ extension RenderPreview {
         case .initial:
             model.setModelOptions(claudeModels, defaultModel: "claude-sonnet-5-5")
             model.setEffortOptions(levels, defaultLevel: "medium")
-            state.paths.show(["/Users/aleksi.tuominen/Code", "/Users/aleksi.tuominen/Code/Scry", "/Users/aleksi.tuominen/Code/Questmaster"])
+            state.paths.show([PreviewSamples.codeFolder, PreviewSamples.codeFolder + "/Scry", PreviewSamples.codeFolder + "/Questmaster"])
         case .agentsLoading:
             model.beginAgentAvailabilityLoad()
         case .agentsDisabled:
@@ -158,7 +158,7 @@ extension RenderPreview {
         case .agentAvailabilityFailed:
             model.failAgentAvailabilityLoad()
         case .filled:
-            model.path = "/Users/aleksi.tuominen/Code"
+            model.path = PreviewSamples.codeFolder
             model.title = "PR Reviews"
             model.setModelOptions(claudeModels, defaultModel: "claude-sonnet-5-5")
             model.setEffortOptions(levels, defaultLevel: "xhigh")
@@ -166,25 +166,25 @@ extension RenderPreview {
             model.startModelSearch(.seed("o"))
             model.typeModel("opus")
         case .modelSelect:
-            model.path = "/Users/aleksi.tuominen/Code"
+            model.path = PreviewSamples.codeFolder
             model.title = "PR Reviews"
             model.setModelOptions(claudeModels, defaultModel: "claude-sonnet-5-5")
             model.setEffortOptions(levels, defaultLevel: "xhigh")
             model.focusedField = .model
         case .tabsFocused:
-            model.path = "/Users/aleksi.tuominen/Code"
+            model.path = PreviewSamples.codeFolder
             model.setModelOptions(claudeModels, defaultModel: "claude-sonnet-5-5")
             model.setEffortOptions(levels, defaultLevel: "medium")
             model.focusedField = .agent
         case .noEffort:
-            model.path = "/Users/aleksi.tuominen/Code/questmaster"
+            model.path = PreviewSamples.codeFolder + "/questmaster"
             model.focusedField = .agent
             model.cycleSelection(-1)
             model.setModelOptions([SessionModelOption(modelID: "local-model")], defaultModel: "local-model")
             model.setEffortOptions([])
             model.focusedField = .model
         case .classRandom, .classChosen:
-            model.path = "/Users/aleksi.tuominen/Code"
+            model.path = PreviewSamples.codeFolder
             model.title = "PR Reviews"
             model.setModelOptions(claudeModels, defaultModel: "claude-opus-5-5")
             model.setEffortOptions(levels, defaultLevel: "xhigh")
@@ -561,8 +561,9 @@ extension RenderPreview {
         case .empty, .editNoTags, .editTagged, .editAllTypes:
             break
         case .typingPath:
-            sheet.form.startProjectSearch(.seed("/Users/aleksi.tuo"))
-            sheet.paths.show(["/Users/aleksi.tuominen/Code", "/Users/aleksi.tuominen/Code/Scry", "/Users/aleksi.tuominen/Code/Questmaster"])
+            // The home directory, with its last letters still to type.
+            sheet.form.startProjectSearch(.seed(String(NSHomeDirectory().dropLast(5))))
+            sheet.paths.show([PreviewSamples.codeFolder, PreviewSamples.codeFolder + "/Scry", PreviewSamples.codeFolder + "/Questmaster"])
         case .searchingProjects:
             sheet.form.startProjectSearch(.seed("questm"))
         case .editTagsOpen:
@@ -577,7 +578,7 @@ extension RenderPreview {
     }
 
     @MainActor
-    static func newSessionSheetView(title: String = "", path: String = "/Users/aleksi.tuominen/Code/questmaster") -> some View {
+    static func newSessionSheetView(title: String = "", path: String = PreviewSamples.codeFolder + "/questmaster") -> some View {
         let presenter = NewSessionSheetPresenter()
         presenter.present(initialPath: path, initialTitle: title, mutationClient: NewSessionPreviewMutationClient(), directoryClient: nil, onSuccess: { _ in })
         return NewSessionSheetView(presentation: presenter.presentation!, dismiss: {})
