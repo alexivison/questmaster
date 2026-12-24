@@ -147,7 +147,7 @@ final class QuestLogFilter {
         guard !suggestions.isEmpty else {
             return
         }
-        suggestionIndex = DockPaneModel.wrapped(suggestionIndex + delta, count: suggestions.count)
+        suggestionIndex = wrapped(suggestionIndex + delta, count: suggestions.count)
         selectedSuggestionID = suggestions[suggestionIndex].id
     }
 

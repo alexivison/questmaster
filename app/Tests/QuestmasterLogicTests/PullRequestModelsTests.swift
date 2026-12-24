@@ -182,14 +182,9 @@ struct PullRequestModelsTests {
     }
 
     static func row(_ number: Int, host: String = "github.com", status: [String: Any]? = nil, watchers: [String] = []) throws -> PullRequestRow {
-        var object: [String: Any] = [
-            "key": "\(host)/owner/repo#\(number)", "host": host, "owner": "Owner", "repo": "Repo",
-            "number": number,
-            "watchers": watchers.map { ["session_id": $0, "added_at": "2026-06-19T00:00:00Z"] },
-        ]
-        if let status { object["status"] = status }
-        let data = try JSONSerialization.data(withJSONObject: object)
-        return try JSONDecoder().decode(PullRequestRow.self, from: data)
+        try pullRequestRow(
+            number, host: host, owner: "Owner", repo: "Repo", watchers: watchers.map { ($0, "2026-06-19T00:00:00Z") }, status: status
+        )
     }
 
     static func status(

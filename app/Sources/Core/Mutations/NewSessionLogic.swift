@@ -226,12 +226,12 @@ public struct NewSessionFormModel: Equatable {
     }
 
     public var selectedColor: String {
-        clean(value(at: selectedColorIndex, in: colors)) ?? Self.noColor
+        trimmedOrNil(value(at: selectedColorIndex, in: colors)) ?? Self.noColor
     }
 
     /// The model id this launch passes on: the field's text, trimmed. Empty means no override.
     public var selectedModel: String {
-        clean(modelText) ?? ""
+        trimmedOrNil(modelText) ?? ""
     }
 
     /// The chosen model, which the field shows by name with its id while no search edits the text; nil while one does, or with
@@ -364,7 +364,7 @@ public struct NewSessionFormModel: Equatable {
 
     /// Whether the form can be submitted: an enabled agent and a path are both required.
     public var canSubmit: Bool {
-        hasEnabledAgents && !submitting && clean(path) != nil
+        hasEnabledAgents && !submitting && trimmedOrNil(path) != nil
     }
 
     /// The selected reasoning-effort level, empty when nothing is selected.
@@ -441,7 +441,9 @@ public struct NewSessionFormModel: Equatable {
         guard !submitting, hasEffortLevels else {
             return
         }
-        selectedEffortIndex = cycleOptionalIndex(selectedEffortIndex, delta: delta, count: effortOptions.count)
+        selectedEffortIndex = cycleOptionalIndex(
+            selectedEffortIndex, delta: delta, count: effortOptions.count, canReturnToNotConfigured: true
+        )
     }
 
     /// What the focused field is, for the shared modal keys (`ModalKeys`): a select cycles, and the prompt keeps Tab.
@@ -456,7 +458,7 @@ public struct NewSessionFormModel: Equatable {
         guard hasEnabledAgents else {
             return nil
         }
-        let cleanPath = clean(path) ?? ""
+        let cleanPath = trimmedOrNil(path) ?? ""
         guard !cleanPath.isEmpty else {
             errorMessage = "path is required"
             return nil
@@ -464,13 +466,13 @@ public struct NewSessionFormModel: Equatable {
         errorMessage = nil
         return NewSessionSubmitPayload(
             path: cleanPath,
-            title: clean(title),
+            title: trimmedOrNil(title),
             agent: selectedAgent,
             model: selectedModel,
             reasoningEffort: selectedReasoningEffort,
             color: selectedColor,
             sessionClass: sessionClass,
-            prompt: clean(prompt)
+            prompt: trimmedOrNil(prompt)
         )
     }
 
@@ -479,7 +481,7 @@ public struct NewSessionFormModel: Equatable {
     }
 
     public mutating func setError(_ message: String?) {
-        errorMessage = clean(message)
+        errorMessage = trimmedOrNil(message)
     }
 
     /// Resolves the color to persist from an edit sheet, distinguishing "the
@@ -510,7 +512,7 @@ public struct NewSessionFormModel: Equatable {
             focusedField = .path
             return
         }
-        focusedField = fields[wrapped(index + delta, count: fields.count)]
+        focusedField = fields[wrappedToEnds(index + delta, count: fields.count)]
     }
 
     /// ← / → on the focused select (the agent or colour), wrapping. Other fields have nothing to cycle.
@@ -521,7 +523,7 @@ public struct NewSessionFormModel: Equatable {
                 return
             }
             let previousAgent = selectedAgent
-            selectedAgentIndex = wrapped(selectedAgentIndex + delta, count: agents.count)
+            selectedAgentIndex = wrappedToEnds(selectedAgentIndex + delta, count: agents.count)
             // Model ids are harness-specific, so another agent's list never
             // carries over — the sheet resolves a fresh one. Only reset when
             // the agent actually changed, so cycling a
@@ -533,56 +535,40 @@ public struct NewSessionFormModel: Equatable {
                 resetEffortOptions()
             }
         case .color:
-            selectedColorIndex = wrapped(selectedColorIndex + delta, count: colors.count)
+            selectedColorIndex = wrappedToEnds(selectedColorIndex + delta, count: colors.count)
         case .path, .title, .model, .prompt:
             break
         }
     }
 
     private static func colorIndex(for color: String, in colors: [String]) -> Int {
-        if let index = colors.firstIndex(where: { clean($0) == clean(color) }) {
+        if let index = colors.firstIndex(where: { trimmedOrNil($0) == trimmedOrNil(color) }) {
             return index
         }
-        return colors.firstIndex { clean($0) == nil } ?? colors.firstIndex(of: "blue") ?? 0
+        return colors.firstIndex { trimmedOrNil($0) == nil } ?? colors.firstIndex(of: "blue") ?? 0
     }
 }
 
-private func clean(_ value: String?) -> String? {
-    guard let value else {
-        return nil
-    }
-    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-    return trimmed.isEmpty ? nil : trimmed
-}
-
-private func value<T>(at index: Int, in values: [T]) -> T? {
+func value<T>(at index: Int, in values: [T]) -> T? {
     guard values.indices.contains(index) else {
         return nil
     }
     return values[index]
 }
 
-private func wrapped(_ index: Int, count: Int) -> Int {
-    guard count > 0 else {
-        return 0
+/// Cycles among `count` real options plus, only when `canReturnToNotConfigured`
+/// is true, a virtual "nothing selected" slot, wrapping. The virtual slot sits
+/// last, after every real option, and always maps to `nil`. New Session never
+/// gates it off, since deferring to whatever Settings currently has configured
+/// (or nothing) is always a legitimate choice for a one-shot launch. A Settings
+/// `RoleDefaultRow` that started with a persisted override does: the slot is
+/// then absent from the cycle, so there is no way back to "not configured".
+func cycleOptionalIndex(_ current: Int?, delta: Int, count: Int, canReturnToNotConfigured: Bool) -> Int? {
+    let slots = count + (canReturnToNotConfigured ? 1 : 0)
+    guard slots > 0 else {
+        return nil
     }
-    if index < 0 {
-        return count - 1
-    }
-    if index >= count {
-        return 0
-    }
-    return index
-}
-
-/// Cycles among `count` real options plus a virtual "nothing selected" slot,
-/// wrapping. The virtual slot sits last, after every real option, and always
-/// maps to `nil` — New Session never gates it off (unlike Settings' own
-/// `RoleDefaultRow`), since deferring to whatever Settings currently has
-/// configured (or nothing) is always a legitimate choice for a one-shot
-/// launch.
-private func cycleOptionalIndex(_ current: Int?, delta: Int, count: Int) -> Int? {
     let currentSlot = current ?? count
-    let next = wrapped(currentSlot + delta, count: count + 1)
+    let next = wrappedToEnds(currentSlot + delta, count: slots)
     return next < count ? next : nil
 }

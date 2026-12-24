@@ -195,21 +195,21 @@ public enum ServeMutationRequests {
         }
         // An omitted model leaves the harness's role default in place; a value
         // is sent verbatim, listed by the models topic or not.
-        if let model = cleanOptional(model) {
+        if let model = trimmedOrNil(model) {
             data["model"] = model
         }
         // Same as model: an omitted effort leaves the harness's own reasoning
         // default in place, listed by the reasoning_efforts topic or not.
-        if let reasoningEffort = cleanOptional(reasoningEffort) {
+        if let reasoningEffort = trimmedOrNil(reasoningEffort) {
             data["reasoning_effort"] = reasoningEffort
         }
-        if let color = cleanOptional(color) {
+        if let color = trimmedOrNil(color) {
             data["color"] = color
         }
-        if let title = cleanOptional(title) {
+        if let title = trimmedOrNil(title) {
             data["title"] = title
         }
-        if let prompt = cleanOptional(prompt) {
+        if let prompt = trimmedOrNil(prompt) {
             data["prompt"] = prompt
         }
         return ServeMutationRequest(method: "start", data: data)
@@ -220,7 +220,7 @@ public enum ServeMutationRequests {
             "cwd": try required("cwd", cwd),
             "shell": "true",
         ]
-        if let title = cleanOptional(title) {
+        if let title = trimmedOrNil(title) {
             data["title"] = title
         }
         return ServeMutationRequest(method: "start", data: data)
@@ -235,16 +235,16 @@ public enum ServeMutationRequests {
         var data: [String: String] = [
             "content": try required("content", payload.content),
         ]
-        if let projectID = cleanOptional(payload.projectID) {
+        if let projectID = trimmedOrNil(payload.projectID) {
             data["project_id"] = projectID
         }
-        if let projectPath = cleanOptional(payload.projectPath) {
+        if let projectPath = trimmedOrNil(payload.projectPath) {
             data["project_path"] = projectPath
         }
-        if let projectName = cleanOptional(payload.projectName) {
+        if let projectName = trimmedOrNil(payload.projectName) {
             data["project_name"] = projectName
         }
-        if let sessionID = cleanOptional(sessionID) {
+        if let sessionID = trimmedOrNil(sessionID) {
             data["session_id"] = sessionID
         }
         return ServeMutationRequest(method: "quest.add", data: data, lists: attachmentLists(payload))
@@ -297,10 +297,10 @@ public enum ServeMutationRequests {
     /// the backend applies a given one to the project either way.
     public static func projectAdd(path: String, name: String? = nil, color: String? = nil) throws -> ServeMutationRequest {
         var data: [String: String] = ["path": try required("path", path)]
-        if let name = cleanOptional(name) {
+        if let name = trimmedOrNil(name) {
             data["name"] = name
         }
-        if let color = cleanOptional(color) {
+        if let color = trimmedOrNil(color) {
             data["color"] = color.lowercased()
         }
         return ServeMutationRequest(method: "project.add", data: data)
@@ -425,7 +425,7 @@ public enum ServeMutationRequests {
         }
         let projectID = try required("project_id", first.projectID)
         let path = try required("project_path", first.projectPath)
-        for quest in quests where quest.projectID != projectID || cleanOptional(quest.projectPath) == nil {
+        for quest in quests where quest.projectID != projectID || trimmedOrNil(quest.projectPath) == nil {
             throw ServeMutationRequestError.invalid("selected quests must share one project")
         }
         let questIDs = try quests.map { QuestLogCopyText.argument(for: try required("quest_id", $0.id)) }.joined(separator: " ")
@@ -434,17 +434,9 @@ public enum ServeMutationRequests {
     }
 
     private static func required(_ field: String, _ value: String) throws -> String {
-        guard let clean = cleanOptional(value) else {
+        guard let clean = trimmedOrNil(value) else {
             throw ServeMutationRequestError.missing(field)
         }
         return clean
     }
-}
-
-private func cleanOptional(_ value: String?) -> String? {
-    guard let value else {
-        return nil
-    }
-    let clean = value.trimmingCharacters(in: .whitespacesAndNewlines)
-    return clean.isEmpty ? nil : clean
 }

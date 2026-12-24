@@ -127,24 +127,12 @@ struct WorkerLogBurstReadTests {
     }
 
     private static func entry(_ seconds: TimeInterval, _ worker: String, _ kind: String, _ text: String) -> WorkerFeedEntry {
-        WorkerFeedEntry(timestamp: timestamp(seconds), workerID: worker, workerTitle: nil, kind: kind, text: text)
-    }
-
-    private static func timestamp(_ seconds: TimeInterval) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter.string(from: Date(timeIntervalSince1970: 1_800_000_000 + seconds))
-    }
-
-    private static var calendar: Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Tokyo")!
-        return calendar
+        feedEntry(at: Date(timeIntervalSince1970: 1_800_000_000 + seconds), worker, kind, text, title: nil)
     }
 
     /// A store, the tracker rows it sees and one request in flight at most, as the app drives it.
     private final class Drive {
-        let store = WorkerChatStore(calendar: WorkerLogBurstReadTests.calendar)
+        let store = WorkerChatStore(calendar: tokyo)
         let backend: FakeBackend
         var sessions = [TrackerSession(id: "m", title: "Master", repoName: "Repo", agent: "claude", role: "master")]
         var inFlight: WorkerFeedRequest?

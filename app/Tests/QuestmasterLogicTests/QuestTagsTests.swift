@@ -72,64 +72,64 @@ struct QuestTagsTests {
         var field = QuestTagsField()
         field.typeQuery("fea")
         expect(field.highlightedRow == .feature, "the best match should be highlighted")
-        expect(field.handle(press(nil, keyCode: 36)), "Return should take the highlighted row")
+        expect(field.handle(keyPress(nil, keyCode: 36)), "Return should take the highlighted row")
         expect(field.selectedTypes == [.feature], "the row should become a chip")
         expect(field.query == "" && field.rows.count == QuestTagType.allCases.count - 1, "accepting should clear the query and drop the chosen type from the rows")
     }
 
     @Test static func returnTakesTheHighlightedRowOnlyWhileAQueryMatches() {
         var field = QuestTagsField()
-        expect(!field.handle(press(nil, keyCode: 36)) && field.selected.isEmpty, "Return with no query should pass to the form, which submits")
+        expect(!field.handle(keyPress(nil, keyCode: 36)) && field.selected.isEmpty, "Return with no query should pass to the form, which submits")
         field.typeQuery("zz")
-        expect(!field.handle(press(nil, keyCode: 36)) && field.selected.isEmpty, "Return with no matching row should pass to the form")
+        expect(!field.handle(keyPress(nil, keyCode: 36)) && field.selected.isEmpty, "Return with no matching row should pass to the form")
         field.typeQuery("bu")
-        expect(field.handle(press(nil, keyCode: 36)) && field.selectedTypes == [.bug], "Return with a matching query should add the highlighted type")
-        expect(!field.handle(press(nil, [.command], keyCode: 36)), "⌘Return should submit the form")
+        expect(field.handle(keyPress(nil, keyCode: 36)) && field.selectedTypes == [.bug], "Return with a matching query should add the highlighted type")
+        expect(!field.handle(keyPress(nil, [.command], keyCode: 36)), "⌘Return should submit the form")
     }
 
     @Test static func tabAndTheVerticalChordsPassThrough() {
         var field = QuestTagsField()
         field.typeQuery("b")
-        expect(!field.handle(press(nil, keyCode: 48)), "Tab should move between fields, not be taken by the tags field")
-        expect(!field.handle(press(nil, [.shift], keyCode: 48)), "⇧Tab should move between fields")
-        expect(!field.handle(press("j", [.control], keyCode: 38)), "⌃j should move between fields")
-        expect(!field.handle(press("k", [.control], keyCode: 40)), "⌃k should move between fields")
+        expect(!field.handle(keyPress(nil, keyCode: 48)), "Tab should move between fields, not be taken by the tags field")
+        expect(!field.handle(keyPress(nil, [.shift], keyCode: 48)), "⇧Tab should move between fields")
+        expect(!field.handle(keyPress("j", [.control], keyCode: 38)), "⌃j should move between fields")
+        expect(!field.handle(keyPress("k", [.control], keyCode: 40)), "⌃k should move between fields")
         expect(field.selected.isEmpty && field.query == "b", "the passed-through keys should change nothing")
     }
 
     @Test static func upAndDownMoveTheHighlightWithWrap() {
         var field = QuestTagsField()
-        expect(field.handle(press(nil, keyCode: 125)) && field.highlightedIndex == 1, "↓ should move the dropdown's highlight to the next row")
-        expect(field.handle(press(nil, keyCode: 126)) && field.handle(press(nil, keyCode: 126)), "↑ should move the highlight back")
+        expect(field.handle(keyPress(nil, keyCode: 125)) && field.highlightedIndex == 1, "↓ should move the dropdown's highlight to the next row")
+        expect(field.handle(keyPress(nil, keyCode: 126)) && field.handle(keyPress(nil, keyCode: 126)), "↑ should move the highlight back")
         expect(field.highlightedIndex == QuestTagType.allCases.count - 1, "↑ from the first row should wrap to the last")
-        expect(field.handle(press("n", [.control], keyCode: 45)) && field.highlightedIndex == 0, "⌃n should move down and wrap")
+        expect(field.handle(keyPress("n", [.control], keyCode: 45)) && field.highlightedIndex == 0, "⌃n should move down and wrap")
         field.typeQuery("zz")
-        expect(!field.handle(press(nil, keyCode: 125)), "with no rows ↓ should pass to the text")
+        expect(!field.handle(keyPress(nil, keyCode: 125)), "with no rows ↓ should pass to the text")
     }
 
     @Test static func spaceTypesNothing() {
         var field = QuestTagsField()
         field.typeQuery("bu")
-        expect(field.handle(press(" ", keyCode: 49)), "Space should be taken by the tags field")
+        expect(field.handle(keyPress(" ", keyCode: 49)), "Space should be taken by the tags field")
         expect(field.query == "bu" && field.selected.isEmpty, "Space should type nothing and choose nothing")
     }
 
     @Test static func eTypesAndCtrlEPassesThrough() {
         var field = QuestTagsField()
-        expect(!field.handle(press("e", keyCode: 14)), "e should type into the field")
-        expect(!field.handle(press(nil, [.control], keyCode: 14)), "⌃e should be the text field's own key, not a size cycle")
+        expect(!field.handle(keyPress("e", keyCode: 14)), "e should type into the field")
+        expect(!field.handle(keyPress(nil, [.control], keyCode: 14)), "⌃e should be the text field's own key, not a size cycle")
         expect(field.selected.isEmpty, "neither key should choose a type")
     }
 
     @Test static func backspaceRemovesTheLastChipOnlyInAnEmptyQuery() {
         var field = QuestTagsField(types: ["bug", "research"])
         field.typeQuery("x")
-        expect(!field.handle(press("\u{7F}", keyCode: 51)) && field.selectedTypes == [.bug, .research], "Backspace in a query should edit the text, not a chip")
+        expect(!field.handle(keyPress("\u{7F}", keyCode: 51)) && field.selectedTypes == [.bug, .research], "Backspace in a query should edit the text, not a chip")
         field.typeQuery("")
-        expect(field.handle(press("\u{7F}", keyCode: 51)) && field.selectedTypes == [.bug], "Backspace in an empty query should remove the last chip")
-        _ = field.handle(press("\u{7F}", keyCode: 51))
+        expect(field.handle(keyPress("\u{7F}", keyCode: 51)) && field.selectedTypes == [.bug], "Backspace in an empty query should remove the last chip")
+        _ = field.handle(keyPress("\u{7F}", keyCode: 51))
         expect(field.selected.isEmpty, "Backspace should keep removing chips from the end")
-        expect(!field.handle(press("\u{7F}", keyCode: 51)), "Backspace with no chips and no query should do nothing")
+        expect(!field.handle(keyPress("\u{7F}", keyCode: 51)), "Backspace with no chips and no query should do nothing")
     }
 
     @Test static func chipRemovalPutsTheTypeBackInTheRows() {
@@ -142,8 +142,8 @@ struct QuestTagsTests {
     @Test static func escClearsTheQueryThenPassesThrough() {
         var field = QuestTagsField()
         field.typeQuery("b")
-        expect(field.handle(press("\u{1B}", keyCode: 53)) && field.query == "", "Esc should clear a typed query")
-        expect(!field.handle(press("\u{1B}", keyCode: 53)), "Esc with no query should pass to the sheet, which closes")
+        expect(field.handle(keyPress("\u{1B}", keyCode: 53)) && field.query == "", "Esc should clear a typed query")
+        expect(!field.handle(keyPress("\u{1B}", keyCode: 53)), "Esc with no query should pass to the sheet, which closes")
     }
 
     @Test static func newQuestHasNoTagsOrSizeField() {
@@ -178,11 +178,11 @@ struct QuestTagsTests {
         model.focusedField = .size
         expect(model.modalFocus == .select, "the size field should be a select to the modal keys")
         let context = ModalKeyContext(focus: model.modalFocus, fieldCount: model.fields.count, hasTextFields: true, submitting: false, submits: true)
-        expect(ModalKeys.command(for: press("h", keyCode: 4), in: context) == .cycle(-1), "h should step the size back")
-        expect(ModalKeys.command(for: press("l", keyCode: 37), in: context) == .cycle(1), "l should step the size forward")
-        expect(ModalKeys.command(for: press(nil, keyCode: 123), in: context) == .cycle(-1), "← should step the size back")
-        expect(ModalKeys.command(for: press(nil, keyCode: 124), in: context) == .cycle(1), "→ should step the size forward")
-        expect(ModalKeys.command(for: press(nil, keyCode: 126), in: context) == .consume, "↑ should not move a select")
+        expect(ModalKeys.command(for: keyPress("h", keyCode: 4), in: context) == .cycle(-1), "h should step the size back")
+        expect(ModalKeys.command(for: keyPress("l", keyCode: 37), in: context) == .cycle(1), "l should step the size forward")
+        expect(ModalKeys.command(for: keyPress(nil, keyCode: 123), in: context) == .cycle(-1), "← should step the size back")
+        expect(ModalKeys.command(for: keyPress(nil, keyCode: 124), in: context) == .cycle(1), "→ should step the size forward")
+        expect(ModalKeys.command(for: keyPress(nil, keyCode: 126), in: context) == .consume, "↑ should not move a select")
         model.cycleSize(1)
         expect(model.size == .small, "one step from none should be S")
         model.cycleSize(-1)
@@ -204,7 +204,7 @@ struct QuestTagsTests {
         var model = NewQuestFormModel(content: "Quest", initialProject: projects[0], isEditing: true, projects: projects, home: home, types: ["bug"])
         model.focusedField = .tags
         model.tags.typeQuery("research")
-        expect(model.tags.handle(press(nil, keyCode: 36)), "Return should add the typed type")
+        expect(model.tags.handle(keyPress(nil, keyCode: 36)), "Return should add the typed type")
         let payload = model.submitPayload()
         expect(payload?.types == ["bug", "research"], "the changed types should be sent in order, got \(String(describing: payload?.types))")
         expect(payload?.size == nil, "an untouched size should stay absent")
@@ -264,8 +264,4 @@ struct QuestTagsTests {
         NewQuestProjectOption(projectID: "q", projectPath: "/Users/me/Code/questmaster", projectName: "questmaster"),
         NewQuestProjectOption(projectID: "s", projectPath: "/Users/me/Code/scry", projectName: "scry"),
     ]
-
-    private static func press(_ characters: String?, _ modifiers: Set<Keymap.Modifier> = [], keyCode: UInt16) -> Keymap.KeyPress {
-        Keymap.KeyPress(keyCode: keyCode, character: characters, modifiers: modifiers)
-    }
 }

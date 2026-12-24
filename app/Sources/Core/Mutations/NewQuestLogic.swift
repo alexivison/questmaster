@@ -123,7 +123,7 @@ public struct NewQuestFormModel: Equatable {
     public mutating func cycleAttachment(_ delta: Int) {
         let targets = attachmentTargets
         let index = targets.firstIndex(of: attachmentTarget) ?? 0
-        attachmentTarget = targets[wrapped(index + delta, count: targets.count)]
+        attachmentTarget = targets[wrappedToEnds(index + delta, count: targets.count)]
     }
 
     public var focusedAttachmentPath: String? {
@@ -481,7 +481,7 @@ public struct NewQuestFormModel: Equatable {
             focusedField = .content
             return
         }
-        focusedField = fields[wrapped(index + delta, count: fields.count)]
+        focusedField = fields[wrappedToEnds(index + delta, count: fields.count)]
     }
 
     public mutating func setError(_ message: String?) {
@@ -551,17 +551,4 @@ public struct NewQuestFormModel: Equatable {
     private static func clean(_ value: String) -> String {
         value.trimmingCharacters(in: .whitespacesAndNewlines)
     }
-}
-
-private func wrapped(_ index: Int, count: Int) -> Int {
-    guard count > 0 else {
-        return 0
-    }
-    if index < 0 {
-        return count - 1
-    }
-    if index >= count {
-        return 0
-    }
-    return index
 }

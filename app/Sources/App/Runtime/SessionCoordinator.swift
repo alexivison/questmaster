@@ -317,8 +317,8 @@ final class SessionCoordinator {
             return true
         }
         guard request.method == "delete",
-              let deletedID = TerminalSessionChipResolver.cleanSessionID(request.data["session_id"]),
-              let currentID = TerminalSessionChipResolver.cleanSessionID(store.currentTerminalSessionID) else {
+              let deletedID = cleanSessionID(request.data["session_id"]),
+              let currentID = cleanSessionID(store.currentTerminalSessionID) else {
             return false
         }
         return deletedID == currentID

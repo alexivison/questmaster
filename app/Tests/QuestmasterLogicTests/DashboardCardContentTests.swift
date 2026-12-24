@@ -93,18 +93,12 @@ struct DashboardCardContentTests {
     }
 
     private static func pullRequest() throws -> PullRequestRow {
-        let object: [String: Any] = [
-            "key": "github.com/owner/repo#1", "host": "github.com", "owner": "owner", "repo": "repo", "number": 1,
-            "watchers": [["session_id": "m1", "added_at": "2026-12-01T10:00:00Z"]],
-            "status": [
-                "state": "open", "draft": false, "conflicts": false, "additions": 1, "deletions": 2, "stale": false, "title": "PR",
-                "updated_at": "2026-12-01T00:00:00Z", "review": "none", "ci": "success",
-            ],
-        ]
-        guard let data = try? JSONSerialization.data(withJSONObject: object), let row = try? JSONDecoder().decode(PullRequestRow.self, from: data) else {
-            throw TestFailure("the pull request fixture should decode")
-        }
-        return row
+        try pullRequestRow(
+            1, watchers: [("m1", "2026-12-01T10:00:00Z")],
+            status: PullRequestModelsTests.status(
+                ci: "success", updated: "2026-12-01T00:00:00Z", title: "PR", additions: 1, deletions: 2, conflicts: false
+            )
+        )
     }
 
     @Test static func thePreferenceKeepsWhatWasHiddenAndDefaultsToShown() {
@@ -142,10 +136,6 @@ struct DashboardCardContentTests {
         expect(DashboardStore().cardContent == all, "a store with no kept choice shows every kind")
     }
 
-    private static func key(_ character: String?, keyCode: UInt16 = 0) -> Keymap.KeyPress {
-        Keymap.KeyPress(keyCode: keyCode, character: character, modifiers: [])
-    }
-
     private static func store() -> DashboardStore {
         let store = DashboardStore()
         let master = TrackerSession(id: "m", title: "m", repoName: "A", agent: "claude", role: "master", state: "working")
@@ -172,8 +162,8 @@ struct DashboardCardContentTests {
         expect(!store.viewMenu.isOpen, "leaving the page closes it")
         let again = self.store()
         again.toggleViewMenu()
-        expect(again.handle(key(nil, keyCode: 53)) == .none && !again.viewMenu.isOpen, "Esc closes an open View menu first")
-        expect(again.handle(key(nil, keyCode: 53)) == .none, "and once it is closed Esc does nothing: it never leaves the page")
+        expect(again.handle(keyPress(nil, keyCode: 53)) == .none && !again.viewMenu.isOpen, "Esc closes an open View menu first")
+        expect(again.handle(keyPress(nil, keyCode: 53)) == .none, "and once it is closed Esc does nothing: it never leaves the page")
         again.toggleViewMenu()
         again.toggleViewMenu()
         again.toggleViewMenu()
@@ -189,15 +179,15 @@ struct DashboardCardContentTests {
         let second = TrackerSession(id: "n", title: "n", repoName: "A", agent: "claude", role: "master", state: "working")
         _ = store.sync(repos: [TrackerRepo(id: "r", name: "A", sessions: [master, second])], isVisible: true)
         store.toggleViewMenu()
-        expect(store.handle(key("j")) == .none && store.viewMenu.cursor == 1, "j moves the open menu's cursor")
+        expect(store.handle(keyPress("j")) == .none && store.viewMenu.cursor == 1, "j moves the open menu's cursor")
         expect(store.navigator.cursorID == "m", "and not the list's")
-        expect(store.handle(key("j")) == .none && store.viewMenu.cursor == DashboardCardContent.allCases.count - 1, "it stops at the last row")
-        expect(store.handle(key("k")) == .none && store.viewMenu.cursor == 0, "k moves it back")
-        expect(store.handle(key(nil, keyCode: 36)) == .none && store.cardContent == noPullRequests && saved == 1, "Return ticks the row under the cursor (Pull requests), and saves")
-        expect(store.handle(key(" ")) == .none && store.cardContent == all && saved == 2, "Space ticks it again")
+        expect(store.handle(keyPress("j")) == .none && store.viewMenu.cursor == DashboardCardContent.allCases.count - 1, "it stops at the last row")
+        expect(store.handle(keyPress("k")) == .none && store.viewMenu.cursor == 0, "k moves it back")
+        expect(store.handle(keyPress(nil, keyCode: 36)) == .none && store.cardContent == noPullRequests && saved == 1, "Return ticks the row under the cursor (Pull requests), and saves")
+        expect(store.handle(keyPress(" ")) == .none && store.cardContent == all && saved == 2, "Space ticks it again")
         expect(store.viewMenu.isOpen, "ticking leaves the menu open")
-        expect(store.handle(key("f")) == .none && store.filterMenu.isOpen && !store.viewMenu.isOpen, "f is the Action menu's key: it opens that one and closes this")
-        expect(store.handle(key("f")) == .none && !store.filterMenu.isOpen, "and closes it again")
-        expect(store.handle(key("j")) == .none && store.navigator.cursorID == "n", "with both closed, j moves the list again")
+        expect(store.handle(keyPress("f")) == .none && store.filterMenu.isOpen && !store.viewMenu.isOpen, "f is the Action menu's key: it opens that one and closes this")
+        expect(store.handle(keyPress("f")) == .none && !store.filterMenu.isOpen, "and closes it again")
+        expect(store.handle(keyPress("j")) == .none && store.navigator.cursorID == "n", "with both closed, j moves the list again")
     }
 }

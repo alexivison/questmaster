@@ -88,12 +88,6 @@ struct DashboardPaneArtifactsTests {
         expect(result.rows.map(\.projectColor) == ["teal", ""], "a known project by its colour, an unknown one by none, got \(result.rows.map(\.projectColor))")
     }
 
-    private static let tokyo: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Tokyo")!
-        return calendar
-    }()
-
     private static func store(_ sessions: [TrackerSession], projects: [TrackerProject] = []) -> DashboardStore {
         let store = DashboardStore(calendar: tokyo, schedule: { _ in })
         _ = store.sync(repos: [TrackerRepo(id: "/p/a", name: "A", sessions: sessions)], projects: projects, isVisible: true)

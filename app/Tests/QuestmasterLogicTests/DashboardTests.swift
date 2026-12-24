@@ -197,11 +197,11 @@ struct DashboardTests {
         let request = try #require(store.sync(selectedSessionID: "m", sessions: sessions, isVisible: true))
         // w1's casts are split by w2's lines in the All view; its own lines fold across them.
         _ = store.receive(WorkerFeedPayload(entries: [
-            entry(0, "w1", "action", "Bash"),
-            entry(1, "w2", "say", "hello"),
-            entry(2, "w1", "action", "Edit"),
-            entry(3, "w1", "say", "thinking about it"),
-            entry(4, "w1", "thinking", "hmm"),
+            dashboardFeedEntry(0, "w1", "action", "Bash"),
+            dashboardFeedEntry(1, "w2", "say", "hello"),
+            dashboardFeedEntry(2, "w1", "action", "Edit"),
+            dashboardFeedEntry(3, "w1", "say", "thinking about it"),
+            dashboardFeedEntry(4, "w1", "thinking", "hmm"),
         ]), for: request)
         let mine = store.recentLines(forWorker: "w1", limit: 5)
         expect(mine.map { $0.segments.map(\.text).joined() } == ["[Bash] [Edit]", "thinking about it", "hmm"], "w1's own run folds and no line names it, got \(mine.map { $0.segments.map(\.text).joined() })")
@@ -235,10 +235,10 @@ struct DashboardTests {
         let repos = group(masters: ["m"], workers: ["w1", "w2"])
         let requests = store.sync(repos: repos, isVisible: true)
         _ = try store.receive(WorkerFeedPayload(entries: [
-            entry(0, "w1", "status", "working"),
-            entry(1, "w1", "say", "on it"),
-            entry(2, "w1", "thinking", "hidden"),
-            entry(3, "w2", "action", "Bash"),
+            dashboardFeedEntry(0, "w1", "status", "working"),
+            dashboardFeedEntry(1, "w1", "say", "on it"),
+            dashboardFeedEntry(2, "w1", "thinking", "hidden"),
+            dashboardFeedEntry(3, "w2", "action", "Bash"),
         ]), for: requests.feeds.at(0))
         store.flushPendingRebuild()
         let workers = try store.page.groups.at(0).workers
@@ -359,9 +359,9 @@ struct DashboardTests {
         let repos = group(masters: ["m"], workers: ["w"])
         let requests = store.sync(repos: repos, isVisible: true)
         _ = try store.receive(WorkerFeedPayload(entries: [
-            entry(0, "w", "say", "hello"),
-            entry(1, "w", "thinking", "pondering"),
-            entry(2, "w", "action", "Bash"),
+            dashboardFeedEntry(0, "w", "say", "hello"),
+            dashboardFeedEntry(1, "w", "thinking", "pondering"),
+            dashboardFeedEntry(2, "w", "action", "Bash"),
         ]), for: requests.feeds.at(0))
         store.flushPendingRebuild()
         func texts() throws -> [String] { try store.page.groups.at(0).workers.at(0).lines.map { $0.segments.map(\.text).joined() } }
@@ -409,10 +409,6 @@ struct DashboardTests {
         return navigator
     }
 
-    private static func key(_ character: String?, _ modifiers: Set<Keymap.Modifier> = [], keyCode: UInt16 = 0) -> Keymap.KeyPress {
-        Keymap.KeyPress(keyCode: keyCode, character: character, modifiers: modifiers)
-    }
-
     @Test static func cursorLandsOnTheAttachedRowElseTheFirstAndStaysThroughRebuilds() {
         let ids = ["m1", "w1", "m2"]
         expect(navigator(ids).cursorID == "m1" && navigator(ids).area == .sessions, "the page opens on the first row, with the keys on the list")
@@ -433,57 +429,57 @@ struct DashboardTests {
 
     @Test static func sessionKeysMoveTheCursorOverMastersAndReturnJumps() {
         let nav = navigator(["m1", "w1", "w2", "m2", "m3", "w3"])
-        expect(nav.handle(key("j")) == .none && nav.cursorID == "m2", "j on a master goes to the next master, past its workers")
-        _ = nav.handle(key("j", keyCode: 125))
+        expect(nav.handle(keyPress("j")) == .none && nav.cursorID == "m2", "j on a master goes to the next master, past its workers")
+        _ = nav.handle(keyPress("j", keyCode: 125))
         expect(nav.cursorID == "m3", "the arrows move as in the other lists")
-        _ = nav.handle(key("j"))
+        _ = nav.handle(keyPress("j"))
         expect(nav.cursorID == "m3", "past the last master the cursor stays: the list does not wrap")
-        _ = nav.handle(key("k"))
+        _ = nav.handle(keyPress("k"))
         expect(nav.cursorID == "m2", "k goes to the previous master")
-        _ = nav.handle(key("k"))
+        _ = nav.handle(keyPress("k"))
         expect(nav.cursorID == "m1", "k goes to the previous master, skipping the workers below it")
-        _ = nav.handle(key("k"))
+        _ = nav.handle(keyPress("k"))
         expect(nav.cursorID == "m1", "k on the first master stays on it")
-        _ = nav.handle(key("G"))
+        _ = nav.handle(keyPress("G"))
         expect(nav.cursorID == "m3", "G goes to the last master, not the last row")
-        expect(nav.handle(key("g")) == .none && nav.cursorID == "m3", "the first g waits")
-        _ = nav.handle(key("g"))
+        expect(nav.handle(keyPress("g")) == .none && nav.cursorID == "m3", "the first g waits")
+        _ = nav.handle(keyPress("g"))
         expect(nav.cursorID == "m1", "gg goes to the first master")
         nav.select("w2")
-        _ = nav.handle(key("G"))
+        _ = nav.handle(keyPress("G"))
         expect(nav.cursorID == "m3", "G from a worker goes to the last master too")
         nav.select("w1")
-        _ = nav.handle(key("g"))
-        _ = nav.handle(key("g"))
+        _ = nav.handle(keyPress("g"))
+        _ = nav.handle(keyPress("g"))
         expect(nav.cursorID == "m1", "and gg to the first")
         nav.select("w1")
-        expect(nav.handle(key(nil, keyCode: 36)) == .jump("w1"), "Return jumps to the cursor row")
-        expect(nav.handle(key(nil, keyCode: 76)) == .jump("w1"), "and so does the keypad's Enter")
-        expect(nav.handle(key("x")) == .none && nav.cursorID == "w1", "any other key is taken and does nothing")
-        expect(nav.handle(key(nil, keyCode: 53)) == .cancel && nav.area == .sessions, "Esc is the store's cancel: the keys stay on the list")
-        expect(nav.handle(key("/")) == .none && nav.area == .sessions, "/ is no key of the page: there is no filter to go to")
+        expect(nav.handle(keyPress(nil, keyCode: 36)) == .jump("w1"), "Return jumps to the cursor row")
+        expect(nav.handle(keyPress(nil, keyCode: 76)) == .jump("w1"), "and so does the keypad's Enter")
+        expect(nav.handle(keyPress("x")) == .none && nav.cursorID == "w1", "any other key is taken and does nothing")
+        expect(nav.handle(keyPress(nil, keyCode: 53)) == .cancel && nav.area == .sessions, "Esc is the store's cancel: the keys stay on the list")
+        expect(nav.handle(keyPress("/")) == .none && nav.area == .sessions, "/ is no key of the page: there is no filter to go to")
         let empty = navigator([])
-        expect(empty.handle(key(nil, keyCode: 36)) == .none && empty.handle(key("j")) == .none, "an empty page has nothing to move or jump to")
+        expect(empty.handle(keyPress(nil, keyCode: 36)) == .none && empty.handle(keyPress("j")) == .none, "an empty page has nothing to move or jump to")
     }
 
     /// `e`, `E`, `d` and `y` are the tracker's keys, asked of the App for the row the cursor is on, a worker's as much as a master's.
     @Test static func sessionActionKeysAskForTheTrackersActionsOnTheCursorRow() {
         let nav = navigator(["m1", "w1", "m2"])
-        expect(nav.handle(key("e", keyCode: 14)) == .sessionAction(.edit, "m1"), "e edits the cursor's master")
-        expect(nav.handle(key("E", [.shift], keyCode: 14)) == .sessionAction(.editRepo, "m1"), "E edits its repo")
-        expect(nav.handle(key("d", keyCode: 2)) == .sessionAction(.delete, "m1"), "d deletes it (the App confirms)")
-        expect(nav.handle(key("y", keyCode: 16)) == .sessionAction(.copyID, "m1"), "y copies its ID")
+        expect(nav.handle(keyPress("e", keyCode: 14)) == .sessionAction(.edit, "m1"), "e edits the cursor's master")
+        expect(nav.handle(keyPress("E", [.shift], keyCode: 14)) == .sessionAction(.editRepo, "m1"), "E edits its repo")
+        expect(nav.handle(keyPress("d", keyCode: 2)) == .sessionAction(.delete, "m1"), "d deletes it (the App confirms)")
+        expect(nav.handle(keyPress("y", keyCode: 16)) == .sessionAction(.copyID, "m1"), "y copies its ID")
         nav.select("w1")
-        expect(nav.handle(key("e", keyCode: 14)) == .sessionAction(.edit, "w1"), "the same keys act on a worker's row")
-        expect(nav.handle(key("d", keyCode: 2)) == .sessionAction(.delete, "w1"), "d on a worker deletes the worker")
+        expect(nav.handle(keyPress("e", keyCode: 14)) == .sessionAction(.edit, "w1"), "the same keys act on a worker's row")
+        expect(nav.handle(keyPress("d", keyCode: 2)) == .sessionAction(.delete, "w1"), "d on a worker deletes the worker")
         expect(nav.cursorID == "w1", "a session key moves no cursor")
-        expect(nav.handle(key("e", [.command], keyCode: 14)) == .none, "⌘e is not the key")
-        expect(nav.handle(key("D", [.shift], keyCode: 2)) == .none, "nor is a shifted d")
-        expect(navigator([]).handle(key("d", keyCode: 2)) == .none, "an empty page has nothing to act on")
+        expect(nav.handle(keyPress("e", [.command], keyCode: 14)) == .none, "⌘e is not the key")
+        expect(nav.handle(keyPress("D", [.shift], keyCode: 2)) == .none, "nor is a shifted d")
+        expect(navigator([]).handle(keyPress("d", keyCode: 2)) == .none, "an empty page has nothing to act on")
         nav.focus(.detail)
-        expect(nav.handle(key("d", keyCode: 2)) == .none, "the pane takes none of them")
+        expect(nav.handle(keyPress("d", keyCode: 2)) == .none, "the pane takes none of them")
         nav.focus(.sessions)
-        expect(nav.handle(key("g")) == .none && nav.handle(key("e", keyCode: 14)) == .sessionAction(.edit, "w1"), "a pending g does not hold the key back")
+        expect(nav.handle(keyPress("g")) == .none && nav.handle(keyPress("e", keyCode: 14)) == .sessionAction(.edit, "w1"), "a pending g does not hold the key back")
     }
 
     /// A worker goes to the next worker of its group, else its master; a master (its workers go too) to the next master, else the one before.
@@ -523,42 +519,42 @@ struct DashboardTests {
     /// The list is a two-level tree: l steps into a group's workers, j and k walk them, h steps back out to the master.
     @Test static func lStepsIntoAGroupJAndKWalkItsWorkersAndHStepsOut() {
         let nav = navigator(["m1", "w1", "w2", "m2", "m3", "w3"])
-        expect(nav.handle(key("l")) == .none && nav.cursorID == "w1" && nav.area == .sessions, "l on a master with workers goes to its first worker, and the list keeps the keys")
-        _ = nav.handle(key("j"))
+        expect(nav.handle(keyPress("l")) == .none && nav.cursorID == "w1" && nav.area == .sessions, "l on a master with workers goes to its first worker, and the list keeps the keys")
+        _ = nav.handle(keyPress("j"))
         expect(nav.cursorID == "w2", "j on a worker goes to the next worker in its group")
-        _ = nav.handle(key("k"))
+        _ = nav.handle(keyPress("k"))
         expect(nav.cursorID == "w1", "k goes back to the previous worker")
-        _ = nav.handle(key("k"))
+        _ = nav.handle(keyPress("k"))
         expect(nav.cursorID == "m1" && nav.area == .sessions, "k before the first worker goes to the group's own master")
-        _ = nav.handle(key("l"))
-        _ = nav.handle(key("j"))
-        _ = nav.handle(key("j"))
+        _ = nav.handle(keyPress("l"))
+        _ = nav.handle(keyPress("j"))
+        _ = nav.handle(keyPress("j"))
         expect(nav.cursorID == "m2", "j past the last worker goes to the next master (m2 has no workers)")
-        _ = nav.handle(key("j"))
-        _ = nav.handle(key("l"))
+        _ = nav.handle(keyPress("j"))
+        _ = nav.handle(keyPress("l"))
         expect(nav.cursorID == "w3", "l into the last group")
-        _ = nav.handle(key("j"))
+        _ = nav.handle(keyPress("j"))
         expect(nav.cursorID == "w3", "j past the last worker of the last group stays on it")
         nav.select("w1")
-        _ = nav.handle(key("k"))
+        _ = nav.handle(keyPress("k"))
         expect(nav.cursorID == "m1", "k from the first group's first worker is its own master, not a wrap")
         nav.select("w2")
-        _ = nav.handle(key("h"))
+        _ = nav.handle(keyPress("h"))
         expect(nav.cursorID == "m1" && nav.area == .sessions, "h on a worker goes back to its master, whichever worker")
-        _ = nav.handle(key("h"))
+        _ = nav.handle(keyPress("h"))
         expect(nav.area == .sessions && nav.cursorID == "m1", "h on a master does nothing: it does not cross to the sidebar (decided 2026-12-10)")
         nav.select("w3")
-        _ = nav.handle(key(nil, keyCode: 123))
+        _ = nav.handle(keyPress(nil, keyCode: 123))
         expect(nav.cursorID == "m3", "the left arrow is h")
-        _ = nav.handle(key(nil, keyCode: 124))
+        _ = nav.handle(keyPress(nil, keyCode: 124))
         expect(nav.cursorID == "w3", "and the right arrow is l")
         let arrow = navigator(["m1", "w1", "w2"])
-        _ = arrow.handle(key(nil, keyCode: 125))
+        _ = arrow.handle(keyPress(nil, keyCode: 125))
         expect(arrow.cursorID == "m1", "the down arrow on the only master stays on it")
         arrow.select("w1")
-        _ = arrow.handle(key(nil, keyCode: 125))
+        _ = arrow.handle(keyPress(nil, keyCode: 125))
         expect(arrow.cursorID == "w2", "and on a worker is j")
-        _ = arrow.handle(key(nil, keyCode: 126))
+        _ = arrow.handle(keyPress(nil, keyCode: 126))
         expect(arrow.cursorID == "w1", "the up arrow is k")
     }
 
@@ -566,9 +562,9 @@ struct DashboardTests {
     @Test static func lFromAWorkerOrAMasterWithNoWorkersDoesNothing() {
         let nav = navigator(["m1", "w1", "m2"])
         nav.select("w1")
-        expect(nav.handle(key("l")) == .none && nav.area == .sessions && nav.cursorID == "w1", "l on a worker does nothing")
+        expect(nav.handle(keyPress("l")) == .none && nav.area == .sessions && nav.cursorID == "w1", "l on a worker does nothing")
         nav.select("m2")
-        expect(nav.handle(key("l")) == .none && nav.area == .sessions && nav.cursorID == "m2", "l on a master with no workers does nothing")
+        expect(nav.handle(keyPress("l")) == .none && nav.area == .sessions && nav.cursorID == "m2", "l on a master with no workers does nothing")
         nav.focus(.sessions)
         nav.select("w1")
         nav.moveArea(.right)
@@ -583,17 +579,17 @@ struct DashboardTests {
     @Test static func afterAClickOnAWorkerJAndKMoveWithinItsGroup() {
         let nav = navigator(["m1", "w1", "w2", "w3", "m2", "w4"])
         expect(nav.click("w2", count: 1) == .none && nav.cursorID == "w2", "a click on a worker selects it")
-        _ = nav.handle(key("j"))
+        _ = nav.handle(keyPress("j"))
         expect(nav.cursorID == "w3", "j then goes to the next worker in the group")
         expect(nav.click("w1", count: 2) == .jump("w1") && nav.cursorID == "w1", "a double click jumps")
-        _ = nav.handle(key("k"))
+        _ = nav.handle(keyPress("k"))
         expect(nav.cursorID == "m1", "k from the clicked first worker goes to its master")
         _ = nav.click("w4", count: 1)
-        _ = nav.handle(key("j"))
+        _ = nav.handle(keyPress("j"))
         expect(nav.cursorID == "w4", "j from the last worker of the last group stays on it")
         let sidebarClick = navigator(["m1", "w1", "m2"])
         _ = sidebarClick.click("w1", count: 1)
-        _ = sidebarClick.handle(key("k"))
+        _ = sidebarClick.handle(keyPress("k"))
         expect(sidebarClick.cursorID == "m1", "after a click from another area the same holds")
     }
 
@@ -629,7 +625,7 @@ struct DashboardTests {
         expect(nav.cursorID == "m3" && nav.area == .detail, "from the pane they step the selection and the pane keeps the keys")
         nav.moveMaster(.left)
         expect(nav.cursorID == "m3", "a sideways direction is no master step")
-        expect(navigator([]).handle(key("j")) == .none, "an empty page has nothing to move")
+        expect(navigator([]).handle(keyPress("j")) == .none, "an empty page has nothing to move")
         let empty = navigator([])
         empty.moveMaster(.down)
         expect(empty.cursorID == nil, "or to step over")
@@ -642,23 +638,23 @@ struct DashboardTests {
     @Test static func sidewaysBetweenAreasIsOnlyTheAreaChords() {
         let nav = navigator(["m1", "m2"])
         expect(nav.isRowCursor("m1"), "the cursor starts on the row")
-        expect(nav.handle(key("l")) == .none && nav.area == .sessions && nav.cursorID == "m1", "l from a master with no workers does not move the keys to the pane")
-        expect(nav.handle(key("h")) == .none && nav.area == .sessions && nav.cursorID == "m1", "h on a master does not move them to the sidebar")
+        expect(nav.handle(keyPress("l")) == .none && nav.area == .sessions && nav.cursorID == "m1", "l from a master with no workers does not move the keys to the pane")
+        expect(nav.handle(keyPress("h")) == .none && nav.area == .sessions && nav.cursorID == "m1", "h on a master does not move them to the sidebar")
 
         let direct = navigator(["m1", "m2"])
         direct.moveArea(.right)
         expect(direct.area == .detail, "⇧⌘L is a direct jump to the pane from a row")
-        expect(direct.handle(key("l")) == .none && direct.area == .detail, "l in the pane does nothing")
-        expect(direct.handle(key("h")) == .none && direct.area == .detail, "h in the pane does nothing: it no longer goes back to the row")
-        expect(direct.handle(key("j")) == .none && direct.area == .detail, "j still scrolls it")
+        expect(direct.handle(keyPress("l")) == .none && direct.area == .detail, "l in the pane does nothing")
+        expect(direct.handle(keyPress("h")) == .none && direct.area == .detail, "h in the pane does nothing: it no longer goes back to the row")
+        expect(direct.handle(keyPress("j")) == .none && direct.area == .detail, "j still scrolls it")
         direct.moveArea(.left)
         expect(direct.area == .sessions && direct.isRowCursor("m1"), "⇧⌘H goes back to the row")
 
         let arrows = navigator(["m1"])
-        _ = arrows.handle(key(nil, keyCode: 124))
+        _ = arrows.handle(keyPress(nil, keyCode: 124))
         expect(arrows.area == .sessions, "the right arrow is l: it does not cross either")
         arrows.focus(.detail)
-        _ = arrows.handle(key(nil, keyCode: 123))
+        _ = arrows.handle(keyPress(nil, keyCode: 123))
         expect(arrows.area == .detail, "nor does the left arrow leave the pane")
     }
 
@@ -674,41 +670,41 @@ struct DashboardTests {
         func expectIntents(_ expected: [DashboardScrollIntent], _ message: String) {
             expect(intents == expected, "\(message), got \(intents)")
         }
-        _ = nav.handle(key("l"))
-        _ = nav.handle(key("j"))
+        _ = nav.handle(keyPress("l"))
+        _ = nav.handle(keyPress("j"))
         expect(nav.isRowCursor("w2"), "l and j land on the group's last worker")
         expectIntents([], "l into the group's workers and j within it reveal nothing")
-        _ = nav.handle(key("j"))
+        _ = nav.handle(keyPress("j"))
         expect(nav.isRowCursor("m2"), "j past the last worker lands on the next master")
         expectIntents([secondGroup], "and reveals that group down to its last worker")
-        _ = nav.handle(key("k"))
+        _ = nav.handle(keyPress("k"))
         expect(nav.isRowCursor("m1"), "k on a master goes to the previous master")
         expectIntents([secondGroup, firstGroup], "and reveals that group")
-        _ = nav.handle(key("l"))
-        _ = nav.handle(key("k"))
+        _ = nav.handle(keyPress("l"))
+        _ = nav.handle(keyPress("k"))
         expect(nav.isRowCursor("m1"), "k from the first worker goes to its own master")
         expectIntents([secondGroup, firstGroup], "and reveals nothing: the list shows the cursor's row")
         _ = nav.click("w1", count: 1)
         expectIntents([secondGroup, firstGroup], "a click within the group reveals nothing")
         _ = nav.click("w3", count: 1)
         expectIntents([secondGroup, firstGroup, secondGroup], "a click into another group reveals it")
-        _ = nav.handle(key("h"))
+        _ = nav.handle(keyPress("h"))
         expect(nav.isRowCursor("m2"), "h from a worker steps to its own master")
         expectIntents([secondGroup, firstGroup, secondGroup], "and reveals nothing")
         nav.moveMaster(.up)
         expectIntents([secondGroup, firstGroup, secondGroup, firstGroup], "⇧⌘K to the master of another group reveals it")
         nav.moveMaster(.up)
         expectIntents([secondGroup, firstGroup, secondGroup, firstGroup], "⇧⌘K on the first master stays and reveals nothing")
-        _ = nav.handle(key("G"))
+        _ = nav.handle(keyPress("G"))
         expect(nav.isRowCursor("m2"), "G lands on the last master")
         expectIntents([secondGroup, firstGroup, secondGroup, firstGroup, secondGroup], "and reveals the last group")
-        _ = nav.handle(key("g"))
-        _ = nav.handle(key("g"))
+        _ = nav.handle(keyPress("g"))
+        _ = nav.handle(keyPress("g"))
         expectIntents([secondGroup, firstGroup, secondGroup, firstGroup, secondGroup, firstGroup], "gg to the first master reveals the first group")
-        _ = nav.handle(key("G"))
+        _ = nav.handle(keyPress("G"))
         expectIntents([secondGroup, firstGroup, secondGroup, firstGroup, secondGroup, firstGroup, secondGroup], "G reveals the last group again")
         nav.select("w4")
-        _ = nav.handle(key("j"))
+        _ = nav.handle(keyPress("j"))
         expect(nav.isRowCursor("w4"), "j past the last worker of the last group stays on it")
         expect(intents.count == 7, "and reveals nothing")
     }
@@ -868,19 +864,19 @@ struct DashboardTests {
         let nav = navigator(["m1"])
         expect(nav.paneScroll == nil, "nothing has scrolled")
         nav.focus(.detail)
-        _ = nav.handle(key("j"))
+        _ = nav.handle(keyPress("j"))
         expect(nav.paneScroll == nil && nav.cursorID == "m1" && nav.area == .detail, "j in a pane with no stops scrolls nothing and moves nothing else")
-        _ = nav.handle(key("f", [.control]))
+        _ = nav.handle(keyPress("f", [.control]))
         expect(nav.logScroll?.step == .pages(1), "the page keys scroll the Log a page")
-        _ = nav.handle(key("d", [.control]))
+        _ = nav.handle(keyPress("d", [.control]))
         expect(nav.logScroll?.step == .pages(0.5), "and half a page")
-        expect(nav.handle(key(nil, keyCode: 36)) == .none && nav.handle(key("o")) == .none && nav.handle(key("f")) == .none, "Return, o and f do nothing on a pane with no stops")
-        expect(nav.handle(key("l")) == .none && nav.area == .detail, "l has nowhere further to go")
-        expect(nav.handle(key(nil, keyCode: 53)) == .none && nav.area == .sessions, "Esc in the pane returns the keys to the list (decided 2026-12-16)")
+        expect(nav.handle(keyPress(nil, keyCode: 36)) == .none && nav.handle(keyPress("o")) == .none && nav.handle(keyPress("f")) == .none, "Return, o and f do nothing on a pane with no stops")
+        expect(nav.handle(keyPress("l")) == .none && nav.area == .detail, "l has nowhere further to go")
+        expect(nav.handle(keyPress(nil, keyCode: 53)) == .none && nav.area == .sessions, "Esc in the pane returns the keys to the list (decided 2026-12-16)")
         nav.focus(.detail)
-        expect(nav.handle(key("h")) == .none && nav.area == .detail, "h does nothing in the pane: ⇧⌘H goes back to the row")
+        expect(nav.handle(keyPress("h")) == .none && nav.area == .detail, "h does nothing in the pane: ⇧⌘H goes back to the row")
         nav.moveArea(.left)
-        _ = nav.handle(key("j"))
+        _ = nav.handle(keyPress("j"))
         expect(nav.cursorID == "m1" && nav.area == .sessions, "j and k never leave the list for the pane")
     }
 
@@ -1000,29 +996,29 @@ struct DashboardTests {
     @Test static func fOpensTheFilterMenuAndEscClosesItBeforeLeaving() {
         let store = DashboardStore(calendar: tokyo)
         _ = store.sync(repos: group(masters: ["m"], workers: ["w1"]), isVisible: true)
-        expect(store.handle(key("f")) == .none && store.filterMenu.isOpen, "f on the sessions list opens the filter menu")
-        expect(store.handle(key("f")) == .none && !store.filterMenu.isOpen, "and closes it again")
+        expect(store.handle(keyPress("f")) == .none && store.filterMenu.isOpen, "f on the sessions list opens the filter menu")
+        expect(store.handle(keyPress("f")) == .none && !store.filterMenu.isOpen, "and closes it again")
         expect(store.navigator.cursorID == "m", "the cursor stays where it was")
-        _ = store.handle(key("f"))
-        expect(store.handle(key(nil, keyCode: 53)) == .none && !store.filterMenu.isOpen, "Esc closes an open menu")
-        expect(store.handle(key(nil, keyCode: 53)) == .none && !store.filterMenu.isOpen, "and once it is closed Esc does nothing: it never leaves the page")
+        _ = store.handle(keyPress("f"))
+        expect(store.handle(keyPress(nil, keyCode: 53)) == .none && !store.filterMenu.isOpen, "Esc closes an open menu")
+        expect(store.handle(keyPress(nil, keyCode: 53)) == .none && !store.filterMenu.isOpen, "and once it is closed Esc does nothing: it never leaves the page")
         _ = store.sync(repos: group(masters: ["m", "n"], workers: []), isVisible: true)
-        _ = store.handle(key("f"))
-        expect(store.handle(key("j")) == .none && store.filterMenu.cursor == 1, "j moves the open menu's cursor")
+        _ = store.handle(keyPress("f"))
+        expect(store.handle(keyPress("j")) == .none && store.filterMenu.cursor == 1, "j moves the open menu's cursor")
         expect(store.navigator.cursorID == "m", "and not the list's")
-        expect(store.handle(key("k")) == .none && store.filterMenu.cursor == 0, "k moves it back")
+        expect(store.handle(keyPress("k")) == .none && store.filterMenu.cursor == 0, "k moves it back")
         let first = WorkerLogAction.allCases[0]
         let ticked = store.actions.contains(first)
-        expect(store.handle(key(nil, keyCode: 36)) == .none && store.actions.contains(first) != ticked, "Return ticks the menu's row")
-        _ = store.handle(key(nil, keyCode: 36))
-        expect(store.handle(key("f")) == .none && !store.filterMenu.isOpen, "f closes the open menu")
-        expect(store.handle(key("j")) == .none && store.navigator.cursorID == "n", "with it closed, j moves the list again")
+        expect(store.handle(keyPress(nil, keyCode: 36)) == .none && store.actions.contains(first) != ticked, "Return ticks the menu's row")
+        _ = store.handle(keyPress(nil, keyCode: 36))
+        expect(store.handle(keyPress("f")) == .none && !store.filterMenu.isOpen, "f closes the open menu")
+        expect(store.handle(keyPress("j")) == .none && store.navigator.cursorID == "n", "with it closed, j moves the list again")
         let nav = navigator(["m1"])
-        expect(nav.handle(key("f")) == .toggleFilter, "the navigator reports f for the store")
+        expect(nav.handle(keyPress("f")) == .toggleFilter, "the navigator reports f for the store")
         nav.focus(.detail)
-        expect(nav.handle(key("f")) == .none, "f is the sessions list's key, not the pane's")
+        expect(nav.handle(keyPress("f")) == .none, "f is the sessions list's key, not the pane's")
         for letter in ["j", "k", "g", "G", "o"] {
-            expect(Keymap.matches(key(letter), .toggleFilterMenu) == false, "\(letter) is not the filter key")
+            expect(Keymap.matches(keyPress(letter), .toggleFilterMenu) == false, "\(letter) is not the filter key")
         }
         expect(Keymap.Command.toggleDashboard.title == "Battle Report", "the View menu item is named Battle Report")
     }
@@ -1055,7 +1051,7 @@ struct DashboardTests {
         expect(message?.paragraphs == ["Done.", "Second paragraph with code. one two"], "a master's pane holds its whole message as plain paragraphs, got \(String(describing: message?.paragraphs))")
         expect(message?.time == "09:20", "with the message's own time, got \(String(describing: message?.time))")
         _ = try store.receive(WorkerFeedPayload(entries: (0..<6).flatMap { (index: Int) -> [WorkerFeedEntry] in
-            [entry(TimeInterval(index * 2), "w1", "say", "line \(index)"), entry(TimeInterval(index * 2 + 1), "w1", "thinking", "hidden \(index)")]
+            [dashboardFeedEntry(TimeInterval(index * 2), "w1", "say", "line \(index)"), dashboardFeedEntry(TimeInterval(index * 2 + 1), "w1", "thinking", "hidden \(index)")]
         }), for: requests.feeds.at(0))
         store.navigator.select("w1")
         expect(store.pane?.entry.id == "w1" && store.pane?.isMaster == false, "the pane follows the cursor onto a worker")
@@ -1073,7 +1069,7 @@ struct DashboardTests {
             expect(ticked.allSatisfy { $0.kind == .thinking } && !ticked.isEmpty, "the Action ticks narrow the pane's lines as they do the rows'")
         }
         let before = store.pane
-        _ = try store.receive(WorkerFeedPayload(entries: [entry(100, "w1", "thinking", "newer")]), for: requests.feeds.at(0))
+        _ = try store.receive(WorkerFeedPayload(entries: [dashboardFeedEntry(100, "w1", "thinking", "newer")]), for: requests.feeds.at(0))
         store.flushPendingRebuild()
         expect(store.pane != before, "a read that lands changes the pane, so it redraws")
         store.navigator.update(rows: [], attachedSessionID: nil)
@@ -1107,12 +1103,6 @@ struct DashboardTests {
 
     // MARK: - Fixtures
 
-    private static let tokyo: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Tokyo")!
-        return calendar
-    }()
-
     private static func master(_ id: String, narration: String = "", lastChatAt: Date? = nil) -> TrackerSession {
         TrackerSession(id: id, title: id, repoName: "A", agent: "claude", role: "master", lastChatAt: lastChatAt, narration: narration)
     }
@@ -1139,24 +1129,11 @@ struct DashboardTests {
         ISO8601DateFormatter().date(from: iso)!
     }
 
-    /// 2026-12-08 09:00:00 Tokyo plus `seconds`.
-    private static func entry(_ seconds: TimeInterval, _ worker: String, _ kind: String, _ text: String) -> WorkerFeedEntry {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let base = DateComponents(calendar: tokyo, timeZone: tokyo.timeZone, year: 2026, month: 12, day: 8, hour: 9).date!
-        return WorkerFeedEntry(timestamp: formatter.string(from: base.addingTimeInterval(seconds)), workerID: worker, workerTitle: worker, kind: kind, text: text)
-    }
-
     private static func pr(_ number: Int, watchers: [(String, String)], state: String = "open") throws -> PullRequestRow {
-        let object: [String: Any] = [
-            "key": "github.com/owner/repo#\(number)", "host": "github.com", "owner": "owner", "repo": "repo", "number": number,
-            "watchers": watchers.map { ["session_id": $0.0, "added_at": $0.1] },
-            "status": [
-                "state": state, "draft": false, "additions": 1, "deletions": 2, "stale": false, "title": "PR \(number)",
-                "updated_at": "2026-12-01T00:00:00Z", "review": "none", "ci": "none",
-            ] as [String: Any],
-        ]
-        return try JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
+        try pullRequestRow(
+            number, watchers: watchers,
+            status: PullRequestModelsTests.status(state: state, updated: "2026-12-01T00:00:00Z", title: "PR \(number)", additions: 1, deletions: 2)
+        )
     }
 
     // MARK: - The message field
@@ -1164,12 +1141,12 @@ struct DashboardTests {
     @Test static func iEntersTheMessageFieldAndEscReturnsTheKeysWhereTheyWere() {
         let nav = navigator(["m1", "w1", "m2"])
         nav.select("w1")
-        expect(nav.handle(key("i")) == .focusCompose && nav.area == .compose && nav.cursorID == "w1", "i on a row puts the keys in the field, the cursor staying")
-        expect(nav.composeKey(key(nil, keyCode: 53)) == .leave && nav.area == .sessions && nav.cursorID == "w1", "Esc returns the keys to the list, cursor where it was")
+        expect(nav.handle(keyPress("i")) == .focusCompose && nav.area == .compose && nav.cursorID == "w1", "i on a row puts the keys in the field, the cursor staying")
+        expect(nav.composeKey(keyPress(nil, keyCode: 53)) == .leave && nav.area == .sessions && nav.cursorID == "w1", "Esc returns the keys to the list, cursor where it was")
 
         nav.focus(.detail)
-        expect(nav.handle(key("i")) == .focusCompose && nav.area == .compose, "i from the pane enters the field")
-        _ = nav.composeKey(key(nil, keyCode: 53))
+        expect(nav.handle(keyPress("i")) == .focusCompose && nav.area == .compose, "i from the pane enters the field")
+        _ = nav.composeKey(keyPress(nil, keyCode: 53))
         expect(nav.area == .detail && nav.cursorID == "w1", "Esc returns the keys to the pane")
 
         nav.focus(.sessions)
@@ -1178,36 +1155,36 @@ struct DashboardTests {
         expect(nav.area == .sessions, "and one leave returns to the area it came from, not to the field")
 
         let empty = navigator([])
-        expect(empty.handle(key("i")) == .none && empty.area == .sessions, "a page with no session has no field to enter")
-        expect(Keymap.matches(key("i"), .composeMessage) && !Keymap.matches(key("i", [.command]), .composeMessage), "i is the key, and ⌘i is not")
+        expect(empty.handle(keyPress("i")) == .none && empty.area == .sessions, "a page with no session has no field to enter")
+        expect(Keymap.matches(keyPress("i"), .composeMessage) && !Keymap.matches(keyPress("i", [.command]), .composeMessage), "i is the key, and ⌘i is not")
 
         let lost = navigator(["m1"])
-        _ = lost.handle(key("i"))
-        expect(lost.handle(key("j")) == .none && lost.area == .sessions, "a press that reaches the page while the field has the keys means the field lost them: the list takes them back")
+        _ = lost.handle(keyPress("i"))
+        expect(lost.handle(keyPress("j")) == .none && lost.area == .sessions, "a press that reaches the page while the field has the keys means the field lost them: the list takes them back")
     }
 
     @Test static func theFieldTakesReturnToSendAndShiftReturnForALine() {
         let nav = navigator(["m1"])
-        _ = nav.handle(key("i"))
-        expect(nav.composeKey(key("\r", keyCode: 36)) == .send && nav.area == .compose, "Return sends and the field keeps the keys")
-        expect(nav.composeKey(key("\r", keyCode: 76)) == .send, "keypad Enter sends")
-        expect(nav.composeKey(key("\r", [.shift], keyCode: 36)) == .type, "Shift-Return is the text's: a new line")
+        _ = nav.handle(keyPress("i"))
+        expect(nav.composeKey(keyPress("\r", keyCode: 36)) == .send && nav.area == .compose, "Return sends and the field keeps the keys")
+        expect(nav.composeKey(keyPress("\r", keyCode: 76)) == .send, "keypad Enter sends")
+        expect(nav.composeKey(keyPress("\r", [.shift], keyCode: 36)) == .type, "Shift-Return is the text's: a new line")
         for letter in ["j", "k", "i", "h", "l", "f", "g"] {
-            expect(nav.composeKey(key(letter)) == .type && nav.area == .compose, "\(letter) types in the field")
+            expect(nav.composeKey(keyPress(letter)) == .type && nav.area == .compose, "\(letter) types in the field")
         }
-        expect(nav.composeKey(key(nil, keyCode: 53)) == .leave && nav.area == .sessions, "Esc leaves the field, not the page")
-        expect(nav.handle(key(nil, keyCode: 53)) == .cancel && nav.area == .sessions, "and the next Esc is the store's cancel, which stays on the page")
+        expect(nav.composeKey(keyPress(nil, keyCode: 53)) == .leave && nav.area == .sessions, "Esc leaves the field, not the page")
+        expect(nav.handle(keyPress(nil, keyCode: 53)) == .cancel && nav.area == .sessions, "and the next Esc is the store's cancel, which stays on the page")
 
         let store = DashboardStore(calendar: tokyo)
         _ = store.sync(repos: group(masters: ["m"], workers: ["w1"]), isVisible: true)
         let requested = store.compose.focusRequest
-        expect(store.handle(key("i")) == .none && store.navigator.area == .compose && store.compose.focusRequest == requested + 1, "the store turns i into a focus request for the field")
+        expect(store.handle(keyPress("i")) == .none && store.navigator.area == .compose && store.compose.focusRequest == requested + 1, "the store turns i into a focus request for the field")
         expect(store.composeFocusChanged(false) && store.navigator.area == .sessions, "the field losing the keyboard returns the keys, and asks the page to take it")
         expect(!store.composeFocusChanged(false), "a second loss is nothing")
         expect(!store.composeFocusChanged(true) && store.navigator.area == .compose, "a click in the field enters it")
         store.navigator.leaveCompose()
         _ = store.sync(repos: group(masters: ["m"]), isVisible: true)
-        _ = store.handle(key("i"))
+        _ = store.handle(keyPress("i"))
         _ = store.sync(repos: group(masters: ["m"]), isVisible: false)
         expect(store.navigator.area == .sessions, "hiding the page leaves the field")
     }

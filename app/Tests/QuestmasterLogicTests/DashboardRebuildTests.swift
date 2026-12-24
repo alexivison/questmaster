@@ -21,7 +21,7 @@ struct DashboardRebuildTests {
                 return [master] + (0..<2).map { DashboardRebuildTests.session("\(id)-w\($0)", role: "worker", parent: id) }
             }
             store = DashboardStore(
-                calendar: DashboardRebuildTests.tokyo,
+                calendar: tokyo,
                 now: { [unowned self] in clock },
                 schedule: { [unowned self] in scheduled.append($0) }
             )
@@ -62,7 +62,7 @@ struct DashboardRebuildTests {
         rig.sync()
         expect(store.lineBuildCount == opened, "a runtime update that changes nothing builds no lines, got \(store.lineBuildCount - opened)")
 
-        try rig.receive([entry(0, "m1-w0", "say", "hello")], master: "m1")
+        try rig.receive([dashboardFeedEntry(0, "m1-w0", "say", "hello")], master: "m1")
         rig.runScheduled()
         expect(store.lineBuildCount == opened + 2, "entries for one master rebuild its two workers' lines and no other's, got \(store.lineBuildCount - opened)")
         expect(try store.page.groups.at(0).workers.at(0).lines.map { $0.segments.map(\.text).joined() } == ["hello"], "and the row shows the new line")
@@ -93,7 +93,7 @@ struct DashboardRebuildTests {
     @Test static func everyWorkerReadsItsNewestLinesAndPullRequestsRebuildNone() throws {
         let rig = Rig(masters: ["m1"])
         let store = rig.store!
-        try rig.receive((0..<30).map { entry(TimeInterval($0), "m1-w0", "say", "line \($0)") } + (0..<30).map { entry(TimeInterval($0), "m1-w1", "say", "other \($0)") }, master: "m1")
+        try rig.receive((0..<30).map { dashboardFeedEntry(TimeInterval($0), "m1-w0", "say", "line \($0)") } + (0..<30).map { dashboardFeedEntry(TimeInterval($0), "m1-w1", "say", "other \($0)") }, master: "m1")
         rig.runScheduled()
         expect(try store.page.groups.at(0).workers.map(\.lines.count) == [4, 4], try "a working worker reads four entries, got \(store.page.groups.at(0).workers.map(\.lines.count))")
         let built = store.lineBuildCount
@@ -143,7 +143,7 @@ struct DashboardRebuildTests {
         store.flushPendingRebuild()
         expect(store.rebuildCount == rebuilds, "so none runs, got \(store.rebuildCount - rebuilds)")
 
-        try rig.receive([entry(0, "m-w0", "say", "")], master: "m")
+        try rig.receive([dashboardFeedEntry(0, "m-w0", "say", "")], master: "m")
         expect(rig.scheduled.isEmpty, "entries the feed cannot read change nothing either")
 
         let rows = try [row(1, watcher: "m")]
@@ -165,8 +165,8 @@ struct DashboardRebuildTests {
         let rig = Rig(masters: ["m1", "m2"])
         let store = rig.store!
         let rebuilds = store.rebuildCount
-        try rig.receive([entry(0, "m1-w0", "say", "one")], master: "m1")
-        try rig.receive([entry(1, "m2-w0", "say", "two")], master: "m2")
+        try rig.receive([dashboardFeedEntry(0, "m1-w0", "say", "one")], master: "m1")
+        try rig.receive([dashboardFeedEntry(1, "m2-w0", "say", "two")], master: "m2")
         _ = try store.apply([row(1, watcher: "m1")], for: rig.pullRequest("m1"))
         expect(rig.scheduled.count == 1, "several replies schedule one turn, got \(rig.scheduled.count)")
         expect(store.rebuildCount == rebuilds, "and nothing ran inside them")
@@ -177,7 +177,7 @@ struct DashboardRebuildTests {
                 && store.page.groups.at(0).master.pullRequests.count == 1,
             "with all three replies in it"
         )
-        try rig.receive([entry(2, "m1-w0", "say", "three")], master: "m1")
+        try rig.receive([dashboardFeedEntry(2, "m1-w0", "say", "three")], master: "m1")
         expect(rig.scheduled.count == 1, "a later reply schedules the next turn")
 
         // A sync that rebuilds first covers what a reply marked.
@@ -189,14 +189,14 @@ struct DashboardRebuildTests {
 
         // A hidden page marks nothing.
         rig.sync(visible: false)
-        try rig.receive([entry(3, "m1-w0", "say", "four")], master: "m1")
+        try rig.receive([dashboardFeedEntry(3, "m1-w0", "say", "four")], master: "m1")
         expect(rig.scheduled.isEmpty, "a hidden page is not rebuilt for a reply")
     }
 
     @Test static func aFilterChangeStillUpdatesTheRows() throws {
         let rig = Rig(masters: ["m"])
         let store = rig.store!
-        try rig.receive([entry(0, "m-w0", "say", "hello"), entry(1, "m-w0", "thinking", "pondering"), entry(2, "m-w0", "action", "Bash")], master: "m")
+        try rig.receive([dashboardFeedEntry(0, "m-w0", "say", "hello"), dashboardFeedEntry(1, "m-w0", "thinking", "pondering"), dashboardFeedEntry(2, "m-w0", "action", "Bash")], master: "m")
         rig.runScheduled()
         func texts() throws -> [String] { try store.page.groups.at(0).workers.at(0).lines.map { $0.segments.map(\.text).joined() } }
         expect(try texts().count == 3, try "nothing ticked shows all three, got \(texts())")
@@ -210,7 +210,7 @@ struct DashboardRebuildTests {
         let full = WorkerChatStore(calendar: tokyo)
         let light = WorkerChatStore(calendar: tokyo, recordsOnly: true)
         let sessions = [session("m", role: "master"), session("w", role: "worker", parent: "m")]
-        let entries = (0..<30).map { entry(TimeInterval($0), "w", "say", "line \($0)") }
+        let entries = (0..<30).map { dashboardFeedEntry(TimeInterval($0), "w", "say", "line \($0)") }
         let fullRequest = try #require(full.sync(selectedSessionID: "m", sessions: sessions, isVisible: true))
         let lightRequest = try #require(light.sync(selectedSessionID: "m", sessions: sessions, isVisible: true))
         _ = full.receive(WorkerFeedPayload(entries: entries), for: fullRequest)
@@ -221,7 +221,7 @@ struct DashboardRebuildTests {
         expect(light.recentLines(forWorker: "w", limit: 3) == full.recentLines(forWorker: "w", limit: 3), "but serves the same recent lines")
 
         let revision = light.recordsRevision
-        let bulk = (0..<(WorkerChatStore.maxRecords + 50)).map { entry(TimeInterval(100 + $0), "w", "say", "bulk \($0)") }
+        let bulk = (0..<(WorkerChatStore.maxRecords + 50)).map { dashboardFeedEntry(TimeInterval(100 + $0), "w", "say", "bulk \($0)") }
         let next = light.sync(selectedSessionID: "m", sessions: sessions, isVisible: true)
         expect(light.recordsRevision == revision, "a sync that changes nothing leaves the revision")
         _ = light.receive(WorkerFeedPayload(entries: bulk), for: next ?? lightRequest)
@@ -229,12 +229,6 @@ struct DashboardRebuildTests {
     }
 
     // MARK: - Fixtures
-
-    private static let tokyo: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Tokyo")!
-        return calendar
-    }()
 
     private static func session(_ id: String, role: String, parent: String = "", narration: String = "") -> TrackerSession {
         var made = TrackerSession(id: id, title: id, repoName: "Repo", agent: "claude", role: role, parentID: parent, narration: narration)
@@ -245,22 +239,10 @@ struct DashboardRebuildTests {
         return made
     }
 
-    private static func entry(_ seconds: TimeInterval, _ worker: String, _ kind: String, _ text: String) -> WorkerFeedEntry {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let base = DateComponents(calendar: tokyo, timeZone: tokyo.timeZone, year: 2026, month: 12, day: 8, hour: 9).date!
-        return WorkerFeedEntry(timestamp: formatter.string(from: base.addingTimeInterval(seconds)), workerID: worker, workerTitle: worker, kind: kind, text: text)
-    }
-
     private static func row(_ number: Int, watcher: String) throws -> PullRequestRow {
-        let object: [String: Any] = [
-            "key": "github.com/owner/repo#\(number)", "host": "github.com", "owner": "owner", "repo": "repo", "number": number,
-            "watchers": [["session_id": watcher, "added_at": "2026-12-01T10:00:00Z"]],
-            "status": [
-                "state": "open", "draft": false, "additions": 1, "deletions": 2, "stale": false, "title": "PR \(number)",
-                "updated_at": "2026-12-01T00:00:00Z", "review": "none", "ci": "none",
-            ] as [String: Any],
-        ]
-        return try JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
+        try pullRequestRow(
+            number, watchers: [(watcher, "2026-12-01T10:00:00Z")],
+            status: PullRequestModelsTests.status(updated: "2026-12-01T00:00:00Z", title: "PR \(number)", additions: 1, deletions: 2)
+        )
     }
 }

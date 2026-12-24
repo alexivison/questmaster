@@ -43,7 +43,7 @@ public struct RoleDefaultRow: Equatable {
     }
 
     public var selectedModelOption: SessionModelOption? {
-        selectedModelIndex.flatMap { roleDefaultsValue(at: $0, in: modelOptions) }
+        selectedModelIndex.flatMap { value(at: $0, in: modelOptions) }
     }
 
     /// The selected model id, empty when nothing is selected.
@@ -52,7 +52,7 @@ public struct RoleDefaultRow: Equatable {
     }
 
     public var selectedEffortOption: SessionReasoningEffortOption? {
-        selectedEffortIndex.flatMap { roleDefaultsValue(at: $0, in: effortOptions) }
+        selectedEffortIndex.flatMap { value(at: $0, in: effortOptions) }
     }
 
     /// The selected reasoning-effort level, empty when nothing is selected.
@@ -128,13 +128,13 @@ public struct RoleDefaultRow: Equatable {
     }
 
     public mutating func cycleModel(_ delta: Int) {
-        selectedModelIndex = roleDefaultsCycleOptional(
+        selectedModelIndex = cycleOptionalIndex(
             selectedModelIndex, delta: delta, count: modelOptions.count, canReturnToNotConfigured: canReturnToNotConfiguredModel
         )
     }
 
     public mutating func cycleEffort(_ delta: Int) {
-        selectedEffortIndex = roleDefaultsCycleOptional(
+        selectedEffortIndex = cycleOptionalIndex(
             selectedEffortIndex, delta: delta, count: effortOptions.count, canReturnToNotConfigured: canReturnToNotConfiguredEffort
         )
     }
@@ -399,7 +399,7 @@ public struct RoleDefaultsSettingsModel: Equatable {
     /// Switching tabs is `moveTab`'s job, not this one's.
     public mutating func moveFocus(_ delta: Int) {
         let current = focusedRoleIndex * 2 + (focusedField == .model ? 0 : 1)
-        let next = roleDefaultsWrapped(current + delta, count: Self.focusableFieldCount)
+        let next = wrappedToEnds(current + delta, count: Self.focusableFieldCount)
         focusedRoleIndex = next / 2
         focusedField = next.isMultiple(of: 2) ? .model : .effort
     }
@@ -421,7 +421,7 @@ public struct RoleDefaultsSettingsModel: Equatable {
         guard !agents.isEmpty else {
             return
         }
-        selectTab(roleDefaultsWrapped(selectedAgentIndex + delta, count: agents.count))
+        selectTab(wrappedToEnds(selectedAgentIndex + delta, count: agents.count))
     }
 
     /// Cycles the value of whichever field currently has focus.
@@ -436,39 +436,4 @@ public struct RoleDefaultsSettingsModel: Equatable {
             rows[rowIndex].cycleEffort(delta)
         }
     }
-}
-
-private func roleDefaultsValue<T>(at index: Int, in values: [T]) -> T? {
-    guard values.indices.contains(index) else {
-        return nil
-    }
-    return values[index]
-}
-
-/// Cycles among `count` real options plus, only when `canReturnToNotConfigured`
-/// is true, a virtual "not configured" slot at the end, wrapping. Once a row
-/// starts with a persisted override, `canReturnToNotConfigured` is false and
-/// the virtual slot is entirely absent from the cycle — there is no way to
-/// pick a real value and then cycle back to "not configured" for that row.
-private func roleDefaultsCycleOptional(_ current: Int?, delta: Int, count: Int, canReturnToNotConfigured: Bool) -> Int? {
-    let slots = count + (canReturnToNotConfigured ? 1 : 0)
-    guard slots > 0 else {
-        return nil
-    }
-    let currentSlot = current ?? count
-    let next = roleDefaultsWrapped(currentSlot + delta, count: slots)
-    return next < count ? next : nil
-}
-
-private func roleDefaultsWrapped(_ index: Int, count: Int) -> Int {
-    guard count > 0 else {
-        return 0
-    }
-    if index < 0 {
-        return count - 1
-    }
-    if index >= count {
-        return 0
-    }
-    return index
 }

@@ -298,12 +298,6 @@ struct DashboardRowDrawnTests {
 
     // MARK: - Fixtures
 
-    private static let tokyo: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Tokyo")!
-        return calendar
-    }()
-
     private static func master() -> TrackerSession {
         TrackerSession(
             id: "m", title: "Master", repoIdentity: "/p/a", repoName: "A", repoColor: "green", sessionClass: "wizard", agent: "claude",

@@ -3,13 +3,6 @@ import QuestmasterCore
 import Testing
 
 struct WorkerChatTests {
-    private static let tokyo = TimeZone(identifier: "Asia/Tokyo")!
-
-    private static var calendar: Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = tokyo
-        return calendar
-    }
 
     // MARK: - Lines
 
@@ -842,7 +835,7 @@ struct WorkerChatTests {
         expect(tails(store) == [" [Bash] [Read] [WebFetch]"], "a newest call with no detail shows none, got \(tails(store))")
         expect(try store.lines.at(0).kind == .cast && store.lines.at(0).kind.compactLimit == 1, "a run is one line in the compact view")
 
-        let home = WorkerChatStore(calendar: calendar, homeDirectory: "/Users/name")
+        let home = WorkerChatStore(calendar: tokyo, homeDirectory: "/Users/name")
         try feed(home, [action(0, "w1", "Bash", "Bash: ls /Users/name/code")])
         expect(tails(home) == [" [Bash] ls ~/code"], "the detail takes the home abbreviation, got \(tails(home))")
     }
@@ -1682,18 +1675,16 @@ struct WorkerChatTests {
     }
 
     private static func makeStore() -> WorkerChatStore {
-        WorkerChatStore(calendar: calendar)
+        WorkerChatStore(calendar: tokyo)
     }
 
     /// 2026-10-07 09:00:00 Tokyo plus `seconds`.
     private static func base(_ seconds: TimeInterval) -> Date {
-        DateComponents(calendar: calendar, timeZone: tokyo, year: 2026, month: 10, day: 7, hour: 9).date!.addingTimeInterval(seconds)
+        tokyoMorning(month: 10, day: 7, plus: seconds)
     }
 
     private static func timestamp(_ seconds: TimeInterval) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter.string(from: base(seconds))
+        feedTimestamp(base(seconds))
     }
 
     private static func action(_ seconds: TimeInterval, _ worker: String, _ tool: String, _ summary: String?) -> WorkerFeedEntry {
@@ -1704,14 +1695,8 @@ struct WorkerChatTests {
         _ seconds: TimeInterval, _ worker: String, _ kind: String, _ text: String, title: String? = nil, reason: String? = nil,
         summary: String? = nil, id: String? = nil
     ) -> WorkerFeedEntry {
-        WorkerFeedEntry(
-            timestamp: timestamp(seconds),
-            workerID: worker,
-            workerTitle: title ?? (worker == "w1" ? "Worker One" : "Worker Two"),
-            kind: kind,
-            text: text,
-            summary: summary,
-            reason: reason,
+        feedEntry(
+            at: base(seconds), worker, kind, text, title: title ?? twoWorkerTitle(worker), summary: summary, reason: reason,
             subagentID: id
         )
     }

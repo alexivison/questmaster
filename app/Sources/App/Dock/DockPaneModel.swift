@@ -667,7 +667,7 @@ final class DockPaneModel: ObservableObject {
         guard !suggestions.isEmpty else {
             return
         }
-        artifactFilterSuggestionIndex = Self.wrapped(
+        artifactFilterSuggestionIndex = wrapped(
             artifactFilterSuggestionIndex + delta,
             count: suggestions.count
         )
@@ -964,13 +964,6 @@ final class DockPaneModel: ObservableObject {
         default:
             return "Unsupported"
         }
-    }
-
-    static func wrapped(_ value: Int, count: Int) -> Int {
-        guard count > 0 else {
-            return 0
-        }
-        return (value % count + count) % count
     }
 
     private static func artifactPath(in state: ArtifactViewerDisplayState) -> String? {

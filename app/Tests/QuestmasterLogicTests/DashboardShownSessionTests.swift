@@ -21,10 +21,6 @@ struct DashboardShownSessionTests {
         TrackerSession(id: id, title: id, repoName: "A", agent: "codex", role: "worker", state: "working", parentID: parent)
     }
 
-    private static func key(_ character: String?, keyCode: UInt16 = 0) -> Keymap.KeyPress {
-        Keymap.KeyPress(keyCode: keyCode, character: character, modifiers: [])
-    }
-
     private static func payload(_ id: String, entries: Int = 2) -> ConversationPayload {
         ConversationPayload(
             sessionID: id,
@@ -55,7 +51,7 @@ struct DashboardShownSessionTests {
         var phase: DashboardLogPhase? { store.pane?.logPhase }
 
         func press(_ character: String) {
-            _ = store.handle(key(character))
+            _ = store.handle(keyPress(character))
         }
     }
 
@@ -92,7 +88,7 @@ struct DashboardShownSessionTests {
         fixture.conversationRequests = []
         fixture.press("j")
         expect(fixture.shown == "m1", "the cursor is on m2, the pane on m1")
-        expect(fixture.store.handle(key(" ")) == .none, "Space is taken by the page")
+        expect(fixture.store.handle(keyPress(" ")) == .none, "Space is taken by the page")
         expect(fixture.shown == "m2" && fixture.paneID == "m2" && fixture.cursor == "m2", "Space shows the cursor's session in the pane at once")
         expect(fixture.conversationRequests.map(\.sessionID) == ["m2"], "and reads what that session needs, with no wait, got \(fixture.conversationRequests.map(\.sessionID))")
         expect(fixture.phase == .awaitingConversation, "its Log is a skeleton while the first read is out, got \(String(describing: fixture.phase))")
@@ -102,7 +98,7 @@ struct DashboardShownSessionTests {
         fixture.press("j")
         expect(fixture.cursor == "m3" && fixture.shown == "m2", "the cursor stops at the last master while the pane stays")
         fixture.press("k")
-        _ = fixture.store.handle(key(" "))
+        _ = fixture.store.handle(keyPress(" "))
         expect(fixture.shown == fixture.cursor && fixture.paneID == fixture.cursor, "Space on the shown row changes nothing")
     }
 
@@ -117,7 +113,7 @@ struct DashboardShownSessionTests {
         fixture.store.navigator.select("w2")
         expect(fixture.cursor == "w2" && fixture.shown == "w2" && fixture.paneID == "w2", "a programmatic select is a pick")
         fixture.press("k")
-        expect(fixture.store.handle(key(nil, keyCode: 36)) == .jump("w1"), "Return jumps to the cursor's row, which the pane need not show")
+        expect(fixture.store.handle(keyPress(nil, keyCode: 36)) == .jump("w1"), "Return jumps to the cursor's row, which the pane need not show")
         expect(fixture.shown == "w2", "and shows nothing new itself")
         fixture.store.navigator.open(attachedSessionID: "m3")
         expect(fixture.cursor == "m3" && fixture.shown == "m3", "opening the page puts both on the attached session")
@@ -127,10 +123,10 @@ struct DashboardShownSessionTests {
         let fixture = Fixture()
         fixture.press("j")
         expect(fixture.shown == "m1" && fixture.cursor == "m2", "the cursor is on m2, the pane on m1")
-        expect(fixture.store.handle(key("e")) == .sessionAction(.edit, "m2"), "e edits the cursor's session")
-        expect(fixture.store.handle(key("y")) == .sessionAction(.copyID, "m2"), "y copies the cursor's ID")
-        expect(fixture.store.handle(key("d")) == .sessionAction(.delete, "m2"), "d deletes the cursor's session")
-        expect(fixture.store.handle(key("E")) == .sessionAction(.editRepo, "m2"), "E edits the cursor's repo")
+        expect(fixture.store.handle(keyPress("e")) == .sessionAction(.edit, "m2"), "e edits the cursor's session")
+        expect(fixture.store.handle(keyPress("y")) == .sessionAction(.copyID, "m2"), "y copies the cursor's ID")
+        expect(fixture.store.handle(keyPress("d")) == .sessionAction(.delete, "m2"), "d deletes the cursor's session")
+        expect(fixture.store.handle(keyPress("E")) == .sessionAction(.editRepo, "m2"), "E edits the cursor's repo")
     }
 
     @Test static func theMessageFieldAndSendsTargetTheShownSession() {

@@ -22,6 +22,28 @@ public enum NavigationDirection: String, Equatable {
     }
 }
 
+/// `index` modulo `count`, never negative; 0 when there is nothing to index.
+public func wrapped(_ index: Int, count: Int) -> Int {
+    guard count > 0 else {
+        return 0
+    }
+    return ((index % count) + count) % count
+}
+
+/// A step past either end lands on the other one, however far past it went (unlike `wrapped`); 0 when there is nothing to index.
+func wrappedToEnds(_ index: Int, count: Int) -> Int {
+    guard count > 0 else {
+        return 0
+    }
+    if index < 0 {
+        return count - 1
+    }
+    if index >= count {
+        return 0
+    }
+    return index
+}
+
 public enum FocusRegion: String, Equatable {
     case tracker
     case terminal

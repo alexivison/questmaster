@@ -5,14 +5,7 @@ import Testing
 /// The Worker Log's compact view and its Full transcript switch: the cut each line kind takes, the click that opens a cut
 /// line, the home folder shown as `~`, and the switch's key and saved value.
 struct WorkerLogCompactTests {
-    private static let tokyo = TimeZone(identifier: "Asia/Tokyo")!
     private static let long = String(repeating: "a long line of narration that wraps across the dock ", count: 6)
-
-    private static var calendar: Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = tokyo
-        return calendar
-    }
 
     @Test static func blocksKeepEveryLineInOrder() throws {
         func lines(_ count: Int) -> [WorkerChatLine] {
@@ -238,7 +231,7 @@ struct WorkerLogCompactTests {
 
     @Test static func fullTranscriptSwitchTogglesAndSaves() {
         var saved: [Bool] = []
-        let store = WorkerChatStore(calendar: calendar, homeDirectory: "/Users/name", isFullTranscript: false, saveFullTranscript: { saved.append($0) })
+        let store = WorkerChatStore(calendar: tokyo, homeDirectory: "/Users/name", isFullTranscript: false, saveFullTranscript: { saved.append($0) })
         expect(!store.isFullTranscript, "compact should be the default")
         store.toggleFullTranscript()
         expect(store.isFullTranscript && saved == [true], "the switch should turn on and be saved")
@@ -277,28 +270,18 @@ struct WorkerLogCompactTests {
     }
 
     private static func makeStore(home: String = "/Users/name") -> WorkerChatStore {
-        WorkerChatStore(calendar: calendar, homeDirectory: home)
+        WorkerChatStore(calendar: tokyo, homeDirectory: home)
     }
 
     /// 2026-12-04 09:00:00 Tokyo plus `seconds`.
     private static func date(_ seconds: Int) -> Date {
-        DateComponents(calendar: calendar, timeZone: tokyo, year: 2026, month: 12, day: 4, hour: 9).date!.addingTimeInterval(TimeInterval(seconds))
+        tokyoMorning(month: 12, day: 4, plus: TimeInterval(seconds))
     }
 
     private static func entry(
         _ seconds: Int, _ worker: String, _ kind: String, _ text: String, summary: String? = nil, reason: String? = nil
     ) -> WorkerFeedEntry {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return WorkerFeedEntry(
-            timestamp: formatter.string(from: date(seconds)),
-            workerID: worker,
-            workerTitle: worker == "w1" ? "Worker One" : "Worker Two",
-            kind: kind,
-            text: text,
-            summary: summary,
-            reason: reason
-        )
+        feedEntry(at: date(seconds), worker, kind, text, title: twoWorkerTitle(worker), summary: summary, reason: reason)
     }
 
     /// The master m with workers w1 and w2. `lastChat` moves w1's last chat to that second, so a later call pulls again.

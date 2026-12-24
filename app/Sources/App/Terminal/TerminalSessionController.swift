@@ -75,7 +75,7 @@ final class TerminalSessionController {
 
     func setAutoDetectedSession(_ sessionID: String?) {
         activeTmuxSession = sessionID
-        runtimeStore.setCurrentTerminalSessionID(TerminalSessionChipResolver.cleanSessionID(sessionID))
+        runtimeStore.setCurrentTerminalSessionID(cleanSessionID(sessionID))
     }
 
     func setRouteClient(_ client: ServeTmuxRouting) {
@@ -171,7 +171,7 @@ final class TerminalSessionController {
     }
 
     func switchTerminal(to sessionID: String, completion: ((Bool) -> Void)? = nil) {
-        guard let sessionID = TerminalSessionChipResolver.cleanSessionID(sessionID) else {
+        guard let sessionID = cleanSessionID(sessionID) else {
             showMutationFailure("switch", "session_id is required")
             render()
             completion?(false)
@@ -372,7 +372,7 @@ final class TerminalSessionController {
         }
         switch result {
         case .success(let attachedSessionID):
-            guard TerminalSessionChipResolver.cleanSessionID(attachedSessionID) == sessionID else {
+            guard cleanSessionID(attachedSessionID) == sessionID else {
                 showMutationFailure("switch \(sessionID)", "embedded terminal did not attach to the tmux session")
                 showLocalShellAfterFailedInitialAttach()
                 render()
