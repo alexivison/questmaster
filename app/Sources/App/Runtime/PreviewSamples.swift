@@ -26,5 +26,38 @@ enum PreviewSamples {
         )
         .background(AppPalette.window.swiftUI)
     }
+
+    // MARK: Sessions
+
+    /// A tracker row titled by its role. The defaults are the plate fixtures': idle, 80 000 ms in, their narration strip.
+    static func session(
+        _ id: String, _ repo: String, role: String = "master", title: String? = nil, color: String = "indigo", sessionClass: String = "",
+        agent: String = "codex", parent: String = "", state: String = "idle", snippet: String = "Ranked exact matches and row...",
+        elapsedSeedMS: Int? = 80_000, cast: TrackerCast? = nil, narration: String = ""
+    ) -> TrackerSession {
+        TrackerSession(
+            id: id, title: title ?? (role == "worker" ? "worker-title" : "Session Title"), repoName: repo, displayColor: color,
+            sessionClass: sessionClass, agent: agent, role: role, state: state, snippet: snippet, parentID: parent,
+            elapsedSeedMS: elapsedSeedMS, narration: narration, cast: cast
+        )
+    }
+
+    /// The snippet the tracker list design gives a row, shorter on a worker.
+    static func listSnippet(_ role: String) -> String {
+        role == "worker" ? "Ranked exact matches a..." : "Ranked exact matches and row..."
+    }
+
+    /// A plain shell row.
+    static func shell(_ id: String, title: String = "Shell", repo: String = "", color: String = "", state: String = "idle") -> TrackerSession {
+        TrackerSession(id: id, title: title, repoName: repo, displayColor: color, agent: "shell", role: "shell", state: state, snippet: "")
+    }
+
+    /// The master the Worker Log and Watcher fixtures hang their workers under.
+    static let logMaster = TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")
+
+    /// A worker of `logMaster`.
+    static func logWorker(_ id: String, _ title: String, agent: String) -> TrackerSession {
+        TrackerSession(id: id, title: title, repoName: "Repo", agent: agent, role: "worker", parentID: "m")
+    }
 }
 #endif

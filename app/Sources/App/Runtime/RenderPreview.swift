@@ -1093,7 +1093,7 @@ enum RenderPreview {
         case .workerChatEmpty:
             // A master whose workers' logs were read and had nothing in them.
             let store = WorkerChatStore()
-            if let request = store.sync(selectedSessionID: "m", sessions: [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")], isVisible: true) {
+            if let request = store.sync(selectedSessionID: "m", sessions: [PreviewSamples.logMaster], isVisible: true) {
                 _ = store.receive(WorkerFeedPayload(), for: request)
             }
             let model = DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
@@ -1195,12 +1195,12 @@ enum RenderPreview {
     private static func watcherRows(_ fixtures: [WatcherFixture]) -> [PullRequestDisplayRow] {
         let sessions = [
             TrackerSession(id: "m", title: "Ship watcher", repoName: "Repo", agent: "claude", role: "master"),
-            TrackerSession(id: "w1", title: "Implement ABC-123", repoName: "Repo", agent: "codex", role: "worker", parentID: "m"),
-            TrackerSession(id: "w2", title: "Fix UI Bug", repoName: "Repo", agent: "claude", role: "worker", parentID: "m"),
-            TrackerSession(id: "w3", title: "Review API", repoName: "Repo", agent: "codex", role: "worker", parentID: "m"),
-            TrackerSession(id: "w4", title: "Update Docs", repoName: "Repo", agent: "codex", role: "worker", parentID: "m"),
-            TrackerSession(id: "w5", title: "Refactor logs", repoName: "Repo", agent: "claude", role: "worker", parentID: "m"),
-            TrackerSession(id: "w6", title: "Write tests", repoName: "Repo", agent: "claude", role: "worker", parentID: "m"),
+            PreviewSamples.logWorker("w1", "Implement ABC-123", agent: "codex"),
+            PreviewSamples.logWorker("w2", "Fix UI Bug", agent: "claude"),
+            PreviewSamples.logWorker("w3", "Review API", agent: "codex"),
+            PreviewSamples.logWorker("w4", "Update Docs", agent: "codex"),
+            PreviewSamples.logWorker("w5", "Refactor logs", agent: "claude"),
+            PreviewSamples.logWorker("w6", "Write tests", agent: "claude"),
         ]
         return fixtures.map { fixture -> PullRequestDisplayRow in
             var status: [String: Any] = [
@@ -1239,8 +1239,8 @@ enum RenderPreview {
     @MainActor
     private static func pullRequestItemView() -> some View {
         let sessions = [
-            TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master"),
-            TrackerSession(id: "w", title: "worker-name", repoName: "Repo", agent: "codex", role: "worker", parentID: "m"),
+            PreviewSamples.logMaster,
+            PreviewSamples.logWorker("w", "worker-name", agent: "codex"),
         ]
         let object: [String: Any] = [
             "key": "github.com/owner/repo#97612", "host": "github.com", "owner": "Owner", "repo": "Repo", "number": 97612,
@@ -1587,10 +1587,10 @@ enum RenderPreview {
     private static func workerChatStore(rounds: Int = 0, entryLimit: Int? = nil) -> (WorkerChatStore, WorkerFeedRequest?) {
         let store = WorkerChatStore()
         let tracker = [
-            TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master"),
-            TrackerSession(id: "w1", title: "Implement ABC-123", repoName: "Repo", agent: "codex", role: "worker", parentID: "m"),
-            TrackerSession(id: "w2", title: "Fix UI Bug", repoName: "Repo", agent: "claude", role: "worker", parentID: "m"),
-            TrackerSession(id: "w3", title: "A worker title that is far too long", repoName: "Repo", agent: "pi", role: "worker", parentID: "m"),
+            PreviewSamples.logMaster,
+            PreviewSamples.logWorker("w1", "Implement ABC-123", agent: "codex"),
+            PreviewSamples.logWorker("w2", "Fix UI Bug", agent: "claude"),
+            PreviewSamples.logWorker("w3", "A worker title that is far too long", agent: "pi"),
         ]
         let request = store.sync(selectedSessionID: "m", sessions: tracker, isVisible: true)
         var entries = [
@@ -1634,7 +1634,7 @@ enum RenderPreview {
     private static func workerLogStore(workers: Int = 4, filtered: Bool = true, familiars: Bool = false, health: Double? = nil, tui: Bool = false, classID: String = "wizard") -> WorkerChatStore {
         let store = WorkerChatStore()
         let named = [("Fix UI Bug", "claude"), ("Implement-ABC-123", "codex"), ("Review API", "codex"), ("Add Tests", "claude"), ("Update Docs", "codex")]
-        let tracker = [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")]
+        let tracker = [PreviewSamples.logMaster]
             + (1...workers).map { index in
                 let (title, agent) = index <= named.count ? named[index - 1] : (String(format: "Worker %02d", index), index.isMultiple(of: 2) ? "claude" : "codex")
                 // With familiars the workers are wizards in different states, so the sprites play their poses.
@@ -1747,8 +1747,8 @@ enum RenderPreview {
     @MainActor
     private static func workerLogPendingView() -> DockShellView {
         let store = WorkerChatStore()
-        let sessions = [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")]
-            + (1...2).map { TrackerSession(id: "w\($0)", title: "Worker \($0)", repoName: "Repo", agent: "codex", role: "worker", parentID: "m") }
+        let sessions = [PreviewSamples.logMaster]
+            + (1...2).map { PreviewSamples.logWorker("w\($0)", "Worker \($0)", agent: "codex") }
         _ = store.sync(selectedSessionID: "m", sessions: sessions, isVisible: true)
         tick([.message, .status], in: store)
         let model = DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
@@ -1878,7 +1878,7 @@ enum RenderPreview {
     private static func workerLogFocusView(compacting: Bool = false) -> DockShellView {
         let store = WorkerChatStore()
         let titles = ["Implement ABC-123", "Fix UI Bug", "Review API", "Add Tests", "Update Docs"]
-        let tracker = [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")]
+        let tracker = [PreviewSamples.logMaster]
             + titles.enumerated().map { index, title in
                 index == 0
                     ? workerTagRow(title: title, state: compacting ? "idle" : "working", compacting: compacting)
@@ -1917,7 +1917,7 @@ enum RenderPreview {
         let store = WorkerChatStore()
         let named = [("Implement ABC-123", "codex"), ("Fix UI Bug", "claude"), ("Review API", "codex"), ("Add Tests", "claude"), ("Update Docs", "pi")]
         let ids = (1...named.count).map { "qm-12345678\(90 + $0)" }
-        let tracker = [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")]
+        let tracker = [PreviewSamples.logMaster]
             + named.enumerated().map { index, worker in
                 TrackerSession(
                     id: ids[index], title: worker.0, repoName: "Repo", sessionClass: "sorcerer", agent: worker.1, role: "worker",
@@ -2091,7 +2091,7 @@ enum RenderPreview {
             TrackerSession(id: id, title: title, repoName: repo, displayColor: color, agent: agent, role: role, state: state, snippet: snippet, parentID: parentID, workerCount: workers, elapsedSeedMS: 5_420_000)
         }
         let cursor = session("c", title: "Refine shell aliases for faster navigation", repo: "Dotfiles", color: "lime", snippet: "Implement request routing and recovery")
-        let shell = TrackerSession(id: "s", title: "Local shell", repoName: "Dotfiles", displayColor: "lime", agent: "shell", role: "shell", state: "active", snippet: "")
+        let shell = PreviewSamples.shell("s", title: "Local shell", repo: "Dotfiles", color: "lime", state: "active")
         let master = session("m", title: "Design quest progression data model", repo: "Questmaster", color: "yellow", role: "master", snippet: "Update onboarding docs and reference", workers: 2)
         let workerA = session("m1", title: "Add worker grouping to renderer", repo: "Questmaster", color: "yellow", role: "worker", snippet: "Bash: rg -n sampleQuery src/", parentID: "m")
         let workerB = session("m2", title: "Review worker circle badges", repo: "Questmaster", color: "yellow", agent: "claude", role: "worker", state: "blocked", snippet: "Waiting for permission to edit files", parentID: "m")
@@ -2155,16 +2155,9 @@ enum RenderPreview {
     @MainActor
     private static func trackerListDesignView(states: [String: String] = [:], selectedID: String? = nil) -> some View {
         func session(_ id: String, repo: String, color: String, agent: String, role: String, parent: String = "") -> TrackerSession {
-            TrackerSession(
-                id: id,
-                title: role == "worker" ? "worker-title" : "Session Title",
-                repoName: repo,
-                displayColor: color,
-                agent: agent,
-                role: role,
-                state: states[id] ?? "idle",
-                snippet: role == "worker" ? "Ranked exact matches a..." : "Ranked exact matches and row...",
-                parentID: parent
+            PreviewSamples.session(
+                id, repo, role: role, color: color, agent: agent, parent: parent, state: states[id] ?? "idle",
+                snippet: PreviewSamples.listSnippet(role), elapsedSeedMS: nil
             )
         }
         func workers(_ parent: String, repo: String, color: String, _ agents: [String]) -> [TrackerSession] {
@@ -2221,10 +2214,9 @@ enum RenderPreview {
         let colors = ["Dotfiles": "lime", "Questmaster": "yellow", "Scry": "blue"]
         func session(_ id: String, _ repo: String, role: String = "master", parent: String = "") -> TrackerSession {
             let casting = id == "a3"
-            return TrackerSession(
-                id: id, title: role == "worker" ? "worker-title" : "Session Title", repoName: repo, displayColor: colors[repo] ?? "lime",
-                agent: "codex", role: role, state: casting ? "working" : "idle",
-                snippet: role == "worker" ? "Ranked exact matches a..." : "Ranked exact matches and row...", parentID: parent,
+            return PreviewSamples.session(
+                id, repo, role: role, color: colors[repo] ?? "lime", parent: parent, state: casting ? "working" : "idle",
+                snippet: PreviewSamples.listSnippet(role), elapsedSeedMS: nil,
                 cast: casting ? TrackerCast(tool: "Bash", startedAt: Date().addingTimeInterval(-2), typicalMS: 6000) : nil
             )
         }
@@ -2311,7 +2303,7 @@ enum RenderPreview {
         }
         let highlightedID = sessions.first?.id ?? ""
         // The first row is the keyboard cursor, so park a throwaway row above the fixture.
-        let cursorRow = TrackerSession(id: "cursor", title: "Cursor", repoName: "Cursor", displayColor: "blue", agent: "shell", role: "shell", state: "active", snippet: "")
+        let cursorRow = PreviewSamples.shell("cursor", title: "Cursor", repo: "Cursor", color: "blue", state: "active")
         var repos = [TrackerRepo(id: "title", name: repoName, color: displayColor, sessions: sessions)]
         if !highlightsFixtureRow {
             repos.insert(TrackerRepo(id: "cursor", name: "Cursor", color: "blue", sessions: [cursorRow]), at: 0)
@@ -2377,10 +2369,9 @@ enum RenderPreview {
     private static func castFixtureView(_ fixture: String) -> some View {
         let now = Date()
         func session(_ id: String, role: String, title: String, parent: String = "", cast: TrackerCast? = nil, narration: String = "") -> TrackerSession {
-            TrackerSession(
-                id: id, title: title, repoName: "questmaster", displayColor: "indigo", agent: "codex", role: role,
-                state: "working", snippet: "Bash: npm test", parentID: parent, elapsedSeedMS: 80_000,
-                narration: narration, cast: cast
+            PreviewSamples.session(
+                id, "questmaster", role: role, title: title, parent: parent, state: "working", snippet: "Bash: npm test",
+                cast: cast, narration: narration
             )
         }
         let bash = TrackerCast(tool: "Bash", startedAt: now.addingTimeInterval(-2.5), typicalMS: 6000)
@@ -2406,17 +2397,14 @@ enum RenderPreview {
     /// A master with eight workers and a master with one, with class portraits carrying the agent's badge at the corner.
     @MainActor
     private static func classPlatesView() -> some View {
-        func session(_ id: String, role: String, title: String, sessionClass: String, parent: String = "", state: String = "working") -> TrackerSession {
-            TrackerSession(
-                id: id, title: title, repoName: "project", displayColor: "indigo", sessionClass: sessionClass, agent: "codex", role: role,
-                state: state, snippet: "Ranked exact matches and row...", parentID: parent, elapsedSeedMS: 80_000,
-                cast: id == "a" ? TrackerCast(tool: "Bash", startedAt: Date().addingTimeInterval(-2.5), typicalMS: 6000) : nil
-            )
-        }
-        let workers = (0..<8).map { session("a-w\($0)", role: "worker", title: "worker-title", sessionClass: "paladin", parent: "a", state: "idle") }
-        let sessions = [session("a", role: "master", title: "Session Title", sessionClass: "paladin")] + workers + [
-            session("b", role: "master", title: "Session Title", sessionClass: "wizard", state: "idle"),
-            session("b-w", role: "worker", title: "worker-title", sessionClass: "wizard", parent: "b"),
+        let workers = (0..<8).map { PreviewSamples.session("a-w\($0)", "project", role: "worker", sessionClass: "paladin", parent: "a") }
+        let casting = PreviewSamples.session(
+            "a", "project", sessionClass: "paladin", state: "working",
+            cast: TrackerCast(tool: "Bash", startedAt: Date().addingTimeInterval(-2.5), typicalMS: 6000)
+        )
+        let sessions = [casting] + workers + [
+            PreviewSamples.session("b", "project", sessionClass: "wizard"),
+            PreviewSamples.session("b-w", "project", role: "worker", sessionClass: "wizard", parent: "b", state: "working"),
         ]
         let store = PreviewSamples.trackerStore([TrackerRepo(id: "project", name: "project", color: "indigo", sessions: sessions)])
         return PreviewSamples.tracker(store, focus: .terminal)
@@ -2630,28 +2618,19 @@ enum RenderPreview {
     /// clearance; `extraShells` crowds the section until it stops at its max height and scrolls to `viewedShell`.
     @MainActor
     private static func trackerWithShellsView(extraMasters: Int = 0, extraShells: Int = 0, viewedShell: String = "qm-shell-viewed") -> some View {
-        func session(_ id: String, _ repo: String, role: String = "master", sessionClass: String = "", agent: String, parent: String = "", state: String = "idle") -> TrackerSession {
-            TrackerSession(
-                id: id, title: role == "worker" ? "worker-title" : "Session Title", repoName: repo, displayColor: "indigo", sessionClass: sessionClass,
-                agent: agent, role: role, state: state, snippet: "Ranked exact matches and row...", parentID: parent, elapsedSeedMS: 80_000
-            )
-        }
-        func shell(_ id: String, color: String = "") -> TrackerSession {
-            TrackerSession(id: id, title: "Shell", repoName: "", displayColor: color, agent: "shell", role: "shell", state: "idle", snippet: "")
-        }
         let dotfiles = [
-            session("m1", "dotfiles", sessionClass: "cleric", agent: "claude", state: "working"),
-            session("m2", "dotfiles", sessionClass: "paladin", agent: "codex"),
-            session("m2-w0", "dotfiles", role: "worker", sessionClass: "paladin", agent: "codex", parent: "m2", state: "working"),
+            PreviewSamples.session("m1", "dotfiles", sessionClass: "cleric", agent: "claude", state: "working"),
+            PreviewSamples.session("m2", "dotfiles", sessionClass: "paladin", agent: "codex"),
+            PreviewSamples.session("m2-w0", "dotfiles", role: "worker", sessionClass: "paladin", agent: "codex", parent: "m2", state: "working"),
         ]
-        let scry = [session("m3", "scry", sessionClass: "rogue", agent: "claude")]
-            + (0..<3).map { session("m3-w\($0)", "scry", role: "worker", sessionClass: "rogue", agent: $0 == 1 ? "claude" : "codex", parent: "m3", state: "working") }
+        let scry = [PreviewSamples.session("m3", "scry", sessionClass: "rogue", agent: "claude")]
+            + (0..<3).map { PreviewSamples.session("m3-w\($0)", "scry", role: "worker", sessionClass: "rogue", agent: $0 == 1 ? "claude" : "codex", parent: "m3", state: "working") }
         let store = PreviewSamples.trackerStore([
-            TrackerRepo(id: "ungrouped", name: "ungrouped", sessions: [shell("qm-shell-plain")]),
+            TrackerRepo(id: "ungrouped", name: "ungrouped", sessions: [PreviewSamples.shell("qm-shell-plain")]),
             TrackerRepo(id: "dotfiles", name: "dotfiles", color: "lime", sessions: dotfiles),
-            TrackerRepo(id: "scry", name: "scry", color: "indigo", sessions: scry + [shell("qm-shell-viewed", color: "green")]),
-            TrackerRepo(id: "other", name: "other", sessions: [shell("qm-shell-blue", color: "blue")] + (0..<extraShells).map { shell("qm-shell-extra-\($0)") }),
-            TrackerRepo(id: "more", name: "more", color: "orange", sessions: (0..<extraMasters).map { session("more-\($0)", "more", sessionClass: "bard", agent: "claude") }),
+            TrackerRepo(id: "scry", name: "scry", color: "indigo", sessions: scry + [PreviewSamples.shell("qm-shell-viewed", color: "green")]),
+            TrackerRepo(id: "other", name: "other", sessions: [PreviewSamples.shell("qm-shell-blue", color: "blue")] + (0..<extraShells).map { PreviewSamples.shell("qm-shell-extra-\($0)") }),
+            TrackerRepo(id: "more", name: "more", color: "orange", sessions: (0..<extraMasters).map { PreviewSamples.session("more-\($0)", "more", sessionClass: "bard", agent: "claude") }),
         ], current: viewedShell)
         return PreviewSamples.tracker(store, focus: .terminal)
     }
@@ -2660,17 +2639,11 @@ enum RenderPreview {
     /// attached session; a worker's dot goes on its master's plate.
     @MainActor
     private static func trackerCirclesView(attachedID: String?) -> some View {
-        func session(_ id: String, role: String = "master", agent: String, parent: String = "", state: String = "idle") -> TrackerSession {
-            TrackerSession(
-                id: id, title: role == "worker" ? "worker-title" : "Session Title", repoName: "scry", displayColor: "indigo", sessionClass: "rogue",
-                agent: agent, role: role, state: state, snippet: "Ranked exact matches and row...", parentID: parent, elapsedSeedMS: 80_000
-            )
-        }
         let agents = ["codex", "claude", "codex", "claude", "claude", "codex", "claude", "codex", "codex"]
-        let sessions = [session("a", agent: "claude", state: "working")]
-            + (0..<3).map { session("a-w\($0)", role: "worker", agent: agents[$0], parent: "a", state: $0 == 0 ? "working" : "idle") }
-            + [session("b", agent: "codex")]
-            + (0..<9).map { session("b-w\($0)", role: "worker", agent: agents[$0], parent: "b", state: $0 % 3 == 0 ? "working" : "idle") }
+        let sessions = [PreviewSamples.session("a", "scry", sessionClass: "rogue", agent: "claude", state: "working")]
+            + (0..<3).map { PreviewSamples.session("a-w\($0)", "scry", role: "worker", sessionClass: "rogue", agent: agents[$0], parent: "a", state: $0 == 0 ? "working" : "idle") }
+            + [PreviewSamples.session("b", "scry", sessionClass: "rogue", agent: "codex")]
+            + (0..<9).map { PreviewSamples.session("b-w\($0)", "scry", role: "worker", sessionClass: "rogue", agent: agents[$0], parent: "b", state: $0 % 3 == 0 ? "working" : "idle") }
         let store = PreviewSamples.trackerStore([TrackerRepo(id: "scry", name: "scry", color: "indigo", sessions: sessions)], current: attachedID)
         return PreviewSamples.tracker(store, focus: .terminal)
     }
@@ -2679,27 +2652,21 @@ enum RenderPreview {
     /// shell, and a master with no class, which keeps today's agent-logo disc.
     @MainActor
     private static func classTrackerView() -> some View {
-        func session(_ id: String, _ repo: String, role: String = "master", sessionClass: String, agent: String, parent: String = "", state: String = "idle") -> TrackerSession {
-            TrackerSession(
-                id: id, title: role == "worker" ? "worker-title" : "Session Title", repoName: repo, displayColor: "indigo", sessionClass: sessionClass,
-                agent: agent, role: role, state: state, snippet: "Ranked exact matches and row...", parentID: parent, elapsedSeedMS: 80_000
-            )
-        }
         let dotfiles = [
-            session("m1", "dotfiles", sessionClass: "cleric", agent: "claude", state: "working"),
-            session("m2", "dotfiles", sessionClass: "paladin", agent: "codex"),
-            session("m2-w0", "dotfiles", role: "worker", sessionClass: "paladin", agent: "codex", parent: "m2", state: "working"),
-            session("m2-w1", "dotfiles", role: "worker", sessionClass: "paladin", agent: "claude", parent: "m2"),
-            session("m3", "dotfiles", sessionClass: "rogue", agent: "claude"),
-        ] + (0..<3).map { session("m3-w\($0)", "dotfiles", role: "worker", sessionClass: "rogue", agent: $0 == 1 ? "claude" : "codex", parent: "m3", state: "working") }
+            PreviewSamples.session("m1", "dotfiles", sessionClass: "cleric", agent: "claude", state: "working"),
+            PreviewSamples.session("m2", "dotfiles", sessionClass: "paladin", agent: "codex"),
+            PreviewSamples.session("m2-w0", "dotfiles", role: "worker", sessionClass: "paladin", agent: "codex", parent: "m2", state: "working"),
+            PreviewSamples.session("m2-w1", "dotfiles", role: "worker", sessionClass: "paladin", agent: "claude", parent: "m2"),
+            PreviewSamples.session("m3", "dotfiles", sessionClass: "rogue", agent: "claude"),
+        ] + (0..<3).map { PreviewSamples.session("m3-w\($0)", "dotfiles", role: "worker", sessionClass: "rogue", agent: $0 == 1 ? "claude" : "codex", parent: "m3", state: "working") }
         let questmaster = [
-            session("m4", "questmaster", sessionClass: "druid", agent: "pi", state: "working"),
-            session("m5", "questmaster", sessionClass: "barbarian", agent: "pi"),
-            session("m6", "questmaster", sessionClass: "wizard", agent: "codex", state: "blocked"),
-            session("m7", "questmaster", sessionClass: "bard", agent: "claude"),
-            session("m8", "questmaster", sessionClass: "", agent: "codex"),
+            PreviewSamples.session("m4", "questmaster", sessionClass: "druid", agent: "pi", state: "working"),
+            PreviewSamples.session("m5", "questmaster", sessionClass: "barbarian", agent: "pi"),
+            PreviewSamples.session("m6", "questmaster", sessionClass: "wizard", agent: "codex", state: "blocked"),
+            PreviewSamples.session("m7", "questmaster", sessionClass: "bard", agent: "claude"),
+            PreviewSamples.session("m8", "questmaster", sessionClass: "", agent: "codex"),
         ]
-        let shell = [TrackerSession(id: "s1", title: "zsh", repoName: "scry", displayColor: "blue", agent: "shell", role: "shell", state: "idle", snippet: "")]
+        let shell = [PreviewSamples.shell("s1", title: "zsh", repo: "scry", color: "blue")]
         let store = PreviewSamples.trackerStore([
             TrackerRepo(id: "dotfiles", name: "dotfiles", color: "lime", sessions: dotfiles),
             TrackerRepo(id: "questmaster", name: "questmaster", color: "orange", sessions: questmaster),
@@ -2760,7 +2727,7 @@ enum RenderPreview {
             TrackerSession(id: "m1", title: "Audit aliases", repoName: "sample-tools", displayColor: "lime", sessionClass: "cleric", agent: "claude", role: "master", state: "working", snippet: "Checking aliases across...", elapsedSeedMS: 216_000),
             TrackerSession(id: "m2", title: "Scan packages", repoName: "sample-tools", displayColor: "lime", sessionClass: "paladin", agent: "codex", role: "master", state: "working", snippet: "Resolving package depen...", elapsedSeedMS: 36_000),
         ]
-        let shells = showsShells ? (1...3).map { TrackerSession(id: "s\($0)", title: "Shell", repoName: "example-app", displayColor: "blue", agent: "shell", role: "shell", state: "idle", snippet: "") } : []
+        let shells = showsShells ? (1...3).map { PreviewSamples.shell("s\($0)", repo: "example-app", color: "blue") } : []
         let store = PreviewSamples.trackerStore([
             TrackerRepo(id: "tools", name: "sample-tools", color: "lime", sessions: tools),
             TrackerRepo(id: "example", name: "example-app", color: "orange", sessions: [attached] + shells),

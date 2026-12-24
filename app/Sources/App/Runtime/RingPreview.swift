@@ -35,10 +35,9 @@ enum RingPreview {
     }
 
     private static func session(_ id: String, role: String, title: String, parent: String = "", state: String = "working", cast: TrackerCast?) -> TrackerSession {
-        TrackerSession(
-            id: id, title: title, repoName: "questmaster", displayColor: "indigo", agent: "codex", role: role,
-            state: state, parentID: parent, elapsedSeedMS: 80_000,
-            narration: "It seems that something is still failing in the login flow.", cast: cast
+        PreviewSamples.session(
+            id, "questmaster", role: role, title: title, parent: parent, state: state, snippet: "", cast: cast,
+            narration: "It seems that something is still failing in the login flow."
         )
     }
 
