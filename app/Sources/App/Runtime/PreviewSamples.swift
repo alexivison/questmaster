@@ -59,5 +59,40 @@ enum PreviewSamples {
     static func logWorker(_ id: String, _ title: String, agent: String) -> TrackerSession {
         TrackerSession(id: id, title: title, repoName: "Repo", agent: agent, role: "worker", parentID: "m")
     }
+
+    // MARK: Pull requests
+
+    /// A pull request decoded from its wire object. With no `status` it is watched and not polled yet.
+    static func pullRequest(
+        _ number: Int, host: String = "example.com", key: String? = nil, owner: String = "owner", repo: String = "repo",
+        watchers: [[String: String]] = [], status: [String: Any]?
+    ) -> PullRequestRow {
+        var object: [String: Any] = [
+            "key": key ?? "\(host)/owner/repo#\(number)", "host": host, "owner": owner, "repo": repo, "number": number, "watchers": watchers,
+        ]
+        if let status { object["status"] = status }
+        return try! JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
+    }
+
+    /// `row` as the Battle Report and the Watcher list it.
+    static func displayRow(
+        _ row: PullRequestRow, selectedSessionID: String? = nil, sessions: [TrackerSession] = []
+    ) -> PullRequestDisplayRow {
+        PullRequestDisplayRow.make(from: [row], selectedSessionID: selectedSessionID, sessions: sessions)[0]
+    }
+
+    /// An example.com pull request on the Battle Report, with no watcher.
+    static func examplePullRequest(
+        _ number: Int, title: String, additions: Int, deletions: Int, review: String, ci: String, author: String? = nil,
+        state: String = "open", draft: Bool = false, conflicts: Bool = false
+    ) -> PullRequestDisplayRow {
+        var status: [String: Any] = [
+            "state": state, "draft": draft, "conflicts": conflicts, "additions": additions, "deletions": deletions, "stale": false,
+            "title": title, "updated_at": "2026-12-01T00:00:00Z",
+            "review": review, "ci": ci, "url": "https://example.com/owner/repo/pull/\(number)",
+        ]
+        if let author { status["author"] = author }
+        return displayRow(pullRequest(number, status: status))
+    }
 }
 #endif

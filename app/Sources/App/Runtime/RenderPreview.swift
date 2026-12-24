@@ -1208,13 +1208,12 @@ enum RenderPreview {
                 "review": fixture.review, "ci": fixture.ci, "additions": fixture.additions, "deletions": fixture.deletions, "stale": fixture.stale, "conflicts": fixture.conflicts,
             ]
             status["author"] = fixture.author
-            var object: [String: Any] = [
-                "key": "github.com/owner/repo#\(fixture.number)-\(fixture.state)-\(fixture.draft)", "host": "github.com", "owner": "Owner", "repo": "Repo", "number": fixture.number,
-                "watchers": fixture.watchers.map { ["session_id": $0, "added_at": "2026-10-20T00:00:00Z"] },
-            ]
-            if !fixture.loading { object["status"] = status }
-            let row = try! JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
-            return PullRequestDisplayRow.make(from: [row], selectedSessionID: "m", sessions: sessions)[0]
+            let row = PreviewSamples.pullRequest(
+                fixture.number, host: "github.com", key: "github.com/owner/repo#\(fixture.number)-\(fixture.state)-\(fixture.draft)",
+                owner: "Owner", repo: "Repo", watchers: fixture.watchers.map { ["session_id": $0, "added_at": "2026-10-20T00:00:00Z"] },
+                status: fixture.loading ? nil : status
+            )
+            return PreviewSamples.displayRow(row, selectedSessionID: "m", sessions: sessions)
         }
     }
 
@@ -1242,16 +1241,14 @@ enum RenderPreview {
             PreviewSamples.logMaster,
             PreviewSamples.logWorker("w", "worker-name", agent: "codex"),
         ]
-        let object: [String: Any] = [
-            "key": "github.com/owner/repo#97612", "host": "github.com", "owner": "Owner", "repo": "Repo", "number": 97612,
-            "watchers": [["session_id": "w", "added_at": "2026-10-20T00:00:00Z"]],
-            "status": [
+        let row = PreviewSamples.pullRequest(
+            97612, host: "github.com", owner: "Owner", repo: "Repo", watchers: [["session_id": "w", "added_at": "2026-10-20T00:00:00Z"]],
+            status: [
                 "title": "fix(agent-f): Support independent Edition suggestion field decisions - #97612", "url": "https://github.com/owner/repo/pull/97612",
                 "state": "open", "draft": false, "review": "approved", "ci": "none", "additions": 1250, "deletions": 540, "comments": 20, "stale": false,
-            ] as [String: Any],
-        ]
-        let row = try! JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
-        let display = PullRequestDisplayRow.make(from: [row], selectedSessionID: "m", sessions: sessions)[0]
+            ]
+        )
+        let display = PreviewSamples.displayRow(row, selectedSessionID: "m", sessions: sessions)
         func item(highlighted: Bool) -> some View {
             WatcherRow(row: display, look: display.look(isCursor: highlighted, areaFocused: true), action: {})
                 .frame(width: 642 + 2 * Space.section)

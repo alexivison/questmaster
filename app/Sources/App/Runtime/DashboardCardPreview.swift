@@ -136,17 +136,12 @@ extension RenderPreview {
         )
     }
 
+    @MainActor
     private static func previewPullRequest(_ number: Int, draft: Bool = false, review: String = "approved", ci: String = "success") -> PullRequestDisplayRow {
-        let object: [String: Any] = [
-            "key": "example.com/owner/repo#\(number)", "host": "example.com", "owner": "owner", "repo": "repo", "number": number, "watchers": [],
-            "status": [
-                "state": "open", "draft": draft, "conflicts": false, "additions": 10, "deletions": 5, "stale": false,
-                "title": "fix(agent-f): Support independent Edition suggestion field decisions", "updated_at": "2026-12-01T00:00:00Z",
-                "review": review, "ci": ci, "url": "https://example.com/owner/repo/pull/\(number)",
-            ] as [String: Any],
-        ]
-        let row = try! JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
-        return PullRequestDisplayRow.make(from: [row], selectedSessionID: nil, sessions: [])[0]
+        PreviewSamples.examplePullRequest(
+            number, title: "fix(agent-f): Support independent Edition suggestion field decisions", additions: 10, deletions: 5,
+            review: review, ci: ci, draft: draft
+        )
     }
 
     /// The list of the v2 page (`Dashboard View (Collapsed v2)`): four groups (a master with 2 pull requests and no workers; 3 workers and 5, lit as the shown one; 1 and 3;
