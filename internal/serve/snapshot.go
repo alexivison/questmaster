@@ -325,8 +325,8 @@ func (s *Snapshotter) Invalidate(change Change) {
 			return
 		}
 		// A state.json/artifacts.json rewrite cannot change tmux liveness, so
-		// those keep the 1s ListSessions TTL cache (worst case: a status flip
-		// lags by the TTL). Lifecycle and broad changes still clear it.
+		// those keep the router's 1s list-sessions cache (worst case: a status
+		// flip lags by the TTL). Lifecycle and broad changes still clear it.
 		if s.router != nil && (change.BroadTracker || change.Lifecycle || len(change.SessionIDs) == 0) {
 			s.router.Invalidate()
 		}

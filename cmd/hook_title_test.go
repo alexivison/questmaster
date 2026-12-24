@@ -107,9 +107,6 @@ func TestHookClaudeDerivesTitleOnFirstPrompt(t *testing.T) {
 	if store.manifest.Title != "investigate the flaky test" {
 		t.Fatalf("title = %q, want %q", store.manifest.Title, "investigate the flaky test")
 	}
-	if len(tmuxStub.renameCalls) != 0 {
-		t.Fatalf("rename calls = %d, want 0", len(tmuxStub.renameCalls))
-	}
 	if len(tmuxStub.paneTitleCalls) != 1 || tmuxStub.paneTitleCalls[0].target != "=qm-t:0.0" || tmuxStub.paneTitleCalls[0].name != "investigate the flaky test" {
 		t.Fatalf("pane title calls = %+v", tmuxStub.paneTitleCalls)
 	}
@@ -123,14 +120,11 @@ func TestHookClaudeDoesNotDeriveTitleMidConversation(t *testing.T) {
 	r.TmuxClient = tmuxStub
 
 	// A "working" action without a preceding "starting" is not a first turn;
-	// the title must stay blank and the window must not be renamed.
+	// the title must stay blank.
 	runHookWithStdin(r, "claude", "working", "qm-t", map[string]interface{}{"prompt": "some later message"})
 
 	if store.manifest.Title != "" {
 		t.Fatalf("title = %q, want blank (mid-conversation turn)", store.manifest.Title)
-	}
-	if len(tmuxStub.renameCalls) != 0 {
-		t.Fatalf("rename calls = %d, want 0", len(tmuxStub.renameCalls))
 	}
 }
 
@@ -154,9 +148,6 @@ func TestHookDerivesTitleOverProvisionalTitle(t *testing.T) {
 	if store.manifest.WindowName != "" {
 		t.Fatalf("window_name = %q, want blank", store.manifest.WindowName)
 	}
-	if len(tmuxStub.renameCalls) != 0 {
-		t.Fatalf("rename calls = %d, want 0", len(tmuxStub.renameCalls))
-	}
 }
 
 func TestHookDoesNotOverwriteExistingTitle(t *testing.T) {
@@ -173,9 +164,6 @@ func TestHookDoesNotOverwriteExistingTitle(t *testing.T) {
 	if store.manifest.Title != "deliberate name" {
 		t.Fatalf("title = %q, want unchanged %q", store.manifest.Title, "deliberate name")
 	}
-	if len(tmuxStub.renameCalls) != 0 {
-		t.Fatalf("rename calls = %d, want 0 (existing title)", len(tmuxStub.renameCalls))
-	}
 }
 
 func TestHookRespectsLockedTitle(t *testing.T) {
@@ -190,9 +178,6 @@ func TestHookRespectsLockedTitle(t *testing.T) {
 
 	if store.manifest.Title != "" {
 		t.Fatalf("title = %q, want blank (locked)", store.manifest.Title)
-	}
-	if len(tmuxStub.renameCalls) != 0 {
-		t.Fatalf("rename calls = %d, want 0 (locked title)", len(tmuxStub.renameCalls))
 	}
 }
 
@@ -229,7 +214,7 @@ func TestHookPiDerivesTitleOnSessionStart(t *testing.T) {
 	}
 }
 
-func TestHookDerivesTitleForMasterWithoutRenamingWindow(t *testing.T) {
+func TestHookDerivesTitleForMaster(t *testing.T) {
 	r, _ := newTestRunner(t)
 	store := newManifestStoreStub("qm-t", map[string]string{})
 	store.manifest.SessionType = "master"
@@ -242,9 +227,6 @@ func TestHookDerivesTitleForMasterWithoutRenamingWindow(t *testing.T) {
 
 	if store.manifest.Title != "triage the release" {
 		t.Fatalf("title = %q, want derived title", store.manifest.Title)
-	}
-	if len(tmuxStub.renameCalls) != 0 {
-		t.Fatalf("rename calls = %d, want 0", len(tmuxStub.renameCalls))
 	}
 }
 

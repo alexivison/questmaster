@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
@@ -145,16 +144,6 @@ func ValidateNamedLabel(label string) error {
 		}
 	}
 	return nil
-}
-
-// NamedServer selects Questmaster's dedicated server with the user config
-// followed by the enforced settings.
-func NamedServer(config, enforced string) (Server, error) {
-	label, err := EffectiveLabel()
-	if err != nil {
-		return Server{}, err
-	}
-	return NamedServerLabel(label, config, enforced)
 }
 
 // NamedServerLabel addresses a recorded label, independently of the current
@@ -319,32 +308,12 @@ type Client struct {
 	runner      Runner
 	SendTimeout time.Duration
 	after       func(time.Duration) <-chan time.Time
-
-	cacheMu              sync.Mutex
-	listSessionsTTL      time.Duration
-	listSessionsCachedAt time.Time
-	listSessionsCached   []string
-	listSessionsErr      error
 }
 
 // NewClient creates a Client that runs every command on server. Production
 // passes DefaultServer(); tests pass a fake Runner.
 func NewClient(server Runner) *Client {
 	return &Client{runner: server, SendTimeout: DefaultSendTimeout, after: time.After}
-}
-
-// CacheListSessions enables a short-lived cache for the expensive tmux
-// list-sessions call.
-func (c *Client) CacheListSessions(ttl time.Duration) {
-	if c == nil {
-		return
-	}
-	c.cacheMu.Lock()
-	defer c.cacheMu.Unlock()
-	c.listSessionsTTL = ttl
-	c.listSessionsCachedAt = time.Time{}
-	c.listSessionsCached = nil
-	c.listSessionsErr = nil
 }
 
 // RunBatch executes multiple tmux commands sequentially, stopping on the

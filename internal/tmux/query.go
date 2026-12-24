@@ -17,35 +17,6 @@ var (
 	ErrRoleAmbiguous = errors.New("ambiguous role: multiple panes match")
 )
 
-// ListSessions returns the names of all live tmux sessions.
-// Returns an empty slice when tmux exits non-zero because no server or session
-// exists. Propagates transport failures, missing binaries, and cancellation.
-func (c *Client) ListSessions(ctx context.Context) ([]string, error) {
-	if sessions, err, ok := c.cachedListSessions(); ok {
-		return sessions, err
-	}
-	out, err := c.runner.Run(ctx, "list-sessions", "-F", "#{session_name}")
-	if err != nil {
-		var exitErr *ExitError
-		if errors.As(err, &exitErr) {
-			if !exitErr.IsConnectionError() {
-				c.storeListSessionsCache(nil, nil)
-				return nil, nil //nolint:nilnil
-			}
-		}
-		err = fmt.Errorf("list sessions: %w", err)
-		c.storeListSessionsCache(nil, err)
-		return nil, err
-	}
-	if out == "" {
-		c.storeListSessionsCache(nil, nil)
-		return nil, nil //nolint:nilnil
-	}
-	sessions := strings.Split(out, "\n")
-	c.storeListSessionsCache(sessions, nil)
-	return sessions, nil
-}
-
 // ListSessionsStatus preserves whether the server exists. Inventory must not
 // interpret a failed connection as an empty server.
 func (c *Client) ListSessionsStatus(ctx context.Context) ([]string, bool, error) {
@@ -73,66 +44,6 @@ func (c *Client) ListSessionsStatus(ctx context.Context) ([]string, bool, error)
 	return sessions, true, nil
 }
 
-func (c *Client) cachedListSessions() ([]string, error, bool) {
-	if c == nil {
-		return nil, nil, false
-	}
-	c.cacheMu.Lock()
-	defer c.cacheMu.Unlock()
-	if c.listSessionsTTL <= 0 || c.listSessionsCachedAt.IsZero() {
-		return nil, nil, false
-	}
-	if time.Since(c.listSessionsCachedAt) > c.listSessionsTTL {
-		return nil, nil, false
-	}
-	return append([]string(nil), c.listSessionsCached...), c.listSessionsErr, true
-}
-
-func (c *Client) storeListSessionsCache(sessions []string, err error) {
-	if c == nil {
-		return
-	}
-	c.cacheMu.Lock()
-	defer c.cacheMu.Unlock()
-	if c.listSessionsTTL <= 0 {
-		return
-	}
-	c.listSessionsCachedAt = time.Now()
-	c.listSessionsCached = append([]string(nil), sessions...)
-	c.listSessionsErr = err
-}
-
-// SessionInfo holds basic metadata about a live tmux session.
-type SessionInfo struct {
-	Name string
-	Cwd  string
-}
-
-// ListSessionDetails returns name and active-pane CWD for all live sessions.
-func (c *Client) ListSessionDetails(ctx context.Context) ([]SessionInfo, error) {
-	out, err := c.runner.Run(ctx, "list-sessions", "-F", "#{session_name}\t#{pane_current_path}")
-	if err != nil {
-		var exitErr *ExitError
-		if errors.As(err, &exitErr) {
-			return nil, nil //nolint:nilnil
-		}
-		return nil, fmt.Errorf("list session details: %w", err)
-	}
-	if out == "" {
-		return nil, nil //nolint:nilnil
-	}
-	lines := strings.Split(out, "\n")
-	infos := make([]SessionInfo, 0, len(lines))
-	for _, line := range lines {
-		name, cwd, _ := strings.Cut(line, "\t")
-		if name == "" {
-			continue
-		}
-		infos = append(infos, SessionInfo{Name: name, Cwd: cwd})
-	}
-	return infos, nil
-}
-
 // ListPanes returns all panes in a session across all windows with their role metadata.
 func (c *Client) ListPanes(ctx context.Context, sessionID string) ([]Pane, error) {
 	out, err := c.runner.Run(ctx,
@@ -146,25 +57,6 @@ func (c *Client) ListPanes(ctx context.Context, sessionID string) ([]Pane, error
 		return nil, nil //nolint:nilnil
 	}
 	return parsePanes(sessionID, out)
-}
-
-// ListAllPanes returns panes across all live sessions with their role metadata.
-func (c *Client) ListAllPanes(ctx context.Context) ([]Pane, error) {
-	out, err := c.runner.Run(ctx,
-		"list-panes", "-a",
-		"-F", "#{session_name}\t#{window_index} #{pane_index} #{"+PaneRoleOption+"}",
-	)
-	if err != nil {
-		var exitErr *ExitError
-		if errors.As(err, &exitErr) {
-			return nil, nil //nolint:nilnil
-		}
-		return nil, fmt.Errorf("list all panes: %w", err)
-	}
-	if out == "" {
-		return nil, nil //nolint:nilnil
-	}
-	return parseAllPanes(out)
 }
 
 // ResolveRole finds the pane with the given @party_role using window-aware lookup.
@@ -445,27 +337,6 @@ func parsePanes(sessionID, output string) ([]Pane, error) {
 			PaneIndex:   paneIdx,
 			Role:        role,
 		})
-	}
-	return panes, nil
-}
-
-func parseAllPanes(output string) ([]Pane, error) {
-	lines := strings.Split(output, "\n")
-	panes := make([]Pane, 0, len(lines))
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		sessionID, rest, ok := strings.Cut(line, "\t")
-		if !ok || sessionID == "" {
-			continue
-		}
-		parsed, err := parsePanes(sessionID, rest)
-		if err != nil {
-			return nil, err
-		}
-		panes = append(panes, parsed...)
 	}
 	return panes, nil
 }

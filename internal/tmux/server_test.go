@@ -126,13 +126,11 @@ func TestServerRunsEveryCommandOnItsSelection(t *testing.T) {
 			_ = c.KillSession(ctx, "qm-a")
 			_ = c.SetEnvironment(ctx, "qm-a", "K", "V")
 			_ = c.UnsetEnvironment(ctx, "qm-a", "K")
-			_, _, _ = c.ShowEnvironment(ctx, "qm-a", "K")
-			_, _ = c.ListSessions(ctx)
+			_, _, _ = c.ListSessionsStatus(ctx)
 			_, _ = c.ListPanes(ctx, "qm-a")
 			_, _ = c.Capture(ctx, PaneTarget("qm-a", 0, 0), 10)
 			_ = c.Send(ctx, t.TempDir(), PaneTarget("qm-a", 0, 0), "hello")
 			_ = c.RespawnPane(ctx, PaneTarget("qm-a", 0, 0), "/tmp", "sh")
-			_ = c.SwitchClient(ctx, "qm-a")
 			_, _ = c.SessionName(ctx)
 
 			recorded := calls()
@@ -214,12 +212,8 @@ func TestServerEnvDropsOnlyTheRoutingVariables(t *testing.T) {
 	}
 }
 
-func TestNamedServerArgsAndEnv(t *testing.T) {
+func TestDefaultServerArgsAndEnv(t *testing.T) {
 	t.Setenv("QUESTMASTER_TMUX_LABEL", "questmaster")
-	named, err := NamedServer("/tmp/user.conf", "/tmp/enforced.conf")
-	if err != nil {
-		t.Fatal(err)
-	}
 	t.Setenv("TMUX", "hostile")
 	t.Setenv("TMUX_PANE", "%1")
 	t.Setenv("TMUX_TMPDIR", "/tmp/hostile")
@@ -227,52 +221,22 @@ func TestNamedServerArgsAndEnv(t *testing.T) {
 	t.Setenv("QUESTMASTER_TMUX_SERVER", "hostile")
 	t.Setenv("QUESTMASTER_RUNTIME_DIR", "/tmp/hostile")
 	t.Setenv("QM_KEEP", "yes")
-	for _, tc := range []struct {
-		name   string
-		server Server
-		want   []string
-	}{
-		{"named", named, []string{"-L", "questmaster", "-f", "/tmp/user.conf", "-f", "/tmp/enforced.conf", "list-sessions"}},
-		{"default", DefaultServer("/tmp/user.conf", "/tmp/enforced.conf"), []string{"-L", "questmaster", "-f", "/tmp/user.conf", "-f", "/tmp/enforced.conf", "list-sessions"}},
-	} {
-		cmd := tc.server.Command(t.Context(), "list-sessions")
-		if !slices.Equal(cmd.Args[1:], tc.want) {
-			t.Errorf("%s args = %q, want %q", tc.name, cmd.Args[1:], tc.want)
-		}
-		if cmd.Dir != "/" {
-			t.Errorf("%s Dir = %q", tc.name, cmd.Dir)
-		}
-		for _, key := range []string{"TMUX", "TMUX_PANE", "TMUX_TMPDIR", "QUESTMASTER_SESSION", "QUESTMASTER_TMUX_SERVER", "QUESTMASTER_RUNTIME_DIR", "QUESTMASTER_TMUX_LABEL"} {
-			for _, kv := range cmd.Env {
-				if strings.HasPrefix(kv, key+"=") {
-					t.Errorf("%s inherited %s", tc.name, key)
-				}
+	cmd := DefaultServer("/tmp/user.conf", "/tmp/enforced.conf").Command(t.Context(), "list-sessions")
+	if want := []string{"-L", "questmaster", "-f", "/tmp/user.conf", "-f", "/tmp/enforced.conf", "list-sessions"}; !slices.Equal(cmd.Args[1:], want) {
+		t.Errorf("args = %q, want %q", cmd.Args[1:], want)
+	}
+	if cmd.Dir != "/" {
+		t.Errorf("Dir = %q", cmd.Dir)
+	}
+	for _, key := range []string{"TMUX", "TMUX_PANE", "TMUX_TMPDIR", "QUESTMASTER_SESSION", "QUESTMASTER_TMUX_SERVER", "QUESTMASTER_RUNTIME_DIR", "QUESTMASTER_TMUX_LABEL"} {
+		for _, kv := range cmd.Env {
+			if strings.HasPrefix(kv, key+"=") {
+				t.Errorf("inherited %s", key)
 			}
 		}
-		if !slices.Contains(cmd.Env, "QM_KEEP=yes") {
-			t.Errorf("%s dropped unrelated env", tc.name)
-		}
 	}
-}
-
-func TestNamedServerLabelOverride(t *testing.T) {
-	t.Setenv("QUESTMASTER_TMUX_LABEL", "dev_1")
-	server, err := NamedServer("/tmp/user.conf", "/tmp/enforced.conf")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := server.Command(t.Context(), "list-sessions").Args[1:3]; !slices.Equal(got, []string{"-L", "dev_1"}) {
-		t.Fatalf("selector = %q", got)
-	}
-	if err := os.Unsetenv("QUESTMASTER_TMUX_LABEL"); err != nil {
-		t.Fatal(err)
-	}
-	server, err = NamedServer("/tmp/user.conf", "/tmp/enforced.conf")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := server.Command(t.Context(), "list-sessions").Args[1:3]; !slices.Equal(got, []string{"-L", "questmaster"}) {
-		t.Fatalf("default selector = %q", got)
+	if !slices.Contains(cmd.Env, "QM_KEEP=yes") {
+		t.Errorf("dropped unrelated env")
 	}
 }
 
@@ -292,11 +256,11 @@ func TestNamedServerLabelIgnoresEnvironment(t *testing.T) {
 	}
 }
 
-func TestNamedServerRejectsInvalidLabel(t *testing.T) {
+func TestDefaultServerRejectsInvalidLabel(t *testing.T) {
 	for _, label := range []string{"", "default", "Upper", strings.Repeat("a", 33), "a/b", "has space"} {
 		t.Run(label, func(t *testing.T) {
 			t.Setenv("QUESTMASTER_TMUX_LABEL", label)
-			if _, err := NamedServer("/tmp/user.conf", "/tmp/enforced.conf"); err == nil {
+			if DefaultServer("/tmp/user.conf", "/tmp/enforced.conf").validationError() == nil {
 				t.Fatalf("accepted label %q", label)
 			}
 		})
