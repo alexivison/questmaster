@@ -146,6 +146,28 @@ struct ColorFieldTests {
         expect(unmatched.selectedColor == "blue", "a search with no match keeps the selection")
     }
 
+    @Test static func sessionSaveTakesThePendingPickAndSaysNoneWhenCleared() {
+        var untouched = ColorFieldModel(selected: "chartreuse")
+        expect(untouched.commitForSessionSave(initialColor: "chartreuse") == "chartreuse", "an untouched colour the palette doesn't list should keep its raw value")
+        var searching = ColorFieldModel(selected: "blue")
+        searching.startSearch(.seed("red"))
+        expect(searching.commitForSessionSave(initialColor: "blue") == "red" && searching.mode == .select, "saving mid-search should take the previewed colour")
+        var cleared = ColorFieldModel(colors: ["", "blue"], selected: "blue")
+        cleared.cycle(1)
+        expect(cleared.commitForSessionSave(initialColor: "blue") == "none", "a cleared colour should save as none")
+    }
+
+    @Test static func projectSaveKeepsAnUntouchedColourAndSavesAClearedOneAsEmpty() {
+        var untouched = ColorFieldModel(selected: "chartreuse")
+        expect(untouched.commitForProjectSave(initialColor: "chartreuse") == "chartreuse", "an untouched colour the palette doesn't list should keep its raw value")
+        var searching = ColorFieldModel(selected: "blue")
+        searching.startSearch(.seed("red"))
+        expect(searching.commitForProjectSave(initialColor: "blue") == "red" && searching.mode == .select, "saving mid-search should take the previewed colour")
+        var cleared = ColorFieldModel(colors: ["", "blue"], selected: "blue")
+        cleared.cycle(1)
+        expect(cleared.commitForProjectSave(initialColor: "blue") == "", "a cleared colour should save as the empty string")
+    }
+
     @Test static func pickerListWindowFollowsTheHighlight() {
         var window = PickerListWindow(visibleRows: 3)
         let items = Array(0..<6)

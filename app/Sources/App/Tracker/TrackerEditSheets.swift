@@ -35,7 +35,6 @@ struct TrackerEditSessionSheet: View {
     @State private var colorFocus = ModalColorFocus()
     @State private var errorMessage: String?
     private let initialColor: String
-    private let initialColorIndex: Int
 
     /// `colorSearch`: opens with the colour input searching (the renders' open dropdown).
     init(session: TrackerEditSession, initialFocus: TrackerEditField = .title, colorSearch: PickerFieldMode.SearchStart? = nil, dismiss: @escaping () -> Void, save: @escaping (String, String, EditSessionPortrait) -> Bool) {
@@ -51,7 +50,6 @@ struct TrackerEditSessionSheet: View {
         _color = State(initialValue: color)
         _focus = State(initialValue: session.allowsColor ? initialFocus : .title)
         initialColor = session.color
-        initialColorIndex = color.selectedIndex
     }
 
     var body: some View {
@@ -114,20 +112,12 @@ struct TrackerEditSessionSheet: View {
 
     private func submit() {
         // Saving mid-search takes the colour the swatch is showing.
-        var committed = color
-        committed.commitPendingPick()
-        color = committed
+        let resolvedColor = color.commitForSessionSave(initialColor: initialColor)
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanTitle.isEmpty else {
             errorMessage = "title is required"
             return
         }
-        let resolvedColor = NewSessionFormModel.resolvedColorForSave(
-            selectedColor: committed.selectedColor,
-            selectedColorIndex: committed.selectedIndex,
-            initialColorIndex: initialColorIndex,
-            initialColor: initialColor
-        )
         guard save(cleanTitle, resolvedColor, portrait) else {
             errorMessage = "could not save session"
             return
@@ -203,7 +193,6 @@ struct TrackerEditRepoSheet: View {
     @State private var colorFocus = ModalColorFocus()
     @State private var errorMessage: String?
     private let initialColor: String
-    private let initialColorIndex: Int
 
     init(repo: TrackerEditRepo, colorSearch: PickerFieldMode.SearchStart? = nil, dismiss: @escaping () -> Void, save: @escaping (String) -> Bool) {
         self.repo = repo
@@ -215,7 +204,6 @@ struct TrackerEditRepoSheet: View {
         }
         _color = State(initialValue: color)
         initialColor = repo.color
-        initialColorIndex = color.selectedIndex
     }
 
     var body: some View {
@@ -250,15 +238,7 @@ struct TrackerEditRepoSheet: View {
 
     private func submit() {
         // Saving mid-search takes the colour the swatch is showing.
-        var committed = color
-        committed.commitPendingPick()
-        color = committed
-        let resolvedColor = NewSessionFormModel.resolvedColorForSave(
-            selectedColor: committed.selectedColor,
-            selectedColorIndex: committed.selectedIndex,
-            initialColorIndex: initialColorIndex,
-            initialColor: initialColor
-        )
+        let resolvedColor = color.commitForSessionSave(initialColor: initialColor)
         guard save(resolvedColor) else {
             errorMessage = "could not save repo"
             return
