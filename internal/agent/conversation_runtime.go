@@ -170,15 +170,8 @@ func claudeTranscriptPath(stateRoot string, m state.Manifest) string {
 			}
 		}
 	}
-	dir := os.Getenv("CLAUDE_CONFIG_DIR")
-	if dir == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return ""
-		}
-		dir = filepath.Join(home, ".claude")
-	}
-	if id == "" {
+	dir := claudeConfigDir()
+	if dir == "" || id == "" {
 		return ""
 	}
 	matches, err := filepath.Glob(filepath.Join(dir, "projects", "*", id+".jsonl"))
