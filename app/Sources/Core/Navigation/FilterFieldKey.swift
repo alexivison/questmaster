@@ -1,7 +1,7 @@
 import Foundation
 
-/// What a filter field does with a key it takes (`FilterFieldKey`). Each filter applies it to its own model: the
-/// Quest Log's (`QuestLogFilter.handleCommand`) and the artifact dock's (`DockPaneModel.handleArtifactFilterCommand`).
+/// What a filter field does with a key it takes (`FilterFieldKey`). `TokenFilterField.handle` applies it to the field
+/// and names what is left to the surface.
 public enum FilterFieldCommand: Equatable {
     /// ↑/↓ or ⌃p/⌃n with suggestions showing: moves the highlight by one. -1 is up, +1 down.
     case moveSuggestion(Int)

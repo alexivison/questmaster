@@ -2,22 +2,6 @@ import AppKit
 import Combine
 import QuestmasterCore
 
-enum ArtifactFilterSuggestionMode: String {
-    case command
-    case value
-}
-
-struct ArtifactFilterSuggestion: Equatable, Identifiable {
-    var mode: ArtifactFilterSuggestionMode
-    var kind: FilterTokenKind
-    var value: String
-    var title: String
-    var detail: String
-    var tokenTitle: String
-
-    var id: String { "\(mode.rawValue):\(kind.rawValue):\(value)" }
-}
-
 final class DockPaneModel: ObservableObject {
     /// Whether the dock has keyboard focus (the shell's focused region).
     @Published private(set) var isFocused = false
@@ -44,14 +28,10 @@ final class DockPaneModel: ObservableObject {
     private var preferredArtifactSessionID: String?
     private var selectedArtifactID: String?
     private var selectedArtifactIDs: Set<String> = []
-    private var artifactScope: ArtifactScope = .session
-    private var artifactFilterQuery = ""
-    private var artifactFilterTokens: [ArtifactFilterToken] = []
-    private var artifactFilterSuggestionIndex = 0
-    private var artifactFilterSuggestionsHidden = false
-    private var artifactProjectFilterIDs: Set<String> = []
-    private var artifactTypeFilterIDs: Set<String> = []
-    private var artifactFilterFocusNonce = 0
+    private var artifactScope: ArtifactScope = .session {
+        didSet { artifactFilter.isEnabled = artifactScope == .all }
+    }
+    private var artifactFilter = TokenFilterField.artifacts
     private var artifactDisplayState = ArtifactDisplayState()
     private var artifactReloadNonce = 0
     private var currentArtifactPath: String?
@@ -80,13 +60,7 @@ final class DockPaneModel: ObservableObject {
         self.preferredArtifactSessionID = preferredArtifactSessionID
         // The filter is app-wide: a session switch keeps it. Edits here report back through onArtifactFilterChange,
         // so this only takes a change made elsewhere.
-        if artifactFilterQuery != desired.artifactFilterQuery || artifactFilterTokens != desired.artifactFilterTokens {
-            artifactFilterQuery = desired.artifactFilterQuery
-            artifactFilterTokens = desired.artifactFilterTokens
-            artifactFilterSuggestionIndex = 0
-            artifactFilterSuggestionsHidden = false
-            syncArtifactFilterSetsFromTokens()
-        }
+        artifactFilter.replace(query: desired.artifactFilterQuery, tokens: desired.artifactFilterTokens)
         if artifactScope != desired.artifactScope {
             artifactScope = desired.artifactScope
         }
@@ -253,91 +227,55 @@ final class DockPaneModel: ObservableObject {
     }
 
     func setArtifactFilterQuery(_ query: String) {
-        let nextQuery = artifactScope == .all ? query : ""
-        guard artifactFilterQuery != nextQuery else {
+        guard artifactFilter.setQuery(query) else {
             return
         }
-        artifactFilterQuery = nextQuery
-        artifactFilterSuggestionIndex = 0
-        artifactFilterSuggestionsHidden = false
         refreshArtifactFilters()
     }
 
     func removeArtifactFilterToken(_ token: ArtifactFilterToken) {
-        removeArtifactFilterToken(kind: token.kind, value: token.value)
-        artifactFilterFocusNonce &+= 1
+        artifactFilter.removeToken(token)
         refreshArtifactFilters()
     }
 
     @discardableResult
     func acceptArtifactFilterSuggestion(_ suggestion: ArtifactFilterSuggestion? = nil) -> Bool {
-        guard artifactScope == .all,
-              let trigger = activeFilterTrigger() else {
+        guard artifactFilter.acceptSuggestion(suggestion) else {
             return false
         }
-        let options = artifactModel.filterSuggestions
-        let selected = suggestion ?? options.first { $0.id == artifactModel.selectedFilterSuggestionID }
-        guard let selected else {
-            return false
-        }
-
-        switch selected.mode {
-        case .command:
-            artifactFilterQuery.replaceSubrange(trigger.range, with: selected.kind.command)
-        case .value:
-            addArtifactFilterToken(
-                kind: selected.kind,
-                value: selected.value,
-                title: selected.tokenTitle
-            )
-            artifactFilterQuery = filterQueryPrefix(before: trigger.range)
-        }
-
-        artifactFilterSuggestionIndex = 0
-        artifactFilterSuggestionsHidden = false
-        artifactFilterFocusNonce &+= 1
         refreshArtifactFilters()
         return true
     }
 
-    /// The filter field's own keys (`FilterFieldKey`). True when the filter took the press.
+    /// The filter field's own keys (`TokenFilterField`). True when the filter took the press.
     func handleArtifactFilterCommand(_ press: Keymap.KeyPress) -> Bool {
-        guard artifactScope == .all,
-              let command = FilterFieldKey.command(
-                press,
-                showsSuggestions: !artifactModel.filterSuggestions.isEmpty,
-                arrowsMoveList: true,
-                queryIsEmpty: artifactFilterQuery.isEmpty,
-                hasChips: !artifactFilterTokens.isEmpty
-              ) else {
+        guard let effect = artifactFilter.handle(press) else {
             return false
         }
-        applyArtifactFilterCommand(command)
+        applyArtifactFilterEffect(effect)
         return true
     }
 
-    private func applyArtifactFilterCommand(_ command: FilterFieldCommand) {
-        switch command {
-        case .moveSuggestion(let delta):
-            moveArtifactFilterSuggestion(delta: delta)
+    private func applyArtifactFilterEffect(_ effect: TokenFilterEffect) {
+        switch effect {
+        case .consumed:
+            break
+        case .highlightMoved:
+            var nextModel = artifactModel
+            nextModel.selectedFilterSuggestionID = artifactFilter.selectedSuggestionID
+            artifactModel = nextModel
+        case .filterChanged, .suggestionsHidden:
+            refreshArtifactFilters()
         case .moveList(let delta):
             guard let snapshot = lastSnapshot else {
                 return
             }
             _ = moveArtifactSelection(delta: delta, snapshot: snapshot)
-        case .acceptSuggestion:
-            acceptArtifactFilterSuggestion()
         case .returnToList:
             if let snapshot = lastSnapshot {
                 _ = moveArtifactSelectionToEdge(last: false, snapshot: snapshot)
             }
             onArtifactFilterLeave?()
-        case .removeLastChip:
-            artifactFilterTokens.removeLast()
-            syncArtifactFilterSetsFromTokens()
-            refreshArtifactFilters()
-        case .hideSuggestions:
-            hideArtifactFilterSuggestions()
         case .leave:
             onArtifactFilterLeave?()
         }
@@ -345,15 +283,14 @@ final class DockPaneModel: ObservableObject {
 
     /// Hides the suggestions. The field calls it as it gives up focus, so this never moves focus itself.
     func hideArtifactFilterSuggestions() {
-        guard !artifactModel.filterSuggestions.isEmpty else {
+        guard artifactFilter.hideSuggestions() else {
             return
         }
-        artifactFilterSuggestionsHidden = true
         refreshArtifactFilters()
     }
 
     private func refreshArtifactFilters() {
-        onArtifactFilterChange?(artifactFilterQuery, artifactFilterTokens)
+        onArtifactFilterChange?(artifactFilter.query, artifactFilter.tokens)
         guard let snapshot = lastSnapshot else {
             return
         }
@@ -550,11 +487,13 @@ final class DockPaneModel: ObservableObject {
         }
         let filtered = ArtifactDisplayState.filteredArtifacts(
             artifacts,
-            query: artifactTextQuery()
+            query: artifactFilter.textQuery
         )
+        let projectIDs = artifactFilter.selectedValues(of: .project)
+        let typeIDs = artifactFilter.selectedValues(of: .type)
         return filtered.filter { artifact in
-            (artifactProjectFilterIDs.isEmpty || artifactProjectFilterIDs.contains(projectFilterID(for: artifact, tracker: tracker)))
-                && (artifactTypeFilterIDs.isEmpty || artifactTypeFilterIDs.contains(ArtifactDisplayState.filterTypeID(for: artifact)))
+            (projectIDs.isEmpty || projectIDs.contains(projectFilterID(for: artifact, tracker: tracker)))
+                && (typeIDs.isEmpty || typeIDs.contains(ArtifactDisplayState.filterTypeID(for: artifact)))
         }
     }
 
@@ -602,15 +541,10 @@ final class DockPaneModel: ObservableObject {
             tracker: snapshot.tracker
         )
         let typeOptions = typeFilterOptions(artifacts: sourceArtifacts)
-        let suggestions = filterSuggestions(
-            projectOptions: projectOptions,
-            typeOptions: typeOptions,
-            sourceArtifacts: sourceArtifacts,
-            tracker: snapshot.tracker
+        artifactFilter.refreshSuggestions(
+            options: { kind in (kind == .project ? projectOptions : typeOptions).filter { !$0.id.isEmpty } },
+            count: { filterCount(kind: $0, value: $1, artifacts: sourceArtifacts, tracker: snapshot.tracker) }
         )
-        if artifactFilterSuggestionIndex >= suggestions.count {
-            artifactFilterSuggestionIndex = 0
-        }
         var projectColors = Dictionary(uniqueKeysWithValues: snapshot.tracker.repos.map { ($0.id, $0.color) })
         for project in snapshot.tracker.projects {
             projectColors[project.id] = project.color
@@ -629,12 +563,12 @@ final class DockPaneModel: ObservableObject {
             selectedArtifactIDs: selectedArtifactIDs,
             route: currentArtifactRoute,
             displayState: update.displayState,
-            artifactFilterQuery: artifactFilterQuery,
-            artifactFilterTokens: artifactFilterTokens,
-            filterSuggestions: suggestions,
-            selectedFilterSuggestionID: suggestions.isEmpty ? nil : suggestions[artifactFilterSuggestionIndex].id,
-            filterSuggestionsVisible: !suggestions.isEmpty,
-            filterFocusNonce: artifactFilterFocusNonce,
+            artifactFilterQuery: artifactFilter.query,
+            artifactFilterTokens: artifactFilter.tokens,
+            filterSuggestions: artifactFilter.suggestions,
+            selectedFilterSuggestionID: artifactFilter.selectedSuggestionID,
+            filterSuggestionsVisible: !artifactFilter.suggestions.isEmpty,
+            filterFocusNonce: artifactFilter.focusNonce,
             reloadNonce: artifactReloadNonce,
             scrollNonce: artifactScrollNonce,
             emptyReason: ListEmptyReason.of(total: sourceArtifacts.count, shown: update.artifacts.count)
@@ -645,12 +579,11 @@ final class DockPaneModel: ObservableObject {
     }
 
     private func focusArtifactFilter() -> Bool {
-        guard artifactScope == .all else {
+        guard artifactFilter.focus() else {
             return false
         }
-        artifactFilterFocusNonce &+= 1
         var nextModel = artifactModel
-        nextModel.filterFocusNonce = artifactFilterFocusNonce
+        nextModel.filterFocusNonce = artifactFilter.focusNonce
         artifactModel = nextModel
         return true
     }
@@ -660,155 +593,6 @@ final class DockPaneModel: ObservableObject {
             return
         }
         isFocused = focused
-    }
-
-    private func moveArtifactFilterSuggestion(delta: Int) {
-        let suggestions = artifactModel.filterSuggestions
-        guard !suggestions.isEmpty else {
-            return
-        }
-        artifactFilterSuggestionIndex = wrapped(
-            artifactFilterSuggestionIndex + delta,
-            count: suggestions.count
-        )
-        var nextModel = artifactModel
-        nextModel.selectedFilterSuggestionID = suggestions[artifactFilterSuggestionIndex].id
-        artifactModel = nextModel
-    }
-
-    private func addArtifactFilterToken(kind: FilterTokenKind, value: String, title: String) {
-        guard !value.isEmpty,
-              !artifactFilterTokens.contains(where: { $0.kind == kind && $0.value == value }) else {
-            return
-        }
-        artifactFilterTokens.append(ArtifactFilterToken(kind: kind, value: value, title: title))
-        syncArtifactFilterSetsFromTokens()
-    }
-
-    private func removeArtifactFilterToken(kind: FilterTokenKind, value: String) {
-        let nextTokens = artifactFilterTokens.filter { $0.kind != kind || $0.value != value }
-        guard nextTokens != artifactFilterTokens else {
-            return
-        }
-        artifactFilterTokens = nextTokens
-        syncArtifactFilterSetsFromTokens()
-    }
-
-    private func syncArtifactFilterSetsFromTokens() {
-        artifactProjectFilterIDs = Set(artifactFilterTokens.filter { $0.kind == .project }.map(\.value))
-        artifactTypeFilterIDs = Set(artifactFilterTokens.filter { $0.kind == .type }.map(\.value))
-    }
-
-    private func artifactTextQuery() -> String {
-        guard let trigger = activeFilterTrigger() else {
-            return artifactFilterQuery
-        }
-        return String(artifactFilterQuery[..<trigger.range.lowerBound])
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private func filterQueryPrefix(before range: Range<String.Index>) -> String {
-        Self.filterQueryPrefix(in: artifactFilterQuery, before: range)
-    }
-
-    private func activeFilterTrigger() -> ArtifactFilterTrigger? {
-        guard artifactScope == .all else {
-            return nil
-        }
-        return Self.filterTrigger(in: artifactFilterQuery, kinds: Self.artifactFilterKinds)
-    }
-
-    static func filterQueryPrefix(in query: String, before range: Range<String.Index>) -> String {
-        var prefix = String(query[..<range.lowerBound])
-        while prefix.last?.isWhitespace == true {
-            prefix.removeLast()
-        }
-        return prefix.isEmpty ? "" : "\(prefix) "
-    }
-
-    /// The prefixes the artifact filter takes; the Quest Log's `@size` is not one of them.
-    static let artifactFilterKinds: [FilterTokenKind] = [.project, .type]
-
-    /// The `@` token being typed at the end of `query`, when it names one of `kinds` (or is a bare `@`).
-    static func filterTrigger(in query: String, kinds: [FilterTokenKind]) -> ArtifactFilterTrigger? {
-        guard !query.isEmpty,
-              query.last?.isWhitespace != true else {
-            return nil
-        }
-        let start = query.lastIndex(where: \.isWhitespace)
-            .map { query.index(after: $0) }
-            ?? query.startIndex
-        let range = start..<query.endIndex
-        let fragment = String(query[range])
-        guard fragment.hasPrefix("@") else {
-            return nil
-        }
-        let body = fragment.dropFirst()
-        if let colonIndex = body.firstIndex(of: ":") {
-            let command = String(body[..<colonIndex])
-            guard let kind = FilterTokenKind(rawValue: command), kinds.contains(kind) else {
-                return nil
-            }
-            let valueStart = body.index(after: colonIndex)
-            return ArtifactFilterTrigger(
-                mode: .value,
-                kind: kind,
-                query: String(body[valueStart...]),
-                range: range
-            )
-        }
-        return ArtifactFilterTrigger(
-            mode: .command,
-            kind: nil,
-            query: String(body),
-            range: range
-        )
-    }
-
-    private func filterSuggestions(
-        projectOptions: [ArtifactFilterOption],
-        typeOptions: [ArtifactFilterOption],
-        sourceArtifacts: [ArtifactReference],
-        tracker: TrackerSnapshot
-    ) -> [ArtifactFilterSuggestion] {
-        guard !artifactFilterSuggestionsHidden,
-              let trigger = activeFilterTrigger() else {
-            return []
-        }
-        let search = FuzzySearch(trigger.query)
-        switch trigger.mode {
-        case .command:
-            return search.ranked(Self.artifactFilterKinds, key: \.rawValue)
-                .map {
-                    ArtifactFilterSuggestion(
-                        mode: .command,
-                        kind: $0,
-                        value: $0.rawValue,
-                        title: $0.command,
-                        detail: "filter",
-                        tokenTitle: ""
-                    )
-                }
-        case .value:
-            guard let kind = trigger.kind else {
-                return []
-            }
-            let selected = kind == .project ? artifactProjectFilterIDs : artifactTypeFilterIDs
-            let options = (kind == .project ? projectOptions : typeOptions).filter { !$0.id.isEmpty }
-            return options
-                .filter { !selected.contains($0.id) }
-                .filter { search.matches($0.id) || search.matches($0.title) }
-                .map { option in
-                    ArtifactFilterSuggestion(
-                        mode: .value,
-                        kind: kind,
-                        value: option.id,
-                        title: "\(kind.command)\(option.title)",
-                        detail: String(filterCount(kind: kind, value: option.id, artifacts: sourceArtifacts, tracker: tracker)),
-                        tokenTitle: option.title
-                    )
-                }
-        }
     }
 
     private func filterCount(
@@ -986,13 +770,5 @@ final class DockPaneModel: ObservableObject {
         case .noCurrentSession, .empty:
             return nil
         }
-    }
-
-    /// Shared with the Quest Log's filter (`QuestLogFilter`), like the helpers that parse and match it.
-    struct ArtifactFilterTrigger {
-        var mode: ArtifactFilterSuggestionMode
-        var kind: FilterTokenKind?
-        var query: String
-        var range: Range<String.Index>
     }
 }
