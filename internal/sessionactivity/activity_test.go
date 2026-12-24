@@ -40,7 +40,7 @@ func setStateRoot(t *testing.T) string {
 	return root
 }
 
-func TestEvaluateReadsStateJSON(t *testing.T) {
+func TestLoadReadsStateJSON(t *testing.T) {
 	root := setStateRoot(t)
 	now := time.Date(2026, time.May, 20, 12, 0, 0, 0, time.UTC)
 	writeFixtureState(t, root, "qm-abc", map[string]map[string]any{
@@ -54,13 +54,7 @@ func TestEvaluateReadsStateJSON(t *testing.T) {
 		},
 	}, now)
 
-	results := Evaluate([]Observation{{
-		Key:       AgentKey("qm-abc"),
-		SessionID: "qm-abc",
-		Enabled:   true,
-	}})
-
-	got := results[AgentKey("qm-abc")]
+	got := Load("qm-abc", "")
 	if got.State != "working" {
 		t.Fatalf("state = %q, want working", got.State)
 	}
@@ -105,27 +99,21 @@ func TestFromStateCarriesNarrationAndOnlyLiveCast(t *testing.T) {
 	}
 }
 
-func TestEvaluateMissingStateJSONReturnsUnknown(t *testing.T) {
+func TestLoadMissingStateJSONReturnsUnknown(t *testing.T) {
 	setStateRoot(t)
 
-	results := Evaluate([]Observation{{
-		Key:       AgentKey("qm-no-state"),
-		SessionID: "qm-no-state",
-		Enabled:   true,
-	}})
-
-	got := results[AgentKey("qm-no-state")]
+	got := Load("qm-no-state", "")
 	if got.State != "unknown" {
 		t.Fatalf("state = %q, want unknown", got.State)
 	}
 }
 
-// TestEvaluateOldWorkingPreservesState verifies that a working pane
+// TestLoadOldWorkingPreservesState verifies that a working pane
 // whose last hook event is well in the past keeps its working state.
 // Pure-reasoning phases can run for minutes with no hook activity, and
 // we must not lie about the state just because we haven't heard from
 // the agent recently.
-func TestEvaluateOldWorkingPreservesState(t *testing.T) {
+func TestLoadOldWorkingPreservesState(t *testing.T) {
 	root := setStateRoot(t)
 	now := time.Date(2026, time.May, 20, 12, 0, 0, 0, time.UTC)
 	lastEvent := now.Add(-90 * time.Second)
@@ -140,13 +128,7 @@ func TestEvaluateOldWorkingPreservesState(t *testing.T) {
 		},
 	}, now)
 
-	results := Evaluate([]Observation{{
-		Key:       AgentKey("qm-old-working"),
-		SessionID: "qm-old-working",
-		Enabled:   true,
-	}})
-
-	got := results[AgentKey("qm-old-working")]
+	got := Load("qm-old-working", "")
 	if got.State != "working" {
 		t.Fatalf("old working pane → state = %q, want working", got.State)
 	}
@@ -158,7 +140,7 @@ func TestEvaluateOldWorkingPreservesState(t *testing.T) {
 	}
 }
 
-func TestEvaluateOldIdleStaysIdle(t *testing.T) {
+func TestLoadOldIdleStaysIdle(t *testing.T) {
 	root := setStateRoot(t)
 	now := time.Date(2026, time.May, 20, 12, 0, 0, 0, time.UTC)
 	writeFixtureState(t, root, "qm-idle", map[string]map[string]any{
@@ -171,31 +153,13 @@ func TestEvaluateOldIdleStaysIdle(t *testing.T) {
 		},
 	}, now)
 
-	got := Evaluate([]Observation{{
-		Key:       AgentKey("qm-idle"),
-		SessionID: "qm-idle",
-		Enabled:   true,
-	}})[AgentKey("qm-idle")]
+	got := Load("qm-idle", "")
 
 	if got.State != "idle" {
 		t.Fatalf("idle pane should keep state; got %q", got.State)
 	}
 	if !got.WorkingSince.IsZero() {
 		t.Fatalf("idle pane WorkingSince = %v, want zero", got.WorkingSince)
-	}
-}
-
-func TestEvaluateDisabledReturnsStopped(t *testing.T) {
-	setStateRoot(t)
-
-	got := Evaluate([]Observation{{
-		Key:       AgentKey("qm-disabled"),
-		SessionID: "qm-disabled",
-		Enabled:   false,
-	}})[AgentKey("qm-disabled")]
-
-	if got.State != "stopped" {
-		t.Fatalf("disabled observation → state = %q, want stopped", got.State)
 	}
 }
 
@@ -240,10 +204,10 @@ func TestLabel(t *testing.T) {
 	}
 }
 
-// TestEvaluateRoundTripsWorkingSince verifies the renderer sees the
+// TestLoadRoundTripsWorkingSince verifies the renderer sees the
 // PaneState.WorkingSince timestamp the hook recorded, so it can compute
 // the working-duration suffix.
-func TestEvaluateRoundTripsWorkingSince(t *testing.T) {
+func TestLoadRoundTripsWorkingSince(t *testing.T) {
 	root := setStateRoot(t)
 	now := time.Date(2026, time.May, 20, 12, 0, 0, 0, time.UTC)
 	workingSince := now.Add(-30 * time.Second)
@@ -259,47 +223,10 @@ func TestEvaluateRoundTripsWorkingSince(t *testing.T) {
 		},
 	}, now)
 
-	got := Evaluate([]Observation{{
-		Key:       AgentKey("qm-ws"),
-		SessionID: "qm-ws",
-		Enabled:   true,
-	}})[AgentKey("qm-ws")]
+	got := Load("qm-ws", "")
 
 	if !got.WorkingSince.Equal(workingSince) {
 		t.Fatalf("WorkingSince = %v, want %v", got.WorkingSince, workingSince)
-	}
-}
-
-// TestEvaluateNormalizesLegacyStartingActivity verifies that state.json
-// files written by older binaries (where the SessionStart activity was
-// "starting…") render as "started" so the snippet word is consistent
-// with the rest of the SessionStart flow regardless of which binary
-// wrote the file.
-func TestEvaluateNormalizesLegacyStartingActivity(t *testing.T) {
-	root := setStateRoot(t)
-	now := time.Date(2026, time.May, 20, 12, 0, 0, 0, time.UTC)
-	writeFixtureState(t, root, "qm-legacy-start", map[string]map[string]any{
-		"agent": {
-			"role":       "agent",
-			"agent":      "claude",
-			"state":      "starting",
-			"activity":   "starting…",
-			"last_event": now.Add(-2 * time.Second),
-			"last_kind":  "SessionStart",
-		},
-	}, now)
-
-	got := Evaluate([]Observation{{
-		Key:       AgentKey("qm-legacy-start"),
-		SessionID: "qm-legacy-start",
-		Enabled:   true,
-	}})[AgentKey("qm-legacy-start")]
-
-	if got.State != "starting" {
-		t.Fatalf("state = %q, want starting", got.State)
-	}
-	if got.Activity != "started" {
-		t.Fatalf("activity = %q, want %q (legacy \"starting…\" must be normalized)", got.Activity, "started")
 	}
 }
 

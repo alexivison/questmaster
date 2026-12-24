@@ -10,16 +10,8 @@ import (
 	"github.com/alexivison/questmaster/internal/state"
 )
 
-// Observation identifies a session, its recorded harness and whether it is live.
-type Observation struct {
-	Key       string
-	SessionID string
-	Agent     string
-	Enabled   bool
-}
-
-// Result is the renderer-visible activity result for one observation
-// key. State is one of working|blocked|done|idle|starting|stopped|unknown.
+// Result is the renderer-visible activity result for one session.
+// State is one of working|blocked|done|idle|starting|stopped|unknown.
 // WorkingSince is non-zero only while State == "working" and timestamps
 // the moment the session entered the working state.
 type Result struct {
@@ -56,30 +48,7 @@ func (r Result) Compacting() *state.Compacting {
 	return state.CompactingOf(r.CompactingSince, r.CompactingTrigger)
 }
 
-// AgentKey namespaces a session's agent-pane activity key.
-func AgentKey(sessionID string) string {
-	return sessionID + "\x00agent"
-}
-
-// Evaluate resolves authoritative state for each observation by reading
-// the per-session state.json. Missing/unreadable state files resolve to
-// State="unknown".
-func Evaluate(observations []Observation) map[string]Result {
-	results := make(map[string]Result, len(observations))
-	for _, obs := range observations {
-		if obs.Key == "" {
-			continue
-		}
-		if !obs.Enabled {
-			results[obs.Key] = Result{State: "stopped"}
-			continue
-		}
-		results[obs.Key] = loadResult(obs.SessionID, obs.Agent)
-	}
-	return results
-}
-
-// Label maps an Evaluate result state plus tmux liveness to a user-facing
+// Label maps a result state plus tmux liveness to a user-facing
 // status word.
 func Label(state string, alive bool) string {
 	switch {
@@ -96,7 +65,9 @@ func Label(state string, alive bool) string {
 	}
 }
 
-func loadResult(sessionID, agentName string) Result {
+// Load resolves authoritative state from the session's state.json. A missing or
+// unreadable state file resolves to State="unknown".
+func Load(sessionID, agentName string) Result {
 	if sessionID == "" {
 		return Result{State: "unknown"}
 	}
@@ -138,7 +109,7 @@ func FromState(ss *state.SessionState, agentName string) Result {
 	lastMessage, lastMessageAt, lastMessageFinal := p.LatestMessage()
 	return Result{
 		State:            stateName,
-		Activity:         normalizeStartingActivity(stateName, p.Activity),
+		Activity:         p.Activity,
 		LastKind:         p.LastKind,
 		LastEvent:        p.LastEvent,
 		WorkingSince:     normalizeWorkingSince(stateName, p.WorkingSince, p.LastEvent),
@@ -168,15 +139,4 @@ func normalizeWorkingSince(state string, workingSince, lastEvent time.Time) time
 		return workingSince
 	}
 	return lastEvent
-}
-
-// normalizeStartingActivity replaces the legacy "starting…" activity
-// string with "started" so older state.json files (written before the
-// hook handlers were updated) render as "started" too. Callers see the
-// canonical word regardless of which binary wrote the state file.
-func normalizeStartingActivity(state, activity string) string {
-	if state == "starting" && activity == "starting…" {
-		return "started"
-	}
-	return activity
 }

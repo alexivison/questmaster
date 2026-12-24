@@ -694,8 +694,6 @@ func (s *Service) Workers(ctx context.Context, masterID string) ([]WorkerInfo, e
 	var ghostHandlesErr error
 	ghostHandlesLoaded := false
 	workers := make([]WorkerInfo, 0, len(workerIDs))
-	observations := make([]sessionactivity.Observation, 0, len(workerIDs))
-	liveness := make(map[string]bool, len(workerIDs))
 	for _, wid := range workerIDs {
 		if seen[wid] {
 			continue
@@ -732,13 +730,12 @@ func (s *Service) Workers(ctx context.Context, masterID string) ([]WorkerInfo, e
 		if err != nil {
 			info.Status = "error"
 		} else {
-			liveness[wid] = alive
-			observations = append(observations, sessionactivity.Observation{
-				Key:       wid,
-				SessionID: wid,
-				Agent:     m.AgentName(),
-				Enabled:   alive,
-			})
+			result := sessionactivity.Result{State: "stopped"}
+			if alive {
+				result = sessionactivity.Load(wid, m.AgentName())
+			}
+			info.Status = sessionactivity.Label(result.State, alive)
+			info.Compacting = result.Compacting()
 		}
 
 		if readErr == nil {
@@ -753,16 +750,6 @@ func (s *Service) Workers(ctx context.Context, masterID string) ([]WorkerInfo, e
 		}
 
 		workers = append(workers, info)
-	}
-
-	results := sessionactivity.Evaluate(observations)
-	for i := range workers {
-		if workers[i].Status == "error" {
-			continue
-		}
-		result := results[workers[i].SessionID]
-		workers[i].Status = sessionactivity.Label(result.State, liveness[workers[i].SessionID])
-		workers[i].Compacting = result.Compacting()
 	}
 
 	return workers, nil

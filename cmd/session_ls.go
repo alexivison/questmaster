@@ -68,20 +68,6 @@ func collectSessionRows(store *state.Store, client *tmux.Client, router *tmuxrou
 		observedAt = time.Now()
 	}
 
-	observations := make([]sessionactivity.Observation, 0, len(snapshot.Sessions))
-	for _, row := range snapshot.Sessions {
-		if row.Status != "active" {
-			continue
-		}
-		observations = append(observations, sessionactivity.Observation{
-			Key:       sessionactivity.AgentKey(row.ID),
-			SessionID: row.ID,
-			Agent:     row.Agent,
-			Enabled:   true,
-		})
-	}
-	results := sessionactivity.Evaluate(observations)
-
 	// Live sessions first, each group in tracker order.
 	rows := make([]sessionLsRow, 0, len(snapshot.Sessions))
 	for _, wantLive := range []bool{true, false} {
@@ -103,7 +89,7 @@ func collectSessionRows(store *state.Store, client *tmux.Client, router *tmuxrou
 				Live:          live,
 			}
 			if live {
-				result := results[sessionactivity.AgentKey(row.ID)]
+				result := sessionactivity.Load(row.ID, row.Agent)
 				out.Active = result.State == "working"
 				if out.Active && !result.LastEvent.IsZero() {
 					out.LastChangeMS = result.LastEvent.UnixMilli()
