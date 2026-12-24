@@ -345,7 +345,7 @@ func blockText(v *Violation, worker, grantID string) string {
 	fmt.Fprintf(&b, "BLOCKED by questmaster guard (rule: %s): %s.", v.Rule, v.Reason)
 	if grantID != "" {
 		fmt.Fprintf(&b, " Ask your master to approve: questmaster guard approve %s %s", worker, grantID)
-		b.WriteString(". Report the grant ID and why you need this to your master with questmaster send master, then retry the exact same call once they approve it. Do not work around the block.")
+		b.WriteString(". Report the grant ID and why you need this to your master with questmaster send master, then retry the exact same call once they approve it. The grant covers the whole call as you ran it: a shorter or different command needs its own grant, so if only one step needs approval, run that step alone first and report the grant it gets. Do not work around the block.")
 	}
 	return b.String()
 }

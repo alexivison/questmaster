@@ -112,7 +112,7 @@ func TestBlockNamesRuleReasonAndGrant(t *testing.T) {
 	}
 	for _, want := range []string{
 		"BLOCKED by questmaster guard", "(rule: delete-outside-worktree)", "outside your worktree",
-		"questmaster guard approve " + workerID + " ", "questmaster send master", "Do not work around",
+		"questmaster guard approve " + workerID + " ", "questmaster send master", "The grant covers the whole call as you ran it", "Do not work around",
 	} {
 		if !strings.Contains(d.Reason, want) {
 			t.Errorf("reason lacks %q:\n%s", want, d.Reason)

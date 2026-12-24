@@ -107,6 +107,8 @@ turn off.
   worker asks its master with `send master`; the master looks with
   `questmaster guard list <worker>` and runs `questmaster guard approve <worker> <grant>`
   (or `guard deny`). The worker then retries the exact same call, which runs **once**.
+  The block message and the worker prompt both say that the grant covers the whole call, so a
+  worker that needs only one step of a compound command runs that step alone first.
 - Stored in `<state root>/<worker>/guard-grants.json` (0600; flock on `guard-grants.lock`;
   atomic write; at most 32 grants and 256 KiB). A pending grant lasts 1 hour; an approved
   one 10 minutes from approval. A grant belongs to one worker and one call.
