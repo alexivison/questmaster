@@ -189,6 +189,7 @@ func TestPromptsExplainTheWorkerGuard(t *testing.T) {
 		"Do not work around it",
 		`questmaster send master "<grant ID, the exact command, and why it is needed>"`,
 		"retry the exact same call",
+		"A shorter or different command needs its own grant",
 	} {
 		if !strings.Contains(workerPrompt, want) {
 			t.Errorf("worker prompt missing guard rule %q", want)
