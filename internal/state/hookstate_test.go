@@ -70,43 +70,6 @@ func TestSaveLoadRoundtrip(t *testing.T) {
 	}
 }
 
-func TestLoadSessionState_MigratesLegacyAgentPane(t *testing.T) {
-	root := setStateRoot(t)
-	id := "qm-legacy-state"
-	path := SessionStatePath(root, id)
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatalf("MkdirAll: %v", err)
-	}
-	if err := os.WriteFile(path, []byte(`{"session_id":"qm-legacy-state","version":1,"panes":{"primary":{"role":"primary","agent":"codex","state":"working"}}}`), 0o600); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
-
-	got, err := LoadSessionStateAt(root, id)
-	if err != nil {
-		t.Fatalf("LoadSessionStateAt: %v", err)
-	}
-	if pane, ok := got.Panes["agent"]; !ok || pane.Role != "agent" || pane.Agent != "codex" {
-		t.Fatalf("migrated panes = %+v", got.Panes)
-	}
-	if _, ok := got.Panes["primary"]; ok {
-		t.Fatalf("legacy pane key remains: %+v", got.Panes)
-	}
-
-	if err := UpdateSessionState(id, func(ss *SessionState) bool {
-		ss.Panes["agent"] = PaneState{Role: "agent", Agent: "codex", State: "idle"}
-		return true
-	}); err != nil {
-		t.Fatalf("UpdateSessionState: %v", err)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("ReadFile: %v", err)
-	}
-	if strings.Contains(string(data), `"primary"`) || !strings.Contains(string(data), `"agent"`) {
-		t.Fatalf("rewritten state = %s", data)
-	}
-}
-
 func TestLoadSessionStateExchangeFields(t *testing.T) {
 	exchangeAt := time.Date(2026, 10, 29, 9, 0, 0, 0, time.UTC)
 	tests := []struct {
@@ -145,56 +108,6 @@ func TestLoadSessionStateExchangeFields(t *testing.T) {
 			pane := got.Panes["agent"]
 			if pane.LastExchangeKind != tc.wantKind || !pane.LastExchangeAt.Equal(tc.wantAt) {
 				t.Fatalf("exchange = %q at %s, want %q at %s", pane.LastExchangeKind, pane.LastExchangeAt, tc.wantKind, tc.wantAt)
-			}
-		})
-	}
-}
-
-func TestLoadSessionState_MixedPaneKeysKeepsNewestPane(t *testing.T) {
-	base := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
-	tests := []struct {
-		name       string
-		agentEvent time.Time
-		oldEvent   time.Time
-		wantAgent  string
-	}{
-		{name: "legacy pane newer", agentEvent: base, oldEvent: base.Add(time.Minute), wantAgent: "claude"},
-		{name: "canonical pane newer", agentEvent: base.Add(time.Minute), oldEvent: base, wantAgent: "codex"},
-		{name: "tie keeps canonical pane", agentEvent: base, oldEvent: base, wantAgent: "codex"},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			root := t.TempDir()
-			id := "qm-mixed-state"
-			path := SessionStatePath(root, id)
-			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-				t.Fatalf("MkdirAll: %v", err)
-			}
-			data, err := json.Marshal(SessionState{
-				SessionID: id,
-				Version:   SchemaVersion,
-				Panes: map[string]PaneState{
-					"agent":   {Role: "agent", Agent: "codex", State: "idle", LastEvent: tc.agentEvent},
-					"primary": {Role: "primary", Agent: "claude", State: "working", LastEvent: tc.oldEvent},
-				},
-			})
-			if err != nil {
-				t.Fatalf("Marshal: %v", err)
-			}
-			if err := os.WriteFile(path, data, 0o600); err != nil {
-				t.Fatalf("WriteFile: %v", err)
-			}
-
-			got, err := LoadSessionStateAt(root, id)
-			if err != nil {
-				t.Fatalf("LoadSessionStateAt: %v", err)
-			}
-			pane := got.Panes["agent"]
-			if pane.Agent != tc.wantAgent || pane.Role != "agent" {
-				t.Fatalf("agent pane = %+v, want agent %q with agent role", pane, tc.wantAgent)
-			}
-			if _, ok := got.Panes["primary"]; ok {
-				t.Fatalf("legacy pane key remains: %+v", got.Panes)
 			}
 		})
 	}
@@ -651,47 +564,6 @@ func TestUpdateAndLogBatchRotationFailureAndSuccess(t *testing.T) {
 	})
 }
 
-func TestUpdateSessionStatePreservesArtifacts(t *testing.T) {
-	setStateRoot(t)
-	id := "qm-artifacts-preserved"
-	addedAt := time.Date(2026, 6, 19, 4, 20, 0, 0, time.UTC).Format(time.RFC3339)
-	if err := SaveSessionState(id, &SessionState{
-		SessionID: id,
-		Version:   SchemaVersion,
-		Panes:     map[string]PaneState{"agent": {Role: "agent", State: "idle"}},
-		Artifacts: []Artifact{{
-			Kind:    "html",
-			Path:    "/tmp/plan.html",
-			Label:   "Plan",
-			AddedAt: addedAt,
-		}},
-	}); err != nil {
-		t.Fatalf("seed: %v", err)
-	}
-
-	if err := UpdateSessionState(id, func(ss *SessionState) bool {
-		pane := ss.Panes["agent"]
-		pane.State = "working"
-		pane.Activity = "Bash: go test ./..."
-		ss.Panes["agent"] = pane
-		return true
-	}); err != nil {
-		t.Fatalf("update: %v", err)
-	}
-
-	got, err := LoadSessionState(id)
-	if err != nil {
-		t.Fatalf("load: %v", err)
-	}
-	if len(got.Artifacts) != 1 {
-		t.Fatalf("artifacts = %#v, want one preserved artifact", got.Artifacts)
-	}
-	artifact := got.Artifacts[0]
-	if artifact.Kind != "html" || artifact.Path != "/tmp/plan.html" || artifact.Label != "Plan" || artifact.AddedAt != addedAt {
-		t.Fatalf("artifact = %#v, want preserved runtime artifact", artifact)
-	}
-}
-
 func TestArtifactKindForPath(t *testing.T) {
 	t.Parallel()
 
@@ -719,7 +591,7 @@ func TestArtifactKindForPath(t *testing.T) {
 
 func TestArtifactRefsSurviveStateRewriteWithoutArtifacts(t *testing.T) {
 	setStateRoot(t)
-	id := "qm-artifacts-sidecar"
+	id := "qm-artifacts-rewrite"
 	addedAt := time.Date(2026, 6, 19, 4, 20, 0, 0, time.UTC).Format(time.RFC3339)
 	if err := UpsertArtifactAt(StateRoot(), id, Artifact{
 		Kind:    "html",
@@ -743,11 +615,11 @@ func TestArtifactRefsSurviveStateRewriteWithoutArtifacts(t *testing.T) {
 		t.Fatalf("load artifacts: %v", err)
 	}
 	if len(artifacts) != 1 {
-		t.Fatalf("artifacts = %#v, want one sidecar artifact after state rewrite", artifacts)
+		t.Fatalf("artifacts = %#v, want one artifact after state rewrite", artifacts)
 	}
 	artifact := artifacts[0]
 	if artifact.Kind != "html" || artifact.Path != "/tmp/plan.html" || artifact.Label != "Plan" || artifact.AddedAt != addedAt {
-		t.Fatalf("artifact = %#v, want preserved sidecar artifact", artifact)
+		t.Fatalf("artifact = %#v, want preserved artifact", artifact)
 	}
 }
 
@@ -812,7 +684,7 @@ func TestRemoveArtifactDoesNotRecreateDeletedSessionStateDir(t *testing.T) {
 	}
 }
 
-func TestUpsertArtifactDoesNotRecreateAbsentPreviousOwnerSidecar(t *testing.T) {
+func TestUpsertArtifactDoesNotRecreateAbsentPreviousOwnerDir(t *testing.T) {
 	root := setStateRoot(t)
 	oldID := "qm-artifacts-old"
 	newID := "qm-artifacts-new"
@@ -853,69 +725,6 @@ func TestUpsertArtifactDoesNotRecreateAbsentPreviousOwnerSidecar(t *testing.T) {
 	if _, err := os.Stat(SessionStateDir(root, oldID)); !os.IsNotExist(err) {
 		t.Fatalf("old session state dir recreated: err=%v", err)
 	}
-	sidecar, ok, err := loadArtifactsSidecarAt(root, newID)
-	if err != nil {
-		t.Fatalf("load new sidecar: %v", err)
-	}
-	if !ok || len(sidecar) != 1 || !reflect.DeepEqual(sidecar[0].SessionIDs, []string{newID, oldID}) || sidecar[0].Label != "Old" {
-		t.Fatalf("new sidecar = %#v ok=%v, want shared artifact", sidecar, ok)
-	}
-}
-
-func TestLoadArtifactsGlobalMigratesSidecarAndLegacyState(t *testing.T) {
-	root := setStateRoot(t)
-	sessionID := "qm-artifacts-migrate"
-	workdir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(workdir, ".git"), 0o755); err != nil {
-		t.Fatalf("mkdir .git: %v", err)
-	}
-	store, err := NewStore(root)
-	if err != nil {
-		t.Fatalf("new store: %v", err)
-	}
-	if err := store.Create(Manifest{SessionID: sessionID, Cwd: workdir}); err != nil {
-		t.Fatalf("create manifest: %v", err)
-	}
-	old := "2026-06-19T04:19:00Z"
-	newer := "2026-06-19T04:21:00Z"
-	if err := SaveSessionState(sessionID, &SessionState{
-		SessionID: sessionID,
-		Version:   SchemaVersion,
-		Panes:     map[string]PaneState{},
-		Artifacts: []Artifact{{
-			Path:    "/tmp/migrated.html",
-			Label:   "Legacy",
-			AddedAt: old,
-		}},
-	}); err != nil {
-		t.Fatalf("save legacy state: %v", err)
-	}
-	if err := writeArtifactsSidecarLocked(root, sessionID, []Artifact{{
-		Path:    "/tmp/migrated.html",
-		Label:   "Sidecar",
-		AddedAt: newer,
-	}}); err != nil {
-		t.Fatalf("write sidecar: %v", err)
-	}
-
-	artifacts, err := LoadArtifactsGlobal(root)
-	if err != nil {
-		t.Fatalf("load global artifacts: %v", err)
-	}
-	if len(artifacts) != 1 {
-		t.Fatalf("artifacts = %#v, want deduped migrated artifact", artifacts)
-	}
-	wantProjectID, err := filepath.EvalSymlinks(filepath.Join(workdir, ".git"))
-	if err != nil {
-		t.Fatalf("resolve .git: %v", err)
-	}
-	artifact := artifacts[0]
-	if artifact.Path != "/tmp/migrated.html" || artifact.Label != "Sidecar" || artifact.SessionID != sessionID || artifact.ProjectID != wantProjectID {
-		t.Fatalf("artifact = %#v, want newest sidecar artifact with session id", artifact)
-	}
-	if _, err := os.Stat(ArtifactsRegistryPath(root)); err != nil {
-		t.Fatalf("registry not written: %v", err)
-	}
 }
 
 func TestFilterArtifactsByScope(t *testing.T) {
@@ -940,44 +749,6 @@ func TestFilterArtifactsByScope(t *testing.T) {
 	all := FilterArtifacts(artifacts, ArtifactScopeAll, "qm-a", "repo-a")
 	if len(all) != 3 || all[0].Path != "/tmp/c.html" {
 		t.Fatalf("all artifacts = %#v", all)
-	}
-}
-
-func TestArtifactWrapperSyncsSessionSidecar(t *testing.T) {
-	root := setStateRoot(t)
-	id := "qm-artifacts-sync"
-
-	if err := SaveSessionState(id, &SessionState{
-		SessionID: id,
-		Version:   SchemaVersion,
-		Panes:     map[string]PaneState{},
-	}); err != nil {
-		t.Fatalf("create session state dir: %v", err)
-	}
-	if err := UpsertArtifactAt(StateRoot(), id, Artifact{Path: "/tmp/sync.html"}); err != nil {
-		t.Fatalf("upsert artifact: %v", err)
-	}
-	sidecar, _, err := loadArtifactsSidecarAt(root, id)
-	if err != nil {
-		t.Fatalf("load sidecar: %v", err)
-	}
-	if len(sidecar) != 1 || sidecar[0].Path != "/tmp/sync.html" {
-		t.Fatalf("sidecar after add = %#v", sidecar)
-	}
-
-	removed, err := RemoveArtifactAt(StateRoot(), id, "/tmp/sync.html")
-	if err != nil {
-		t.Fatalf("remove artifact: %v", err)
-	}
-	if !removed {
-		t.Fatal("remove artifact = false, want true")
-	}
-	sidecar, _, err = loadArtifactsSidecarAt(root, id)
-	if err != nil {
-		t.Fatalf("load sidecar after remove: %v", err)
-	}
-	if len(sidecar) != 0 {
-		t.Fatalf("sidecar after remove = %#v, want empty", sidecar)
 	}
 }
 

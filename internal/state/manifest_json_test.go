@@ -107,25 +107,6 @@ func TestManifest_UnmarshalJSON_KnownAndUnknownFieldsRoundTrip(t *testing.T) {
 	assertJSONEqual(t, []byte(input), data)
 }
 
-func TestManifest_UnmarshalJSON_MigratesLegacyAgentRole(t *testing.T) {
-	t.Parallel()
-
-	var got Manifest
-	if err := json.Unmarshal([]byte(`{"session_id":"qm-legacy","agents":[{"name":"codex","role":"primary"}]}`), &got); err != nil {
-		t.Fatalf("Unmarshal: %v", err)
-	}
-	if got.Agents[0].Role != "agent" {
-		t.Fatalf("role = %q, want agent", got.Agents[0].Role)
-	}
-	data, err := json.Marshal(got)
-	if err != nil {
-		t.Fatalf("Marshal: %v", err)
-	}
-	if strings.Contains(string(data), `"primary"`) || !strings.Contains(string(data), `"role":"agent"`) {
-		t.Fatalf("migrated manifest = %s", data)
-	}
-}
-
 func TestManifest_UnmarshalJSON_EmptyExtraRemainsEmpty(t *testing.T) {
 	t.Parallel()
 

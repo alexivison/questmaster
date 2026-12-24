@@ -3,7 +3,6 @@
 package cmd
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -281,7 +280,7 @@ func TestArtifactAddSetsProjectIDFromSessionManifestCwd(t *testing.T) {
 	}
 }
 
-func TestArtifactProjectScopeListAndRemoveSyncsOwningSidecar(t *testing.T) {
+func TestArtifactProjectScopeListAndUnlink(t *testing.T) {
 	store := setupStore(t)
 	t.Setenv(state.StateRootEnv, store.Root())
 	t.Setenv(state.SessionEnv, "qm-scope-current")
@@ -294,13 +293,6 @@ func TestArtifactProjectScopeListAndRemoveSyncsOwningSidecar(t *testing.T) {
 		t.Fatalf("resolve .git: %v", err)
 	}
 	createManifest(t, store, "qm-scope-current", "current", workdir, "regular")
-	if err := state.SaveSessionState("qm-scope-peer", &state.SessionState{
-		SessionID: "qm-scope-peer",
-		Version:   state.SchemaVersion,
-		Panes:     map[string]state.PaneState{},
-	}); err != nil {
-		t.Fatalf("create peer session state dir: %v", err)
-	}
 
 	currentPath := writeArtifactFile(t, workdir, "current.html")
 	peerPath := writeArtifactFile(t, workdir, "peer.html")
@@ -338,10 +330,6 @@ func TestArtifactProjectScopeListAndRemoveSyncsOwningSidecar(t *testing.T) {
 		if artifact.Path == peerPath {
 			t.Fatalf("peer artifact still present after scoped rm: %#v", artifacts)
 		}
-	}
-	sidecar := loadArtifactSidecar(t, root, "qm-scope-peer")
-	if len(sidecar) != 0 {
-		t.Fatalf("peer sidecar = %#v, want empty after scoped rm", sidecar)
 	}
 }
 
@@ -394,21 +382,6 @@ func writeArtifactFile(t *testing.T, dir, name string) string {
 		t.Fatalf("write artifact %s: %v", name, err)
 	}
 	return path
-}
-
-func loadArtifactSidecar(t *testing.T, root, sessionID string) []state.Artifact {
-	t.Helper()
-	data, err := os.ReadFile(state.SessionArtifactsPath(root, sessionID))
-	if err != nil {
-		t.Fatalf("read sidecar: %v", err)
-	}
-	var payload struct {
-		Artifacts []state.Artifact `json:"artifacts,omitempty"`
-	}
-	if err := json.Unmarshal(data, &payload); err != nil {
-		t.Fatalf("decode sidecar: %v", err)
-	}
-	return payload.Artifacts
 }
 
 // loadSessionArtifacts is the registry narrowed to one session's artifacts.

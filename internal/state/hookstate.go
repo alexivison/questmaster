@@ -76,10 +76,6 @@ type SessionState struct {
 	SeenAt      time.Time            `json:"seen_at"`
 	HandoffTurn string               `json:"handoff_turn,omitempty"`
 	Health      ConversationState    `json:"health,omitzero"`
-
-	// Artifacts are runtime-only viewer references for this session. The bytes
-	// remain at Path.
-	Artifacts []Artifact `json:"artifacts,omitempty"`
 }
 
 type ClaudeOpenChatAction struct {
@@ -252,12 +248,6 @@ func SessionStateLogPath(root, id string) string {
 	return filepath.Join(SessionStateDir(root, id), "state.jsonl")
 }
 
-// SessionArtifactsPath returns the command-owned runtime artifact sidecar path
-// for the session. Hooks own state.json; artifact commands own this file.
-func SessionArtifactsPath(root, id string) string {
-	return filepath.Join(SessionStateDir(root, id), "artifacts.json")
-}
-
 // SessionHookErrorLogPath returns the hook-errors.log path for the session.
 func SessionHookErrorLogPath(root, id string) string {
 	return filepath.Join(SessionStateDir(root, id), "hook-errors.log")
@@ -316,20 +306,6 @@ func decodeSessionState(data []byte) (*SessionState, error) {
 func normalizeSessionState(ss *SessionState) {
 	if ss.Panes == nil {
 		ss.Panes = map[string]PaneState{}
-	}
-	if legacy, ok := ss.Panes["primary"]; ok {
-		canonical, exists := ss.Panes["agent"]
-		if !exists || legacy.LastEvent.After(canonical.LastEvent) {
-			legacy.Role = "agent"
-			ss.Panes["agent"] = legacy
-		}
-		delete(ss.Panes, "primary")
-	}
-	for key, pane := range ss.Panes {
-		if pane.Role == "primary" {
-			pane.Role = "agent"
-			ss.Panes[key] = pane
-		}
 	}
 }
 
@@ -591,7 +567,7 @@ func updateAndLogBatchAt(ctx context.Context, root, id string, events []*StateEv
 	})
 }
 
-type artifactSidecar struct {
+type artifactRegistry struct {
 	Artifacts []Artifact `json:"artifacts,omitempty"`
 }
 
@@ -616,8 +592,7 @@ func ArtifactsRegistryLockPath(root string) string {
 	return filepath.Join(root, "artifacts.json.lock")
 }
 
-// LoadArtifactsGlobal reads the root-level artifact registry, lazily migrating
-// existing per-session sidecars and legacy state.json artifacts when absent.
+// LoadArtifactsGlobal reads the root-level artifact registry.
 func LoadArtifactsGlobal(root string) ([]Artifact, error) {
 	if root == "" {
 		return nil, nil
@@ -680,10 +655,7 @@ func UpsertArtifactAt(root, sessionID string, artifact Artifact) error {
 			}
 			current = normalizeArtifact(current)
 			artifacts[i] = current
-			if err := writeArtifactsRegistryLocked(root, artifacts); err != nil {
-				return err
-			}
-			return syncArtifactSidecarsLocked(root, artifacts, current.SessionIDs...)
+			return writeArtifactsRegistryLocked(root, artifacts)
 		}
 		artifact.SessionIDs = append(artifact.SessionIDs, sessionID)
 		if artifact.CreatedBySessionID == "" {
@@ -691,10 +663,7 @@ func UpsertArtifactAt(root, sessionID string, artifact Artifact) error {
 		}
 		artifact = normalizeArtifact(artifact)
 		artifacts = append(artifacts, artifact)
-		if err := writeArtifactsRegistryLocked(root, artifacts); err != nil {
-			return err
-		}
-		return syncArtifactSidecarsLocked(root, artifacts, artifact.SessionIDs...)
+		return writeArtifactsRegistryLocked(root, artifacts)
 	})
 }
 
@@ -718,14 +687,12 @@ func RemoveArtifactAt(root, sessionID, path string) (bool, error) {
 			return err
 		}
 		next := make([]Artifact, 0, len(artifacts))
-		affected := []string{sessionID}
 		for _, artifact := range artifacts {
 			if artifact.Path != path || !artifactHasSession(artifact, sessionID) {
 				next = append(next, artifact)
 				continue
 			}
 			removed = true
-			affected = append(affected, artifact.SessionIDs...)
 			artifact.SessionIDs = removeArtifactSession(artifact.SessionIDs, sessionID)
 			artifact.SessionID = ""
 			if len(artifact.SessionIDs) != 0 {
@@ -735,10 +702,7 @@ func RemoveArtifactAt(root, sessionID, path string) (bool, error) {
 		if !removed {
 			return nil
 		}
-		if err := writeArtifactsRegistryLocked(root, next); err != nil {
-			return err
-		}
-		return syncArtifactSidecarsLocked(root, next, affected...)
+		return writeArtifactsRegistryLocked(root, next)
 	})
 	return removed, err
 }
@@ -759,11 +723,9 @@ func RemoveArtifactGlobal(root, path string) (bool, error) {
 			return err
 		}
 		next := make([]Artifact, 0, len(artifacts))
-		var affected []string
 		for _, artifact := range artifacts {
 			if artifact.Path == path {
 				removed = true
-				affected = append(affected, artifact.SessionIDs...)
 				continue
 			}
 			next = append(next, artifact)
@@ -771,10 +733,7 @@ func RemoveArtifactGlobal(root, path string) (bool, error) {
 		if !removed {
 			return nil
 		}
-		if err := writeArtifactsRegistryLocked(root, next); err != nil {
-			return err
-		}
-		return syncArtifactSidecarsLocked(root, next, affected...)
+		return writeArtifactsRegistryLocked(root, next)
 	})
 	return removed, err
 }
@@ -838,28 +797,14 @@ func DeleteArtifactAt(root, idOrPath string) (bool, error) {
 			}
 			return err
 		}
-		var syncedIDs []string
-		// Sidecars are compatibility copies. Restore those already changed if a
-		// later write fails, so a reported failure keeps the file registered.
-		rollback := func(cause error) error {
-			if stagedPath != "" {
+		if stagedPath != "" {
+			if err := os.Remove(stagedPath); err != nil {
+				// Put the file and its links back, so a reported failure keeps it registered.
+				cause := fmt.Errorf("remove staged artifact file %s: %w", stagedPath, err)
 				if restoreErr := os.Rename(stagedPath, target.Path); restoreErr != nil {
 					return errors.Join(cause, fmt.Errorf("restore artifact file from %s: %w", stagedPath, restoreErr))
 				}
-			}
-			registryErr := writeArtifactsRegistryLocked(root, artifacts)
-			sidecarErr := syncArtifactSidecarsLocked(root, artifacts, syncedIDs...)
-			return errors.Join(cause, registryErr, sidecarErr)
-		}
-		for _, sessionID := range target.SessionIDs {
-			if err := syncArtifactSidecarsLocked(root, next, sessionID); err != nil {
-				return rollback(err)
-			}
-			syncedIDs = append(syncedIDs, sessionID)
-		}
-		if stagedPath != "" {
-			if err := os.Remove(stagedPath); err != nil {
-				return rollback(fmt.Errorf("remove staged artifact file %s: %w", stagedPath, err))
+				return errors.Join(cause, writeArtifactsRegistryLocked(root, artifacts))
 			}
 		}
 		removed = true
@@ -915,121 +860,17 @@ func FilterArtifacts(artifacts []Artifact, scope, sessionID, projectID string) [
 
 func loadArtifactsGlobalLocked(root string) ([]Artifact, error) {
 	data, err := os.ReadFile(ArtifactsRegistryPath(root))
-	if err == nil {
-		var payload artifactSidecar
-		if err := json.Unmarshal(data, &payload); err != nil {
-			return nil, fmt.Errorf("decode artifacts registry: %w", err)
-		}
-		return SortedArtifacts(dedupeArtifactsByPath(payload.Artifacts)), nil
-	}
-	if !errors.Is(err, os.ErrNotExist) {
-		return nil, err
-	}
-	artifacts, err := migrateArtifactsRegistry(root)
-	if err != nil {
-		return nil, err
-	}
-	if err := writeArtifactsRegistryLocked(root, artifacts); err != nil {
-		return nil, err
-	}
-	return SortedArtifacts(artifacts), nil
-}
-
-func migrateArtifactsRegistry(root string) ([]Artifact, error) {
-	entries, err := os.ReadDir(root)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, nil
 		}
 		return nil, err
 	}
-	byPath := map[string]Artifact{}
-	for _, entry := range entries {
-		if !entry.IsDir() || !IsValidSessionID(entry.Name()) {
-			continue
-		}
-		sessionID := entry.Name()
-		projectID := artifactProjectID(root, sessionID)
-		sidecar, ok, err := loadArtifactsSidecarAt(root, sessionID)
-		if err != nil {
-			return nil, err
-		}
-		if ok {
-			mergeMigratedArtifacts(byPath, sidecar, sessionID, projectID)
-		}
-		ss, err := loadSessionStateAt(root, sessionID)
-		if err != nil {
-			return nil, err
-		}
-		if ss != nil {
-			mergeMigratedArtifacts(byPath, ss.Artifacts, sessionID, projectID)
-		}
+	var payload artifactRegistry
+	if err := json.Unmarshal(data, &payload); err != nil {
+		return nil, fmt.Errorf("decode artifacts registry: %w", err)
 	}
-	out := make([]Artifact, 0, len(byPath))
-	for _, artifact := range byPath {
-		out = append(out, artifact)
-	}
-	return SortedArtifacts(out), nil
-}
-
-func mergeMigratedArtifacts(byPath map[string]Artifact, artifacts []Artifact, sessionID, projectID string) {
-	for _, artifact := range artifacts {
-		if artifact.SessionID == "" && len(artifact.SessionIDs) == 0 {
-			artifact.SessionID = sessionID
-		}
-		if artifact.ProjectID == "" {
-			artifact.ProjectID = projectID
-		}
-		artifact = normalizeArtifact(artifact)
-		if artifact.Path == "" || !filepath.IsAbs(artifact.Path) {
-			continue
-		}
-		if current, ok := byPath[artifact.Path]; ok {
-			artifact = mergeArtifactRecords(current, artifact)
-		}
-		byPath[artifact.Path] = artifact
-	}
-}
-
-func artifactProjectID(root, sessionID string) string {
-	m, err := OpenStore(root).Read(sessionID)
-	if err != nil {
-		return ""
-	}
-	return ProjectIDAt(root, m.Cwd)
-}
-
-func loadArtifactsSidecarAt(root, sessionID string) ([]Artifact, bool, error) {
-	data, err := os.ReadFile(SessionArtifactsPath(root, sessionID))
-	if err == nil {
-		var payload artifactSidecar
-		if err := json.Unmarshal(data, &payload); err != nil {
-			return nil, false, fmt.Errorf("decode artifacts sidecar: %w", err)
-		}
-		return SortedArtifacts(payload.Artifacts), true, nil
-	}
-	if !errors.Is(err, os.ErrNotExist) {
-		return nil, false, err
-	}
-	return nil, false, nil
-}
-
-func writeArtifactsSidecarLocked(root, sessionID string, artifacts []Artifact) error {
-	data, err := json.Marshal(artifactSidecar{Artifacts: SortedArtifacts(artifacts)})
-	if err != nil {
-		return fmt.Errorf("marshal artifacts sidecar: %w", err)
-	}
-	data = append(data, '\n')
-	path := SessionArtifactsPath(root, sessionID)
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return fmt.Errorf("write tmp artifacts: %w", err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
-		return fmt.Errorf("rename artifacts.json: %w", err)
-	}
-	return nil
+	return SortedArtifacts(dedupeArtifactsByPath(payload.Artifacts)), nil
 }
 
 func withArtifactsRegistryLock(root string, fn func() error) error {
@@ -1040,7 +881,7 @@ func withArtifactsRegistryLock(root string, fn func() error) error {
 }
 
 func writeArtifactsRegistryLocked(root string, artifacts []Artifact) error {
-	data, err := json.Marshal(artifactSidecar{Artifacts: SortedArtifacts(dedupeArtifactsByPath(artifacts))})
+	data, err := json.Marshal(artifactRegistry{Artifacts: SortedArtifacts(dedupeArtifactsByPath(artifacts))})
 	if err != nil {
 		return fmt.Errorf("marshal artifacts registry: %w", err)
 	}
@@ -1053,33 +894,6 @@ func writeArtifactsRegistryLocked(root string, artifacts []Artifact) error {
 	if err := os.Rename(tmp, path); err != nil {
 		os.Remove(tmp)
 		return fmt.Errorf("rename artifacts registry: %w", err)
-	}
-	return nil
-}
-
-func syncArtifactSidecarsLocked(root string, artifacts []Artifact, sessionIDs ...string) error {
-	seen := map[string]bool{}
-	for _, sessionID := range sessionIDs {
-		if sessionID == "" || seen[sessionID] {
-			continue
-		}
-		seen[sessionID] = true
-		if !IsValidSessionID(sessionID) {
-			continue
-		}
-		info, err := os.Stat(SessionStateDir(root, sessionID))
-		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				continue
-			}
-			return err
-		}
-		if !info.IsDir() {
-			return fmt.Errorf("session state path is not a directory: %s", SessionStateDir(root, sessionID))
-		}
-		if err := writeArtifactsSidecarLocked(root, sessionID, FilterArtifacts(artifacts, ArtifactScopeSession, sessionID, "")); err != nil {
-			return err
-		}
 	}
 	return nil
 }

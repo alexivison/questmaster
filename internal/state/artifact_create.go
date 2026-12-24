@@ -96,9 +96,6 @@ func CreateArtifactAt(root, sessionID string, opts ArtifactCreateOptions) (Artif
 	}
 	artifact = normalizeArtifact(artifact)
 	if err := UpsertArtifactAt(root, sessionID, artifact); err != nil {
-		// A sidecar write can fail after the registry commit. Remove any
-		// committed reference before the deferred cleanup removes its file.
-		_, _ = RemoveArtifactGlobal(root, path)
 		return Artifact{}, fmt.Errorf("register artifact: %w", err)
 	}
 	succeeded = true
