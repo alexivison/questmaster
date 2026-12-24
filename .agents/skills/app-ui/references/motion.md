@@ -88,7 +88,7 @@ header's selection pill.
   and a continuous one are held to the same rules, and a continuous one passes them by naming its `period`.
 - **raw-loop**: an endless animation built outside the token layer (`repeatCount = .infinity`, `.repeatForever(`,
   `autoreverses = true`). It takes `Motion.lap` or `Motion.breath`. The one exception is the sprite player
-  (`Tracker/TrackerAvatar.swift`), whose loops are frames held in turn already.
+  (`Tracker/TrackerAvatarRigs.swift`), whose loops are frames held in turn already.
 
 The scan reads lines, so a duration passed through a helper's parameter isn't seen.
 
