@@ -52,7 +52,7 @@
   and Core takes the labelled form when the header is at least `ActionBarMetrics.contentBesideSwitch(on:)` (the end insets, the page's leading toggle and trailing buttons
   and the gaps; the Terminal's is 385) plus the labelled switch wide, else the **icon form**: the same capsule with a glyph a segment (the terminal glyph `discShellTerminal` and
   `dashboardPage`, `switchIconSegment` 30 wide each, `iconSide` 25), the pill a circle sliding one segment. At 1962 with the tracker and dock open the
-  header is 1003 wide and labelled; at 1440, 638 (labelled); at the 1050 minimum, 340, icons. The tooltips are `Show Terminal` and `Show Battle Report` with the ⇧⌘B glyph.
+  header is 952 wide and labelled; at 1440, 430 (icons); at the 1050 minimum, 340, icons. The tooltips are `Show Terminal` and `Show Battle Report` with the ⇧⌘B glyph.
 - **The tally in the header** (`ActionBarTally`, Core `HeaderTally`, tested): while the Battle Report shows, the room between the switch and the trailing buttons carries the
   page's session tally (`DashboardSummary`; it left the page's summary bar). The header reads it from the Dashboard store (`ActionBarModel.dashboard`), so it
   follows the page's own updates. Forms, fullest first, the first that fits whole being drawn (`ViewThatFits`; a fact is whole or left out): `N sessions` and each
@@ -76,7 +76,9 @@
 - The dock is two stacked scooped panels, `DockColumnLayout.panelGap` apart: Watcher on top at the fixed
   `DockColumnLayout.watcherHeight`, and
   under it the artifacts or the Worker Log. Each has its own title and close button, and either shows alone
-  (it then fills the dock). `DockState` keeps their visibility app-wide; ⇧⌘K and ⇧⌘J move the keys between them (all
+  (it then fills the dock). **The dock is as wide as the Battle Report's right column**, 640 (`DockWidthPreference.panelWidth`, which is
+  `DashboardPageGeometry.paneWidth`; decided 2026-12-24, the user; it was 20% of the window), narrower only where the terminal would fall under its
+  minimum of 360. An open artifact takes the viewer's own width, never under the panels'. `DockState` keeps their visibility app-wide; ⇧⌘K and ⇧⌘J move the keys between them (all
   navigation is ⇧⌘). An open modal owns ⇧⌘H/J/K/L: J/K move its vertical cursor or field, and H/L move a horizontal
   choice when it has one; otherwise they do nothing inside the modal. With no modal, H/L focus shell regions and J/K
   are the dock's own only while the dock has the keys and both panels show (`NavigationStore.commandChordRoute`, which

@@ -52,8 +52,8 @@ struct ShellSplitLayoutTests {
         )
 
         expect(layout.trackerFrame == ShellSplitRect(x: 0, y: 8, width: 0, height: 884), "hidden tracker frame mismatch")
-        expect(layout.terminalFrame == ShellSplitRect(x: 0, y: 0, width: 1056, height: 892), "hidden-tracker terminal mismatch")
-        expect(layout.dockFrame == ShellSplitRect(x: 1056, y: 8, width: 456, height: 884), "hidden-tracker dock should take 30% of the window")
+        expect(layout.terminalFrame == ShellSplitRect(x: 0, y: 0, width: 872, height: 892), "hidden-tracker terminal mismatch")
+        expect(layout.dockFrame == ShellSplitRect(x: 872, y: 8, width: 640, height: 884), "a viewer at 30% of a small window should keep the panels' width")
     }
 
     @Test static func panelDockUsesThePanelWidth() throws {
@@ -65,8 +65,8 @@ struct ShellSplitLayoutTests {
             dockWidthMode: .panel
         )
 
-        expect(layout.dockWidth == DockWidthPreference.minWidth, "a panel dock should ignore the preferred share and keep the 360 floor, got \(layout.dockWidth)")
-        expect(layout.terminalFrame.width == 842, "panel dock terminal width mismatch")
+        expect(layout.dockWidth == DockWidthPreference.panelWidth, "a panel dock should ignore the preferred share, got \(layout.dockWidth)")
+        expect(layout.terminalFrame.width == 562, "panel dock terminal width mismatch")
     }
 
     @Test static func panelDockKeepsTheMinimumTerminalWidth() throws {
@@ -82,7 +82,7 @@ struct ShellSplitLayoutTests {
         expect(layout.terminalFrame.width == DockWidthPreference.minTerminalWidth, "a narrow window should keep the terminal at its minimum, got \(layout.terminalFrame.width)")
     }
 
-    @Test static func dockWidthsAreShareOfTheWindow() {
+    @Test static func panelsKeepTheirWidthAndTheViewerIsAShareOfTheWindow() {
         func dockWidth(windowWidth: Double, fraction: Double?, mode: RightDockWidthMode) throws -> Double {
             try requireLayout(
                 size: ShellSplitSize(width: windowWidth, height: 900),
@@ -93,11 +93,11 @@ struct ShellSplitLayoutTests {
             ).dockWidth
         }
 
-        expect(try dockWidth(windowWidth: 3000, fraction: nil, mode: .panel) == 600, "panels should take 20% of a wide window")
+        expect(try dockWidth(windowWidth: 3000, fraction: nil, mode: .panel) == 640, "panels should not grow with the window")
         expect(try dockWidth(windowWidth: 3000, fraction: nil, mode: .standard) == 900, "the viewer should take 30% until resized")
         expect(try dockWidth(windowWidth: 3000, fraction: 0.4, mode: .standard) == 1200, "the viewer should take the user's share")
-        expect(try dockWidth(windowWidth: 1500, fraction: nil, mode: .panel) == 360, "panels should stay at the 360 minimum")
-        expect(try dockWidth(windowWidth: 3000, fraction: 0.1, mode: .standard) == 600, "the viewer should never be narrower than the panels")
+        expect(try dockWidth(windowWidth: 1500, fraction: nil, mode: .panel) == 640, "panels should not shrink while the terminal has room")
+        expect(try dockWidth(windowWidth: 3000, fraction: 0.1, mode: .standard) == 640, "the viewer should never be narrower than the panels")
     }
 
     @Test static func dockResizeClampsFromDragDelta() {
@@ -112,9 +112,9 @@ struct ShellSplitLayoutTests {
             )
         }
 
-        expect(resized(startWidth: 641, deltaX: 80) == 561.0 / 1520, "positive delta should narrow the dock")
+        expect(resized(startWidth: 800, deltaX: 80) == 720.0 / 1520, "positive delta should narrow the dock")
         expect(resized(startWidth: 641, deltaX: -1000) == 842.0 / 1520, "negative delta should clamp to the max dock width")
-        expect(resized(startWidth: 641, deltaX: 400) == 360.0 / 1520, "the viewer should not narrow past the panels")
+        expect(resized(startWidth: 641, deltaX: 400) == 640.0 / 1520, "the viewer should not narrow past the panels")
         expect(resized(startWidth: 641, deltaX: 80, dockVisible: false) == nil, "a hidden dock has no share to resize")
     }
 
