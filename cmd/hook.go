@@ -279,8 +279,9 @@ func trackWorkerAttention(ev *state.StateEvent, mutate func(*state.SessionState)
 		}
 		trackWorkActivity(ev, previous, &pane, changed)
 		trackTurnEnd(ev, hadWork, &pane)
+		pane.ClearEndedThinking()
 		ss.Panes["agent"] = pane
-		return changed ||
+		return changed || !pane.LastThinkingAt.Equal(previous.LastThinkingAt) ||
 			!pane.TurnEndedAt.Equal(previous.TurnEndedAt) || !pane.WorkEndedAt.Equal(previous.WorkEndedAt) ||
 			!pane.DiedAt.Equal(previous.DiedAt) ||
 			!pane.BlockedSince.Equal(previous.BlockedSince) || pane.BlockedAlerted != previous.BlockedAlerted ||
@@ -2134,6 +2135,7 @@ func addClaudeNarration(ev *state.StateEvent, pane *state.PaneState, path string
 		}
 		line, lineAt := pane.Narration, pane.NarrationAt
 		addChatEntryAt(ev, pane, workerfeed.KindThinking, narration.text, narration.timestamp)
+		pane.NoteLatestThinking(redactCredentials(narration.text), at)
 		if at.After(lineAt) {
 			pane.NarrationAt = at
 			continue

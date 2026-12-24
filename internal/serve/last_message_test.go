@@ -81,3 +81,32 @@ func TestLastMessageEmptyAndUnknownSession(t *testing.T) {
 		}
 	}
 }
+
+// A running turn's newer thinking is the row's last message and the full read's alike.
+func TestLastMessageServesNewerThinkingWhileTheTurnRuns(t *testing.T) {
+	env := seedServeFixture(t)
+	said, thought := env.now.Add(-2*time.Second), env.now.Add(-time.Second)
+	if err := state.UpdateSessionState("qm-demo", func(ss *state.SessionState) bool {
+		pane := ss.Panes["agent"]
+		pane.State = "working"
+		pane.LastMessage, pane.LastMessageAt, pane.LastMessageFinal = "Last turn's reply.", said, true
+		pane.NoteLatestThinking("Weighing\n\nthe options.", thought)
+		ss.Panes["agent"] = pane
+		return true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	snapshotter := testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now })
+	tracker, err := snapshotter.TrackerForChange(Change{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := tracker.Sessions[0].LastMessage
+	if row == nil || row.Text != "Weighing\n\nthe options." || row.Final || !row.At.Equal(thought) {
+		t.Fatalf("row last message = %+v, want the thinking, not final, at %v", row, thought)
+	}
+	resp := (&Server{Snapshotter: snapshotter}).HandleRequest(t.Context(), lastMessageRequest("qm-demo"))
+	if got, ok := resp.Data.(LastMessageResult); !ok || got.Text != row.Text || got.At == nil || !got.At.Equal(thought) {
+		t.Fatalf("last_message = %+v, want the row's thinking", resp.Data)
+	}
+}

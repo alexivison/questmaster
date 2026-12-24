@@ -1298,8 +1298,7 @@ export default function (pi: ExtensionAPI) {
 		if (delta?.type === "thinking_end") {
 			const text = typeof delta.content === "string" && delta.content.trim() ? delta.content : thinkingText;
 			thinkingText = "";
-			// Only a worker's thinking is recorded: nothing reads a master's.
-			if (identity.role === "worker" && text.trim()) await emitHook("thinking", { message: { role: "assistant", content: text.slice(0, thinkingSendLimit) } }, false, occurredAtMS);
+			if (text.trim()) await emitHook("thinking", { message: { role: "assistant", content: text.slice(0, thinkingSendLimit) } }, false, occurredAtMS);
 			return;
 		}
 		if (delta?.type !== "text_end") return;

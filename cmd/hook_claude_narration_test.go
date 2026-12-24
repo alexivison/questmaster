@@ -635,3 +635,31 @@ func TestClaudeThinkingAndTextReachWorkerFeedByTheirOwnLogs(t *testing.T) {
 		t.Fatalf("feed kinds = %#v, want the thinking block as thinking and the text block as say", kinds)
 	}
 }
+
+// The tracker row's last message follows thinking and says alike while the turn runs, and
+// is the reply once it ends.
+func TestHookClaudeLatestMessageFollowsThinkingThenTheReply(t *testing.T) {
+	r, rec, path := newClaudeNarrationRunner(t)
+	base := time.Now().UTC()
+	think := func(text string, after time.Duration, tool string) {
+		at := base.Add(after).Format(time.RFC3339Nano)
+		appendClaudeTranscript(t, path, claudeTranscriptRecord(t, at, claudeThinkingBlock(text)))
+		runClaudeHook(r, "tool_start", map[string]interface{}{"prompt_id": "p1", "transcript_path": path, "tool_use_id": tool, "tool_name": "Read"})
+	}
+	expect := func(want string, final bool) {
+		t.Helper()
+		if text, _, gotFinal := rec.lastState.Panes["agent"].LatestMessage(); text != want || gotFinal != final {
+			t.Fatalf("latest message = %q final %t, want %q final %t", text, gotFinal, want, final)
+		}
+	}
+	runClaudeHook(r, "working", map[string]interface{}{"prompt_id": "p1", "transcript_path": path})
+	think("First thought.\n\nIts second paragraph.", time.Minute, "t1")
+	expect("First thought.\n\nIts second paragraph.", false)
+	think("Second thought.", 2*time.Minute, "t2")
+	expect("Second thought.", false)
+	runClaudeHook(r, "done", map[string]interface{}{"prompt_id": "p1", "transcript_path": path, "last_assistant_message": "All done."})
+	expect("All done.", true)
+	if left := rec.lastState.Panes["agent"].LastThinking; left != "" {
+		t.Fatalf("thinking %q outlived its turn", left)
+	}
+}

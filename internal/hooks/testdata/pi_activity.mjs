@@ -233,7 +233,7 @@ try {
 	assert.equal(thinking[0].payload.message.role, "assistant");
 	assert.equal(typeof thinking[0].payload.occurred_at_ms, "number");
 
-	// A master's thinking is not recorded: nothing reads it.
+	// A master's thinking is recorded as a worker's is: its row and chat show it while the turn runs.
 	process.env.QUESTMASTER_ROLE = "master";
 	const masterHandlers = new Map();
 	extension({
@@ -254,7 +254,7 @@ try {
 	await masterHandlers.get("tool_execution_start")({ toolCallId: "read-1", toolName: "read", args: { path: longPath, content: "file body", limit: 5 } }, context);
 	await masterHandlers.get("session_shutdown")();
 	stopped = true;
-	assert.equal(entries.slice(masterFrom).filter(({ args }) => args[2] === "thinking").length, 0);
+	assert.deepEqual(entries.slice(masterFrom).filter(({ args }) => args[2] === "thinking").map(({ payload }) => payload.message.content), ["A master's block."]);
 	const readStart = entries.slice(masterFrom).find(({ args }) => args[2] === "tool_execution_start");
 	assert.deepEqual(readStart.payload.args, { path: Array.from(longPath).slice(0, 1_024).join("") }, "a file tool forwards its path, capped, and no other argument");
 } finally {

@@ -2,7 +2,7 @@
 
 `PaneState.LastMessage` and `LastMessageAt` hold an agent's latest `say` or final `message` text, set in
 `addChatEntryAt` (`cmd/hook.go`) for Claude, Codex and Pi alike. Thinking, tools and errors never set it (a Pi
-`agent_end` error restores the previous value). The text is redacted, keeps its line breaks as `\n`, and is cut to
+`agent_end` error restores the previous value); thinking has its own field, below. The text is redacted, keeps its line breaks as `\n`, and is cut to
 `state.LastMessageRunes` (32,000) runes with a `...` ending (`state.CapLastMessage`).
 
 `PaneState.LastMessageFinal` says whether it is the turn's reply or a mid-turn say, the same for all three harnesses: a `message`
@@ -10,6 +10,15 @@ entry sets it (Codex `Stop`, Pi `agent_settled`/`agent_end`), a `say` clears it,
 with the text. Claude's turn-end reply is usually already its last `say` (the `Stop` `message` entry is suppressed as a repeat), so
 `Stop` marks that say final instead. A turn that ends with no reply (aborted or errored)
 leaves a non-final message; the app also checks the session is still working before it calls the message live.
+
+## Thinking while the turn runs
+
+`PaneState.LastThinking` and `LastThinkingAt` hold the running turn's newest thinking block (`NoteLatestThinking`: redacted and capped
+as a message is), from Claude's transcript, Pi's extension (masters and workers) and a headless Codex worker's reasoning summaries. A
+Codex master's thinking reaches no hook, so its latest message is only what it said. `PaneState.LatestMessage` picks what is
+served: the thinking when a turn runs (`working` or `blocked`) and it is newer than the last message, never final; else the last message.
+`trackWorkerAttention` clears it on any hook that leaves no turn running (`ClearEndedThinking`), so the reply shows again. The wire's
+`last_message` (row and request) is that pick; the silent-worker alert reads `LastMessage`, what the agent said.
 
 ## Wire
 
