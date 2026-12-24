@@ -268,7 +268,7 @@ enum TerminalTmuxClientProcess {
         eval "set -- $EDITOR"
         exec "$@" "$artifact_path"
         """
-        let command = [shell, "-lic", script, "_", path].map(editorShellQuote).joined(separator: " ")
+        let command = [shell, "-lic", script, "_", path].map(shellQuoted).joined(separator: " ")
         return route.arguments(for: ["new-window", "-t", exactSessionTarget(route.sessionID), "-n", "Artifact", "-c", URL(fileURLWithPath: path).deletingLastPathComponent().path, command])
     }
 
@@ -366,10 +366,6 @@ enum TerminalTmuxClientProcess {
         case invalidResponse
 
         var errorDescription: String? { "tmux did not return the review pane and window IDs." }
-    }
-
-    private static func editorShellQuote(_ value: String) -> String {
-        "'\(value.replacingOccurrences(of: "'", with: "'\\''"))'"
     }
 
     private static func run(

@@ -415,7 +415,7 @@ final class GhosttyKitTerminalHost: TerminalPaneHosting {
                 var discoveredClientsForSurface: Result<[TerminalTmuxClient], Error>?
                 if !forceSurface, !config.sessionReappeared,
                    let route = config.route, let tmuxPath,
-                   cleanTerminalSessionID(config.tmuxSession) == route.sessionID,
+                   cleanSessionID(config.tmuxSession) == route.sessionID,
                    let priorRoute, priorRoute.label == route.label {
                     let trackedClientName = priorClient.flatMap { tracked in
                         tracked.key == TmuxSessionKey(label: priorRoute.label, sessionID: priorRoute.sessionID)
@@ -467,7 +467,7 @@ final class GhosttyKitTerminalHost: TerminalPaneHosting {
                     throw TerminalHostConnectionError.unavailable("Session \(route.sessionID) is unavailable on tmux server \(route.label)")
                 }
                 let launch = ghosttyLaunchConfiguration(for: config)
-                if !config.disableTmux, cleanTerminalSessionID(config.tmuxSession) != nil,
+                if !config.disableTmux, cleanSessionID(config.tmuxSession) != nil,
                    launch.tmuxSessionID == nil { throw TerminalHostConnectionError.tmuxUnavailable }
                 let launchTmuxPath = launch.tmuxSessionID.flatMap { _ in resolveExecutable("tmux") }
                 let baseline = try TerminalTmuxClientBaseline.names(from: discoveredClientsForSurface) {
@@ -907,15 +907,6 @@ private enum TerminalHostConnectionError: LocalizedError {
             return "tmux is not available, so the embedded terminal could not attach to the session"
         }
     }
-}
-
-private func shellQuoted(_ value: String) -> String {
-    "'\(value.replacingOccurrences(of: "'", with: "'\\''"))'"
-}
-
-private func cleanTerminalSessionID(_ value: String?) -> String? {
-    let clean = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    return clean.isEmpty ? nil : clean
 }
 
 func terminalDebugLog(_ message: @autoclosure () -> String) {

@@ -148,7 +148,8 @@ private func unsetProcessEnvironment(_ key: String) {
     }
 }
 
-private func shellQuoted(_ value: String) -> String {
+/// `value` as one single-quoted shell word.
+func shellQuoted(_ value: String) -> String {
     "'\(value.replacingOccurrences(of: "'", with: "'\\''"))'"
 }
 

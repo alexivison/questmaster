@@ -181,6 +181,22 @@ final class UnixSocketMutationClient: ServeMutationSending {
         throw lastError
     }
 
+    /// Sends one read on `queue` and hands `completion`, on that queue, what `decode` reads from the ok reply, or the error
+    /// either step threw.
+    private func fetch<Value>(
+        _ object: @autoclosure @escaping () -> [String: Any],
+        on queue: DispatchQueue,
+        userInitiated: Bool = true,
+        completion: @escaping (Result<Value, Error>) -> Void,
+        decode: @escaping (ServeMutationAck) throws -> Value
+    ) {
+        queue.async { [connection] in
+            completion(Result {
+                try decode(Self.sendObject(object(), connection: connection, userInitiated: userInitiated))
+            })
+        }
+    }
+
     private static func sendObject(
         _ object: [String: Any],
         connection: DaemonConnection,
@@ -251,23 +267,18 @@ final class UnixSocketMutationClient: ServeMutationSending {
 
 extension UnixSocketMutationClient: ServeDirectorySuggesting {
     func suggestDirectories(query: String, completion: @escaping (Result<DirectorySuggestionResponse, Error>) -> Void) {
-        queue.async { [connection] in
-            do {
-                let ack = try Self.sendObject([
-                    "id": UUID().uuidString,
-                    "method": "dir_suggest",
-                    "data": ["query": query],
-                ], connection: connection)
-                guard let data = ack.data as? [String: Any] else {
-                    throw ServeClientError.protocolError("dir_suggest response missing data")
-                }
-                completion(.success(DirectorySuggestionResponse(
-                    suggestions: Self.stringArray(data["suggestions"]),
-                    recents: Self.stringArray(data["recents"])
-                )))
-            } catch {
-                completion(.failure(error))
+        fetch([
+            "id": UUID().uuidString,
+            "method": "dir_suggest",
+            "data": ["query": query],
+        ], on: queue, completion: completion) { ack in
+            guard let data = ack.data as? [String: Any] else {
+                throw ServeClientError.protocolError("dir_suggest response missing data")
             }
+            return DirectorySuggestionResponse(
+                suggestions: Self.stringArray(data["suggestions"]),
+                recents: Self.stringArray(data["recents"])
+            )
         }
     }
 
@@ -287,29 +298,24 @@ extension UnixSocketMutationClient: ServeModelSuggesting {
         refresh: Bool,
         completion: @escaping (Result<ModelSuggestionResponse, Error>) -> Void
     ) {
-        modelQueue.async { [connection] in
-            do {
-                let ack = try Self.sendObject([
-                    "id": UUID().uuidString,
-                    "method": "models",
-                    "data": [
-                        "agent": agent,
-                        "role": role,
-                        "limit": Self.modelSuggestionLimit,
-                        "all_native": true,
-                        "refresh": refresh,
-                    ] as [String: Any],
-                ], connection: connection)
-                guard let data = ack.data as? [String: Any] else {
-                    throw ServeClientError.protocolError("models response missing data")
-                }
-                completion(.success(ModelSuggestionResponse(
-                    models: Self.modelOptions(data["models"]),
-                    defaultModel: data["default"] as? String ?? ""
-                )))
-            } catch {
-                completion(.failure(error))
+        fetch([
+            "id": UUID().uuidString,
+            "method": "models",
+            "data": [
+                "agent": agent,
+                "role": role,
+                "limit": Self.modelSuggestionLimit,
+                "all_native": true,
+                "refresh": refresh,
+            ] as [String: Any],
+        ], on: modelQueue, completion: completion) { ack in
+            guard let data = ack.data as? [String: Any] else {
+                throw ServeClientError.protocolError("models response missing data")
             }
+            return ModelSuggestionResponse(
+                models: Self.modelOptions(data["models"]),
+                defaultModel: data["default"] as? String ?? ""
+            )
         }
     }
 
@@ -339,45 +345,33 @@ extension UnixSocketMutationClient: ServeReasoningEffortSuggesting {
         model: String,
         completion: @escaping (Result<ReasoningEffortSuggestionResponse, Error>) -> Void
     ) {
-        modelQueue.async { [connection] in
-            do {
-                let ack = try Self.sendObject([
-                    "id": UUID().uuidString,
-                    "method": "reasoning_efforts",
-                    "data": [
-                        "agent": agent,
-                        "role": role,
-                        "model": model,
-                    ] as [String: Any],
-                ], connection: connection)
-                guard let data = ack.data as? [String: Any] else {
-                    throw ServeClientError.protocolError("reasoning_efforts response missing data")
-                }
-                completion(.success(ReasoningEffortSuggestionResponse(
-                    efforts: Self.stringArray(data["efforts"]),
-                    defaultEffort: data["default"] as? String ?? ""
-                )))
-            } catch {
-                completion(.failure(error))
+        fetch([
+            "id": UUID().uuidString,
+            "method": "reasoning_efforts",
+            "data": [
+                "agent": agent,
+                "role": role,
+                "model": model,
+            ] as [String: Any],
+        ], on: modelQueue, completion: completion) { ack in
+            guard let data = ack.data as? [String: Any] else {
+                throw ServeClientError.protocolError("reasoning_efforts response missing data")
             }
+            return ReasoningEffortSuggestionResponse(
+                efforts: Self.stringArray(data["efforts"]),
+                defaultEffort: data["default"] as? String ?? ""
+            )
         }
     }
 }
 
 extension UnixSocketMutationClient {
     func fetchTmuxRoutes(sessionIDs: [String], live: Bool, completion: @escaping (Result<[TmuxRoute], Error>) -> Void) {
-        queue.async { [connection] in
-            do {
-                let ack = try Self.sendObject([
-                    "id": UUID().uuidString,
-                    "method": "tmux.routes",
-                    "data": ["session_ids": sessionIDs, "live": live],
-                ], connection: connection)
-                completion(.success(try ack.decoded([TmuxRoute].self)))
-            } catch {
-                completion(.failure(error))
-            }
-        }
+        fetch([
+            "id": UUID().uuidString,
+            "method": "tmux.routes",
+            "data": ["session_ids": sessionIDs, "live": live],
+        ], on: queue, completion: completion) { try $0.decoded([TmuxRoute].self) }
     }
 }
 
@@ -385,13 +379,8 @@ extension UnixSocketMutationClient: ServeTmuxRouting {}
 
 extension UnixSocketMutationClient {
     func fetchWorkerFeed(_ request: WorkerFeedRequest, completion: @escaping (Result<WorkerFeedPayload, Error>) -> Void) {
-        feedQueue.async { [connection] in
-            do {
-                let ack = try Self.sendObject(request.jsonObject(id: UUID().uuidString), connection: connection, userInitiated: false)
-                completion(.success(try ack.decoded(WorkerFeedPayload.self)))
-            } catch {
-                completion(.failure(error))
-            }
+        fetch(request.jsonObject(id: UUID().uuidString), on: feedQueue, userInitiated: false, completion: completion) {
+            try $0.decoded(WorkerFeedPayload.self)
         }
     }
 }
@@ -400,13 +389,8 @@ extension UnixSocketMutationClient {
     /// A master's whole latest message (`last_message`). An older daemon answers with the unknown-method error, which the caller reads as
     /// "show the row's preview".
     func fetchLastMessage(_ request: LastMessageRequest, completion: @escaping (Result<LastMessagePayload, Error>) -> Void) {
-        feedQueue.async { [connection] in
-            do {
-                let ack = try Self.sendObject(request.jsonObject(id: UUID().uuidString), connection: connection, userInitiated: false)
-                completion(.success(try ack.decoded(LastMessagePayload.self)))
-            } catch {
-                completion(.failure(error))
-            }
+        fetch(request.jsonObject(id: UUID().uuidString), on: feedQueue, userInitiated: false, completion: completion) {
+            try $0.decoded(LastMessagePayload.self)
         }
     }
 }
@@ -414,37 +398,20 @@ extension UnixSocketMutationClient {
 extension UnixSocketMutationClient {
     /// A session's conversation (`conversation`). An older daemon answers with the unknown-method error.
     func fetchConversation(_ request: ConversationRequest, completion: @escaping (Result<ConversationPayload, Error>) -> Void) {
-        feedQueue.async { [connection] in
-            do {
-                let ack = try Self.sendObject(request.jsonObject(id: UUID().uuidString), connection: connection, userInitiated: false)
-                completion(.success(try ack.decoded(ConversationPayload.self)))
-            } catch {
-                completion(.failure(error))
-            }
+        fetch(request.jsonObject(id: UUID().uuidString), on: feedQueue, userInitiated: false, completion: completion) {
+            try $0.decoded(ConversationPayload.self)
         }
     }
 }
 
 extension UnixSocketMutationClient {
     func fetchPullRequests(_ request: PullRequestsRequest, completion: @escaping (Result<[PullRequestRow], Error>) -> Void) {
-        pullRequestQueue.async { [connection] in
-            do {
-                let ack = try Self.sendObject(request.jsonObject(id: UUID().uuidString), connection: connection, userInitiated: false)
-                completion(.success(try ack.decoded([PullRequestRow].self)))
-            } catch {
-                completion(.failure(error))
-            }
+        fetch(request.jsonObject(id: UUID().uuidString), on: pullRequestQueue, userInitiated: false, completion: completion) {
+            try $0.decoded([PullRequestRow].self)
         }
     }
 
     func refreshPullRequests(_ request: PullRequestRefreshRequest, completion: @escaping (Result<Void, Error>) -> Void) {
-        pullRequestRefreshQueue.async { [connection] in
-            do {
-                _ = try Self.sendObject(request.jsonObject(id: UUID().uuidString), connection: connection, userInitiated: false)
-                completion(.success(()))
-            } catch {
-                completion(.failure(error))
-            }
-        }
+        fetch(request.jsonObject(id: UUID().uuidString), on: pullRequestRefreshQueue, userInitiated: false, completion: completion) { _ in () }
     }
 }

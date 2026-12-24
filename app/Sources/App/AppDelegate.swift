@@ -862,13 +862,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         case .openDiff(let key, let url):
             openPullRequestDiff(key: key, url: url)
         case .copy(let text):
-            let pasteboard = NSPasteboard.general
-            pasteboard.clearContents()
-            guard pasteboard.setString(text, forType: .string) else {
-                NSSound.beep()
-                return
-            }
-            toastPresenter.show("Copied \(text)")
+            copyToPasteboard(text, toast: "Copied \(text)")
         case .refresh(let request):
             pullRequestController.refresh(request)
         }
@@ -1040,7 +1034,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
 
     /// Shows `content` in the bottom panel and moves the keys to it.
     private func showDockContent(_ content: DockContent) {
-        guard DockContentRouting.canShow(content, sessionID: runtimeStore.currentTerminalSessionID) else {
+        guard cleanSessionID(runtimeStore.currentTerminalSessionID) != nil else {
             if content == .workerChat {
                 NSSound.beep()
             }
@@ -1204,13 +1198,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     }
 
     private func copyQuests(_ quests: [QuestItem]) {
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        guard pasteboard.setString(QuestLogCopyText.text(for: quests), forType: .string) else {
-            NSSound.beep()
-            return
-        }
-        toastPresenter.show(Self.questToastMessage(verb: "Copied", count: quests.count))
+        copyToPasteboard(QuestLogCopyText.text(for: quests), toast: Self.questToastMessage(verb: "Copied", count: quests.count))
     }
 
     @objc private func toggleWorkerChatDock() {
@@ -1459,13 +1447,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     }
 
     private func copySessionIDToPasteboard(_ sessionID: String) {
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        guard pasteboard.setString(sessionID, forType: .string) else {
-            NSSound.beep()
-            return
-        }
-        toastPresenter.show("Copied session ID")
+        copyToPasteboard(sessionID, toast: "Copied session ID")
     }
 
     private func hideTracker() {
@@ -1906,8 +1888,6 @@ extension AppDelegate: NSMenuItemValidation {
              #selector(previousWorkerTab), #selector(nextWorkerTab),
              #selector(toggleWatcherDock), #selector(widenDock), #selector(narrowDock):
             return .shellChrome
-        case #selector(toggleRightColumn), #selector(toggleDashboardTerminal):
-            return .app
         default:
             return .app
         }
@@ -1922,16 +1902,6 @@ extension AppDelegate: NSMenuItemValidation {
 enum DockCommandRouting {
     static func shouldHideArtifactDock(isDockVisible: Bool, content: DockContent) -> Bool {
         isDockVisible && (content == .artifactList || content == .artifactViewer)
-    }
-}
-
-enum DockContentRouting {
-    static func canShow(_ content: DockContent, sessionID: String?) -> Bool {
-        let hasSession = sessionID?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-        switch content {
-        case .artifactList, .artifactViewer, .workerChat:
-            return hasSession
-        }
     }
 }
 
