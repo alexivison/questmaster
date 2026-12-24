@@ -14,6 +14,7 @@ import (
 
 	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/state"
+	"github.com/alexivison/questmaster/internal/state/statetest"
 )
 
 // shortenStop makes the stop sequence quick. Tests that call it cannot run in
@@ -37,7 +38,7 @@ func jump(t *testing.T, h *harness, ready func() bool) execCall {
 	runErr := make(chan error, 1)
 	go func() { runErr <- Run(context.Background(), h.opts) }()
 	waitForListener(t, h.dir)
-	waitFor(t, "Claude to be ready", ready)
+	statetest.WaitFor(t, "Claude to be ready", ready)
 	if _, err := launcher.Send(context.Background(), h.dir, launcher.OpTUI); err != nil {
 		t.Fatalf("Send tui: %v", err)
 	}
@@ -65,7 +66,7 @@ func TestNewConversationIDLooksLikeAUUID(t *testing.T) {
 	t.Parallel()
 	seen := map[string]bool{}
 	for range 50 {
-		id := newConversationID()
+		id := launcher.NewUUID()
 		if len(id) != 36 || id[8] != '-' || id[13] != '-' || id[18] != '-' || id[23] != '-' || id[14] != '4' || strings.ContainsAny(id[19:20], "01234567") {
 			t.Fatalf("not a version 4 UUID: %q", id)
 		}
@@ -138,7 +139,7 @@ func TestSwitchRecordsTheTUIOnlyAfterClaudeStopped(t *testing.T) {
 	}
 	runErr := make(chan error, 1)
 	go func() { runErr <- Run(context.Background(), h.opts) }()
-	waitFor(t, "init to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
+	statetest.WaitFor(t, "init to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
 	if _, err := launcher.Send(context.Background(), h.dir, launcher.OpTUI); err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +197,7 @@ func TestClosingABusyWorkerInterruptsItFirst(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	runErr := make(chan error, 1)
 	go func() { runErr <- Run(ctx, h.opts) }()
-	waitFor(t, "the turn to start", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
+	statetest.WaitFor(t, "the turn to start", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
 	cancel()
 	select {
 	case err := <-runErr:
@@ -235,7 +236,7 @@ func TestClosingAWorkerMidTurnReportsIt(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			runErr := make(chan error, 1)
 			go func() { runErr <- Run(ctx, h.opts) }()
-			waitFor(t, "the turn to start", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
+			statetest.WaitFor(t, "the turn to start", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
 			cancel()
 			select {
 			case err := <-runErr:
@@ -261,7 +262,7 @@ func TestAStuckFirstTurnDoesNotBlockShutdown(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	runErr := make(chan error, 1)
 	go func() { runErr <- Run(ctx, h.opts) }()
-	waitFor(t, "Claude to be ready", func() bool { return strings.Contains(h.fakeLog(), "mute ready") })
+	statetest.WaitFor(t, "Claude to be ready", func() bool { return strings.Contains(h.fakeLog(), "mute ready") })
 	time.Sleep(200 * time.Millisecond) // let the first write block on the full pipe
 	cancel()
 	select {
@@ -280,7 +281,7 @@ func TestALaunchWaitsForTheLauncherItReplaces(t *testing.T) {
 	oldCtx, stopOld := context.WithCancel(context.Background())
 	oldDone := make(chan error, 1)
 	go func() { oldDone <- Run(oldCtx, old.opts) }()
-	waitFor(t, "the first launcher to be ready", func() bool {
+	statetest.WaitFor(t, "the first launcher to be ready", func() bool {
 		return launcher.ChildPID(old.dir) != 0 && strings.Contains(old.fakeLog(), "deaf ready")
 	})
 
@@ -295,7 +296,7 @@ func TestALaunchWaitsForTheLauncherItReplaces(t *testing.T) {
 	if err := <-oldDone; err != nil {
 		t.Fatalf("first launcher: %v", err)
 	}
-	waitFor(t, "the second launcher's Claude", func() bool { return strings.Contains(next.fakeLog(), "user ") })
+	statetest.WaitFor(t, "the second launcher's Claude", func() bool { return strings.Contains(next.fakeLog(), "user ") })
 	// The first launcher is gone; what it cleaned up was its own.
 	if _, err := launcher.Send(context.Background(), old.dir, "ping"); err == nil || !strings.Contains(err.Error(), "unknown command") {
 		t.Fatalf("the second launcher's socket does not answer: %v", err)
@@ -321,7 +322,7 @@ func TestALaunchGivesUpWhileAnotherLauncherRuns(t *testing.T) {
 	// at its own offset and would overwrite the test's bytes.
 	logPath := filepath.Join(first.dir, LogName)
 	var before []byte
-	waitFor(t, "the first launcher to log its Claude's start", func() bool {
+	statetest.WaitFor(t, "the first launcher to log its Claude's start", func() bool {
 		before, _ = os.ReadFile(logPath)
 		return bytes.Contains(before, []byte("started claude"))
 	})

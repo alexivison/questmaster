@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/alexivison/questmaster/internal/launcher"
+	"github.com/alexivison/questmaster/internal/state/statetest"
 )
 
 // While a dialog is held and its report has reached the master, the launcher
@@ -22,11 +23,11 @@ func TestHeldDialogIsMarkedUntilItIsAnswered(t *testing.T) {
 	h.withDialogs(selectDialog)
 	r := h.run()
 	h.nextReport()
-	waitFor(t, "the held-question marker", func() bool { return launcher.QuestionHeld(h.dir) })
+	statetest.WaitFor(t, "the held-question marker", func() bool { return launcher.QuestionHeld(h.dir) })
 	if answered, err := h.answer("red"); err != nil || !answered {
 		t.Fatalf("answer = %v, %v", answered, err)
 	}
-	waitFor(t, "the marker to go with the answer", func() bool { return !launcher.QuestionHeld(h.dir) })
+	statetest.WaitFor(t, "the marker to go with the answer", func() bool { return !launcher.QuestionHeld(h.dir) })
 	if err := r.stop(t); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -45,7 +46,7 @@ func TestDialogWhoseReportFailedIsNotMarked(t *testing.T) {
 	r := h.run()
 	h.nextReport()
 	logPath := filepath.Join(h.dir, LogName)
-	waitFor(t, "the failed report to be logged", func() bool {
+	statetest.WaitFor(t, "the failed report to be logged", func() bool {
 		data, _ := os.ReadFile(logPath)
 		return strings.Contains(string(data), "master unreachable")
 	})
@@ -65,7 +66,7 @@ func TestMarkerIsClearedByTheJumpAndByExit(t *testing.T) {
 	execs := h.captureExec()
 	h.run()
 	h.nextReport()
-	waitFor(t, "the held-question marker", func() bool { return launcher.QuestionHeld(h.dir) })
+	statetest.WaitFor(t, "the held-question marker", func() bool { return launcher.QuestionHeld(h.dir) })
 	h.jump(execs)
 	if launcher.QuestionHeld(h.dir) {
 		t.Fatal("the marker survived the jump to the TUI")
@@ -75,7 +76,7 @@ func TestMarkerIsClearedByTheJumpAndByExit(t *testing.T) {
 	exiting.withDialogs(selectDialog)
 	r := exiting.run()
 	exiting.nextReport()
-	waitFor(t, "the held-question marker", func() bool { return launcher.QuestionHeld(exiting.dir) })
+	statetest.WaitFor(t, "the held-question marker", func() bool { return launcher.QuestionHeld(exiting.dir) })
 	if err := r.stop(t); err != nil {
 		t.Fatalf("Run: %v", err)
 	}

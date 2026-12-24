@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/alexivison/questmaster/internal/launcher"
+	"github.com/alexivison/questmaster/internal/state/statetest"
 )
 
 // gatedStdin stands in for Pi's stdin. A write blocks until release is closed,
@@ -78,7 +79,7 @@ func stoppingRun(t *testing.T) (*run, *gatedStdin) {
 	t.Cleanup(func() { logFile.Close() })
 	done := make(chan struct{})
 	stdin := newGatedStdin(func() { close(done) })
-	r := &run{log: logFile, stdin: stdin, done: done, pending: map[string]chan response{}}
+	r := &run{log: logFile, stdin: launcher.NewStdin(stdin), done: done, pending: map[string]chan response{}}
 	return r, stdin
 }
 
@@ -141,7 +142,7 @@ func TestStopChildDoesNotWaitForeverForARefusal(t *testing.T) {
 		t.Errorf("stop took %v with one refusal stuck", elapsed)
 	}
 	// The write was released by the close, as a write to a closed pipe is.
-	waitFor(t, "the stuck write to end", func() bool {
+	statetest.WaitFor(t, "the stuck write to end", func() bool {
 		events := stdin.Events()
 		return len(events) == 2 && events[0] == "close" && strings.HasPrefix(events[1], "write failed: ")
 	})

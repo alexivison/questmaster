@@ -25,8 +25,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -165,9 +163,7 @@ func Run(ctx context.Context, opts Options) error {
 	// does can lose the session.
 	id := state.SanitizeResumeID(opts.ResumeID)
 	if id == "" {
-		if id, err = newConversationID(); err != nil {
-			return err
-		}
+		id = launcher.NewUUID()
 	}
 	r.conversation = id
 	if err := recordResume(opts.Store, opts.SessionID, id); err != nil {
@@ -222,13 +218,10 @@ type run struct {
 	server *launcher.Server
 
 	cmd   *exec.Cmd
-	stdin io.WriteCloser
+	stdin *launcher.Stdin
 	done  chan struct{}
 	// waitErr is the child's exit status, set before done closes.
 	waitErr error
-
-	writeMu   sync.Mutex
-	closeOnce sync.Once
 
 	mu           sync.Mutex
 	conversation string
@@ -264,19 +257,6 @@ func (r *run) logf(format string, args ...any) {
 	fmt.Fprintf(r.log, "launcher: "+format+"\n", args...)
 }
 
-// newConversationID makes a random version-4 UUID, the form Pi gives its own
-// sessions.
-func newConversationID() (string, error) {
-	var raw [16]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		return "", fmt.Errorf("generate the Pi conversation id: %w", err)
-	}
-	raw[6] = raw[6]&0x0f | 0x40
-	raw[8] = raw[8]&0x3f | 0x80
-	h := hex.EncodeToString(raw[:])
-	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:], nil
-}
-
 // sessionFlags returns the flags that open the conversation: Pi resumes the
 // session with this id in the working directory, or starts one with it.
 func (r *run) sessionFlags() []string { return []string{"--session-id", r.conversation} }
@@ -308,7 +288,7 @@ func (r *run) start() error {
 		stdout.Close()
 		return fmt.Errorf("start Pi: %w", err)
 	}
-	r.cmd, r.stdin, r.done = cmd, stdin, make(chan struct{})
+	r.cmd, r.stdin, r.done = cmd, launcher.NewStdin(stdin), make(chan struct{})
 	r.reports = make(chan report, maxOpenQuestions+1)
 	go r.reportLoop()
 	r.logf("started pi pid %d, conversation %s", cmd.Process.Pid, r.conversation)
@@ -483,7 +463,7 @@ func (r *run) request(typ string, fields map[string]any) (<-chan response, error
 	}
 	line, err := json.Marshal(msg)
 	if err == nil {
-		err = r.send(append(line, '\n'))
+		err = r.stdin.Send(append(line, '\n'))
 	}
 	if err != nil {
 		r.mu.Lock()
@@ -512,19 +492,6 @@ func (r *run) await(ch <-chan response, d time.Duration) (response, bool) {
 	case <-timer.C:
 		return response{}, false
 	}
-}
-
-func (r *run) send(line []byte) error {
-	r.writeMu.Lock()
-	defer r.writeMu.Unlock()
-	_, err := r.stdin.Write(line)
-	return err
-}
-
-// closeStdin does not wait for writeMu: closing the pipe is what ends a write
-// stuck on a Pi that has stopped reading.
-func (r *run) closeStdin() {
-	r.closeOnce.Do(func() { _ = r.stdin.Close() })
 }
 
 // readEvents reads Pi's output a line at a time, keeping only the responses to
@@ -607,7 +574,7 @@ func (r *run) dispatchOversize(kind string, head []byte) {
 		r.logf("response over %d bytes dropped", maxHeldBytes)
 	case "ui":
 		// Pi waits on a dialog until it is answered, so refuse it.
-		if id := jsonString(head, `"id":"`); id != "" {
+		if id := launcher.JSONString(head, `"id":"`); id != "" {
 			r.logf("dialog %s over %d bytes cancelled", id, maxHeldBytes)
 			r.refuse(id)
 		}
@@ -631,21 +598,6 @@ func (r *run) handleResponse(line []byte) {
 		return
 	}
 	ch <- resp
-}
-
-// jsonString returns the string value following key in raw JSON, up to its
-// closing quote; "" when absent or escaped.
-func jsonString(data []byte, key string) string {
-	i := bytes.Index(data, []byte(key))
-	if i < 0 {
-		return ""
-	}
-	rest := data[i+len(key):]
-	end := bytes.IndexByte(rest, '"')
-	if end < 0 || bytes.IndexByte(rest[:end], '\\') >= 0 {
-		return ""
-	}
-	return string(rest[:end])
 }
 
 // handle runs one control command from Questmaster.
@@ -676,7 +628,7 @@ func (r *run) switchToTUI() (launcher.Response, func(), error) {
 		r.logf("mark the switch: %v", err)
 	}
 	r.stopChild(true)
-	if err := recordMode(r.opts.Store, r.opts.SessionID, state.ModeTUI); err != nil {
+	if err := launcher.RecordMode(r.opts.Store, r.opts.SessionID, "pi", state.ModeTUI, state.ClearTUISwitching); err != nil {
 		// Pi is already stopped and the manifest still says headless, so the pane
 		// ends here and Continue resumes the worker headless. The flag would only
 		// hide the real exit of whatever runs there next.
@@ -757,13 +709,13 @@ func (r *run) stopChild(interrupt bool) {
 	// A dialog refused while stopping is written apart from the reader; it must
 	// reach Pi before the pipe closes, or Pi sees EOF with the dialog open.
 	r.waitRefusals(refuseGrace)
-	r.closeStdin()
-	if r.waitDone(closeGrace) {
+	r.stdin.Close()
+	if launcher.WaitDone(r.done, closeGrace) {
 		return
 	}
 	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGTERM, syscall.SIGKILL} {
-		r.signalChild(sig)
-		if r.waitDone(termGrace) {
+		launcher.SignalGroup(r.cmd, sig)
+		if launcher.WaitDone(r.done, termGrace) {
 			return
 		}
 	}
@@ -820,23 +772,6 @@ func (r *run) carriedMessages() []string {
 	return kept
 }
 
-func (r *run) waitDone(d time.Duration) bool {
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-r.done:
-		return true
-	case <-timer.C:
-		return false
-	}
-}
-
-func (r *run) signalChild(sig syscall.Signal) {
-	if r.cmd.Process != nil {
-		_ = syscall.Kill(-r.cmd.Process.Pid, sig)
-	}
-}
-
 // promptRecorded reports whether Pi's session file holds a user message, so the
 // assignment is part of the conversation the TUI resumes. The file is Pi's: one
 // JSON entry a line, the first being the session header. It is read to the first
@@ -855,7 +790,7 @@ func (r *run) promptRecorded() bool {
 	defer file.Close()
 	br := bufio.NewReaderSize(io.LimitReader(file, maxSessionScanBytes), readBuffer)
 	for {
-		line, err := readBoundedLine(br, maxSessionLineBytes)
+		line, err := launcher.ReadBoundedLine(br, maxSessionLineBytes)
 		if len(line) > 0 && bytes.HasPrefix(line, []byte(`{"type":"message"`)) {
 			var entry struct {
 				Message struct {
@@ -869,30 +804,6 @@ func (r *run) promptRecorded() bool {
 		if err != nil {
 			return false
 		}
-	}
-}
-
-// readBoundedLine returns the next line, or nil for one longer than limit, which
-// is read through without being held.
-func readBoundedLine(br *bufio.Reader, limit int) ([]byte, error) {
-	var line []byte
-	over := false
-	for {
-		frag, err := br.ReadSlice('\n')
-		if !over {
-			if len(line)+len(frag) > limit {
-				over, line = true, nil
-			} else {
-				line = append(line, frag...)
-			}
-		}
-		if errors.Is(err, bufio.ErrBufferFull) {
-			continue
-		}
-		if over {
-			return nil, err
-		}
-		return line, err
 	}
 }
 
@@ -912,20 +823,6 @@ func recordActual(store *state.Store, sessionID, model, name, effort string) err
 			if m.Agents[i].Role == "agent" && m.Agents[i].Name == "pi" {
 				m.Agents[i].ActualModel, m.Agents[i].ActualReasoningEffort = model, effort
 				m.Agents[i].ActualModelName = name
-			}
-		}
-	})
-}
-
-// recordMode stores the worker's mode and ends the switching flag the jump set,
-// so the TUI's own exit hook counts. Only the jump calls it with the TUI; the
-// switch back to headless is a relaunch (session.SwitchToHeadless).
-func recordMode(store *state.Store, sessionID, mode string) error {
-	return store.Update(sessionID, func(m *state.Manifest) {
-		state.ClearTUISwitching(m)
-		for i := range m.Agents {
-			if m.Agents[i].Role == "agent" && m.Agents[i].Name == "pi" {
-				m.Agents[i].Mode = mode
 			}
 		}
 	})

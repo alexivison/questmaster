@@ -564,7 +564,7 @@ func (h *headless) openThread(ctx context.Context, resumeID string) error {
 	if err := recordThread(h.opts.Store, h.opts.SessionID, id); err != nil {
 		h.logf("record thread: %v", err)
 	}
-	if err := recordActual(h.opts.Store, h.opts.SessionID, reply.Model, reply.ReasoningEffort); err != nil {
+	if err := launcher.RecordActual(h.opts.Store, h.opts.SessionID, agentName, reply.Model, reply.ReasoningEffort); err != nil {
 		h.logf("record model and effort: %v", err)
 	}
 	return nil
@@ -768,7 +768,7 @@ func (h *headless) switchToTUI(ctx context.Context) (launcher.Response, func(), 
 	}
 	h.interrupt(ctx)
 	args, resume := h.tuiPlan()
-	if err := recordMode(h.opts.Store, h.opts.SessionID, state.ModeTUI); err != nil {
+	if err := launcher.RecordMode(h.opts.Store, h.opts.SessionID, agentName, state.ModeTUI, nil); err != nil {
 		return launcher.Response{}, nil, fmt.Errorf("record TUI mode: %w", err)
 	}
 	h.mu.Lock()
@@ -895,36 +895,6 @@ func recordThread(store *state.Store, sessionID, threadID string) error {
 		}
 		if tracked {
 			m.SetExtra("codex_thread_id", threadID)
-		}
-	})
-}
-
-// recordActual stores what Codex reported at start, only when it changed.
-func recordActual(store *state.Store, sessionID, model, effort string) error {
-	current, err := store.Read(sessionID)
-	if err != nil {
-		return err
-	}
-	if m, e := current.ActualAgentRuntime(); m == model && e == effort {
-		return nil
-	}
-	return store.Update(sessionID, func(m *state.Manifest) {
-		for i := range m.Agents {
-			if m.Agents[i].Role == "agent" && m.Agents[i].Name == agentName {
-				m.Agents[i].ActualModel, m.Agents[i].ActualReasoningEffort = model, effort
-			}
-		}
-	})
-}
-
-// recordMode stores the worker's mode. Only the jump calls it with the TUI; the
-// switch back to headless is a relaunch (session.SwitchToHeadless).
-func recordMode(store *state.Store, sessionID, mode string) error {
-	return store.Update(sessionID, func(m *state.Manifest) {
-		for i := range m.Agents {
-			if m.Agents[i].Role == "agent" && m.Agents[i].Name == agentName {
-				m.Agents[i].Mode = mode
-			}
 		}
 	})
 }

@@ -6,11 +6,12 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/alexivison/questmaster/internal/launcher"
 )
 
 // Bounds on reading a conversation's transcript to find a user turn: how much of
@@ -120,7 +121,7 @@ func promptRecorded(env []string, id, prompt string, mark transcriptMark) bool {
 	want := strings.TrimSpace(prompt)
 	br := bufio.NewReaderSize(io.LimitReader(file, maxTranscriptScanBytes), readBuffer)
 	for {
-		line, err := readBoundedLine(br, maxTranscriptLineBytes)
+		line, err := launcher.ReadBoundedLine(br, maxTranscriptLineBytes)
 		if len(line) > 0 && bytes.Contains(line, []byte(`"type":"user"`)) && userTurnText(line) == want {
 			return true
 		}
@@ -162,28 +163,4 @@ func userTurnText(line []byte) string {
 		}
 	}
 	return strings.TrimSpace(b.String())
-}
-
-// readBoundedLine returns the next line, or nil for one longer than limit, which
-// is read through without being held.
-func readBoundedLine(br *bufio.Reader, limit int) ([]byte, error) {
-	var line []byte
-	over := false
-	for {
-		frag, err := br.ReadSlice('\n')
-		if !over {
-			if len(line)+len(frag) > limit {
-				over, line = true, nil
-			} else {
-				line = append(line, frag...)
-			}
-		}
-		if errors.Is(err, bufio.ErrBufferFull) {
-			continue
-		}
-		if over {
-			return nil, err
-		}
-		return line, err
-	}
 }

@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/alexivison/questmaster/internal/launcher"
+	"github.com/alexivison/questmaster/internal/state/statetest"
 )
 
 // startRun runs the launcher in the background and stops it with the test.
@@ -57,7 +60,7 @@ func TestPermissionRequestsAreAllowedWithoutHoldingThem(t *testing.T) {
 	h := newHarness(t, "perm")
 	h.opts.Prompt = "start"
 	startRun(t, h)
-	waitFor(t, "both requests to be allowed", func() bool { return len(h.responses()) == 2 })
+	statetest.WaitFor(t, "both requests to be allowed", func() bool { return len(h.responses()) == 2 })
 	seen := map[string]bool{}
 	for _, resp := range h.responses() {
 		id, behavior, updated := decision(t, resp)
@@ -79,7 +82,7 @@ func TestClaudeIsStartedWithAskUserQuestionDisallowed(t *testing.T) {
 	h := newHarness(t, "idle")
 	h.opts.Prompt = "start"
 	startRun(t, h)
-	waitFor(t, "Claude to take its first turn", func() bool { return strings.Contains(h.fakeLog(), "user ") })
+	statetest.WaitFor(t, "Claude to take its first turn", func() bool { return strings.Contains(h.fakeLog(), "user ") })
 	var args []string
 	for _, line := range strings.Split(h.fakeLog(), "\n") {
 		if rest, ok := strings.CutPrefix(line, "args "); ok {
@@ -97,10 +100,10 @@ func TestClaudeIsStartedWithAskUserQuestionDisallowed(t *testing.T) {
 
 func TestJSONString(t *testing.T) {
 	t.Parallel()
-	if got := jsonString([]byte(`{"type":"control_request","request_id":"abc-1"}`), `"request_id":"`); got != "abc-1" {
+	if got := launcher.JSONString([]byte(`{"type":"control_request","request_id":"abc-1"}`), `"request_id":"`); got != "abc-1" {
 		t.Errorf("jsonString = %q", got)
 	}
-	if got := jsonString([]byte(`{"request_id":"a\"b"}`), `"request_id":"`); got != "" {
+	if got := launcher.JSONString([]byte(`{"request_id":"a\"b"}`), `"request_id":"`); got != "" {
 		t.Errorf("escaped value = %q, want none", got)
 	}
 }

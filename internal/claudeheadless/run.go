@@ -21,8 +21,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -71,19 +69,6 @@ var (
 	termGrace  = 2 * time.Second
 	lockWait   = 15 * time.Second
 )
-
-// newConversationID picks the ID of a new conversation up front, so the launcher
-// knows it before Claude's first turn.
-func newConversationID() string {
-	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		panic(err)
-	}
-	b[6] = b[6]&0x0f | 0x40 // version 4
-	b[8] = b[8]&0x3f | 0x80 // RFC 4122 variant
-	h := hex.EncodeToString(b[:])
-	return h[0:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
-}
 
 // headlessFlags make Claude run without a UI, take stream-json user turns on
 // stdin and write stream-json events on stdout. --verbose is required by
@@ -198,7 +183,7 @@ func Run(ctx context.Context, opts Options) error {
 		// Off this goroutine: a Claude that never reads its stdin must not keep the
 		// launcher from acting on a signal.
 		go func() {
-			if err := r.send(userTurn(opts.Prompt)); err != nil {
+			if err := r.stdin.Send(userTurn(opts.Prompt)); err != nil {
 				r.logf("send first turn: %v", err)
 			}
 		}()
@@ -234,13 +219,10 @@ type run struct {
 	server *launcher.Server
 
 	cmd   *exec.Cmd
-	stdin io.WriteCloser
+	stdin *launcher.Stdin
 	done  chan struct{}
 	// waitErr is the child's exit status, set before done closes.
 	waitErr error
-
-	writeMu   sync.Mutex
-	closeOnce sync.Once
 
 	mu sync.Mutex
 	// sessionID is the conversation: chosen up front for a new one, then whatever
@@ -287,8 +269,9 @@ func (r *run) start() error {
 	} else {
 		newID := r.opts.newID
 		if newID == nil {
-			newID = newConversationID
+			newID = launcher.NewUUID
 		}
+		// Chosen up front, so the launcher knows it before Claude's first turn.
 		r.sessionID = newID()
 		args = append(args, "--session-id", r.sessionID)
 	}
@@ -317,7 +300,7 @@ func (r *run) start() error {
 		stdout.Close()
 		return fmt.Errorf("start Claude: %w", err)
 	}
-	r.cmd, r.stdin, r.done = cmd, stdin, make(chan struct{})
+	r.cmd, r.stdin, r.done = cmd, launcher.NewStdin(stdin), make(chan struct{})
 	r.settled = make(chan struct{}, 1)
 	if err := launcher.WriteChildPID(r.opts.RuntimeDir, cmd.Process.Pid); err != nil {
 		r.logf("record child pid: %v", err)
@@ -388,19 +371,6 @@ func userTurn(text string) []byte {
 }
 
 const interruptRequest = `{"type":"control_request","request_id":"qm-interrupt","request":{"subtype":"interrupt"}}` + "\n"
-
-func (r *run) send(line []byte) error {
-	r.writeMu.Lock()
-	defer r.writeMu.Unlock()
-	_, err := r.stdin.Write(line)
-	return err
-}
-
-// closeStdin does not wait for writeMu: closing the pipe is what ends a write
-// stuck on a Claude that has stopped reading.
-func (r *run) closeStdin() {
-	r.closeOnce.Do(func() { _ = r.stdin.Close() })
-}
 
 // readEvents reads Claude's stream-json output a line at a time, keeping only
 // what the launcher uses: the system/init event, permission requests and the
@@ -537,7 +507,7 @@ func classify(head []byte) string {
 		case bytes.Contains(head, []byte(`"subtype":"init"`)):
 			return kindInit
 		case bytes.Contains(head, []byte(`"subtype":"session_state_changed"`)):
-			if jsonString(head, `"state":"`) == "idle" {
+			if launcher.JSONString(head, `"state":"`) == "idle" {
 				return kindIdle
 			}
 			return kindRunning
@@ -742,7 +712,7 @@ func (r *run) handleInit(line []byte) {
 	if ev.Model == "" && effort == "" {
 		return
 	}
-	if err := recordActual(r.opts.Store, r.opts.SessionID, ev.Model, effort); err != nil {
+	if err := launcher.RecordActual(r.opts.Store, r.opts.SessionID, "claude", ev.Model, effort); err != nil {
 		r.logf("record model and effort: %v", err)
 	}
 }
@@ -839,7 +809,7 @@ func (r *run) switchToTUI() (launcher.Response, func(), error) {
 	if !stopped {
 		return r.failSwitch(errors.New("Claude did not stop"))
 	}
-	if err := recordMode(r.opts.Store, r.opts.SessionID, state.ModeTUI); err != nil {
+	if err := launcher.RecordMode(r.opts.Store, r.opts.SessionID, "claude", state.ModeTUI, state.ClearTUISwitching); err != nil {
 		return r.failSwitch(fmt.Errorf("record TUI mode: %w", err))
 	}
 	if err := state.SeedAgentStartingAt(r.opts.Store.Root(), r.opts.SessionID, "claude", time.Now()); err != nil {
@@ -881,16 +851,16 @@ func (r *run) failSwitch(err error) (launcher.Response, func(), error) {
 // bounded. It reports whether Claude is gone.
 func (r *run) stopChild() bool {
 	r.interruptAndDrain()
-	r.closeStdin()
-	if r.waitDone(closeGrace) {
+	r.stdin.Close()
+	if launcher.WaitDone(r.done, closeGrace) {
 		return true
 	}
-	r.signalChild(syscall.SIGTERM)
-	if r.waitDone(termGrace) {
+	launcher.SignalGroup(r.cmd, syscall.SIGTERM)
+	if launcher.WaitDone(r.done, termGrace) {
 		return true
 	}
-	r.signalChild(syscall.SIGKILL)
-	return r.waitDone(termGrace)
+	launcher.SignalGroup(r.cmd, syscall.SIGKILL)
+	return launcher.WaitDone(r.done, termGrace)
 }
 
 // interruptAndDrain leaves Claude idle. An interrupt ends only the turn it
@@ -947,56 +917,8 @@ func (r *run) interruptAndDrain() {
 // interrupt asks Claude to end the turn in flight, without waiting for the write.
 func (r *run) interrupt() {
 	go func() {
-		if err := r.send([]byte(interruptRequest)); err != nil {
+		if err := r.stdin.Send([]byte(interruptRequest)); err != nil {
 			r.logf("send interrupt: %v", err)
 		}
 	}()
-}
-
-func (r *run) waitDone(d time.Duration) bool {
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-r.done:
-		return true
-	case <-timer.C:
-		return false
-	}
-}
-
-func (r *run) signalChild(sig syscall.Signal) {
-	if r.cmd.Process != nil {
-		_ = syscall.Kill(-r.cmd.Process.Pid, sig)
-	}
-}
-
-// recordActual stores what Claude reported at start, only when it changed.
-func recordActual(store *state.Store, sessionID, model, effort string) error {
-	current, err := store.Read(sessionID)
-	if err != nil {
-		return err
-	}
-	if m, e := current.ActualAgentRuntime(); m == model && e == effort {
-		return nil
-	}
-	return store.Update(sessionID, func(m *state.Manifest) {
-		for i := range m.Agents {
-			if m.Agents[i].Role == "agent" && m.Agents[i].Name == "claude" {
-				m.Agents[i].ActualModel, m.Agents[i].ActualReasoningEffort = model, effort
-			}
-		}
-	})
-}
-
-// recordMode stores the worker's mode. Only the jump calls it with the TUI; the
-// switch back to headless is a relaunch (session.SwitchToHeadless).
-func recordMode(store *state.Store, sessionID, mode string) error {
-	return store.Update(sessionID, func(m *state.Manifest) {
-		state.ClearTUISwitching(m)
-		for i := range m.Agents {
-			if m.Agents[i].Role == "agent" && m.Agents[i].Name == "claude" {
-				m.Agents[i].Mode = mode
-			}
-		}
-	})
 }

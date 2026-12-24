@@ -5,8 +5,6 @@ package agent
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/state"
 )
 
@@ -133,10 +132,7 @@ func piFrame(message string) ([]byte, string, error) {
 	if len(message) > piMaxFrameBytes {
 		return nil, "", fmt.Errorf("%w: Pi message exceeds %d byte limit", ErrInboxUnavailable, piMaxFrameBytes)
 	}
-	id, err := newPiMessageID()
-	if err != nil {
-		return nil, "", fmt.Errorf("%w: generate Pi message id: %v", ErrInboxUnavailable, err)
-	}
+	id := launcher.NewUUID()
 	frame, err := json.Marshal(piMessageRequest{ID: id, Message: message})
 	if err != nil {
 		return nil, "", fmt.Errorf("%w: encode Pi message: %v", ErrInboxUnavailable, err)
@@ -185,15 +181,4 @@ func readPiAck(conn net.Conn, id string) error {
 		// duplicate it, so this stays an error instead of a fallback.
 		return fmt.Errorf("Pi acknowledgment has unknown status %q", ack.Status)
 	}
-}
-
-func newPiMessageID() (string, error) {
-	var raw [16]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		return "", err
-	}
-	raw[6] = raw[6]&0x0f | 0x40
-	raw[8] = raw[8]&0x3f | 0x80
-	encoded := hex.EncodeToString(raw[:])
-	return encoded[:8] + "-" + encoded[8:12] + "-" + encoded[12:16] + "-" + encoded[16:20] + "-" + encoded[20:], nil
 }
