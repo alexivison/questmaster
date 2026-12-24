@@ -23,8 +23,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"reflect"
 	"regexp"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -133,14 +135,19 @@ const (
 	ModeTUI      = "tui"
 )
 
-// knownManifestKeys is the set of JSON keys mapped to typed Manifest fields.
-// Every other key in a manifest object is preserved verbatim in Extra. Kept in
-// sync with the struct tags above.
-var knownManifestKeys = map[string]struct{}{
-	"session_id": {}, "tmux_server": {}, "created_at": {}, "updated_at": {}, "title": {},
-	"cwd": {}, "window_name": {}, "agents": {}, "agent_path": {}, "agent_launch_id": {},
-	"session_type": {}, "workers": {}, "display": {}, "runtime_dir": {},
-}
+// knownManifestKeys is the set of JSON keys mapped to typed Manifest fields,
+// read from the struct tags. Every other key in a manifest object is preserved
+// verbatim in Extra.
+var knownManifestKeys = func() map[string]struct{} {
+	t := reflect.TypeOf(Manifest{})
+	keys := make(map[string]struct{}, t.NumField())
+	for i := range t.NumField() {
+		if name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ","); name != "-" {
+			keys[name] = struct{}{}
+		}
+	}
+	return keys
+}()
 
 // UnmarshalJSON preserves unknown fields in Extra. It decodes the typed fields
 // in one pass (encoding/json's optimized struct path) and captures unknown keys
@@ -193,16 +200,28 @@ func (m *Manifest) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// MarshalJSON merges typed fields with Extra to preserve unknown keys.
+// MarshalJSON merges typed fields with Extra to preserve unknown keys. Without
+// Extra the keys are in struct order, with it they are sorted.
 func (m Manifest) MarshalJSON() ([]byte, error) {
 	type plain Manifest
-	if len(m.Extra) == 0 {
-		return json.Marshal(plain(m))
+	data, err := json.Marshal(plain(m))
+	if err != nil || len(m.Extra) == 0 {
+		return data, err
 	}
 
-	fields, err := m.marshalFields()
-	if err != nil {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
 		return nil, err
+	}
+	// omitempty keeps a zero Display as {}; the merged form omits it.
+	if m.Display != nil && m.Display.IsZero() {
+		delete(fields, "display")
+	}
+	// Extra may fill an omitted field, but never overrides a written one.
+	for key, raw := range m.Extra {
+		if _, written := fields[key]; !written {
+			fields[key] = raw
+		}
 	}
 	return marshalObject(fields)
 }
@@ -352,88 +371,6 @@ func ensureEOF(dec *json.Decoder) error {
 		return err
 	}
 	return nil
-}
-
-func (m Manifest) marshalFields() (map[string]json.RawMessage, error) {
-	fields := make(map[string]json.RawMessage, len(m.Extra)+10)
-
-	if err := marshalField(fields, "session_id", m.SessionID); err != nil {
-		return nil, err
-	}
-	if m.TmuxServer != "" {
-		if err := marshalField(fields, "tmux_server", m.TmuxServer); err != nil {
-			return nil, err
-		}
-	}
-	if m.CreatedAt != "" {
-		if err := marshalField(fields, "created_at", m.CreatedAt); err != nil {
-			return nil, err
-		}
-	}
-	if m.UpdatedAt != "" {
-		if err := marshalField(fields, "updated_at", m.UpdatedAt); err != nil {
-			return nil, err
-		}
-	}
-	if m.Title != "" {
-		if err := marshalField(fields, "title", m.Title); err != nil {
-			return nil, err
-		}
-	}
-	if m.Cwd != "" {
-		if err := marshalField(fields, "cwd", m.Cwd); err != nil {
-			return nil, err
-		}
-	}
-	if m.WindowName != "" {
-		if err := marshalField(fields, "window_name", m.WindowName); err != nil {
-			return nil, err
-		}
-	}
-	if len(m.Agents) > 0 {
-		if err := marshalField(fields, "agents", m.Agents); err != nil {
-			return nil, err
-		}
-	}
-	if m.AgentLaunchID != "" {
-		if err := marshalField(fields, "agent_launch_id", m.AgentLaunchID); err != nil {
-			return nil, err
-		}
-	}
-	if m.AgentPath != "" {
-		if err := marshalField(fields, "agent_path", m.AgentPath); err != nil {
-			return nil, err
-		}
-	}
-	if m.SessionType != "" {
-		if err := marshalField(fields, "session_type", m.SessionType); err != nil {
-			return nil, err
-		}
-	}
-	if len(m.Workers) > 0 {
-		if err := marshalField(fields, "workers", m.Workers); err != nil {
-			return nil, err
-		}
-	}
-	if m.Display != nil && !m.Display.IsZero() {
-		if err := marshalField(fields, "display", m.Display); err != nil {
-			return nil, err
-		}
-	}
-	if m.RuntimeDir != "" {
-		if err := marshalField(fields, "runtime_dir", m.RuntimeDir); err != nil {
-			return nil, err
-		}
-	}
-
-	for key, raw := range m.Extra {
-		if _, exists := fields[key]; exists {
-			continue
-		}
-		fields[key] = raw
-	}
-
-	return fields, nil
 }
 
 func marshalField(fields map[string]json.RawMessage, key string, value any) error {
