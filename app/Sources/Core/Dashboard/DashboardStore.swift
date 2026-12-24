@@ -323,9 +323,7 @@ public final class DashboardStore {
             toggleStatusFilter(bucket)
             return .none
         case .toggleCardForm(let masterID):
-            toggleCardForm(of: masterID)
-            // The card grows or shrinks round the cursor's row, which may leave the viewport with it.
-            navigator.revealCursorGroup()
+            toggleCursorCard(masterID)
             return .none
         case .cancel:
             // Esc closes an open menu, or with the keys on the sidebar clears both filters; it never leaves the page.
@@ -339,6 +337,35 @@ public final class DashboardStore {
         case let action:
             return action
         }
+    }
+
+    /// An item of a row's context menu. The row is selected as a first click selects it (the pane follows, the list has the keys), then the
+    /// item does what its key does there. What is left for the App comes back, as from `handle`. A row that left the list does nothing.
+    public func runRowMenu(_ action: DashboardRowMenuAction, on id: String) -> DashboardKeyAction {
+        guard let entry = page.entries.first(where: { $0.id == id }) else {
+            return .none
+        }
+        _ = navigator.click(id, count: 1)
+        switch action {
+        case .session(.open):
+            return .jump(id)
+        case .session(.run(let action)):
+            return .sessionAction(action, id)
+        case .message:
+            if navigator.composeInDetail() == .focusCompose {
+                compose.requestFocus()
+            }
+            return .none
+        case .toggleCard:
+            toggleCursorCard(entry.groupID)
+            return .none
+        }
+    }
+
+    /// The card grows or shrinks round the cursor's row, which may leave the viewport with it.
+    private func toggleCursorCard(_ masterID: String) {
+        toggleCardForm(of: masterID)
+        navigator.revealCursorGroup()
     }
 
     // MARK: - The message field

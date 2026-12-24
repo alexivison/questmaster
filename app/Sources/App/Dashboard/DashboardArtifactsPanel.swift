@@ -14,6 +14,8 @@ struct DashboardArtifactsPanel: View {
     /// The right column's width (`DashboardPagePlan.columnWidth`).
     var width = DashboardLayout.paneWidth
     let onAction: (DashboardArtifactAction, String) -> Void
+    /// An item of a row's context menu.
+    var onArtifactMenu: (ArtifactMenuAction, String) -> Void = { _, _ in }
     let onOpenURL: (URL) -> Void
 
     var body: some View {
@@ -42,8 +44,10 @@ struct DashboardArtifactsPanel: View {
                 onFilterCommand: { _ in false },
                 onFilterEndEditing: {},
                 onOpenExternal: onOpenURL,
+                onArtifactMenu: onArtifactMenu,
                 areaFocused: hasKeys,
-                showsScope: false
+                showsScope: false,
+                managesArtifacts: false
             )
             .background(DashboardViewerScroller(request: navigator.viewerScroll))
         }

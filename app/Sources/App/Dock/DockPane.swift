@@ -10,7 +10,10 @@ final class SwiftUIDockPane: NSHostingView<DockRootView> {
     private let settingsPresenter: SettingsSheetPresenter
     private let workerChatStore: WorkerChatStore
     private var keys = ListKeyResolver()
-    var onAttachSession: ((String) -> Void)?
+    var onAttachSession: ((String) -> Void)? {
+        get { model.onAttachSession }
+        set { model.onAttachSession = newValue }
+    }
     /// The Worker Log's session keys and tab menu: the tracker's edit, delete or copy of the worker whose tab it is.
     var onSessionAction: ((WorkerLogSessionAction, String) -> Bool)? {
         get { model.onSessionAction }
@@ -388,13 +391,15 @@ struct DockRootView: View {
                     onFilterCommand: model.handleArtifactFilterCommand,
                     onFilterEndEditing: model.hideArtifactFilterSuggestions,
                     onOpenExternal: model.openURL(_:),
+                    onArtifactMenu: model.runArtifactMenu(_:on:),
                     areaFocused: model.isFocused
                 )
             case .workerChat:
                 WorkerChatDockView(
                     store: workerChatStore,
                     areaFocused: model.isFocused,
-                    onSessionAction: { model.onSessionAction?($0, $1) ?? false }
+                    onSessionAction: { model.onSessionAction?($0, $1) ?? false },
+                    onAttachSession: { model.onAttachSession?($0) }
                 )
             }
         }

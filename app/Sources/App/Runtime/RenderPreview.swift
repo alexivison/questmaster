@@ -2970,7 +2970,7 @@ enum RenderPreview {
                     previewHovered: state.hovered,
                     onHighlight: {},
                     onActivate: {},
-                    onEdit: {}
+                    onMenu: { _ in }
                 )
             }
         }

@@ -180,9 +180,9 @@ public enum WorkerLogTabChord: Equatable, Sendable {
 }
 
 /// A session action a list gives a session: the tracker's own actions, run on that session. The Worker Log gives them a worker's
-/// tab, and the Battle Report its rows.
+/// tab, and the Battle Report its rows. Their context menus offer the same ones (`SessionMenuAction`).
 public enum WorkerLogSessionAction: Equatable, Sendable {
-    /// `e` and the context menu: the Edit Session sheet.
+    /// `e`: the Edit Session sheet.
     case edit
     /// `E`: the Edit Repo sheet, for the session's repo.
     case editRepo

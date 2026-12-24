@@ -30,6 +30,7 @@ struct WatcherDockView: View {
     /// Whether the panel has keyboard focus: an unfocused panel shows its cursor one step dimmer.
     let areaFocused: Bool
     let onOpenRow: (String) -> Void
+    let onRowMenu: (PullRequestMenuAction, String) -> Void
 
     var body: some View {
         WatcherList(
@@ -38,7 +39,8 @@ struct WatcherDockView: View {
             isUnwatched: store.isUnwatched,
             readNotice: store.readNotice,
             areaFocused: areaFocused,
-            onOpenRow: onOpenRow
+            onOpenRow: onOpenRow,
+            onRowMenu: onRowMenu
         )
     }
 }
@@ -53,6 +55,8 @@ struct WatcherList: View {
     let readNotice: String?
     let areaFocused: Bool
     let onOpenRow: (String) -> Void
+    /// An item of a row's context menu, with the row's pull request.
+    var onRowMenu: (PullRequestMenuAction, String) -> Void = { _, _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -74,6 +78,9 @@ struct WatcherList: View {
                         look: row.look(isCursor: row.pullRequest.key == cursorKey, areaFocused: areaFocused),
                         action: { onOpenRow(row.pullRequest.key) }
                     )
+                    .contextMenu {
+                        RowMenuItems(.pullRequest(hasPage: row.url != nil, refreshes: true)) { onRowMenu($0, row.pullRequest.key) }
+                    }
                     .id(row.pullRequest.key)
                 }
             }

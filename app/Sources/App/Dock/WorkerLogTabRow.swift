@@ -68,8 +68,8 @@ struct WorkerLogTabRow: View {
     let agentStack: [WorkerLogAgentStack.Entry]
     let positions: WorkerLogTabPositions
     let onSelect: (String?) -> Void
-    /// Edit Session on a worker, from its tab's context menu.
-    var onEditSession: (String) -> Void = { _ in }
+    /// An item of a worker's tab's context menu.
+    var onMenu: (SessionMenuAction, String) -> Void = { _, _ in }
 
     @Environment(\.displayScale) private var displayScale
 
@@ -166,9 +166,8 @@ struct WorkerLogTabRow: View {
                 .contextMenu {
                     // Not on All and not on a tab that is leaving.
                     if let target = WorkerLogSessionAction.contextMenuTarget(tabID: id, isLeaving: entry?.isLeaving ?? false) {
-                        Button("Edit Session…") {
-                            onEditSession(target)
-                        }
+                        // The log has no `E`, so its tabs offer no Edit Repo.
+                        RowMenuItems(.session(editsRepo: false)) { onMenu($0, target) }
                     }
                 }
             }

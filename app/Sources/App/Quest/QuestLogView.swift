@@ -115,7 +115,8 @@ struct QuestLogView: View {
     /// Offscreen renders can't focus the field; this draws it as focused (its border, its suggestions).
     var previewFocused = false
     var onCommand: (ListCommand) -> Void
-    var onOpenAttachment: (QuestAttachment) -> Void = { _ in }
+    /// What a click on a file or an item of a context menu asked for.
+    var onEffect: (QuestLogEffect) -> Void = { _ in }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -124,10 +125,10 @@ struct QuestLogView: View {
             TextTabRow(titles: store.tabTitles, selectedIndex: store.selectedTabIndex, areaFocused: true, onSelect: store.selectTab)
                 .frame(width: layout.listWidth)
                 .offset(x: layout.tabsOrigin.x, y: layout.tabsOrigin.y)
-            QuestLogList(store: store)
+            QuestLogList(store: store, onEffect: onEffect)
                 .frame(width: layout.listWidth, height: layout.listHeight, alignment: .top)
                 .offset(x: layout.listOrigin.x, y: layout.listOrigin.y)
-            QuestLogPageView(page: store.selectedPage, pageID: store.selectedID, pageScroll: pageScroll, layout: layout, emptyReason: store.emptyReason, focusedAttachmentID: store.focusedAttachmentID, onOpenAttachment: onOpenAttachment)
+            QuestLogPageView(page: store.selectedPage, pageID: store.selectedID, pageScroll: pageScroll, layout: layout, emptyReason: store.emptyReason, focusedAttachmentID: store.focusedAttachmentID, onAttachmentMenu: runAttachmentMenu)
                 .offset(x: layout.pageOrigin.x, y: layout.pageOrigin.y)
             // Last but the buttons: a ZStack draws later children on top, and the filter's suggestion dropdown opens
             // over the list.
@@ -154,6 +155,10 @@ struct QuestLogView: View {
         .scoopedPanel()
     }
 
+    private func runAttachmentMenu(_ action: QuestAttachmentMenuAction, on id: String) {
+        store.runMenu(action, onAttachment: id).map(onEffect)
+    }
+
     private var buttons: some View {
         HStack(spacing: QuestLogMetrics.buttonSpacing) {
             Button("Send forth") { onCommand(.start) }
@@ -178,7 +183,7 @@ struct QuestLogModal: View {
     let filter: QuestLogFilter
     let pageScroll: QuestLogPageScroll
     var onCommand: (ListCommand) -> Void
-    var onOpenAttachment: (QuestAttachment) -> Void = { _ in }
+    var onEffect: (QuestLogEffect) -> Void = { _ in }
 
     var body: some View {
         // A fresh page per opening, so the parchment unrolls when the log opens and not on later changes.
@@ -188,7 +193,7 @@ struct QuestLogModal: View {
             layout: QuestLogLayout(sheetSize: QuestLogMetrics.sheetSize),
             pageScroll: pageScroll,
             onCommand: onCommand,
-            onOpenAttachment: onOpenAttachment
+            onEffect: onEffect
         )
         .id(store.openGeneration)
         .background(SheetKeyEventMonitor(onKeyDown: handle))
@@ -238,6 +243,8 @@ struct QuestLogList: View {
     let store: QuestLogStore
     /// Called with a quest's id after a click selects it; the Dashboard's panel opens the Quest Log on it.
     var onActivate: ((String) -> Void)?
+    /// What an item of a row's context menu asked for.
+    var onEffect: (QuestLogEffect) -> Void = { _ in }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -312,6 +319,11 @@ struct QuestLogList: View {
             store.select(quest.id)
             onActivate?(quest.id)
         }
+        .contextMenu {
+            RowMenuItems(.quest(isMarked: store.markedIDs.contains(quest.id), count: store.menuCount(for: quest.id))) { action in
+                store.runMenu(action, on: quest.id).map(onEffect)
+            }
+        }
     }
 
     private func chipRow(_ names: [String]) -> some View {
@@ -335,7 +347,8 @@ private struct QuestLogPageView: View {
     /// Why there is no page to show, when there is none.
     let emptyReason: ListEmptyReason
     let focusedAttachmentID: String?
-    var onOpenAttachment: (QuestAttachment) -> Void
+    /// A file's click (open) or an item of its context menu, with the file's ID.
+    var onAttachmentMenu: (QuestAttachmentMenuAction, String) -> Void
     @State private var unrolled = false
     @State private var inked = false
 
@@ -393,7 +406,7 @@ private struct QuestLogPageView: View {
     private func scrollableInk(_ page: QuestLogPage) -> some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
-                QuestLogInk(page: page, layout: layout, focusedAttachmentID: focusedAttachmentID, onOpenAttachment: onOpenAttachment)
+                QuestLogInk(page: page, layout: layout, focusedAttachmentID: focusedAttachmentID, onAttachmentMenu: onAttachmentMenu)
                     .background(ScrollerHider(onApply: { scrollView in
                         hideScroller(on: scrollView)
                         pageScroll.attach(scrollView)
@@ -442,7 +455,8 @@ private struct QuestLogInk: View {
     let page: QuestLogPage
     let layout: QuestLogLayout
     let focusedAttachmentID: String?
-    var onOpenAttachment: (QuestAttachment) -> Void
+    /// A file's click (open) or an item of its context menu, with the file's ID.
+    var onAttachmentMenu: (QuestAttachmentMenuAction, String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.item) {
@@ -471,7 +485,8 @@ private struct QuestLogInk: View {
     private var attachments: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: QuestAttachmentMetrics.side, maximum: QuestAttachmentMetrics.side), spacing: Space.item)], alignment: .leading, spacing: Space.item) {
             ForEach(page.attachments) { attachment in
-                QuestAttachmentThumbnail(attachment: attachment, highlighted: attachment.id == focusedAttachmentID) { onOpenAttachment(attachment) }
+                QuestAttachmentThumbnail(attachment: attachment, highlighted: attachment.id == focusedAttachmentID) { onAttachmentMenu(.open, attachment.id) }
+                    .contextMenu { RowMenuItems(.questAttachment) { onAttachmentMenu($0, attachment.id) } }
                     .id(attachment.id)
             }
         }

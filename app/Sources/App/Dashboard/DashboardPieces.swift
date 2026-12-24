@@ -558,6 +558,8 @@ struct DashboardArtifactRow: View {
 
     let row: DashboardPaneArtifact
     let onOpen: (String) -> Void
+    /// An item of the row's context menu.
+    var onMenu: (ArtifactMenuAction, String) -> Void = { _, _ in }
     var shape: Shape = .pane
     /// Whether the project and the date show after the title; a card line too narrow for them drops both (`DashboardArtifactLine.showsMeta`).
     var showsMeta = true
@@ -595,6 +597,7 @@ struct DashboardArtifactRow: View {
         .frame(height: height)
         .stateRow(look, cornerRadius: WatcherMetrics.cornerRadius)
         .onTapGesture { onOpen(row.id) }
+        .contextMenu { RowMenuItems(.artifact()) { onMenu($0, row.id) } }
         .help(row.artifact.path)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.artifact.label)
@@ -752,6 +755,7 @@ struct DashboardComposeView: View {
                     placeholder: "Send a message to the session...",
                     focusNonce: compose.focusRequest,
                     focused: binding.focused,
+                    focusesOnAppear: binding.focused,
                     isDisabled: compose.isInputDisabled(for: sessionID),
                     onFocusChanged: { focused in
                         if binding.onFocusChanged(focused) {

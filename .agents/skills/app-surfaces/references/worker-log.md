@@ -202,7 +202,7 @@
   sheet through its keyboard bridge, `TrackerCommand.delete(sessionID:)` for the delete). The target is the selected tab's worker, or a master's
   only worker (whose tabs are hidden); on the All tab of several workers the press passes on (`WorkerChatStore.sessionAction(for:)`,
   `WorkerLogSessionAction`). They work only while the bottom panel has the keys, and not while the Action dropdown is open
-  (`workerLogMenu` does not carry them). A right-click on a worker's tab opens a context menu with Edit Session… for that tab's worker,
+  (`workerLogMenu` does not carry them). A right-click on a worker's tab opens a context menu with the same actions (Open Session, Edit Session…, Copy Session ID, Delete Session…; `RowMenu.session`) for that tab's worker,
   whichever tab is selected; the All tab and a tab that is leaving have no menu (`WorkerLogSessionAction.contextMenuTarget`). The delete
   plan reads every session, not the tracker's selectable rows, so deleting a worker, or a master whose worker is attached, switches the
   terminal away first (`TrackerCommandState.deletePlan(sessionID:sessions:currentTerminalSessionID:)`). Recovery never lands on a worker

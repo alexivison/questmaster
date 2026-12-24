@@ -117,6 +117,8 @@ public struct DashboardRow: Equatable, Identifiable {
         public let groupColor: DashboardGroupColor
         /// The pull request count chips (`DashboardRow.pullRequestChips`).
         public let pullRequestChips: DashboardPullRequestChips
+        /// Whether the session has a repo, which its context menu offers to edit.
+        public let hasRepo: Bool
 
         /// What a title strip shows: the title, else the id.
         public var displayTitle: String { title.isEmpty ? id : title }
@@ -132,7 +134,7 @@ public struct DashboardRow: Equatable, Identifiable {
             id: session.id, title: session.title, agent: session.agent, portrait: SessionPortrait(session: session), status: status,
             isCompacting: isCompacting, clock: Self.isMidTurn(status.kind) ? TurnClock(session) : nil, healthScore: session.healthScore,
             createdAt: session.createdAt, runsAsTUI: HeadlessJump.runsAsTUI(session), groupColor: groupColor,
-            pullRequestChips: pullRequestChips
+            pullRequestChips: pullRequestChips, hasRepo: session.hasRepo
         )
     }
 }

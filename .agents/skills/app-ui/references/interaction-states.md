@@ -86,3 +86,11 @@ fails on a raw colour outside `Theme.swift`, a `StateColor`/`textSelected`
 outside the token layer, `brassActive` or `ActionBarButtonLook` outside the action bar (the on look is `OnLook`, which the caffeinate toggle uses), a
 view picking a colour by a state flag, and a hand-rolled dropdown or field. It
 must find no breaks.
+
+## Context menus
+
+- A row's right-click menu offers every action its surface's keys have for a row (decided 2026-12-24, the user). The items are Core's
+  (`RowMenu`, `RowMenus.swift`), drawn by `RowMenuItems`; a view never lists its own buttons. A new row key gets its item in the same change:
+  `RowMenusTests` fails until the menu has it.
+- An item acts on the row it was opened on, and names no key equivalent, which would bind the key app-wide. The destructive item is last,
+  in a section of its own, and keeps its confirmation.

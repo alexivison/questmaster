@@ -1153,6 +1153,17 @@ public final class DashboardNavigator {
         viewerScroll = DashboardPaneScroll(step: step, serial: scrollSerial)
     }
 
+    /// Message Session in a row's menu, once the row is selected. `i` does nothing without the pane on screen; an item the user picked opens it.
+    func composeInDetail() -> DashboardKeyAction {
+        if !column.isOpen {
+            toggleColumn()
+        }
+        if column.showsArtifacts {
+            toggleArtifacts()
+        }
+        return composeAction()
+    }
+
     private func composeAction() -> DashboardKeyAction {
         enterCompose() ? .focusCompose : .none
     }

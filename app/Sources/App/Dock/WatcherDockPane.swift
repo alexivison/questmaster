@@ -14,9 +14,10 @@ struct WatcherPaneRoot: View {
     let store: PullRequestStore
     let model: WatcherPaneModel
     let onOpenRow: (String) -> Void
+    let onRowMenu: (PullRequestMenuAction, String) -> Void
 
     var body: some View {
-        WatcherDockView(store: store, areaFocused: model.isFocused, onOpenRow: onOpenRow)
+        WatcherDockView(store: store, areaFocused: model.isFocused, onOpenRow: onOpenRow, onRowMenu: onRowMenu)
             .background(AppPalette.panel.swiftUI)
     }
 }
@@ -38,9 +39,11 @@ final class WatcherDockPane: NSHostingView<WatcherPaneRoot> {
         self.store = store
         let model = WatcherPaneModel()
         self.model = model
-        super.init(rootView: WatcherPaneRoot(store: store, model: model, onOpenRow: { _ in }))
+        super.init(rootView: WatcherPaneRoot(store: store, model: model, onOpenRow: { _ in }, onRowMenu: { _, _ in }))
         rootView = WatcherPaneRoot(store: store, model: model, onOpenRow: { [weak self] key in
             self?.openPullRequest(key)
+        }, onRowMenu: { [weak self] action, key in
+            self?.runRowMenu(action, on: key)
         })
     }
 
@@ -130,6 +133,12 @@ final class WatcherDockPane: NSHostingView<WatcherPaneRoot> {
     func openPullRequest(_ key: String) {
         store.setCursor(key)
         _ = perform(.open)
+    }
+
+    /// An item of a row's context menu picks the row, then does what its key does.
+    private func runRowMenu(_ action: PullRequestMenuAction, on key: String) {
+        store.setCursor(key)
+        _ = perform(action.command)
     }
 
     private func perform(_ command: PullRequestCommand) -> Bool {

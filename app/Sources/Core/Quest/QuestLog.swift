@@ -468,6 +468,38 @@ public final class QuestLogStore {
         }
     }
 
+    /// How many quests the menu of the row `id` acts on.
+    public func menuCount(for id: String) -> Int { RowMenuTargets.ids(for: id, marked: markedIDs).count }
+
+    /// An item of a quest row's context menu. The row is selected as a click selects it, then the item does what its key does, on the
+    /// marked quests when the row is one of them, else on the row's own (`RowMenuTargets`).
+    public func runMenu(_ action: QuestMenuAction, on id: String) -> QuestLogEffect? {
+        guard let quest = visibleQuests.first(where: { $0.id == id }) else {
+            return nil
+        }
+        select(id)
+        let ids = RowMenuTargets.ids(for: id, marked: markedIDs)
+        let quests = visibleQuests.filter { ids.contains($0.id) }
+        switch action {
+        case .start: return .start(quests)
+        case .edit: return .edit(quest)
+        case .copyID: return .copy(quests)
+        case .toggleMark: return handle(.toggleMark)
+        case .delete: return .delete(quests)
+        }
+    }
+
+    /// An item of the context menu of a file on the selected quest's page.
+    public func runMenu(_ action: QuestAttachmentMenuAction, onAttachment id: String) -> QuestLogEffect? {
+        guard let quest = selectedQuest, let attachment = quest.attachments.first(where: { $0.id == id }) else {
+            return nil
+        }
+        switch action {
+        case .open: return .openAttachment(attachment)
+        case .remove: return .removeAttachment(quest, attachment)
+        }
+    }
+
     private func scrollPage(_ direction: Int, step: Double) -> QuestLogEffect? {
         guard selectedID != nil else {
             return nil

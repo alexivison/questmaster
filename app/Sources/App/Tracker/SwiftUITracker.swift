@@ -370,7 +370,7 @@ struct TrackerRootView: View {
                                 commandLongPressIsActive: commandLongPressIsActive,
                                 onSelect: select(_:),
                                 onActivate: activate(_:),
-                                onEditSession: presentEditSession(_:)
+                                onMenu: runMenu(_:on:)
                             )
                             .equatable()
                             .padding(.leading, TrackerListMetrics.sidePadding)
@@ -403,7 +403,7 @@ struct TrackerRootView: View {
                     commandLongPressIsActive: commandLongPressIsActive,
                     onSelect: select(_:),
                     onActivate: activate(_:),
-                    onEditSession: presentEditSession(_:)
+                    onMenu: runMenu(_:on:)
                 )
                 .padding(.leading, TrackerListMetrics.sidePadding)
                 .padding(.bottom, TrackerListMetrics.verticalPadding)
@@ -569,11 +569,10 @@ struct TrackerRootView: View {
             }
             return presentEditRepo(session)
         case .delete:
-            // Planned over every session: deleting a master takes its workers, and one of them may be attached.
             guard let session = commandState.selectedSession(in: rows, currentTerminalSessionID: store.currentTerminalSessionID) else {
                 return false
             }
-            return dispatch(.delete(sessionID: session.id), rows: trackerProjection.sessions)
+            return delete(session)
         default:
             return false
         }
@@ -598,6 +597,28 @@ struct TrackerRootView: View {
     private func activate(_ session: TrackerSession) {
         let rows = trackerProjection.selectableRows
         _ = dispatch(.activate(openedID: session.id), rows: rows)
+    }
+
+    /// An item of a row's context menu: what the key with the same meaning does to the cursor's row, done to this one.
+    private func runMenu(_ action: SessionMenuAction, on session: TrackerSession) {
+        select(session.id)
+        switch action {
+        case .open:
+            activate(session)
+        case .run(.edit):
+            presentEditSession(session)
+        case .run(.editRepo):
+            _ = presentEditRepo(session)
+        case .run(.copyID):
+            _ = dispatchEffect(.copySessionID(session.id))
+        case .run(.delete):
+            _ = delete(session)
+        }
+    }
+
+    /// Planned over every session: deleting a master takes its workers, and one of them may be attached.
+    private func delete(_ session: TrackerSession) -> Bool {
+        dispatch(.delete(sessionID: session.id), rows: trackerProjection.sessions)
     }
 
     private func presentEditSession(_ session: TrackerSession) {
@@ -740,7 +761,7 @@ private struct TrackerRepoSection: View, Equatable {
     let commandLongPressIsActive: Bool
     var onSelect: (String) -> Void
     var onActivate: (TrackerSession) -> Void
-    var onEditSession: (TrackerSession) -> Void
+    var onMenu: (SessionMenuAction, TrackerSession) -> Void
 
     private var projectName: String { repo.repo.name.isEmpty ? "ungrouped" : repo.repo.name }
 
@@ -775,7 +796,7 @@ private struct TrackerRepoSection: View, Equatable {
                 workers: group.workers,
                 onSelect: onSelect,
                 onActivate: onActivate,
-                onEditSession: onEditSession
+                onMenu: onMenu
             )
             .equatable()
             .frame(width: TrackerMasterPlate.canvasSize.width)
@@ -1657,7 +1678,7 @@ private struct TrackerSessionRow: View, Equatable {
     let workers: [TrackerRenderedSession]
     var onSelect: (String) -> Void
     var onActivate: (TrackerSession) -> Void
-    var onEditSession: (TrackerSession) -> Void
+    var onMenu: (SessionMenuAction, TrackerSession) -> Void
 
     /// The cast row's state: what it shows, whether the row has opened for it, and whether the bar has faded in.
     struct CastRowState {
@@ -1739,9 +1760,7 @@ private struct TrackerSessionRow: View, Equatable {
         .help(tooltip)
         .accessibilityLabel("\(session.title.isEmpty ? session.id : session.title), \(rendered.status.classification.label)")
         .contextMenu {
-            Button("Edit Session…") {
-                onEditSession(session)
-            }
+            RowMenuItems(.session(editsRepo: session.hasRepo)) { onMenu($0, session) }
         }
         .id(session.id)
     }

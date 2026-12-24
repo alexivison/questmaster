@@ -132,8 +132,10 @@ left, a list of groups beside it, the page's own terminal while its column is op
     tracker's own. The sheets and the confirmation open over the page as in-window modals: Esc closes the modal and not the page, and the keys return to
     the list after (`deferFocus`). The tracker is hidden but alive under the page, and its projection is held, so its by-id sheet lookups read the latest snapshot
     while the page is covered (`TrackerRootView.latestSession`).
-  - *Context menu*: right-click on a row (the click target's layer) gives the tracker row's and the Worker Log tab's menu, "Edit Session…", and nothing more. Choosing it
-    selects the row as a first click does, then opens the sheet. A deleted worker's row hands the cursor to the next worker of the group, else the group's master.
+  - *Context menu*: right-click on a row (the click target's layer) gives what the row's keys do (2026-12-24, the user; `RowMenu.dashboardRow`): Open Session, Message
+    Session, Edit Session…, Edit Repo… (a session in a repo), Copy Session ID, Collapse or Expand Card, Delete Session…. An item selects the row as a first click does, then does
+    what its key does (`DashboardStore.runRowMenu`). Message Session opens the detail pane when it is not on screen, where `i` does nothing. An artifact line (a card's, the pane's
+    and the Artifacts panel's) has Open Artifact, Open Externally, Copy Artifact ID and Copy Path. A deleted worker's row hands the cursor to the next worker of the group, else the group's master.
   - *After a delete* (`DashboardCursorRecovery`, applied by `DashboardNavigator.update(rows:attachedSessionID:neighbourOnLoss:)` to any rebuild that loses the cursor's
     row, a filter excepted): a worker's cursor goes to the next worker of its group, else its master; a master's to the next master, else the one before it (its workers go
     with it); a candidate that is gone too is skipped, and with none left the cursor lands as on opening. A shown session that leaves the list (deleted, or filtered out) hands the pane to the cursor's row, after that recovery. The attached session does not
@@ -372,7 +374,7 @@ left, a list of groups beside it, the page's own terminal while its column is op
     field moves the keys away, and the attach leaves them there. A failed start or an ended session closes the column and the list has the keys again.
     What the controller does with no gesture behind it (the attach, a failed start, the session ending, the column coming back on screen, a diff's window arriving) calls `focusCurrentRegion()` only while the app is active and the window key, so it does not bring the app forward.
   - *Diffs* (decided 2026-12-23, the user). `d` on a pull request of the pane, or **Open Diff** in a pull request's right-click menu (a card's line and a pane row; the menu also
-    has Open in Browser; a narrow list's count chips have no menu), opens the reviewer as a window of this session: the Watcher's reviewer command, run and tagged as the Watcher's
+    has Open in Browser, Copy Pull Request ID and Copy URL, as the pane's keys do; a narrow list's count chips have no menu), opens the reviewer as a window of this session: the Watcher's reviewer command, run and tagged as the Watcher's
     (`watcher.md`), so the same pull request selects its window again. It starts in the worktree of the session that owns the pull request on the page, else the shown session's,
     else where tmux puts it (`DashboardStore.pullRequestDirectory`). **The terminal takes the keys at the press** (`DashboardTerminalController.openDiff` opens with `focus: true`):
     left where they are, they would fall to the sessions list when a narrow page's pane gives way, where a second `d` and Return delete a session. When the reviewer's window
@@ -380,7 +382,7 @@ left, a list of groups beside it, the page's own terminal while its column is op
     the keys and opens no second window.
   - *The controller* touches nothing of the terminal page's: not `TerminalSessionController`, `RuntimeStore`'s current session or the window title. Each callback of a host acts only while that host is current, and a
     reply counts only for the start still running (`DashboardTerminalLifecycle`'s generation). The page tells it whether the column shows, so a covered terminal stops drawing.
-- **Pull request rows** (the pane's section) are the Watcher dock's own rows (`WatcherRow`, `WatcherRowStyle.dock`; decided 2026-12-16, qst-1797393295: they were a smaller 37-high 12pt style of their own). The pane draws them with no horizontal inset, the look being `DashboardLook.paneItem` over the row's own, and a master's pane keeps each row's session-name tag at the right (`watcherLayout`). A right click on one offers Open Diff and Open in Browser, put on at the pane's call site, not in `WatcherRow`, which the dock shares. `WatcherRowStyle.dashboard` stays for the artifact lines only (12pt, line 16 high, baseline 12.3).
+- **Pull request rows** (the pane's section) are the Watcher dock's own rows (`WatcherRow`, `WatcherRowStyle.dock`; decided 2026-12-16, qst-1797393295: they were a smaller 37-high 12pt style of their own). The pane draws them with no horizontal inset, the look being `DashboardLook.paneItem` over the row's own, and a master's pane keeps each row's session-name tag at the right (`watcherLayout`). Its right-click menu (`RowMenu.pullRequest`) is put on at the pane's call site, not in `WatcherRow`, which the dock shares. `WatcherRowStyle.dashboard` stays for the artifact lines only (12pt, line 16 high, baseline 12.3).
 - **Pull requests.** A PR shows exactly once, on the row of the session that watches it (`watchers[].session_id`). With more than one
   watcher on the page it goes to the newest `added_at` (ties to the first listed). A row draws its PRs as lines (above); the pane lists the whole group's. The author shows only
   when it is not the viewer: the backend omits the viewer's own, so a missing viewer login means no authors at all.
