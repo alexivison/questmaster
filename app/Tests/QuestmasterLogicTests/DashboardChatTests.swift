@@ -344,7 +344,7 @@ struct DashboardChatTests {
         for state in ["done", "idle", "stopped", "error"] {
             expect(DashboardChat.thinking(of: running(state, message: mid)) == nil, "no thinking entry once the turn is \(state)")
         }
-        expect(DashboardChat.thinking(of: running("blocked", message: mid)) != nil, "a master waiting on the user mid-turn keeps its thinking entry")
+        expect(DashboardChat.thinking(of: running("blocked", message: mid, since: t0.addingTimeInterval(60))) != nil, "a master waiting on the user mid-turn keeps what it said before the wait")
         expect(DashboardChat.thinking(of: running(message: mid, since: t0.addingTimeInterval(60))) == nil, "a message from before the turn began is an earlier turn's")
         expect(DashboardChat.thinking(of: running(message: mid, since: t0.addingTimeInterval(-60))) != nil, "a message said in this turn shows")
         let whole = TrackerMessage(text: "Checking the links. All of them.", at: t0.addingTimeInterval(0.2))

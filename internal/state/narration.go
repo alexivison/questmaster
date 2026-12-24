@@ -62,5 +62,38 @@ func NoteThinking(ss *SessionState, text string, ts, at time.Time) {
 	if at.After(pane.NarrationAt) {
 		pane.Narration, pane.NarrationAt = CapNarration(text), at
 	}
+	pane.NoteLatestThinking(text, at)
 	ss.Panes["agent"] = pane
+}
+
+// TurnRunning reports whether the agent is in the middle of a turn: working, or
+// waiting on the user.
+func (p PaneState) TurnRunning() bool {
+	return p.State == "working" || p.State == "blocked"
+}
+
+// NoteLatestThinking keeps the running turn's newest thinking, for LatestMessage. A
+// block that arrives after the turn ended is not kept. The caller redacts text.
+func (p *PaneState) NoteLatestThinking(text string, at time.Time) {
+	if p.TurnRunning() && at.After(p.LastThinkingAt) {
+		p.LastThinking, p.LastThinkingAt = CapLastMessage(text), at
+	}
+}
+
+// ClearEndedThinking drops the thinking once no turn runs, so the turn's reply, or the
+// last thing it said, is the latest message again.
+func (p *PaneState) ClearEndedThinking() {
+	if !p.TurnRunning() {
+		p.LastThinking, p.LastThinkingAt = "", time.Time{}
+	}
+}
+
+// LatestMessage is what a reader shows as the agent's latest message: the newest of
+// what it said and, while its turn runs, what it thought. final says the text is the
+// turn's reply; thinking never is.
+func (p PaneState) LatestMessage() (text string, at time.Time, final bool) {
+	if p.TurnRunning() && p.LastThinking != "" && p.LastThinkingAt.After(p.LastMessageAt) {
+		return p.LastThinking, p.LastThinkingAt, false
+	}
+	return p.LastMessage, p.LastMessageAt, p.LastMessageFinal
 }

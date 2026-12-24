@@ -59,22 +59,24 @@ public enum DashboardChat {
     /// How far before a send an entry may be and still be that send's: the hook's clock and the app's are one machine's.
     static let matchSlack: TimeInterval = 2
 
-    /// The master's mid-turn message while its turn runs: its latest message when that is not a turn-end reply and the session is working
-    /// (or waiting on the user mid-turn), said in the current turn. A turn-end reply is a conversation entry, so it is never this; once the
-    /// turn ends the session is no longer working and the message goes. `full` is the whole message the daemon sent, used for the text while
-    /// it is the row's own.
+    /// The text the master's list row shows while its turn runs: its latest message (the daemon sends the newest of what it said and thought)
+    /// when that is not a turn-end reply and the session is working (or waiting on the user mid-turn), from the current turn. A
+    /// turn-end reply is a conversation entry, so it is never this; once the turn ends the session is no longer working and the message goes.
+    /// `full` is the whole message the daemon sent, used for the text while it is the row's own.
     public static func thinking(of session: TrackerSession, full: TrackerMessage? = nil) -> TrackerMessage? {
         guard let latest = session.lastMessage, !latest.isFinal else {
             return nil
         }
         switch TrackerStatusClassifier.classify(session).kind {
-        case .working, .blocked, .needsInput:
+        case .working:
+            // A message from before the turn began belongs to an earlier turn that ended with no reply.
+            if let turnStart = session.elapsedSince, latest.at < turnStart.addingTimeInterval(-matchSlack) {
+                return nil
+            }
+        case .blocked, .needsInput:
+            // `elapsedSince` is when the wait began here, not the turn: what led to it was said before.
             break
         case .done, .idle, .stopped, .error:
-            return nil
-        }
-        // A message from before the turn began belongs to an earlier turn that ended with no reply.
-        if let turnStart = session.elapsedSince, latest.at < turnStart.addingTimeInterval(-matchSlack) {
             return nil
         }
         return TrackerMessage(text: full?.text ?? latest.text, at: latest.at)

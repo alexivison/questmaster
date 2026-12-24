@@ -1,7 +1,7 @@
 # A master's conversation
 
 The Battle Report's chat shows what the user said to a master and the agent's final reply of each turn. Nothing in the
-feed carries it: it is kept apart, as thinking is, so no Worker Log filter, plate, narration, `last_message`, attention or
+feed carries it: it is kept apart, so no Worker Log filter, plate, narration, `last_message`, attention or
 activity code (Go or Swift) can see it, and an old app is unaffected.
 
 ## Storage

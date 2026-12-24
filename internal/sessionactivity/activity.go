@@ -32,9 +32,11 @@ type Result struct {
 	LastExchangeKind string
 	LastExchangeAt   time.Time
 	// ActiveSubagents counts the sub-agents the session has running (Claude reports them; see cmd/hook.go).
-	ActiveSubagents  int
-	Agent            string
-	Narration        string
+	ActiveSubagents int
+	Agent           string
+	Narration       string
+	// LastMessage is the agent's latest text: what it said or, while its turn runs, a
+	// newer thinking block (state.PaneState.LatestMessage).
 	LastMessage      string
 	LastMessageAt    time.Time
 	LastMessageFinal bool
@@ -133,6 +135,7 @@ func FromState(ss *state.SessionState, agentName string) Result {
 		latest := p.RunningTools[len(p.RunningTools)-1]
 		runningTool = &latest
 	}
+	lastMessage, lastMessageAt, lastMessageFinal := p.LatestMessage()
 	return Result{
 		State:            stateName,
 		Activity:         normalizeStartingActivity(stateName, p.Activity),
@@ -145,9 +148,9 @@ func FromState(ss *state.SessionState, agentName string) Result {
 		ActiveSubagents:  len(p.ActiveSubagents),
 		Agent:            p.Agent,
 		Narration:        p.Narration,
-		LastMessage:      p.LastMessage,
-		LastMessageAt:    p.LastMessageAt,
-		LastMessageFinal: p.LastMessageFinal,
+		LastMessage:      lastMessage,
+		LastMessageAt:    lastMessageAt,
+		LastMessageFinal: lastMessageFinal,
 		ConversationAt:   p.ConversationAt,
 		PiProgress:       piProgress,
 		RunningTool:      runningTool,

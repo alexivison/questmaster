@@ -940,6 +940,26 @@ struct DashboardTests {
         expect(shown() == ["preview of two"], "a reply with no message changes nothing")
     }
 
+    /// A thought and the message said right after it are two messages: the thought's whole text never stands for the message.
+    @Test static func aMessageSaidRightAfterAThoughtIsReadAgain() throws {
+        let store = DashboardStore(calendar: tokyo)
+        var requested: [LastMessageRequest] = []
+        store.onMessageRequest = { requested.append($0) }
+        var repos = group(masters: ["m"], workers: [])
+        let thought = date("2026-12-01T00:20:00Z")
+        repos[0].sessions[0].lastMessage = TrackerMessage(text: "a thought", at: thought)
+        _ = store.sync(repos: repos, isVisible: true)
+        try store.receive(LastMessagePayload(sessionID: "m", text: "a thought, whole", at: "2026-12-01T00:20:00Z"), for: requested.at(0))
+        repos[0].sessions[0].lastMessage = TrackerMessage(text: "said next", at: thought.addingTimeInterval(0.4))
+        _ = store.sync(repos: repos, isVisible: true)
+        expect(requested.count == 2, "the message is read, got \(requested.count) reads")
+        if case .message(let message)? = store.pane?.body {
+            expect(message?.paragraphs == ["said next"], "and its preview shows meanwhile, got \(String(describing: message?.paragraphs))")
+        } else {
+            expect(false, "the pane shows the message")
+        }
+    }
+
     @Test static func rowsShowEveryPullRequestTheyOwn() throws {
         let store = DashboardStore(calendar: tokyo)
         let requests = store.sync(repos: group(masters: ["m"], workers: ["w1"], rev: "r1"), isVisible: true)

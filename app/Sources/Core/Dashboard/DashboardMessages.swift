@@ -39,8 +39,9 @@ struct DashboardMessageCache {
     private var requested: [String: Date] = [:]
     private(set) var unsupported = false
 
-    /// A message and its row's differ by less than this are the same message (the two reads format `at` alike; this only absorbs rounding).
-    private static let sameInstant: TimeInterval = 1
+    /// A message and its row's that differ by less than this are the same message (the two reads format `at` alike; this only absorbs rounding).
+    /// It stays far under the gap between a thought and the message said right after it.
+    private static let sameInstant: TimeInterval = 0.01
 
     /// The read `session` needs now, if any: a master with a message whose whole text is not here and not asked for yet.
     mutating func next(for session: TrackerSession?) -> LastMessageRequest? {

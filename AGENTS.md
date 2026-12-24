@@ -140,7 +140,7 @@ Building, installing and branch-running the app bundle, and what CI runs: `app-b
   the requested one, and its turn time is `elapsed_since`, as on the plates. All additive; `qm session status <id>`
   and `qm worker ls` carry the same six keys.
   Tracker rows may carry `pi_progress`, a transient Pi provider-summary heading, in active work only (additive).
-  Tracker rows may carry `last_message` `{text, at}`, a 1000-rune preview of its latest `say`/`message`;
+  Tracker rows may carry `last_message` `{text, at}`, a 1000-rune preview of its latest text or thinking;
   request `last_message` `{session_id}` returns it whole (additive; `tmux-lifecycle` `references/last-message.md`).
   Master rows carry `conversation_at`; request `conversation` `{session_id, limit?}` returns the user's words and
   the agent's final replies, with `queued`/`taken_at` receipts (additive; `tmux-lifecycle` `references/conversation.md`).

@@ -86,8 +86,8 @@ to a 1 MiB `pi-headless.log` in the runtime dir.
   while Pi keeps running. Continue (a live pane) resets that row to `starting` through
   `reattach`; see "A failed turn survives a Continue" in `SKILL.md`.
 - **Hooks** are unchanged and drive state, narration, actions, reports, health and
-  `worker-attention`. A Pi worker's extension also forwards each completed `thinking`
-  block (not a master's) as a `thinking` feed entry (`workerfeed.KindThinking`):
+  `worker-attention`. Pi's extension also forwards each completed `thinking`
+  block (a master's too: its row and chat show it) as a `thinking` feed entry (`workerfeed.KindThinking`):
   capped, credentials redacted, stored in `thinking.jsonl` beside `state.jsonl` (own
   256 KiB cap, one rolled file; deleted with the session's state dir), never in
   `state.jsonl`. Claude's thinking text (read from the transcript by the hook) and
