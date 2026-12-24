@@ -1005,31 +1005,37 @@ func TestHookPromptWhileWorkingKeepsTheWorkingStretch(t *testing.T) {
 }
 
 // TestHookDoesNotCallDiscoverSessions enforces that the hook hot path
-// never enumerates sessions. We parse the source and walk the AST for
-// any reference to "DiscoverSessions".
+// never enumerates sessions. We parse every non-test hook*.go source and walk
+// its AST for any reference to "DiscoverSessions".
 func TestHookDoesNotCallDiscoverSessions(t *testing.T) {
-	src, err := os.ReadFile("hook.go")
+	paths, err := filepath.Glob("hook*.go")
 	if err != nil {
-		t.Fatalf("read hook.go: %v", err)
+		t.Fatalf("glob hook sources: %v", err)
 	}
-	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "hook.go", src, 0)
-	if err != nil {
-		t.Fatalf("parse hook.go: %v", err)
+	paths = slices.DeleteFunc(paths, func(path string) bool { return strings.HasSuffix(path, "_test.go") })
+	if !slices.Contains(paths, "hook.go") {
+		t.Fatalf("hook sources = %v, want hook.go among them", paths)
 	}
-	ast.Inspect(f, func(n ast.Node) bool {
-		switch node := n.(type) {
-		case *ast.SelectorExpr:
-			if node.Sel != nil && node.Sel.Name == "DiscoverSessions" {
-				t.Errorf("hook.go references DiscoverSessions at %s", fset.Position(node.Pos()))
-			}
-		case *ast.Ident:
-			if node.Name == "DiscoverSessions" {
-				t.Errorf("hook.go references DiscoverSessions at %s", fset.Position(node.Pos()))
-			}
+	for _, path := range paths {
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", path, err)
 		}
-		return true
-	})
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch node := n.(type) {
+			case *ast.SelectorExpr:
+				if node.Sel != nil && node.Sel.Name == "DiscoverSessions" {
+					t.Errorf("%s references DiscoverSessions at %s", path, fset.Position(node.Pos()))
+				}
+			case *ast.Ident:
+				if node.Name == "DiscoverSessions" {
+					t.Errorf("%s references DiscoverSessions at %s", path, fset.Position(node.Pos()))
+				}
+			}
+			return true
+		})
+	}
 }
 
 // TestRoundTripState writes via UpdateSessionState then loads via
