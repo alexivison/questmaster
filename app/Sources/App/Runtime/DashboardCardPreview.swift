@@ -309,17 +309,9 @@ extension RenderPreview {
                 pump(delay)
             }
             let measured = Int(Date().timeIntervalSince(start) * 1000)
-            if let layer = hosting.layer,
-               let context = CGContext(
-                data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
-                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-               ) {
-                context.translateBy(x: 0, y: size.height)
-                context.scaleBy(x: 1, y: -1)
-                (layer.presentation() ?? layer).render(in: context)
-                if let image = context.makeImage(), let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
-                    try? data.write(to: URL(fileURLWithPath: String(format: "%@/dashboard-motion-%02d.png", outputDir, index)))
-                }
+            if let layer = hosting.layer, let image = PreviewCapture.image(of: layer, size: size, flipped: true),
+               let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+                try? data.write(to: URL(fileURLWithPath: String(format: "%@/dashboard-motion-%02d.png", outputDir, index)))
             }
             times.append(delay < 0 ? -1 : measured)
             window.contentView = nil

@@ -898,17 +898,7 @@ enum RenderPreview {
         guard let layer = split.layer else {
             return nil
         }
-        let scale: CGFloat = 2
-        guard let context = CGContext(
-            data: nil, width: Int(split.bounds.width * scale), height: Int(split.bounds.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else {
-            return nil
-        }
-        context.interpolationQuality = .none
-        context.scaleBy(x: scale, y: scale)
-        (layer.presentation() ?? layer).render(in: context)
-        return context.makeImage()
+        return PreviewCapture.image(of: layer, size: split.bounds.size, scale: 2) { $0.interpolationQuality = .none }
     }
 
     /// The shot cropped to the avatar's column and its edge into the terminal: from the window's left edge to 90 pt past the column's right
@@ -1385,18 +1375,13 @@ enum RenderPreview {
     @MainActor
     private static func captureLayers(of root: NSView, scale: CGFloat, rect: CGRect? = nil) -> CGImage? {
         let rect = rect ?? root.bounds
-        guard let layer = root.layer,
-              let context = CGContext(
-                data: nil, width: Int(rect.width * scale), height: Int(rect.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
-                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-              ) else {
+        guard let layer = root.layer else {
             return nil
         }
         // The layer and the bitmap both run y up, so only the crop's origin flips.
-        context.scaleBy(x: scale, y: scale)
-        context.translateBy(x: -rect.minX, y: -(root.bounds.height - rect.maxY))
-        (layer.presentation() ?? layer).render(in: context)
-        return context.makeImage()
+        return PreviewCapture.image(of: layer, size: rect.size, scale: scale) {
+            $0.translateBy(x: -rect.minX, y: -(root.bounds.height - rect.maxY))
+        }
     }
 
     /// `frames` in a grid, a few pixels apart on `background`.
