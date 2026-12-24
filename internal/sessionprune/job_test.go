@@ -97,7 +97,9 @@ func newJobFixture(t *testing.T) *jobFixture {
 	}
 	f := &jobFixture{root: root, store: store, runner: &listRunner{}}
 	f.job = NewJob(store, newRouter(store, f.runner))
-	f.job.logf = func(format string, args ...any) { f.logs = append(f.logs, strings.TrimSpace(format)+"|"+joinArgs(args)) }
+	f.job.logf = func(format string, args ...any) {
+		f.logs = append(f.logs, strings.TrimSpace(format)+"|"+joinArgs(args))
+	}
 	f.job.sleep = func(ctx context.Context, d time.Duration) error {
 		f.sleeps = append(f.sleeps, d)
 		if f.onSleep != nil {
