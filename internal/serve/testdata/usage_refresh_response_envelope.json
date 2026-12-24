@@ -1,0 +1,10 @@
+{
+  "protocol_version": 4,
+  "type": "response",
+  "id": "usage-refresh-request",
+  "ok": true,
+  "topic": "usage.refresh",
+  "data": {
+    "account": "claude"
+  }
+}

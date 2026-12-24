@@ -1,0 +1,5 @@
+{
+  "id": "usage-refresh-request",
+  "method": "usage.refresh",
+  "protocol_version": 4
+}

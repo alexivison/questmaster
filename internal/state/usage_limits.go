@@ -113,6 +113,23 @@ func RenewUsage(root, account string, reading UsageReading, now time.Time) error
 	})
 }
 
+// ReplaceUsage stores a reading taken from the account itself at now. It is
+// current, unlike what a session repeats, so each window it carries replaces the
+// held one, a lower percent or an earlier reset included. A window it lacks, or
+// one without a reset time, leaves the held one.
+func ReplaceUsage(root, account string, reading UsageReading, now time.Time) error {
+	return updateUsageAccount(root, account, func(held UsageAccount) (UsageAccount, bool) {
+		fiveHour, weekly := reading.FiveHour.window(now), reading.Weekly.window(now)
+		if fiveHour != nil {
+			held.FiveHour = fiveHour
+		}
+		if weekly != nil {
+			held.Weekly = weekly
+		}
+		return held, fiveHour != nil || weekly != nil
+	})
+}
+
 // updateUsageAccount applies change to the account's stored reading and writes
 // the file if change reports that it changed something.
 func updateUsageAccount(root, account string, change func(UsageAccount) (UsageAccount, bool)) error {

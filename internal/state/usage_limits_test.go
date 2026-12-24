@@ -163,3 +163,36 @@ func TestRenewUsageStoresNothingNew(t *testing.T) {
 		t.Fatalf("renewing wrote a file: %v", err)
 	}
 }
+
+func TestReplaceUsageTakesTheAccountsFigures(t *testing.T) {
+	t.Parallel()
+
+	start := time.Date(2030, 1, 7, 12, 0, 0, 0, time.UTC)
+	fiveReset, weekReset := start.Add(3*time.Hour).Unix(), start.Add(72*time.Hour).Unix()
+	root := t.TempDir()
+	held := UsageReading{FiveHour: &UsageSample{40, fiveReset}, Weekly: &UsageSample{60, weekReset}}
+	if err := RecordUsage(root, UsageAccountClaude, held, start); err != nil {
+		t.Fatal(err)
+	}
+
+	// A lower percent and an earlier reset replace a reading seen a second ago.
+	later := start.Add(time.Second)
+	if err := ReplaceUsage(root, UsageAccountClaude, UsageReading{FiveHour: &UsageSample{12, fiveReset - 3600}}, later); err != nil {
+		t.Fatal(err)
+	}
+	// A window without a reset time leaves the held one.
+	if err := ReplaceUsage(root, UsageAccountClaude, UsageReading{Weekly: &UsageSample{3, 0}}, later.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	accounts, err := LoadUsageLimits(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	five, week := accounts[UsageAccountClaude].FiveHour, accounts[UsageAccountClaude].Weekly
+	if five == nil || five.UsedPercent != 12 || five.ResetsAt.Unix() != fiveReset-3600 || !five.ObservedAt.Equal(later) {
+		t.Fatalf("5-hour = %+v", five)
+	}
+	if week == nil || week.UsedPercent != 60 || !week.ObservedAt.Equal(start) {
+		t.Fatalf("weekly = %+v, want the held one", week)
+	}
+}

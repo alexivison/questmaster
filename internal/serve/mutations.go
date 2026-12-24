@@ -192,6 +192,9 @@ var mutationRegistry = map[string]mutationHandler{
 	"instructions.reset": func(s *Server, _ context.Context, req Request, _ mutationPayload) (any, error) {
 		return s.mutateInstructionsReset(req.Data)
 	},
+	"usage.refresh": func(s *Server, ctx context.Context, _ Request, _ mutationPayload) (any, error) {
+		return s.mutateUsageRefresh(ctx)
+	},
 	"health.settings": func(s *Server, _ context.Context, _ Request, payload mutationPayload) (any, error) {
 		return s.mutateHealthSettings(payload)
 	},
