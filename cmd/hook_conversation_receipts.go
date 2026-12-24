@@ -120,8 +120,8 @@ type claudeQueueEvent struct {
 	at     time.Time
 }
 
-// claudeUserLine is a transcript line that carries typed text.
-type claudeUserLine struct {
+// typedLine is a line of a transcript or rollout that carries typed text.
+type typedLine struct {
 	sum string
 	at  time.Time
 }
@@ -144,7 +144,7 @@ func resolveClaudeQueued(ctx context.Context, r *HookRunner, sessionID, transcri
 	out, direct := claudeReceipts(queued, parseClaudeQueueEvents(data), whole)
 	if len(direct) > 0 {
 		// Entries with no enqueue line may have run directly (the state was stale): their user line is the take.
-		out = append(out, claudeDirectReceipts(direct, parseClaudeUserLines(data))...)
+		out = append(out, typedLineReceipts(direct, parseClaudeUserLines(data))...)
 	}
 	resolveConversation(ctx, r, sessionID, out, stderr)
 }
@@ -231,9 +231,9 @@ func claudeReceipts(queued []state.QueuedMessage, events []claudeQueueEvent, who
 	return out, noEnqueue
 }
 
-// claudeDirectReceipts takes the entries whose words appear as a user line of the transcript
-// after the moment they were recorded, one line for one entry.
-func claudeDirectReceipts(queued []state.QueuedMessage, lines []claudeUserLine) []state.ConversationResolution {
+// typedLineReceipts takes the entries whose words appear as a user line of the transcript or
+// rollout after the moment they were recorded, one line for one entry.
+func typedLineReceipts(queued []state.QueuedMessage, lines []typedLine) []state.ConversationResolution {
 	var out []state.ConversationResolution
 	used := make([]bool, len(lines))
 	for _, q := range queued {
@@ -321,8 +321,8 @@ func parseClaudeQueueEvents(data []byte) []claudeQueueEvent {
 
 // parseClaudeUserLines returns the user lines of the transcript that carry typed text, in file
 // order. Every tool result is a user line, so this runs only for an entry with no enqueue line.
-func parseClaudeUserLines(data []byte) []claudeUserLine {
-	var lines []claudeUserLine
+func parseClaudeUserLines(data []byte) []typedLine {
+	var lines []typedLine
 	forEachLine(data, [][]byte{[]byte(`"type":"user"`)}, func(line []byte) {
 		var l struct {
 			Type      string          `json:"type"`
@@ -333,7 +333,7 @@ func parseClaudeUserLines(data []byte) []claudeUserLine {
 			return
 		}
 		if text := claudeUserLineText(l.Message); text != "" {
-			lines = append(lines, claudeUserLine{sum: transcriptSum(text), at: l.Timestamp})
+			lines = append(lines, typedLine{sum: transcriptSum(text), at: l.Timestamp})
 		}
 	})
 	return lines
@@ -392,30 +392,13 @@ func resolveCodexQueued(ctx context.Context, r *HookRunner, sessionID, rolloutPa
 		fmt.Fprintf(stderr, "questmaster hook codex: read rollout user messages: %v\n", err)
 		return
 	}
-	events := parseCodexUserMessages(data)
-	var out []state.ConversationResolution
-	used := make([]bool, len(events))
-	for _, q := range queued {
-		for i, e := range events {
-			if !used[i] && e.sum == q.Sum && !e.at.Before(q.At.Add(-queueClockSlack)) {
-				used[i] = true
-				out = append(out, state.ConversationResolution{For: q.At, Receipt: state.ConversationReceiptTaken, At: e.at})
-				break
-			}
-		}
-	}
-	resolveConversation(ctx, r, sessionID, out, stderr)
-}
-
-type codexUserMessage struct {
-	sum string
-	at  time.Time
+	resolveConversation(ctx, r, sessionID, typedLineReceipts(queued, parseCodexUserMessages(data)), stderr)
 }
 
 // parseCodexUserMessages returns the user messages of rollout lines, in file order. Codex
 // records one as an item_completed event whose item is a UserMessage, or as a user_message event.
-func parseCodexUserMessages(data []byte) []codexUserMessage {
-	var messages []codexUserMessage
+func parseCodexUserMessages(data []byte) []typedLine {
+	var messages []typedLine
 	forEachLine(data, [][]byte{[]byte("UserMessage"), []byte("user_message")}, func(line []byte) {
 		var l struct {
 			Type      string    `json:"type"`
@@ -452,7 +435,7 @@ func parseCodexUserMessages(data []byte) []codexUserMessage {
 			}
 		}
 		if strings.TrimSpace(text) != "" {
-			messages = append(messages, codexUserMessage{sum: transcriptSum(text), at: l.Timestamp})
+			messages = append(messages, typedLine{sum: transcriptSum(text), at: l.Timestamp})
 		}
 	})
 	return messages

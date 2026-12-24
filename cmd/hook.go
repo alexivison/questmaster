@@ -1989,10 +1989,28 @@ type claudeNarration struct {
 const claudeTranscriptReadLimit = 1 << 20
 
 // readClaudeNarration returns the visible narration written to a Claude
-// transcript after offset, and the offset the next read resumes from. Only
-// complete lines are consumed, so a line still being written is read whole
-// later.
+// transcript after offset, and the offset the next read resumes from. A replaced
+// or truncated transcript resumes at its new end rather than replay lines that may
+// already have been said.
 func readClaudeNarration(path string, offset int64, skipping bool) ([]claudeNarration, int64, bool, error) {
+	data, next, skipping, err := readNewLines(path, offset, skipping, claudeTranscriptReadLimit, true)
+	var narrations []claudeNarration
+	for _, line := range bytes.Split(data, []byte{'\n'}) {
+		narrations = append(narrations, claudeNarrationsInLine(line)...)
+	}
+	return narrations, next, skipping, err
+}
+
+// readNewLines returns the complete lines written to path after offset, without
+// their last newline, and where the next read resumes. Only complete lines are
+// consumed, so a line still being written is read whole later. One read is at
+// most limit bytes; a line longer than that is skipped whole, across reads while
+// skipping is true. A file shorter than offset was replaced or truncated: the
+// next read resumes at its end if restartAtEnd, else it is read from the start.
+func readNewLines(path string, offset int64, skipping bool, limit int64, restartAtEnd bool) ([]byte, int64, bool, error) {
+	if path == "" {
+		return nil, offset, skipping, nil
+	}
 	f, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, offset, skipping, nil
@@ -2006,12 +2024,13 @@ func readClaudeNarration(path string, offset int64, skipping bool) ([]claudeNarr
 		return nil, offset, skipping, err
 	}
 	if offset < 0 || info.Size() < offset {
-		// The transcript was replaced or truncated. Resume at its new end
-		// rather than replay lines that may already have been said.
-		return nil, info.Size(), false, nil
+		if restartAtEnd {
+			return nil, info.Size(), false, nil
+		}
+		offset, skipping = 0, false
 	}
-	available := min(info.Size()-offset, claudeTranscriptReadLimit)
-	if available == 0 {
+	available := min(info.Size()-offset, limit)
+	if available <= 0 {
 		return nil, offset, skipping, nil
 	}
 	data := make([]byte, available)
@@ -2030,16 +2049,12 @@ func readClaudeNarration(path string, offset int64, skipping bool) ([]claudeNarr
 	}
 	lastNewline := bytes.LastIndexByte(data, '\n')
 	if lastNewline < 0 {
-		if len(data) >= claudeTranscriptReadLimit {
+		if int64(len(data)) >= limit {
 			return nil, offset + int64(len(data)), true, nil
 		}
 		return nil, offset, false, nil
 	}
-	var narrations []claudeNarration
-	for _, line := range bytes.Split(data[:lastNewline], []byte{'\n'}) {
-		narrations = append(narrations, claudeNarrationsInLine(line)...)
-	}
-	return narrations, offset + int64(lastNewline+1), false, nil
+	return data[:lastNewline], offset + int64(lastNewline+1), false, nil
 }
 
 // claudeNarrationsInLine returns the visible narration blocks in one transcript
@@ -2216,57 +2231,7 @@ func loadCodexRollout(r *HookRunner, sessionID, transcriptPath string) (codexRol
 }
 
 func readCodexCommentary(path string, offset int64, skipping bool) ([]codexCommentaryEntry, int64, bool, error) {
-	if path == "" {
-		return nil, offset, skipping, nil
-	}
-	f, err := os.Open(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, offset, skipping, nil
-	}
-	if err != nil {
-		return nil, offset, skipping, err
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return nil, offset, skipping, err
-	}
-	if offset < 0 || info.Size() < offset {
-		offset = 0
-		skipping = false
-	}
-	available := info.Size() - offset
-	if available <= 0 {
-		return nil, offset, skipping, nil
-	}
-	if available > codexRolloutReadLimit {
-		available = codexRolloutReadLimit
-	}
-	data := make([]byte, int(available))
-	n, readErr := f.ReadAt(data, offset)
-	if readErr != nil && !errors.Is(readErr, io.EOF) {
-		return nil, offset, skipping, readErr
-	}
-	data = data[:n]
-	baseOffset := offset
-	if skipping {
-		if newline := bytes.IndexByte(data, '\n'); newline < 0 {
-			return nil, offset + int64(len(data)), true, nil
-		} else {
-			baseOffset += int64(newline + 1)
-			data = data[newline+1:]
-			skipping = false
-		}
-	}
-	lastNewline := bytes.LastIndexByte(data, '\n')
-	if lastNewline < 0 {
-		if !skipping && len(data) >= codexRolloutReadLimit {
-			return nil, baseOffset + int64(len(data)), true, nil
-		}
-		return nil, baseOffset, skipping, nil
-	}
-	data = data[:lastNewline]
-	nextOffset := baseOffset + int64(lastNewline+1)
+	data, nextOffset, nextSkipping, err := readNewLines(path, offset, skipping, codexRolloutReadLimit, false)
 	var commentary []codexCommentaryEntry
 	// A final answer usually ends the turn and reaches the feed through Stop.
 	// When input is steered into the turn after it, no Stop fires for it, so
@@ -2347,7 +2312,20 @@ func readCodexCommentary(path string, offset int64, skipping bool) ([]codexComme
 			}
 		}
 	}
-	return commentary, nextOffset, false, nil
+	return commentary, nextOffset, nextSkipping, err
+}
+
+// commitCodexRollout moves the pane's rollout cursor past what was read and says
+// its commentary.
+func commitCodexRollout(ss *state.SessionState, pane state.PaneState, ev *state.StateEvent, rollout codexRolloutRead, now time.Time) {
+	pane.CodexTranscriptPath = rollout.path
+	pane.CodexTranscriptOffset = rollout.nextOffset
+	pane.CodexTranscriptSkippingLine = rollout.nextSkipping
+	for _, item := range rollout.commentary {
+		addChatEntryAt(ev, &pane, "say", item.text, item.timestamp)
+	}
+	ss.SeenAt = now
+	ss.Panes["agent"] = pane
 }
 
 func retryCodexRollout(ctx context.Context, r *HookRunner, sessionID, transcriptPath string, now time.Time, stderr io.Writer) bool {
@@ -2373,14 +2351,7 @@ func retryCodexRollout(ctx context.Context, r *HookRunner, sessionID, transcript
 				conflict = true
 				return false
 			}
-			pane.CodexTranscriptPath = rollout.path
-			pane.CodexTranscriptOffset = rollout.nextOffset
-			pane.CodexTranscriptSkippingLine = rollout.nextSkipping
-			for _, item := range rollout.commentary {
-				addChatEntryAt(&ev, &pane, "say", item.text, item.timestamp)
-			}
-			ss.SeenAt = now
-			ss.Panes["agent"] = pane
+			commitCodexRollout(ss, pane, &ev, rollout, now)
 			committed = true
 			return true
 		})
@@ -2417,14 +2388,7 @@ func catchUpCodexRolloutUnderLock(ctx context.Context, r *HookRunner, sessionID,
 		if pane.CodexTranscriptPath == transcriptPath && nextOffset == pane.CodexTranscriptOffset && nextSkipping == pane.CodexTranscriptSkippingLine {
 			return false
 		}
-		pane.CodexTranscriptPath = transcriptPath
-		pane.CodexTranscriptOffset = nextOffset
-		pane.CodexTranscriptSkippingLine = nextSkipping
-		for _, item := range commentary {
-			addChatEntryAt(&ev, &pane, "say", item.text, item.timestamp)
-		}
-		ss.SeenAt = now
-		ss.Panes["agent"] = pane
+		commitCodexRollout(ss, pane, &ev, codexRolloutRead{path: transcriptPath, nextOffset: nextOffset, nextSkipping: nextSkipping, commentary: commentary}, now)
 		return true
 	})
 	if readErr != nil {
