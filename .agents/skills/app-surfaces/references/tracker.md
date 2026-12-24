@@ -53,7 +53,7 @@ left edge through the PR badge column's right edge (`TrackerListMetrics.columnWi
 (`TrackerListMetrics.sidePadding`; the disc starts there, only a plate's agent badge hangs `badgeOverhang` outside), and its top and
 bottom edges are level with the action bar header's: the pane and the header both start `ShellMetrics.sideCardInset` below the
 window's top, and the tracker root ignores the safe area (`.ignoresSafeArea()`) as the header does, because under the window's
-full-size-content titlebar the hosting view gets a 12pt top safe area that pushed the banner 12pt below the header
+full-size-content titlebar the hosting view gets a 12pt top safe area that pushes the banner 12pt below the header
 (the headless renders have no titlebar and cannot show it).
 It has no keys and no hover look, does not scroll with the plates or dim with a dropped connection, and goes with the pane when
 the tracker hides. The frame is the action bar header's scooped panel (`scoopedPanel`, `ActionBarMetrics.scoopRadius`, raised
@@ -72,7 +72,7 @@ the slot keeps its size, every pose moves up with it, and the plate list gives u
 The slot reserves the tallest idle figure at those sizes so attaching to another class or worker keeps the banner in place.
 See [class-avatar behavior](../../class-avatar/references/behaviour.md) for size fitting and effects beyond the slot. `Space.section` separates the banner's bottom from the shells. With no
 shells, the banner ends on the column's bottom edge, which the shell's `sideCardInset` already holds 20pt above the window's
-bottom, level with the dock's bottom (2026-11-26; it used to add `verticalPadding` on top and stood 20pt higher). Only an attached plate (master or worker) reserves
+bottom, level with the dock's bottom (do not add `verticalPadding` on top, which stands it 20pt higher). Only an attached plate (master or worker) reserves
 the avatar slot and banner. With a shell, tmux or orphan attached, or no known attachment, both disappear and the plates
 use their space, ending `Space.section` above the shells or `verticalPadding` above the bottom. The tracker has one cursor id; the plates'
 list and the shell section each receive it only for their own rows, and a cursor the pointer moved scrolls neither
@@ -84,13 +84,13 @@ Every attached plate shows its own title, id and project, including a class with
 when no sprite is available. The banner resolver (`SelectedSessionTagContent.make`) returns no content for shell rows,
 nothing attached or an unknown id, so neither banner nor avatar slot appears. A click copies the attached id. The sprite
 draws over the list; the banner draws in front of the sprite, keeping its raised shadow; art hanging below the sole shows in the gap.
-`SelectedSessionPanel` remains for its standalone previews. An attached worker's slot draws its master's class's familiar
-in the same slot and above the same banner (`.agents/skills/class-avatar/SKILL.md`). A master's workers' familiars no longer
+`SelectedSessionPanel` is for its standalone previews. An attached worker's slot draws its master's class's familiar
+in the same slot and above the same banner (`.agents/skills/class-avatar/SKILL.md`). A master's workers' familiars do not
 stand beside it here: they stand over the Worker Log's text tabs ([worker-log](worker-log.md)). The slot, banner and plate list stay put.
 
 Master plates are `TrackerPlateDesign.plateWidth` (250pt). Worker discs keep their 20-60pt column and their plates
 and cast bars end flush with the masters at x250. The straight SVG runs set the width and preserve the shapes of
-portraits, corners and borders. The retained standalone selected-session panel uses the same width. The tracker content reserves
+portraits, corners and borders. The standalone selected-session panel uses the same width. The tracker content reserves
 `TrackerListMetrics.contentWidth` (292pt), plus its 20pt leading gutter: the plate column, a permanent 40pt badge column
 (5pt gap and 35pt chip), and the existing 2pt band allowance. No watches leaves that column empty; its width never jumps.
 
@@ -138,6 +138,6 @@ how many workers are hidden.
 
 A tracker update draws only the plates it changed. `TrackerRepoSection`, `TrackerSessionRow` and the plate's three
 `Canvas` layers are `Equatable` views whose `==` leaves the callbacks out, so SwiftUI skips a section, a plate or a
-layer whose values did not change; before this every update ran every plate and drew its art again. A value added to
+layer whose values did not change; without this, every update runs every plate and draws its art again. A value added to
 one of them must be comparable and must be in its `==`. One plate's change must run no other's body. The cost of one update on the real views is
 `RenderCostBenchmark` (`QUESTMASTER_RENDER_COST_BENCHMARK=1`, with `--run-benchmarks`).

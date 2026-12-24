@@ -30,29 +30,28 @@
   tab is selected, or a master's only worker, whose tabs are hidden; the All tab never shows it (`WorkerTag.resolve`, held in
   `WorkerChatStore.tag`). The feed ends where the block begins, so its lines never run under the plate. Switching workers swaps the tag at
   once: it is one view per worker, so its ring never plays the previous worker's exit or crossfade. **The tag is the shared worker item**
-  (2026-12-05, replacing the earlier 50-high design; the tracker no longer draws worker plates, so the item lives in `SharedUI` for the Worker Log
-  and the future dashboard): `WorkerItemView(worker:title:strip:)` takes the strip text as a parameter. `TrackerNameplateBackground` draws it from
+  (the tracker draws no worker plates, so the item lives in `SharedUI` for the Worker Log): `WorkerItemView(worker:title:strip:)` takes the strip text as a parameter. `TrackerNameplateBackground` draws it from
   `WorkerPlateDesign.artwork(plateWidth:)`, the plate artwork at the log's width (only the straight runs lengthen, so the disc, corners and strips
   are the SVG's own), and `TrackerPlateTitleRow` and `TrackerPlateLine` set its text. It is `WorkerPlateDesign.height` (40, the disc's diameter)
   high: the slim plate with its raised shadow, the worker's disc overlapping its left end with the status ring (it shows only the session's status, on every plate and circle: it spins while working, holds steady when blocked, waiting for input or in error, and plays the done exit with its finish flash; it never shows a tool's cast, which only the master plate's cast bar and row do; a worker with no known class
   shows its agent's logo on it and no badge; one with a class has the agent's logo in a badge, below), the title strip and the narration strip. The title is the worker's whole title, not the capped
   name the tabs and lines draw, on the title strip, with the current turn's time right-aligned on its row: the tracker's live time
   (`TrackerElapsedTime`, counting each second on the duration clock), shown only while the worker works, so an idle, stopped, blocked or done
-  worker has none. The narration strip says `model · effort` upright (`AppFonts.workerStrip`, 11, the tracker's narration size without its italic) in the title's colour (2026-12-07; it was `textMeta`) over the health pips: model and
+  worker has none. The narration strip says `model · effort` upright (`AppFonts.workerStrip`, 11, the tracker's narration size without its italic) in the title's colour over the health pips: model and
   effort are what the harness reported (`model`, `reasoning_effort`), else what the worker was launched with (`requested_model`,
   `requested_reasoning_effort`), each on its own; with neither known the strip is bare. The model reads by its display name (Core `ModelDisplayName`: `claude-opus-5-6` is
   `Opus 5.6`): the harness's own (`model_name`, which Pi reports), tidied, else one worked out from the id's shape, never from a list. The Battle Report cards
-  share it. The model fields in New Session and Settings show the name with the raw id dimmed at the right end, in their dropdown rows and at rest (the user, 2026-12-24). With a health score (`WorkerTag.healthScore`, the
+  share it. The model fields in New Session and Settings show the name with the raw id dimmed at the right end, in their dropdown rows and at rest. With a health score (`WorkerTag.healthScore`, the
   tracker row's `health`) the strip carries the plate's ten pips with the reserve pip behind the disc, as the tracker's worker strip draws them
   (`TrackerHealthPips`, `AppPalette.health`); with none it is the strip alone. Sub-agent chips are not drawn.
   **The session id** (`qm-1234567898`, `worker.id`) stands right-aligned at the strip's right end in the same font, in `textMeta`. The model line ends
   `textGap` short of it and truncates there; the id itself truncates only when the plate is narrower than the two. The accessibility label carries
   the id. **The agent badge** (`WorkerItemMetrics`, from the Worker Focus mock): a dark round badge `badgeDiameter` (20) across, the agent's logo
-  at 0.6 of it, ringed in `lineSoftSubtle` as the disc and the plate are (the shared `TrackerAgentBadge`'s default; 2026-12-07, it was `line`), its left edge and its bottom edge `badgeOverhang` (5) outside the
+  at 0.6 of it, ringed in `lineSoftSubtle` as the disc and the plate are (the shared `TrackerAgentBadge`'s default), its left edge and its bottom edge `badgeOverhang` (5) outside the
   disc's (the mock measured 4 and 5). It hangs past the plate's frame on the left and under it, over the band's gap, and draws over the disc. A
   worker with no class has the logo on the disc and no badge.
   A worker whose row reports `mode: "tui"` (`WorkerTag.runsAsTUI`; headless, unknown and empty show nothing) also carries a TUI badge on the title
-  strip (moved there from the narration strip, 2026-12-07): the `disc-shell-terminal` line icon through `AppIcon` (`WorkerItemMetrics.modeGlyphSide`,
+  strip: the `disc-shell-terminal` line icon through `AppIcon` (`WorkerItemMetrics.modeGlyphSide`,
   10), `modeGap` (5), then "TUI" in the tracker's time font, the glyph and the text both in `AppPalette.chatPossession`, the Possession teal
   (`#2bb8a3`, its own token and used for nothing else but the mode line's tag below), the label on the time's baseline. The badge shows whatever
   the worker is doing, working or not. It sits at the title strip's right end, or `textGap` short of the turn's time while the worker works; the
@@ -84,7 +83,7 @@
   before it (a watcher alert, a background task, a hook) draws "[Awoken]", in the working colour: something other than orders woke
   the worker. A report is "[Tidings] <its text>" (rare tag,
   then the text in the normal message style, line breaks kept as a message's are). The two item names, Scroll and Tidings, are
-  `WorkerChatLineBuilder.ordersItem` and `reportItem`. **The tag names are the user's picks** (2026-12-24): Scroll, Tidings, Rest (a
+  `WorkerChatLineBuilder.ordersItem` and `reportItem`. **The tag names** are Scroll, Tidings, Rest (a
   Done), Awoken (a Working with no orders), Blocked, Ward (the guard), Compacting, Summon, Banish (a dismiss with no summon held),
   Possessed and Released. The tracker, the status filter and the CLI keep their own words (Done, Working, guard).
 - **A Done takes the closing words.** A Done status absorbs the same worker's record directly before it when that record is
@@ -149,8 +148,7 @@
   entries from workers outside that set reached the hidden cap (`WorkerChatStore.initialHiddenEntryLimit`, a mirror of the
   backend's), or it was read hidden and stayed hidden when merged (`hiddenInitialWorkers`; the store trims hidden records too).
   A worker read as visible that leaves the set keeps its result, trimmed as hidden. So a spawn burst reads each worker
-  from the start about once (12 workers joining while each pull is in flight: 12 first reads, 1,200 entries; it was 89 and
-  8,900), and twice for a worker with a long history that the backend listed before the tracker did. Keep the two constants
+  from the start about once (12 workers joining while each pull is in flight: 12 first reads, 1,200 entries), and twice for a worker with a long history that the backend listed before the tracker did. Keep the two constants
   in step with `internal/workerfeed`. `WorkerLogBurstReadTests` holds a fake backend that applies these budgets.
 - The filter cuts the records before runs and orders are folded, so a line it hides never splits a fold
   (`WorkerChatLineBuilder.build` cuts the records `WorkerLogFilter.allows(_: WorkerChatRecord)` does not let through, after
@@ -162,22 +160,21 @@
   The line trim does not follow the filter: it runs over the lines built from all the records (every line counts, shown or
   not, thinking included), so the history kept is the same with or without a filter, and the shown lines are then built
   from the records that survive. With nothing narrowed the shown lines are those built lines, built once.
-- **A worker's own tab drops the agent logo and the name** (2026-12-07, the v3 design): every line there is that worker's, so a line is its time
+- **A worker's own tab drops the agent logo and the name**: every line there is that worker's, so a line is its time
   and its text, which starts where the logo stood (`WorkerChatLineStyle.textLead`), and a line's first run loses the space the name would have been
   followed by. The All tab, and a lone worker's log (no tab selected), keep the logo and the name. Core decides it (`WorkerChatLineBuilder.build`'s
   `showsNames`, off when `filter.workerID` is set, and `WorkerChatLine.showsName`); wrapped lines are unchanged.
-- Each line opens with its HH:MM time in `AppPalette.chatTime` (a step dimmer than `controlBorder`, 2026-12-07), on the text's own baseline (the
-  half-point lift the design gave it over the bold name is gone, so the time lines up with a worker tab's nameless text).
+- Each line opens with its HH:MM time in `AppPalette.chatTime` (a step dimmer than `controlBorder`), on the text's own baseline, without
+  the half-point lift the design gives it over the bold name, so the time lines up with a worker tab's nameless text.
 - Every line but speech and thinking follows one formula: one bracketed tag (a Cast line's holds several), then optionally
-  a muted note, then optionally text in the speech style. **No verb** (decided 2026-12-24, the user: every line carries what
-  happened, in one short vocabulary the Worker Log and the Battle Report share). Speech lines (a say or a message, plain in
+  a muted note, then optionally text in the speech style. **No verb**: every line carries what
+  happened, in one short vocabulary the Worker Log and the Battle Report share. Speech lines (a say or a message, plain in
   the body grey `AppPalette.muted`, a step under the bold name's `text`; thinking, dim and italic) have no tag. The lines:
   "[Scroll] text", "[Awoken]", "[Bash](x2) [Read] detail", "[Tidings] text", "[Rest] 7m05s · closing words", "[Blocked]" (the
   status tags in their status colour: `working`, `done`, `blocked`), "[Ward] pkill node
   (process-kill)", "[Compacting] auto, 41s", "[Summon] Imp 2m05s", "[Possessed]", "[Released] idle". A new kind of line takes
   a tag the same way (`WorkerChatLineBuilder.segments(for:)`).
-- The Worker Log's worker tabs (`WorkerLogTabRow`) are the shared text tabs (`TextTab` and `TextTabSeparator`, `TextTabRow.swift`; v3 went back to
-  them from the pills of #683): "All · Implement ABC-123 · Fix UI Bug", a diamond between each pair, pinned to the bottom of the panel,
+- The Worker Log's worker tabs (`WorkerLogTabRow`) are the shared text tabs (`TextTab` and `TextTabSeparator`, `TextTabRow.swift`): "All · Implement ABC-123 · Fix UI Bug", a diamond between each pair, pinned to the bottom of the panel,
   `WorkerLogTabMetrics.bottomInset` (15, about what the title keeps from the top edge) above its edge: All, then one tab per worker of the attached
   master in tracker order (`WorkerChatStore.workers`). The selected tab is bright and bold, as in every text tab row; All and a worker alike. A
   tab is as wide as its label and never narrower than what stands on it, the familiar or the agent stack (`WorkerLogTabLayout`, Core; the gap
@@ -196,7 +193,7 @@
   the state a click or `[` changes. A press takes its step only when `WorkerChatStore.windowTabStep` gives one: the Worker Log
   is on screen (its bottom panel holds it and Zen Mode is off) and the row shows. With the log hidden, or fewer than two
   workers, the chords do nothing: the press passes on and the menu item is disabled. They show no feedback.
-  **Worker actions** (2026-12-05; the tracker draws no worker row, so the actions live on the tabs): `e` (Edit Session…), `d` (Delete, with the
+  **Worker actions** (the tracker draws no worker row, so the actions live on the tabs): `e` (Edit Session…), `d` (Delete, with the
   tracker's confirm sheet) and `y` (copy the session ID) are the tracker's own `Keymap.Action.edit`, `delete` and `copyID`
   (`ListCapabilities.workerLogFeed`), run through the same handlers as the Session menu (`AppDelegate.runSessionAction`: the tracker's edit
   sheet through its keyboard bridge, `TrackerCommand.delete(sessionID:)` for the delete). The target is the selected tab's worker, or a master's
@@ -217,17 +214,17 @@
   standing on the tabs. A change of selection scrolls it to the middle. The empty state stays centred in the room above the row.
 - **Familiars on the tabs.** The bottom block is a band over the tab row (`WorkerLogTabMetrics.bandGap`, 5, apart). Each worker whose
   class has a familiar stands in its band, centred over its own tab and scrolling with it, on the All tab; over All stands **the agent stack**
-  (`WorkerLogAllMarker`, v3): one dark disc per agent harness that has workers under the master, each the agent's logo (`TrackerAgentBadge`, the
+  (`WorkerLogAllMarker`): one dark disc per agent harness that has workers under the master, each the agent's logo (`TrackerAgentBadge`, the
   badge's look in `line`, with the `raised` shadow), overlapping left to right, the leftmost in front, and that agent's worker count as a small
   number (`monoSmall`, `textBody`) centred over each disc. Which discs and in what order is Core's (`WorkerLogAgentStack.entries`, from
   `WorkerChatStore.agentStack`): a fixed order, Claude, Codex, Pi, then unknown agents together as one last disc, and only agents with at least
-  one worker. Measured from `Worker Chat All Tab.png`: discs 26 across stepping 11, snapped to `markerDiameter` 25 and `markerStep` 10, then widened to 15 on the user's ask (2026-12-07) so the discs overlap less; the count's
+  one worker. Measured from `Worker Chat All Tab.png`: discs 26 across stepping 11, snapped to `markerDiameter` 25; `markerStep` is 15, wider than the design's, so the discs overlap less; the count's
   baseline 4 over the disc's top (`countRow` 15, `countBaseline` 11); Pi's block mark drawn at 23 (`markerPiLogoSide`) so its ink reads as large as
   the design's. The stack's height (`markerHeight`, 40) is what the band takes on All when higher than the figures. Only the All tab shows it, and a
   click selects All. The art is the familiar's small art (`Resources/Familiars/<class>/company/<size>`): 1x on a tab, 1.5x beside the tag
   (`WorkerLogSpriteSize`), drawn one backing pixel to an art pixel (`WorkerLogSprite.pixelPoints`) so it stays crisp. Each familiar plays its
   worker's pose through its own `TrackerAvatarDirector`, fed by `WorkerLogSpriteStage` (App) with the rules a worker's familiar in the
-  tracker's avatar slot has. A familiar is never dimmed, whatever its status (decided 2026-12-05: done is a transient state, `DoneToIdleGrace`, 10 s then idle, so a dim for it only flickered).
+  tracker's avatar slot has. A familiar is never dimmed, whatever its status: done is a transient state (`DoneToIdleGrace`, 10 s then idle), so a dim for it only flickers.
   With a worker's tab selected the tabs show no familiars: that worker's stands left of the tag, at the top-left of the band, in a column
   `WorkerLogTabMetrics.familiarLeading` (25, the feed's inset plus `familiarMargin`, 5) from the panel's left edge, `familiarToPlate` (15, `Space.item` plus
   the margin) from the plate; the plate is as much shorter and keeps its right edge. The slide lands on that column's middle. **The band's
@@ -239,8 +236,8 @@
   exactly 20 from that line's bottom to that thing's top (measured in the renders). The tab row stays
   where it is, so the feed's bottom edge moves when the selection moves between All and a worker; the filter dropdown's room
   (`blockHeight(band:)`) and the feed's bottom fade follow it, and a master with a lone worker has the band and the tag but no tabs.
-- **Familiars draw past the band's top** (2026-12-05). The band is as tall as the resting figures, so a bubble, idle effects or an entrance frame rise past it,
-  over the feed's last lines (the layout is unchanged: the 20 from the feed's last line to the resting figures' tops stays). What clipped them:
+- **Familiars draw past the band's top**. The band is as tall as the resting figures, so a bubble, idle effects or an entrance frame rise past it,
+  over the feed's last lines (the layout does not move for them: the 20 from the feed's last line to the resting figures' tops stays). Two things would clip them:
   the tab strip's `ScrollView` (an `NSScrollView`, whose clip view and document cut to their bounds) and the edge-fade `.mask` over it, both
   in `TabStripScroll`. `topOverflow` opens the top of both (`ScrollClipOpener` sets `clipsToBounds` false on the scroll view, its clip view
   and its document; the mask's gradient is as much taller, upward): only the top opens, the mask's width still cuts the sides and the fades cover
@@ -249,9 +246,9 @@
   art can draw above the band's bottom (`WorkerLogFamiliarMetrics.reach`: from the lowest resting row to `TrackerAvatarAnimation.highestDrawnRow`,
   the canvas top, the idle effect canvas's `character_at`, the entrance's rows above it and the bubble's top, from the metadata and the shared
   bubble's height), less the band. **Input passes through** because the scroll view keeps its frame and an `NSView` takes events only inside its
-  frame: the feed's lines under the opened part are hit as before (a click opens a cut line, the wheel scrolls the feed), and the familiar's art takes
+  frame: the feed's lines under the opened part are still hit (a click opens a cut line, the wheel scrolls the feed), and the familiar's art takes
   no hits (`allowsHitTesting(false)`, `TrackerAvatarView.hitTest` nil).
-- **The familiar beside the plate draws in front of it** (2026-12-07). The block's `ZStack` is the tab row, then the tag (`tagLayer`), then the
+- **The familiar beside the plate draws in front of it**. The block's `ZStack` is the tab row, then the tag (`tagLayer`), then the
   familiar's column (`focusFamiliarLayer`), then the sliding one (`movingFamiliar`), so where a bubble, an effect, an entrance or the slide in
   flight overlaps the plate, the sprite is on top. Both familiar layers take no hits (`allowsHitTesting(false)`, and `TrackerAvatarView.hitTest`
   is nil), so a click on the plate under them still reaches the plate.
@@ -281,9 +278,7 @@
   worker's tab that worker's is beside the tag (moving only while its slide runs, and never after it is over) and the others are gone; a
   lone worker's is beside its tag. A tab shows its familiar on All only, never on a worker's tab (a fading leaver's included), and not while a
   joined familiar waits for its tab; the agent stack stands over All on the All tab only. The App views render those answers.
-  (History: until 2026-12-05 a familiar could vanish from its tab after a worker's tab, back on All: the tab read its place at the row's `now`
-  captured when the row last drew, still inside the slide back, so the tab hid it as moving, and the slide's end redrew the tab with that same
-  stale `now` while the moving layer had gone with the slide. The slide back is gone, and the decision on All no longer reads a clock.)
+  Do not make the decision on All read a captured clock: a tab that reads a stale `now` hides its familiar as still moving, and the familiar vanishes.
 - **Joins and leaves.** A worker that joins the attached master's row fades its tab in while the row opens room for it (the tabs after it
   slide over), over `MotionStep.standard`; then its familiar's entrance plays on the landed tab (`TrackerAvatarEntranceRig`, the
   entrance of the 1x art's `animation.json`, `TrackerAvatarEntrance` in Core), and the familiar stands on its pose where it ends. A familiar
@@ -291,12 +286,12 @@
   Nothing plays when the log is first seen, when the attached master changes, when several workers appear at once in a row that had none, or
   under Reduce Motion (`WorkerLogTabsMotion`, Core, decides the timing; `WorkerLogSpriteStage.entries` merges the leavers back into the row). The
   tab row redraws on every frame only while one is playing.
-- **A lone worker's entrance** (2026-12-05). A worker that joins alone (a master's first, zero to one, or one that replaces the last: the row holds no
+- **A lone worker's entrance**. A worker that joins alone (a master's first, zero to one, or one that replaces the last: the row holds no
   one else) has no tab, so its familiar plays the entrance beside the plate at the focus size, from the join: the plate shows at once as it always
   did (no fade is added), and the familiar draws its entrance in place of its pose and stands on the pose where it ends
   (`WorkerLogSpriteMotion.focusFamiliar`, `WorkerLogFamiliarDraw`; the stage reads the entrance's seconds from the focus art for a lone worker, the
   tab art otherwise: both sizes share the tick and frame count). The entrance belongs to the join, not to a place, so it plays out wherever the familiar
-  stands: a second worker's arrival mid-entrance moves the first familiar to its tab (no slide, as before) and the rest plays there (its tab does not
+  stands: a second worker's arrival mid-entrance moves the first familiar to its tab (no slide) and the rest plays there (its tab does not
   fade: it was already there), or beside the plate if its tab is selected; if the others leave, a survivor still entering plays the rest beside
   the plate. A settled entrance never replays: a worker leaving so one remains, a log shown again, or a master switched to with its lone worker already
   there play nothing. The block's `TimelineView` redraws on every frame while the stage reports an entrance (`isAnimatingTabs`). Its tall frames draw over
@@ -339,7 +334,7 @@
 
 An arriving entry draws its own line. The feed's rows are blocks of about `WorkerChatMetrics.blockLines` lines
 (`WorkerChatBlock`, Core), each block and each `WorkerChatLineView` an `Equatable` view whose `==` leaves the callback
-out: one stack of every line was laid out whole for each entry. A block starts at a line whose id is a cut
+out. Do not put every line in one stack, which is laid out whole for each entry. A block starts at a line whose id is a cut
 (`WorkerChatBlock.isCut`, a hash of the id), never at a count from the feed's start, so an arriving entry changes the
 last block and lines leaving the head (the line trim, the record cap) change only the blocks before the first cut still
 held; blocks counted from the start would all be cut again each time the head moved. Blocks and lines share one gap,
