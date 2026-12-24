@@ -64,6 +64,8 @@ public final class DashboardStore {
     /// The user's own choice of sidebar (the header's button and ⌘\), kept across launches (`saveSidebarWanted`). A wanted sidebar still hides on a
     /// page too narrow for it (`sidebarShown`).
     public private(set) var sidebarWanted: Bool
+    /// The runtime connection, as the tracker follows it: the page may be the first thing on screen, before any session is known.
+    public private(set) var connection: ConnectionState = .connected
     /// Whether the sidebar is on screen (`DashboardPagePlan.sidebarShown`). While it is not, the navigator has no sidebar stops.
     public private(set) var sidebarShown = true
     /// The page's keyboard state: the focused area and the sessions list's cursor.
@@ -368,6 +370,23 @@ public final class DashboardStore {
         }
         navigator.leaveCompose()
         return true
+    }
+
+    public func setConnection(_ connection: ConnectionState) {
+        if connection != self.connection {
+            self.connection = connection
+        }
+    }
+
+    /// What stands in the list's place.
+    public var listContent: DashboardListContent {
+        if connection.awaitsFirstTracker {
+            return .loading
+        }
+        guard page.isEmpty else {
+            return .sessions
+        }
+        return connection.blockingMessage.map(DashboardListContent.message) ?? .empty
     }
 
     /// The header's Sidebar button and ⌘\ on the page. The page hides or shows it and says so through `setSidebarShown`, which clears the filters of a hidden sidebar.

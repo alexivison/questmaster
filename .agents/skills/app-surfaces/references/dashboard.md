@@ -9,6 +9,10 @@ left, a list of groups beside it, the page's own terminal while its column is op
   menus; View menu, and a `CommandKeyActions` entry because the terminal eats the chord). `NavigationStore.isDashboardMode` is a mode flag like Zen
   Mode: `focusedRegion` reads `.terminal`, the native-control moves step aside, the four navigation chords become the page's own
   (`CommandChordRoute.dashboard`, Keys below), and the page and Zen Mode exclude each other. The page does not change `AppNavigationState`, so toggling back restores the layout and the focused region exactly.
+- **The app opens on it** (decided 2026-12-24, the user): `NavigationStore(opensOnDashboard: true)`, shown before the window is, so with no transition
+  (`MainSplitView.begin` switches at once in a window not on screen). Launch restore attaches the last viewed session underneath, which neither leaves the page
+  nor takes the keys from a message being typed. The cursor goes to that session once listed (`selectWhenListed`), unless the user moves it first. Until the first
+  tracker the list is a skeleton (`DashboardListSkeleton`) and the pane an empty frame; a backend that does not fit shows its message (Core `DashboardListContent`).
 - **Layout.** `MainSplitView` keeps the tracker, terminal and dock at their own frames and covers them with the page: the page's frame is
   the planner's terminal frame for a window with no tracker and no dock, and the header takes that plan's full width. The terminal is not
   resized, so tmux does not reflow. The tracker, the dock and the terminal pane are hidden while it shows (hidden, never removed: the

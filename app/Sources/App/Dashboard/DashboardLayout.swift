@@ -195,6 +195,10 @@ enum DashboardLayout {
     static let logSkeletonUserLines: [CGFloat] = [300, 190]
     static let logSkeletonWorkerLines: [CGFloat] = [420, 360, 400, 280]
     /// The breath's two opacities, the other skeletons' (`SkeletonPulse`).
+    static let listSkeletonRows = 3
+    static let listSkeletonPortrait: CGFloat = 50
+    static let listSkeletonLines: [CGFloat] = [160, 480]
+    static let listSkeletonRowGap: CGFloat = 60
     static let logSkeletonPulseFrom = 0.5
     static let logSkeletonPulseTo = 0.7
 

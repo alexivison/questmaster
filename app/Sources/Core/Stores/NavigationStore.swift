@@ -12,8 +12,10 @@ import Observation
 public final class NavigationStore {
     public private(set) var state: AppNavigationState
 
-    public init(state: AppNavigationState = AppNavigationState()) {
+    /// `opensOnDashboard`: the window's first page is the Dashboard, over the layout `state` describes.
+    public init(state: AppNavigationState = AppNavigationState(), opensOnDashboard: Bool = false) {
         self.state = state
+        isDashboardMode = opensOnDashboard
     }
 
     public var focusedRegion: FocusRegion {
@@ -37,7 +39,7 @@ public final class NavigationStore {
     /// The Dashboard replaces the terminal column with its page and hides the tracker and the docks. Like Zen Mode it leaves the
     /// layout state alone (`state`), so leaving it restores the layout as it was; unlike Zen Mode it keeps the header. The keys
     /// are the page's, not a region's, so the regions' own keys and chords step aside as they do in Zen Mode.
-    public private(set) var isDashboardMode = false
+    public private(set) var isDashboardMode: Bool
 
     /// Shows the Dashboard, or leaves it. False when a modal blocks the command.
     @discardableResult

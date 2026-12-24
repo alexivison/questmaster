@@ -472,6 +472,9 @@ struct DashboardPaneView: View {
                     )
                 }
                 .padding(DashboardLayout.paneInset)
+            } else if store.connection.awaitsFirstTracker {
+                // The frame alone while the sessions are still coming.
+                Color.clear
             } else {
                 EmptyState()
             }
@@ -958,9 +961,14 @@ struct DashboardRootView: View {
 
     @ViewBuilder
     private func list(listWidth: CGFloat) -> some View {
-        if store.page.isEmpty {
+        switch store.listContent {
+        case .loading:
+            DashboardListSkeleton()
+        case .message(let message):
+            StatusMessagePane(message: message, alignment: .center, textAlignment: .center, frameAlignment: .center)
+        case .empty:
             EmptyState()
-        } else {
+        case .sessions:
             DashboardListView(
                 page: store.page,
                 navigator: store.navigator,
