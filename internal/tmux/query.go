@@ -186,7 +186,9 @@ func (c *Client) ResolveRole(ctx context.Context, sessionID, role string, prefer
 type PaneStatus struct {
 	ID   string
 	Dead bool
-	// Exit says how a dead pane's process ended: "exit 17" or "signal 9".
+	// Exit says how a dead pane's process ended: "exit 17" or "signal 9". tmux
+	// before 3.7 reports a pane dead once its terminal closes, so for a moment
+	// this can be unknown.
 	Exit string
 }
 

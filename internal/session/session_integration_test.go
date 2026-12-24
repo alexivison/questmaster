@@ -355,7 +355,12 @@ exit 17
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	dead := waitForPane(t, runner, result.SessionID, func(p livePane) bool { return p.dead == "1" })
+	// Wait for the exit status too: tmux before 3.7 calls a pane dead before
+	// it has one.
+	dead := waitForPane(t, runner, result.SessionID, func(p livePane) bool {
+		status, err := runner.Run(t.Context(), "display-message", "-p", "-t", p.id, "#{pane_dead_status}")
+		return p.dead == "1" && err == nil && status == "17"
+	})
 
 	got, err := svc.Continue(t.Context(), result.SessionID)
 	if err != nil {
