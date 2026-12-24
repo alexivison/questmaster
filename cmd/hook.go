@@ -394,11 +394,7 @@ func newHookCmd(store *state.Store, client *tmux.Client, router *tmuxroute.Route
 			opts.stdin, opts.stdinErr = readStdinNonBlocking(cmd.InOrStdin())
 			runner := newHookRunner(store, client)
 			runner.initialTmuxClient = client
-			if router != nil {
-				runner.TmuxRouter = router
-			} else if client != nil {
-				runner.TmuxRouter, runner.TmuxRouteErr = tmuxroute.NewProduction(store, client)
-			}
+			runner.TmuxRouter = router
 			runHook(runner, opts, cmd.ErrOrStderr())
 			return nil
 		},

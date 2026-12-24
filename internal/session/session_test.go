@@ -19,6 +19,7 @@ import (
 	"github.com/alexivison/questmaster/internal/message"
 	"github.com/alexivison/questmaster/internal/repo"
 	"github.com/alexivison/questmaster/internal/state"
+	"github.com/alexivison/questmaster/internal/state/statetest"
 	"github.com/alexivison/questmaster/internal/tmux"
 	"github.com/alexivison/questmaster/internal/tmux/tmuxtest"
 	"github.com/alexivison/questmaster/internal/tmuxconfig"
@@ -439,12 +440,7 @@ func setupService(t *testing.T) (*Service, *mockRunner) {
 
 func uniqueRuntimeSessionID(t *testing.T, prefix string) string {
 	t.Helper()
-	dir, err := os.MkdirTemp("/tmp", prefix+"-")
-	if err != nil {
-		t.Fatalf("create runtime dir: %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	return filepath.Base(dir)
+	return filepath.Base(statetest.ShortDir(t, prefix+"-"))
 }
 
 func findLaunchArgContaining(runner *mockRunner, needle string) string {

@@ -52,9 +52,8 @@ var paneIDPattern = regexp.MustCompile(`^%[0-9]+$`)
 // mode, the text, the pause before Enter, Enter and the look at the input box.
 //
 // The send lock is a file per pane in lockDir. Callers pass the recorded
-// server's directory (state.SendLockDirForServer); legacy still uses the old
-// state.SendLockDir path. The lock is held from before the idle check until
-// after Enter, so two senders to one pane, in any
+// server's directory (state.SendLockDirForServer). The lock is held from before
+// the idle check until after Enter, so two senders to one pane, in any
 // process, never interleave their text and Enter. Text and Enter go to the
 // pane ID resolved first, and the pane must still be alive before Enter: keys
 // sent to a dead pane vanish without an error.

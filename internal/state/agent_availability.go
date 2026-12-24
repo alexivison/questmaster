@@ -30,7 +30,21 @@ func NewAgentAvailabilityStore(root string) *AgentAvailabilityStore {
 // Load returns only the explicit per-agent settings. A missing file means
 // every agent is enabled.
 func (s *AgentAvailabilityStore) Load() (map[string]bool, error) {
-	return s.loadFrom()
+	data, err := os.ReadFile(s.path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return map[string]bool{}, nil
+		}
+		return nil, fmt.Errorf("read agent availability: %w", err)
+	}
+	var settings map[string]bool
+	if err := json.Unmarshal(data, &settings); err != nil {
+		return nil, fmt.Errorf("parse agent availability: %w", err)
+	}
+	if settings == nil {
+		settings = map[string]bool{}
+	}
+	return settings, nil
 }
 
 // Enabled reports whether name is enabled. An agent with no saved setting is
@@ -56,31 +70,13 @@ func (s *AgentAvailabilityStore) Set(name string, enabled bool) error {
 		return fmt.Errorf("agent is required")
 	}
 	return withStoreLock(s.path, 0o600, "agent availability", func() error {
-		settings, err := s.loadFrom()
+		settings, err := s.Load()
 		if err != nil {
 			return err
 		}
 		settings[name] = enabled
 		return s.writeLocked(settings)
 	})
-}
-
-func (s *AgentAvailabilityStore) loadFrom() (map[string]bool, error) {
-	data, err := os.ReadFile(s.path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return map[string]bool{}, nil
-		}
-		return nil, fmt.Errorf("read agent availability: %w", err)
-	}
-	var settings map[string]bool
-	if err := json.Unmarshal(data, &settings); err != nil {
-		return nil, fmt.Errorf("parse agent availability: %w", err)
-	}
-	if settings == nil {
-		settings = map[string]bool{}
-	}
-	return settings, nil
 }
 
 func (s *AgentAvailabilityStore) writeLocked(settings map[string]bool) error {

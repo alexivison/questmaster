@@ -38,7 +38,7 @@ func Sync(ctx context.Context, store *state.Store, router *tmuxroute.Router, ses
 			return nil
 		}
 		colors := tracker.ResolveDisplayColors(store, manifests)
-		live := map[string]bool{}
+		var live map[tmuxroute.SessionKey]bool
 		if sessionID == "" {
 			inventory := router.Inventory(ctx)
 			for _, server := range inventory.Servers {
@@ -46,16 +46,14 @@ func Sync(ctx context.Context, store *state.Store, router *tmuxroute.Router, ses
 					return fmt.Errorf("sync tmux colours: server %s unavailable: %s", server.Label, server.Error)
 				}
 			}
-			for _, row := range inventory.Rows {
-				live[row.Label+"\x00"+row.ID] = true
-			}
+			live = inventory.Live()
 		}
 		var errs []error
 		for _, m := range manifests {
 			if m.LacksDedicatedServer() || (sessionID != "" && m.SessionID != sessionID) {
 				continue
 			}
-			if sessionID == "" && !live[string(m.TmuxServer)+"\x00"+m.SessionID] {
+			if sessionID == "" && !live[tmuxroute.SessionKey{Label: string(m.TmuxServer), ID: m.SessionID}] {
 				continue
 			}
 			handle, err := router.Route(m)

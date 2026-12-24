@@ -41,10 +41,6 @@ func NewRepoColorStore(root string) *RepoColorStore {
 // Load reads every repo color. A missing file is not an error — it returns an
 // empty map so the tracker degrades to "no repo colors set".
 func (s *RepoColorStore) Load() (map[string]RepoColor, error) {
-	return s.loadFrom()
-}
-
-func (s *RepoColorStore) loadFrom() (map[string]RepoColor, error) {
 	data, err := os.ReadFile(s.path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -72,7 +68,7 @@ func (s *RepoColorStore) Set(identity, color string) error {
 		return nil
 	}
 	return withStoreLock(s.path, 0o644, "repo colors", func() error {
-		m, err := s.loadFrom()
+		m, err := s.Load()
 		if err != nil {
 			if !isJSONDecodeError(err) {
 				return err

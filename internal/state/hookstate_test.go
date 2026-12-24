@@ -125,7 +125,7 @@ func TestLoadMissingReturnsNil(t *testing.T) {
 }
 
 func TestInvalidSessionID(t *testing.T) {
-	setStateRoot(t)
+	root := setStateRoot(t)
 	for _, id := range []string{"", "qm-", "not-qm", "qm-/etc/passwd", "qm-../escape", "qm-a b", "party-abc"} {
 		if _, err := LoadSessionState(id); err == nil {
 			t.Errorf("load %q: want error, got nil", id)
@@ -136,7 +136,7 @@ func TestInvalidSessionID(t *testing.T) {
 		if err := UpdateSessionState(id, func(*SessionState) bool { return false }); err == nil {
 			t.Errorf("update %q: want error, got nil", id)
 		}
-		if err := AppendStateEvent(id, StateEvent{}); err == nil {
+		if err := AppendStateEventAt(root, id, StateEvent{}); err == nil {
 			t.Errorf("append %q: want error, got nil", id)
 		}
 	}
@@ -980,10 +980,9 @@ func TestConcurrentWritesSerialize(t *testing.T) {
 }
 
 func TestAppendStateEventRotation(t *testing.T) {
-	setStateRoot(t)
+	root := setStateRoot(t)
 	id := "qm-rotate"
 	// Force a small rotation threshold for the test via a helper.
-	root := os.Getenv("QUESTMASTER_STATE_ROOT")
 	dir := SessionStateDir(root, id)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
@@ -999,7 +998,7 @@ func TestAppendStateEventRotation(t *testing.T) {
 		t.Fatalf("seed log: %v", err)
 	}
 
-	if err := AppendStateEvent(id, StateEvent{Action: "tool_start", Agent: "claude"}); err != nil {
+	if err := AppendStateEventAt(root, id, StateEvent{Action: "tool_start", Agent: "claude"}); err != nil {
 		t.Fatalf("append: %v", err)
 	}
 
@@ -1019,7 +1018,7 @@ func TestAppendStateEventRotation(t *testing.T) {
 
 	// Multiple appends below threshold should not trigger another rotation.
 	for i := 0; i < 5; i++ {
-		if err := AppendStateEvent(id, StateEvent{Action: "tool_end", Agent: "claude"}); err != nil {
+		if err := AppendStateEventAt(root, id, StateEvent{Action: "tool_end", Agent: "claude"}); err != nil {
 			t.Fatalf("append %d: %v", i, err)
 		}
 	}
@@ -1039,10 +1038,10 @@ func TestAppendStateEventRotation(t *testing.T) {
 }
 
 func TestAppendStateEventWriteValid(t *testing.T) {
-	setStateRoot(t)
+	root := setStateRoot(t)
 	id := "qm-jsonl-shape"
 	for i := 0; i < 3; i++ {
-		if err := AppendStateEvent(id, StateEvent{
+		if err := AppendStateEventAt(root, id, StateEvent{
 			Action: "tool_start",
 			Agent:  "claude",
 			State:  "working",
@@ -1052,7 +1051,6 @@ func TestAppendStateEventWriteValid(t *testing.T) {
 			t.Fatalf("append %d: %v", i, err)
 		}
 	}
-	root := os.Getenv("QUESTMASTER_STATE_ROOT")
 	data, err := os.ReadFile(SessionStateLogPath(root, id))
 	if err != nil {
 		t.Fatalf("read log: %v", err)

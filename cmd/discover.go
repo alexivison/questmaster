@@ -6,17 +6,8 @@ import (
 	"os"
 
 	"github.com/alexivison/questmaster/internal/state"
-	"github.com/alexivison/questmaster/internal/tmux"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 )
-
-func discoverMasterSession(ctx context.Context, store *state.Store, client *tmux.Client) (string, error) {
-	router, err := tmuxroute.NewProduction(store, client)
-	if err != nil {
-		return "", err
-	}
-	return discoverMasterSessionRouted(ctx, store, router)
-}
 
 func discoverMasterSessionRouted(ctx context.Context, store *state.Store, router *tmuxroute.Router) (string, error) {
 	name, err := discoverSessionRouted(ctx, store, router)

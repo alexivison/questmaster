@@ -19,6 +19,7 @@ import (
 	"github.com/alexivison/questmaster/internal/serve"
 	"github.com/alexivison/questmaster/internal/session"
 	"github.com/alexivison/questmaster/internal/state"
+	"github.com/alexivison/questmaster/internal/state/statetest"
 	"github.com/alexivison/questmaster/internal/tmux"
 	"github.com/alexivison/questmaster/internal/tmux/tmuxtest"
 	"github.com/alexivison/questmaster/internal/tmuxconfig"
@@ -71,11 +72,7 @@ func newRolloutFixtureFor(t *testing.T, creation func() string, agentName string
 	t.Helper()
 	// A headless worker's launcher binds a Unix socket under the state root, and
 	// Start refuses a root too deep for that: t.TempDir's names are too long.
-	root, err := os.MkdirTemp("/tmp", "qmr")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(root) })
+	root := statetest.ShortDir(t, "qmr")
 	home := t.TempDir()
 	t.Setenv(state.StateRootEnv, root)
 	t.Setenv("HOME", home)

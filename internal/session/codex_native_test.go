@@ -9,15 +9,12 @@ import (
 	"github.com/alexivison/questmaster/internal/agent"
 	"github.com/alexivison/questmaster/internal/codexnative"
 	"github.com/alexivison/questmaster/internal/state"
+	"github.com/alexivison/questmaster/internal/state/statetest"
 )
 
 func TestCodexNativeRuntimeFollowsProvider(t *testing.T) {
 	t.Parallel()
-	dir, err := os.MkdirTemp("/tmp", "qm-native-runtime-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	dir := statetest.ShortDir(t, "qm-native-runtime-")
 	if err := agent.SpecOf("codex").Runtime.MarkLaunch(dir); err != nil {
 		t.Fatal(err)
 	}

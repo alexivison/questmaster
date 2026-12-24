@@ -88,7 +88,7 @@ var sendTrustDialog = sendRule + "\n" +
 	" Enter to confirm · Esc to cancel"
 
 type sendCaptureRunner struct {
-	live  map[string]bool
+	live  []string
 	sends []string
 	// screen is what a keystroke send reads from a pane (capture-pane -e). It starts at
 	// an ordinary prompt, where a Claude pane takes text, and shows a typed text in its
@@ -99,20 +99,12 @@ type sendCaptureRunner struct {
 }
 
 func newSendCaptureRunner(live ...string) *sendCaptureRunner {
-	liveSet := make(map[string]bool, len(live))
-	for _, s := range live {
-		liveSet[s] = true
-	}
-	return &sendCaptureRunner{live: liveSet, screen: sendPromptScreen}
+	return &sendCaptureRunner{live: live, screen: sendPromptScreen}
 }
 
 func (r *sendCaptureRunner) Run(_ context.Context, args ...string) (string, error) {
 	if len(args) >= 1 && args[0] == "has-session" {
-		target := args[len(args)-1]
-		if r.live[exactSession(target)] {
-			return "", nil
-		}
-		return "", &tmux.ExitError{Code: 1}
+		return answerHasSession(r.live, args)
 	}
 	if len(args) >= 1 && args[0] == "list-panes" {
 		return "1 0 agent", nil

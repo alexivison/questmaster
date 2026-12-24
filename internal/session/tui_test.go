@@ -18,6 +18,7 @@ import (
 
 	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/state"
+	"github.com/alexivison/questmaster/internal/state/statetest"
 	"github.com/alexivison/questmaster/internal/tmuxconfig"
 	"github.com/alexivison/questmaster/internal/workerfeed"
 )
@@ -151,11 +152,7 @@ func TestContinueRestartsEachModeAsItWas(t *testing.T) {
 func liveWorker(t *testing.T, svc *Service) (id, runtimeDir string) {
 	t.Helper()
 	id = startMasterAndWorker(t, svc, StartOpts{Title: "switch-worker"})
-	root, err := os.MkdirTemp("/tmp", "qm-tui-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(root) })
+	root := statetest.ShortDir(t, "qm-tui-")
 	runtimeDir = filepath.Join(root, id)
 	if err := state.EnsureRuntimeDir(runtimeDir); err != nil {
 		t.Fatal(err)
@@ -575,11 +572,7 @@ func newInboxFixtureOn(t *testing.T, svc *Service, runner *mockRunner) *tuiInbox
 	id, dir := liveWorker(t, svc)
 	f := &tuiInboxFixture{svc: svc, runner: runner, id: id, dir: dir, pid: os.Getpid(), pane: id + ":@1.%1", started: make(chan struct{}, 1)}
 	runner.paneIdentity = fmt.Sprintf("%d\t%s", f.pid, f.pane)
-	var err error
-	if f.cfg, err = os.MkdirTemp("/tmp", "qm-cfg-"); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(f.cfg) })
+	f.cfg = statetest.ShortDir(t, "qm-cfg-")
 	if err := os.Mkdir(filepath.Join(f.cfg, "sessions"), 0o700); err != nil {
 		t.Fatal(err)
 	}

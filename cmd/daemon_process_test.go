@@ -22,6 +22,7 @@ import (
 
 	"github.com/alexivison/questmaster/internal/daemon"
 	"github.com/alexivison/questmaster/internal/state"
+	"github.com/alexivison/questmaster/internal/state/statetest"
 )
 
 const (
@@ -1360,11 +1361,7 @@ func TestDaemonBadHandoffFallsBackToLockedStart(t *testing.T) {
 			listenerFD := 999999
 			files := []*os.File{wrong}
 			if !missing {
-				otherDir, err := os.MkdirTemp("/tmp", "qm-handoff-")
-				if err != nil {
-					t.Fatal(err)
-				}
-				t.Cleanup(func() { _ = os.RemoveAll(otherDir) })
+				otherDir := statetest.ShortDir(t, "qm-handoff-")
 				other, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(otherDir, "other.sock"), Net: "unix"})
 				if err != nil {
 					t.Fatal(err)
