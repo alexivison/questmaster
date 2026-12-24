@@ -7,26 +7,18 @@ description: For working on the Questmaster codebase itself (not for users of th
 
 The always-needed tmux rules (name the server and the exact session on every call, `tmux.SessionTarget`, the pane by its `NewSession` ID, TMUX variables stripped, the default server has no operational route) are in the root `AGENTS.md`. This file holds the detail behind them. When it and the live code disagree, trust the code. The worker guard (hooks, rules, grants) is in `references/worker-guard.md`: read it before changing `internal/guard` or the guard hooks. `Store.DiscoverSessions` decodes a manifest only when its file changed: read `references/manifest-cache.md` before changing it or `Manifest`. A compaction's overlay, its clearing rules and its feed entries are in `references/compaction.md`: read it before changing `cmd/hook_compact.go` or a harness's compaction hook. A sub-agent's `summon` and `dismiss` entries and where each harness says its task are in `references/subagent-tasks.md`: read it before changing `cmd/hook_subagent_task.go` or a harness's sub-agent hooks. The latest assistant message (hook state cap, row preview, the `last_message` request) is in `references/last-message.md`. A master's conversation (the user's words and the agent's final replies, `conversation.jsonl`, the `conversation` request) is in `references/conversation.md`: read it before changing what the hooks record or how it is classified. Claude's plan usage (the status line every Claude launch gets, `rate_limit_event`, `usage-limits.json`, the on-demand `usage.refresh`) is in `references/usage-limits.md`: read it before changing `internal/claudestatusline`, `internal/claudeusage` or `state.RecordUsage`. The Battle Report's own tmux session, the one session with no manifest (`battle-report-<label>`), is in `references/dashboard-shell.md`: read it before changing `dashboard.terminal`, `EnsureDashboardShell` or how sessions are counted for a restart.
 
-- **Every tmux call names its server and its session exactly.** New sessions
-  use `tmux.DefaultServer()` (`-L questmaster`, or the validated development
-  label); existing sessions use the `tmux_server` recorded in their manifests
-  through `tmuxroute.Router`. Missing ownership and explicit `default` are
-  errors for targeted actions; aggregates treat them as stopped and omit them
-  from route/handle discovery. `qm tmux audit --backfill` upgrades stopped
-  manifests to `questmaster`.
-  Commands run without TMUX, TMUX_PANE and TMUX_TMPDIR, which describe the
-  caller's own server. `Server.Run` also passes `-u`: a tmux client without a
-  UTF-8 locale rewrites tabs in its output to `_`, which breaks every reader
-  that splits on a tab (`RolePane` then reports no agent pane). `Server.Command`
-  adds no `-u`, so attach keeps the user's terminal as it is; `tmuxtest` mirrors
-  `Run`.
-  Session panes receive their recorded label as `QUESTMASTER_TMUX_SERVER`; dev
-  panes also receive `QUESTMASTER_TMUX_LABEL` for new CLI creations. Session targets are
-  `tmux.SessionTarget` (`=name:`),
-  never a bare name, which tmux matches by prefix. A session's pane is targeted
-  by the ID `NewSession` reports, never by index: nothing assumes window or pane
-  index 0, since a server may set base-index or pane-base-index. The caller's
-  own pane counts only when TMUX names this server (`callerSession`).
+- **Routing detail.** For targeted actions, missing ownership and explicit `default`
+  are errors; aggregates treat them as stopped and omit them from route/handle
+  discovery. `qm tmux audit --backfill` upgrades stopped manifests to
+  `questmaster`. Besides stripping the TMUX variables, `Server.Run` passes `-u`: a
+  tmux client without a UTF-8 locale rewrites tabs in its output to `_`, which
+  breaks every reader that splits on a tab (`RolePane` then reports no agent pane).
+  `Server.Command` adds no `-u`, so attach keeps the user's terminal as it is;
+  `tmuxtest` mirrors `Run`. Session panes receive their recorded label as
+  `QUESTMASTER_TMUX_SERVER`; dev panes also receive `QUESTMASTER_TMUX_LABEL` for
+  new CLI creations. Nothing assumes window or pane index 0, since a server may set
+  base-index or pane-base-index. The caller's own pane counts only when TMUX names
+  this server (`callerSession`).
 - `tmux-servers.json` under the state root records every named label used for
   creation before `new-session`. Production routers load these labels on
   construction, so a corrupt manifest cannot hide a former dev server from
@@ -160,9 +152,9 @@ model, system-prompt and name flags. It prints
 nothing to the pane and holds Claude's stdin open (Claude exits when it closes);
 stderr goes to a 1 MiB log in the runtime dir. tmux still owns the process, so
 close, delete, prune and audit are unchanged. Masters stay TUIs. A harness opts in
-with `Runtime.Headless` (Claude and Codex do; Codex's launcher is under "Codex
-app-server ownership"); `internal/launcher` is the harness-neutral half the next
-harnesses reuse.
+with `Runtime.Headless` (Claude, Codex and Pi do; Codex's launcher is under "Codex
+app-server ownership", Pi's in `references/headless-pi.md`);
+`internal/launcher` is the harness-neutral half the next harnesses reuse.
 
 The launcher holds an exclusive lock on its runtime directory for its whole life
 (`launcher.Lock`, as the Codex supervisor does), so two launchers never run for one

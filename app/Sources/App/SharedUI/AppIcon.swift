@@ -5,8 +5,8 @@ enum AppGlyph {
     case icon(AppIcon)
 }
 
-/// The decided "fantasy line" icons: one case per drawing. The SVGs in `Resources/Icons/line` (48) and `Resources/Icons/filled`
-/// (38) are the source of truth, bundled unchanged. Each is 24 units with a 1.5 stroke, round caps and joins, `#000000` for
+/// The decided "fantasy line" icons: one case per drawing. The SVGs in `Resources/Icons/line` (47) and `Resources/Icons/filled`
+/// (37) are the source of truth, bundled unchanged. Each is 24 units with a 1.5 stroke, round caps and joins, `#000000` for
 /// ink and `#ffffff` for a knock-out that shows the tile through. The raw value is the drawing's file name.
 ///
 /// Keylines, so the set reads at one size like the SF Symbols: a round shape fills a 20-unit circle (cog, globe), a square-ish

@@ -25,7 +25,7 @@ lands both sides on 5s. A design value that
 isn't on 5s is snapped to the nearest 5 or redrawn onto 5s, never kept with a
 marker.
 
-`SpacingRulesScanTests` (in the logic-test runner) enforces it and must find no
+`SpacingRulesScanTests` (run by `swift test`) enforces it and must find no
 breaks:
 
 - **raw-spacing**: no layout number in a view (`.padding`, stack and grid

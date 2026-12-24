@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Output for build-app.sh and install-app.sh, sourced by both. On a terminal, each step is one line and a
+# Output for build-app.sh, install-app.sh and install-ci-build.sh, sourced by all three. On a terminal, each step is one line and a
 # command's own output is kept in a log that is shown only if the step fails (its warnings are always shown).
 # When stdout is not a terminal (CI, a test's capture), commands stream as before and nothing is coloured.
 # NO_COLOR turns the colour off; QUESTMASTER_BUILD_VERBOSE=1 streams every command.

@@ -72,6 +72,6 @@ above about 2:1 against the window after that step. `RENDER_ONLY=display-colors`
 - `references/motion.md`: what animates and what lands at once, motion steps, easing, Reduce Motion, modal sizing, the three scan rules.
 - `references/icons.md`: `AppIcon`, the keyline rule every drawing follows, and how a surface's glyph size is set.
 
-Decided behaviour of one surface (tracker, Worker Log, Watcher, dock, action bar, Quest Log) is in `app-surfaces`.
+Decided behaviour of one surface (tracker, Worker Log, Watcher, dock, action bar, Quest Log, Dashboard (Battle Report) page) is in `app-surfaces`.
 
 Testing detail: `Questmaster --render-preview <dir>` (DEBUG; `RENDER_ONLY=name,...`, `RENDER_SCALE=2`) renders the fixtures off-screen. `Questmaster --run-benchmarks` runs the benchmark its `QUESTMASTER_*_BENCHMARK=1` variable names. Renders and benchmarks are DEBUG-only and a build without DEBUG refuses their flags (it would open the real app instead), and in a DEBUG build `main` exits after the headless runners whatever they return, so a render path that returns instead of calling `exit` never falls through into the real app; an optimised run adds `-c release -Xswiftc -DDEBUG`. `RenderPreview.renderView` hosts each in a frame-based container, not as the window's content view: a content view's constraints give the window a minimum size, and a hosting view nested in them (a dock panel's body) reports its content's minimum, wrapped text at zero width, so a render came out taller than asked.

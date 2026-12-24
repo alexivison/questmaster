@@ -1,0 +1,7 @@
+.DS_Store
+/questmaster
+/qm
+__pycache__/
+*.pyc
+.claude/worktrees/
+.claude/settings.local.json
