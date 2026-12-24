@@ -728,7 +728,7 @@ func (r *run) handleInit(line []byte) {
 	if ev.Model == "" && effort == "" {
 		return
 	}
-	if err := recordActual(r.opts.Store, r.opts.SessionID, ev.Model, effort); err != nil {
+	if err := launcher.RecordActual(r.opts.Store, r.opts.SessionID, "claude", ev.Model, effort); err != nil {
 		r.logf("record model and effort: %v", err)
 	}
 }
@@ -825,7 +825,7 @@ func (r *run) switchToTUI() (launcher.Response, func(), error) {
 	if !stopped {
 		return r.failSwitch(errors.New("Claude did not stop"))
 	}
-	if err := recordMode(r.opts.Store, r.opts.SessionID, state.ModeTUI); err != nil {
+	if err := launcher.RecordMode(r.opts.Store, r.opts.SessionID, "claude", state.ModeTUI, state.ClearTUISwitching); err != nil {
 		return r.failSwitch(fmt.Errorf("record TUI mode: %w", err))
 	}
 	if err := state.SeedAgentStartingAt(r.opts.Store.Root(), r.opts.SessionID, "claude", time.Now()); err != nil {
@@ -954,35 +954,4 @@ func (r *run) signalChild(sig syscall.Signal) {
 	if r.cmd.Process != nil {
 		_ = syscall.Kill(-r.cmd.Process.Pid, sig)
 	}
-}
-
-// recordActual stores what Claude reported at start, only when it changed.
-func recordActual(store *state.Store, sessionID, model, effort string) error {
-	current, err := store.Read(sessionID)
-	if err != nil {
-		return err
-	}
-	if m, e := current.ActualAgentRuntime(); m == model && e == effort {
-		return nil
-	}
-	return store.Update(sessionID, func(m *state.Manifest) {
-		for i := range m.Agents {
-			if m.Agents[i].Role == "agent" && m.Agents[i].Name == "claude" {
-				m.Agents[i].ActualModel, m.Agents[i].ActualReasoningEffort = model, effort
-			}
-		}
-	})
-}
-
-// recordMode stores the worker's mode. Only the jump calls it with the TUI; the
-// switch back to headless is a relaunch (session.SwitchToHeadless).
-func recordMode(store *state.Store, sessionID, mode string) error {
-	return store.Update(sessionID, func(m *state.Manifest) {
-		state.ClearTUISwitching(m)
-		for i := range m.Agents {
-			if m.Agents[i].Role == "agent" && m.Agents[i].Name == "claude" {
-				m.Agents[i].Mode = mode
-			}
-		}
-	})
 }
