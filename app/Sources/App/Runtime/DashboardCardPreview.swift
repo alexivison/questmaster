@@ -127,8 +127,8 @@ extension RenderPreview {
         idBase: String = "qm-12345678"
     ) -> DashboardGroup {
         // Number, draft, review, CI: the design's five lines.
-        let pulls = [(97612, true, "approved", "success"), (97613, false, "approved", "failure"), (97614, true, "changes_requested", "failure"),
-                     (97615, true, "review_required", "none"), (97616, true, "none", "none")]
+        let pulls = [(12312, true, "approved", "success"), (12313, false, "approved", "failure"), (12314, true, "changes_requested", "failure"),
+                     (12315, true, "review_required", "none"), (12316, true, "none", "none")]
             .map { previewPullRequest($0.0, draft: $0.1, review: $0.2, ci: $0.3) }
         return dashboardCardGroup(
             workers: workers, pulls: 0, artifacts: artifacts, pullRequests: Array(pulls.prefix(pullCount)), designNames: true, masterTitle: masterTitle,
@@ -139,7 +139,7 @@ extension RenderPreview {
     @MainActor
     private static func previewPullRequest(_ number: Int, draft: Bool = false, review: String = "approved", ci: String = "success") -> PullRequestDisplayRow {
         PreviewSamples.examplePullRequest(
-            number, title: "fix(agent-f): Support independent Edition suggestion field decisions", additions: 10, deletions: 5,
+            number, title: "fix(example): Keep the selected row in view while the list is sorted", additions: 10, deletions: 5,
             review: review, ci: ci, draft: draft
         )
     }
@@ -211,7 +211,7 @@ extension RenderPreview {
             WorkerChatLine(id: id, time: "08:20", agent: "claude", segments: segments, workerID: worker, kind: kind, showsName: false)
         }
         // The group's pull requests and artifacts stand on its rows as the page builds them: the pull requests on the master and the first worker.
-        let pulls = override ?? (0..<pullRequestCount).map { previewPullRequest(97612 + $0) }
+        let pulls = override ?? (0..<pullRequestCount).map { previewPullRequest(12312 + $0) }
         let masterPulls = Array(pulls.prefix(workerCount == 0 ? pulls.count : pulls.count - pulls.count / 2))
         // The expanded design's four lines under each worker.
         func designLines(_ worker: String) -> [WorkerChatLine] {

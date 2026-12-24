@@ -165,7 +165,7 @@ enum RenderPreview {
         if PreviewSamples.renderOnlyMentions("dashboard-dock-keys") {
             let paneSize = CGSize(width: DashboardLayout.paneWidth, height: 1155)
             let stops: [(String, DashboardPaneStop)] = [
-                ("pull-request", .pullRequest("example.com/owner/repo#97621")), ("more", .moreArtifacts), ("artifact", .artifact("/tmp/Pane layout comparison.html")),
+                ("pull-request", .pullRequest("example.com/owner/repo#12321")), ("more", .moreArtifacts), ("artifact", .artifact("/tmp/Pane layout comparison.html")),
                 ("field", .compose),
             ]
             for (name, stop) in stops {

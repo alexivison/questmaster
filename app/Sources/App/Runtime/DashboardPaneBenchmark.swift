@@ -104,7 +104,7 @@ enum DashboardPaneBenchmark {
                     number, host: "github.com", watchers: [["session_id": owner, "added_at": "2026-12-01T10:00:00Z"]],
                     status: [
                         "state": "open", "draft": false, "additions": 120, "deletions": 40, "stale": false,
-                        "title": "Support independent editing of long titles in the list", "updated_at": "2026-12-01T00:00:00Z",
+                        "title": "Keep the selected row in view while the list is sorted", "updated_at": "2026-12-01T00:00:00Z",
                         "review": "approved", "ci": "success",
                     ]
                 )

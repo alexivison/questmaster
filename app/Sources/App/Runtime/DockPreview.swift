@@ -141,12 +141,12 @@ extension RenderPreview {
     @MainActor
     static func watcherDesignRows() -> [PullRequestDisplayRow] {
         watcherRows([
-            WatcherFixture(number: 97612, title: "fix(agent-f): Support independent Edition suggestion field decisions", state: "open", draft: false, review: "changes_requested", ci: "failure", additions: 1250, deletions: 540, watchers: []),
-            WatcherFixture(number: 97612, title: "fix(agent-f): Support independent Edition suggestion field decisions", state: "open", draft: true, review: "none", ci: "none", additions: 1250, deletions: 540, watchers: ["w1"]),
-            WatcherFixture(number: 97613, title: "fix(agent-f): Update dependency versions for stability", state: "open", draft: true, review: "approved", ci: "none", additions: 980, deletions: 320, watchers: ["w2", "w1", "w5", "w6", "w3", "w4"]),
-            WatcherFixture(number: 97614, title: "feat(agent-f): Introduce new logging features", state: "merged", draft: false, review: "review_required", ci: "pending", additions: 760, deletions: 200, watchers: ["w3"]),
-            WatcherFixture(number: 97615, title: "fix(agent-f): Resolve memory leak issue", state: "closed", draft: false, review: "approved", ci: "success", additions: 1400, deletions: 600, watchers: ["w2"]),
-            WatcherFixture(number: 97616, title: "chore(agent-f): Refactor codebase for better readability", state: "closed", draft: false, review: "changes_requested", ci: "none", additions: 500, deletions: 150, watchers: ["w4"]),
+            WatcherFixture(number: 12312, title: "fix(example): Keep the selected row in view while the list is sorted", state: "open", draft: false, review: "changes_requested", ci: "failure", additions: 1250, deletions: 540, watchers: []),
+            WatcherFixture(number: 12312, title: "fix(example): Keep the selected row in view while the list is sorted", state: "open", draft: true, review: "none", ci: "none", additions: 1250, deletions: 540, watchers: ["w1"]),
+            WatcherFixture(number: 12313, title: "fix(example): Update dependency versions for stability", state: "open", draft: true, review: "approved", ci: "none", additions: 980, deletions: 320, watchers: ["w2", "w1", "w5", "w6", "w3", "w4"]),
+            WatcherFixture(number: 12314, title: "feat(example): Introduce new logging features", state: "merged", draft: false, review: "review_required", ci: "pending", additions: 760, deletions: 200, watchers: ["w3"]),
+            WatcherFixture(number: 12315, title: "fix(example): Resolve memory leak issue", state: "closed", draft: false, review: "approved", ci: "success", additions: 1400, deletions: 600, watchers: ["w2"]),
+            WatcherFixture(number: 12316, title: "chore(example): Refactor codebase for better readability", state: "closed", draft: false, review: "changes_requested", ci: "none", additions: 500, deletions: 150, watchers: ["w4"]),
         ])
     }
 
@@ -154,11 +154,11 @@ extension RenderPreview {
     @MainActor
     static func watcherCountRows() -> [PullRequestDisplayRow] {
         watcherRows([
-            WatcherFixture(number: 97620, title: "fix(agent-f): Add retry to the sync job", state: "open", draft: false, review: "none", ci: "none", additions: 120, deletions: 30, watchers: []),
-            WatcherFixture(number: 97621, title: "fix(agent-f): Tighten the cache key", state: "open", draft: false, review: "review_required", ci: "success", additions: 240, deletions: 80, watchers: ["w1"]),
-            WatcherFixture(number: 97622, title: "feat(agent-f): Add the export button", state: "open", draft: true, review: "approved", ci: "pending", additions: 410, deletions: 25, watchers: ["w1", "w2"], author: nil),
-            WatcherFixture(number: 97623, title: "fix(agent-f): Keep the session list in order", state: "merged", draft: false, review: "approved", ci: "success", additions: 66, deletions: 12, watchers: ["w1", "w2", "w3", "w4"]),
-            WatcherFixture(number: 97624, title: "chore(agent-f): Split the watcher module", state: "closed", draft: false, review: "changes_requested", ci: "failure", additions: 900, deletions: 640, watchers: ["w1", "w2", "w3", "w4", "w5", "w6"]),
+            WatcherFixture(number: 12320, title: "fix(example): Add retry to the sync job", state: "open", draft: false, review: "none", ci: "none", additions: 120, deletions: 30, watchers: []),
+            WatcherFixture(number: 12321, title: "fix(example): Tighten the cache key", state: "open", draft: false, review: "review_required", ci: "success", additions: 240, deletions: 80, watchers: ["w1"]),
+            WatcherFixture(number: 12322, title: "feat(example): Add the export button", state: "open", draft: true, review: "approved", ci: "pending", additions: 410, deletions: 25, watchers: ["w1", "w2"], author: nil),
+            WatcherFixture(number: 12323, title: "fix(example): Keep the session list in order", state: "merged", draft: false, review: "approved", ci: "success", additions: 66, deletions: 12, watchers: ["w1", "w2", "w3", "w4"]),
+            WatcherFixture(number: 12324, title: "chore(example): Split the watcher module", state: "closed", draft: false, review: "changes_requested", ci: "failure", additions: 900, deletions: 640, watchers: ["w1", "w2", "w3", "w4", "w5", "w6"]),
         ])
     }
 
@@ -167,12 +167,12 @@ extension RenderPreview {
     @MainActor
     static func watcherReviewRows() -> [PullRequestDisplayRow] {
         watcherRows([
-            WatcherFixture(number: 97630, title: "fix(agent-f): Approved and merged next", state: "open", draft: false, review: "approved", ci: "success", additions: 52, deletions: 9, watchers: ["w1"]),
-            WatcherFixture(number: 97631, title: "fix(agent-f): Reviewer left comments", state: "open", draft: false, review: "commented", ci: "success", additions: 88, deletions: 31, watchers: ["w2", "w3"]),
-            WatcherFixture(number: 97632, title: "fix(agent-f): Commented on by someone outside the team", state: "open", draft: false, review: "commented", ci: "none", additions: 14, deletions: 2, watchers: [], author: nil),
-            WatcherFixture(number: 97633, title: "fix(agent-f): Waiting for a review", state: "open", draft: false, review: "review_required", ci: "pending", additions: 300, deletions: 40, watchers: ["w4"]),
-            WatcherFixture(number: 97634, title: "fix(agent-f): Changes requested", state: "open", draft: false, review: "changes_requested", ci: "failure", additions: 210, deletions: 70, watchers: ["w5"]),
-            WatcherFixture(number: 97635, title: "fix(agent-f): Stale commented review", state: "open", draft: false, review: "commented", ci: "none", additions: 36, deletions: 4, watchers: ["w6"], stale: true),
+            WatcherFixture(number: 12330, title: "fix(example): Approved and merged next", state: "open", draft: false, review: "approved", ci: "success", additions: 52, deletions: 9, watchers: ["w1"]),
+            WatcherFixture(number: 12331, title: "fix(example): Reviewer left comments", state: "open", draft: false, review: "commented", ci: "success", additions: 88, deletions: 31, watchers: ["w2", "w3"]),
+            WatcherFixture(number: 12332, title: "fix(example): Commented on by someone outside the team", state: "open", draft: false, review: "commented", ci: "none", additions: 14, deletions: 2, watchers: [], author: nil),
+            WatcherFixture(number: 12333, title: "fix(example): Waiting for a review", state: "open", draft: false, review: "review_required", ci: "pending", additions: 300, deletions: 40, watchers: ["w4"]),
+            WatcherFixture(number: 12334, title: "fix(example): Changes requested", state: "open", draft: false, review: "changes_requested", ci: "failure", additions: 210, deletions: 70, watchers: ["w5"]),
+            WatcherFixture(number: 12335, title: "fix(example): Stale commented review", state: "open", draft: false, review: "commented", ci: "none", additions: 36, deletions: 4, watchers: ["w6"], stale: true),
         ])
     }
 
@@ -180,11 +180,11 @@ extension RenderPreview {
     @MainActor
     static func watcherConflictRows() -> [PullRequestDisplayRow] {
         watcherRows([
-            WatcherFixture(number: 97650, title: "fix(agent-f): Open, no conflicts", state: "open", draft: false, review: "approved", ci: "success", additions: 52, deletions: 9, watchers: ["w1"]),
-            WatcherFixture(number: 97651, title: "fix(agent-f): Open with merge conflicts", state: "open", draft: false, review: "approved", ci: "success", additions: 52, deletions: 9, watchers: ["w1"], conflicts: true),
-            WatcherFixture(number: 97652, title: "fix(agent-f): Draft with merge conflicts", state: "open", draft: true, review: "review_required", ci: "pending", additions: 14, deletions: 2, watchers: ["w2"], conflicts: true),
-            WatcherFixture(number: 97653, title: "fix(agent-f): Conflicts and changes requested", state: "open", draft: false, review: "changes_requested", ci: "failure", additions: 210, deletions: 70, watchers: ["w3"], conflicts: true),
-            WatcherFixture(number: 97654, title: "fix(agent-f): Closed without merging", state: "closed", draft: false, review: "changes_requested", ci: "failure", additions: 88, deletions: 31, watchers: ["w4"]),
+            WatcherFixture(number: 12350, title: "fix(example): Open, no conflicts", state: "open", draft: false, review: "approved", ci: "success", additions: 52, deletions: 9, watchers: ["w1"]),
+            WatcherFixture(number: 12351, title: "fix(example): Open with merge conflicts", state: "open", draft: false, review: "approved", ci: "success", additions: 52, deletions: 9, watchers: ["w1"], conflicts: true),
+            WatcherFixture(number: 12352, title: "fix(example): Draft with merge conflicts", state: "open", draft: true, review: "review_required", ci: "pending", additions: 14, deletions: 2, watchers: ["w2"], conflicts: true),
+            WatcherFixture(number: 12353, title: "fix(example): Conflicts and changes requested", state: "open", draft: false, review: "changes_requested", ci: "failure", additions: 210, deletions: 70, watchers: ["w3"], conflicts: true),
+            WatcherFixture(number: 12354, title: "fix(example): Closed without merging", state: "closed", draft: false, review: "changes_requested", ci: "failure", additions: 88, deletions: 31, watchers: ["w4"]),
         ])
     }
 
@@ -192,9 +192,9 @@ extension RenderPreview {
     @MainActor
     static func watcherLoadingRows() -> [PullRequestDisplayRow] {
         watcherRows([
-            WatcherFixture(number: 97660, title: "", state: "open", draft: false, review: "none", ci: "none", additions: 0, deletions: 0, watchers: ["w1"], loading: true),
-            WatcherFixture(number: 97661, title: "", state: "open", draft: false, review: "none", ci: "none", additions: 0, deletions: 0, watchers: ["w2", "w3"], loading: true),
-            WatcherFixture(number: 97662, title: "fix(agent-f): Already polled", state: "open", draft: false, review: "approved", ci: "success", additions: 52, deletions: 9, watchers: ["w4"]),
+            WatcherFixture(number: 12360, title: "", state: "open", draft: false, review: "none", ci: "none", additions: 0, deletions: 0, watchers: ["w1"], loading: true),
+            WatcherFixture(number: 12361, title: "", state: "open", draft: false, review: "none", ci: "none", additions: 0, deletions: 0, watchers: ["w2", "w3"], loading: true),
+            WatcherFixture(number: 12362, title: "fix(example): Already polled", state: "open", draft: false, review: "approved", ci: "success", additions: 52, deletions: 9, watchers: ["w4"]),
         ])
     }
 
@@ -202,7 +202,7 @@ extension RenderPreview {
     @MainActor
     static func watcherSqueezeRows() -> [PullRequestDisplayRow] {
         watcherRows([
-            WatcherFixture(number: 97640, title: "fix(agent-f): Keep the counters readable when the row is narrow", state: "open", draft: false, review: "commented", ci: "success", additions: 1250, deletions: 540, watchers: ["w1"], author: "example-author-with-a-long-login"),
+            WatcherFixture(number: 12340, title: "fix(example): Keep the counters readable when the row is narrow", state: "open", draft: false, review: "commented", ci: "success", additions: 1250, deletions: 540, watchers: ["w1"], author: "example-author-with-a-long-login"),
         ])
     }
 
@@ -258,9 +258,9 @@ extension RenderPreview {
             PreviewSamples.logWorker("w", "worker-name", agent: "codex"),
         ]
         let row = PreviewSamples.pullRequest(
-            97612, host: "github.com", owner: "Owner", repo: "Repo", watchers: [["session_id": "w", "added_at": "2026-10-20T00:00:00Z"]],
+            12312, host: "github.com", owner: "Owner", repo: "Repo", watchers: [["session_id": "w", "added_at": "2026-10-20T00:00:00Z"]],
             status: [
-                "title": "fix(agent-f): Support independent Edition suggestion field decisions - #97612", "url": "https://github.com/owner/repo/pull/97612",
+                "title": "fix(example): Keep the selected row in view while the list is sorted - #12312", "url": "https://github.com/owner/repo/pull/12312",
                 "state": "open", "draft": false, "review": "approved", "ci": "none", "additions": 1250, "deletions": 540, "comments": 20, "stale": false,
             ]
         )
