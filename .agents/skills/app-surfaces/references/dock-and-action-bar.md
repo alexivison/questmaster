@@ -33,19 +33,19 @@
   and animates it with the panes. Its buttons sit centred (`ActionBarMetrics.buttonSize`) and `endInset` in from
   its ends: the tracker toggle and the page switch at the leading end; New Session, Quest Log, New Quest (opens the same modal as ⌘T)
   and Settings, then Artifacts, Worker Log and Watcher at the trailing end, `buttonSeam` apart in a group and `groupGap`
-  between the groups; caffeinate `toggleGap` past them. **The buttons depend on the page** (decided 2026-12-14; Core `HeaderButtons.on`, tested): while the Battle Report shows the header carries only
+  between the groups; caffeinate `toggleGap` past them. **The buttons depend on the page** (Core `HeaderButtons.on`, tested): while the Battle Report shows the header carries only
   what works on it: the page switch, the tally, New Session, Quest Log, New Quest, Settings, the sidebar's toggle (`AppIcon.leftPanel`, ⌘\; raised while the sidebar shows), Artifacts, the terminal column's toggle (`AppIcon.terminalPanel`, ⇧⌘S; raised while the column shows), the right column's toggle (`AppIcon.rightPanel`, ⇧⌘I) and caffeinate. The tracker toggle (leading end),
   Worker Log and Watcher are gone and come back in the terminal view. Artifacts there is the column's Artifacts panel (raised while the column shows it), not the dock's. A button that leaves or arrives
   fades over `standard`, and what stays and moves over (the page switch to the leading end, the groups) travels on the Snappy easing over the same step, as the page switch's pill does; Reduce Motion
   skips both. The labelled form's room (`ActionBarMetrics.contentBesideSwitch(on:)`) is per page: the page has no tracker toggle, and its trailing group is Sidebar, Artifacts, Terminal, Right column. A button and its chord never disagree: a
-  chord of a covered surface (⇧⌘W, ⇧⌘R, ⇧⌘[, ⇧⌘], the dock width chords) does nothing on the page and its menu item is disabled (`PageChordPolicy`). ⌘\ is "the left panel" on both pages (decided 2026-12-23): the tracker in the terminal view, the sidebar on the page, where the View menu's Toggle Tracker item is enabled and does that. Its glyphs are `AppIcon`s, 25pt (`ActionBarMetrics.iconSide`). A raised button (its look is active or
+  chord of a covered surface (⇧⌘W, ⇧⌘R, ⇧⌘[, ⇧⌘], the dock width chords) does nothing on the page and its menu item is disabled (`PageChordPolicy`). ⌘\ is "the left panel" on both pages: the tracker in the terminal view, the sidebar on the page, where the View menu's Toggle Tracker item is enabled and does that. Its glyphs are `AppIcon`s, 25pt (`ActionBarMetrics.iconSide`). A raised button (its look is active or
   on: the tracker shown, a dock panel shown, caffeinate on) is an `item` tile with a `line` border and draws the filled drawing;
   a recessed one is a `well` tile with a `lineSoftSubtle` border and the line drawing. The caffeinate toggle's icon is the one
   gold (`accent`) while it is on, and it takes the on look (`OnLook`: the brass glow inside its border, with the working spinner turning round it). Under the pointer the border steps up one rung, and a recessed button's icon lights to
   `textSelected`; the states are in `interaction-states.md`.
   Its empty space drags the window. Toasts sit `Space.section` above the
   window's bottom edge.
-- **The page switch** (decided 2026-12-14, the user's pick H4; `ActionBarPageSwitch`, Core `HeaderPageSwitch`, tested) replaces the Battle Report button, after the
+- **The page switch** (`ActionBarPageSwitch`, Core `HeaderPageSwitch`, tested) stands after the
   tracker toggle (`toggleGap`), in both views: a capsule as high as a button (`ActionBarMetrics.switchHeight`, 30) on the `well` fill and a `lineSoftSubtle`
   hairline, the two pages in it as segments, and the selected page's pill (the raised look: `item` fill, `line` border) under it. The labelled form shows
   `Terminal` and `Battle Report` in `AppFonts.chat`, each `switchLabelPadding` (15) in from its segment's edge, so the segments differ in width and the pill
@@ -57,7 +57,7 @@
   `dashboardPage`, `switchIconSegment` 30 wide each, `iconSide` 25), the pill a circle sliding one segment. At 1962 with the tracker and dock open the
   header is 952 wide and labelled; at 1440, 430 (icons); at the 1050 minimum, 340, icons. The tooltips are `Show Terminal` and `Show Battle Report` with the ⇧⌘B glyph.
 - **The tally in the header** (`ActionBarTally`, Core `HeaderTally`, tested): while the Battle Report shows, the room between the switch and the trailing buttons carries the
-  page's session tally (`DashboardSummary`; it left the page's summary bar). The header reads it from the Dashboard store (`ActionBarModel.dashboard`), so it
+  page's session tally (`DashboardSummary`). The header reads it from the Dashboard store (`ActionBarModel.dashboard`), so it
   follows the page's own updates. Forms, fullest first, the first that fits whole being drawn (`ViewThatFits`; a fact is whole or left out): `N sessions` and each
   `[State](count)` in the state's colour; the total and a coloured dot (8) and the count for each state (the labels go); the dots without the total; then fewer states,
   dropped from the end of the order (Stopped, Idle, Error, …, so Blocked and Needs input outlast the quiet ones); nothing when not even one fits. A dot's state is
@@ -75,12 +75,12 @@
   tabs either side. The filter (All only) sits `Space.item` (10) under the tabs, and the first card sits
   `PanelHeaderMetrics.contentGap` (`Space.section`, 20) under the filter, or under the tabs in Session. A narrow
   dock scrolls its tabs sideways with fades, as the Worker Log's do. The mock draws the filter under Session too; the dock
-  shows it under All only (the user's decision).
+  shows it under All only.
 - The dock is two stacked scooped panels, `DockColumnLayout.panelGap` apart: Watcher on top at the fixed
   `DockColumnLayout.watcherHeight`, and
   under it the artifacts or the Worker Log. Each has its own title and close button, and either shows alone
   (it then fills the dock). **The dock is as wide as the Battle Report's right column**, 640 (`DockWidthPreference.panelWidth`, which is
-  `DashboardPageGeometry.paneWidth`; decided 2026-12-24, the user; it was 20% of the window), narrower only where the terminal would fall under its
+  `DashboardPageGeometry.paneWidth`), narrower only where the terminal would fall under its
   minimum of 360. An open artifact takes the viewer's own width, never under the panels'. `DockState` keeps their visibility app-wide; ⇧⌘K and ⇧⌘J move the keys between them (all
   navigation is ⇧⌘). An open modal owns ⇧⌘H/J/K/L: J/K move its vertical cursor or field, and H/L move a horizontal
   choice when it has one; otherwise they do nothing inside the modal. With no modal, H/L focus shell regions and J/K
@@ -90,6 +90,6 @@
   (`write_screen_file:paste`); the View menu items are enabled only for the dock route. With no modal, ⇧⌘R toggles
   Watcher from the monitor before the terminal; while a modal is drawn, app shortcuts are consumed or disabled,
   except text editing, Quit and modal commands the top modal accepts (the Quest Log permits its toggle and New Quest as
-  a child). The dock and its panels appear and go at once (decided 2026-12-24, the user; `app-ui` `references/motion.md`), and the
+  a child). The dock and its panels appear and go at once (`app-ui` `references/motion.md`), and the
   other panel takes its size in the same layout pass, also when the dock opens or hides by itself (a new artifact, the
   session going away).
