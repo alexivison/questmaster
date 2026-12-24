@@ -104,7 +104,7 @@ struct DashboardGroupView: View, Equatable {
         .padding(.top, topGap)
     }
 
-    private func rowView(_ entry: DashboardRowEntry, flushBottom: Bool) -> some View {
+    private func rowView(_ entry: DashboardRowEntry, flushBottom: Bool, itemWidth: CGFloat = 0) -> some View {
         DashboardRowView(
             entry: entry,
             isCursor: entry.id == cursorRow && entry.id != group.id,
@@ -113,6 +113,7 @@ struct DashboardGroupView: View, Equatable {
             listWidth: listWidth,
             cardContent: cardContent,
             form: cardForm,
+            itemWidth: itemWidth,
             flushBottom: flushBottom,
             surface: surface,
             previewHovered: entry.id == hoveredRow,
@@ -135,7 +136,7 @@ struct DashboardGroupView: View, Equatable {
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
-    /// The workers' rows, `workerInset` in from the card's edge and with that room under the last; or, collapsed, their items.
+    /// The workers' rows, `workerIndent` in from the card's edge and with `workerInset` under the last; or, collapsed, their items.
     @ViewBuilder
     private func workers(_ workers: [DashboardRowEntry], columns: DashboardGroupColumns) -> some View {
         if workers.isEmpty {
@@ -148,7 +149,7 @@ struct DashboardGroupView: View, Equatable {
         } else {
             expandedRows(workers, columns: columns)
             .onHover { overWorkers = $0 }
-            .padding(.leading, DashboardLayout.workerInset)
+            .padding(.leading, DashboardLayout.workerIndent)
             .padding(.trailing, columns.hasRight ? DashboardLayout.groupColumnGap : DashboardLayout.workerInset)
             .padding(.bottom, DashboardLayout.workerInset)
         }
@@ -171,14 +172,15 @@ struct DashboardGroupView: View, Equatable {
         }
     }
 
-    /// The items' rows, filled row by row, `collapsedItemGap` apart across and `collapsedItemRowGap` down.
+    /// The items' rows, sharing the room (`DashboardCollapsedItems.frameWidth`) and filled row by row, `collapsedItemGap` apart across and `collapsedItemRowGap` down.
     private func collapsedItems(_ workers: [DashboardRowEntry], columns: DashboardGroupColumns) -> some View {
         let perRow = DashboardCollapsedItems.columns(listWidth: Double(listWidth), besideColumn: columns.hasRight)
+        let width = CGFloat(DashboardCollapsedItems.frameWidth(listWidth: Double(listWidth), besideColumn: columns.hasRight))
         return VStack(alignment: .leading, spacing: DashboardLayout.collapsedItemRowGap) {
             ForEach(DashboardCollapsedItems.rows(count: workers.count, columns: perRow), id: \.self) { indexes in
                 HStack(alignment: .top, spacing: DashboardLayout.collapsedItemGap) {
                     ForEach(indexes, id: \.self) { index in
-                        rowView(workers[index], flushBottom: false)
+                        rowView(workers[index], flushBottom: false, itemWidth: width)
                             .transition(.opacity)
                     }
                 }

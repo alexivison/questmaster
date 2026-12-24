@@ -23,9 +23,11 @@ public enum DashboardPageGeometry {
     /// A master's portrait, and the gap from it to the text column beside it.
     static let masterPortrait = 50.0
     static let portraitToText = 10.0
-    /// An expanded worker's row frame stands this far in from the group panel's edge on the left, and the panel has this under its last worker (the v2
-    /// `Dashboard View`: the worker's portrait, 30 across, is centred under the master's, 50 across; it was 5).
+    /// The workers' frames stop this far from the group panel's right edge (with no right column), and the panel has this under its last expanded worker.
     public static let workerInset = 10.0
+    /// An expanded worker's row frame starts this far in from the panel's left edge, so its portrait stands under the master's title and the room under the
+    /// master's portrait stays empty (decided 2026-12-24, the user: masters and workers should be more distinct; it was 10, the portraits centred).
+    public static let workerIndent = masterPortrait + portraitToText
 
     /// Between the workers' frames and the group's right column.
     public static let groupColumnGap = 10.0

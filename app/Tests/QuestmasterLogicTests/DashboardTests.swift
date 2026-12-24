@@ -720,7 +720,7 @@ struct DashboardTests {
         typealias G = DashboardPageGeometry
         typealias S = DashboardSideColumn
         expect(terminallessPlan(1962).listWidth == 1002, "a 1962 page gives the list 1002")
-        expect(G.workerInset == 10 && G.groupColumnGap == 10, "the workers' frames stand 10 in, and 10 before the column")
+        expect(G.workerIndent == 60 && G.groupColumnGap == 10, "the workers' frames start 60 in, and stop 10 before the column")
         for width in stride(from: G.groupColumnMinListWidth, through: 1400.0, by: 5) {
             expect(S.width(listWidth: width) >= S.floor, "the column keeps its floor at \(width)")
         }

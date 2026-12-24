@@ -9,7 +9,7 @@ import WebKit
 /// `Dashboard View`); in a collapsed card it is a compact item. The group's pull requests and artifacts are not the row's: they stand in the group's right
 /// column (`DashboardGroupView`). While the list is too narrow for that column each row draws its own pull requests as count chips
 /// (`DashboardPullRequestChipsView`). A row is a frame, its content and its padding, and draws nothing outside it: the group places it (a worker's frame stands
-/// `workerInset` in from the card's edge) and draws the panel under it. The row draws the same whether or not its group is selected. A click selects the row at
+/// `workerIndent` in from the card's edge) and draws the panel under it. The row draws the same whether or not its group is selected. A click selects the row at
 /// once and a double click jumps to the session. The row is one stop of the cursor: a worker's row is outlined (the standard `controlBorder` outline, no fill)
 /// when it has the cursor, only while the list has the keys, and the shown row wears the highlight fill, which stays while the keys are elsewhere. The pointer
 /// shows the outline alone on the row under it and moves no cursor. A master's row has no outline: it wraps its whole card.
@@ -26,6 +26,8 @@ struct DashboardRowView: View, Equatable {
     var cardContent: Set<DashboardCardContent> = DashboardCardContent.all
     /// The form of the row's card (`DashboardCardForm`): a collapsed card's worker is an item.
     var form: DashboardCardForm = .expanded
+    /// The width of the item's frame (`DashboardCollapsedItems.frameWidth`); only an item reads it.
+    var itemWidth: CGFloat = 0
     /// A lone master has nothing under it, so its frame's bottom corners are the card's.
     let flushBottom: Bool
     /// The surface the row's card draws on (`DashboardLook.groupSurface`): the fills of the row's pieces take their greys from it, so they keep their step above the lit
@@ -48,6 +50,7 @@ struct DashboardRowView: View, Equatable {
             && lhs.listWidth == rhs.listWidth
             && lhs.cardContent == rhs.cardContent
             && lhs.form == rhs.form
+            && lhs.itemWidth == rhs.itemWidth
             && lhs.flushBottom == rhs.flushBottom
             && lhs.surface == rhs.surface
             && lhs.previewHovered == rhs.previewHovered
@@ -375,14 +378,16 @@ struct DashboardRowView: View, Equatable {
                 itemTitleRow
                     .offset(y: DashboardLayout.svgItemTitleNudge)
                     .frame(height: DashboardLayout.svgItemTitleRowHeight, alignment: .top)
-                DashboardHeaderHealthBar(score: drawn.healthScore, width: DashboardLayout.itemTextWidth)
+                DashboardHeaderHealthBar(score: drawn.healthScore, width: itemTextWidth)
                 DashboardItemRuntimeLine(parts: row.runtime)
                     .offset(y: DashboardLayout.svgItemRuntimeNudge)
                     .frame(height: DashboardLayout.svgItemRuntimeRowHeight, alignment: .top)
             }
-            .frame(width: DashboardLayout.itemTextWidth, alignment: .leading)
+            .frame(width: itemTextWidth, alignment: .leading)
         }
     }
+
+    private var itemTextWidth: CGFloat { itemWidth - DashboardLayout.itemFixedWidth }
 
     /// The title in the body grey, cut at its tail, and the turn's time at the column's end (the health bar's) while the session is mid-turn.
     private var itemTitleRow: some View {
