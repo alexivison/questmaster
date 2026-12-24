@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -21,9 +20,7 @@ func TestHookBlockedEpisodesAcrossHarnesses(t *testing.T) {
 				const id = "qm-blocked-episode"
 				if onDisk {
 					r.LoadState = func(id string) (*state.SessionState, error) { return state.LoadSessionStateAt(root, id) }
-					r.UpdateAndLog = func(ctx context.Context, id string, ev *state.StateEvent, mutate func(*state.SessionState) bool, extra func(*state.StateEvent) []*state.StateEvent) error {
-						return state.UpdateAndLogWithEventsAt(ctx, root, id, ev, mutate, extra)
-					}
+					writeToStore(r, root)
 				}
 				pane := func() state.PaneState {
 					t.Helper()

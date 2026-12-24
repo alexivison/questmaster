@@ -23,27 +23,27 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// newTestRunner is newParallelHookRunner for a test that may set the
+// environment: it clears the caller's Codex thread and records transcript reads.
 func newTestRunner(t *testing.T) (*HookRunner, *recordedHookCalls) {
 	t.Helper()
 	t.Setenv("CODEX_THREAD_ID", "")
-	rec := &recordedHookCalls{}
-	r := &HookRunner{
-		Now: func() time.Time {
-			// Fixed timestamp keeps assertions deterministic; the
-			// production Now is time.Now.
-			return time.Date(2026, 5, 20, 12, 0, 0, 0, time.UTC)
-		},
-		LoadTranscriptTail: func(path string) ([]byte, error) {
-			rec.transcriptPaths = append(rec.transcriptPaths, path)
-			return rec.transcriptTail, nil
-		},
-		LoadState: func(string) (*state.SessionState, error) {
-			return rec.lastState, nil
-		},
-		UpdateAndLog:       rec.updateAndLog,
-		UpdateAndLogEvents: rec.updateAndLogEvents,
+	r, rec := newParallelHookRunner()
+	// Fixed timestamp keeps assertions deterministic; the production Now is
+	// time.Now.
+	r.Now = func() time.Time { return time.Date(2026, 5, 20, 12, 0, 0, 0, time.UTC) }
+	r.LoadTranscriptTail = func(path string) ([]byte, error) {
+		rec.transcriptPaths = append(rec.transcriptPaths, path)
+		return rec.transcriptTail, nil
 	}
 	return r, rec
+}
+
+// writeToStore points r's single-event writes at the real state store under root.
+func writeToStore(r *HookRunner, root string) {
+	r.UpdateAndLog = func(ctx context.Context, sessionID string, event *state.StateEvent, mutate func(*state.SessionState) bool, extraEvents func(*state.StateEvent) []*state.StateEvent) error {
+		return state.UpdateAndLogWithEventsAt(ctx, root, sessionID, event, mutate, extraEvents)
+	}
 }
 
 type recordedHookCalls struct {
@@ -835,9 +835,7 @@ func newClaudeChatFeedRunner(t *testing.T, store *state.Store, start time.Time, 
 	var now = start
 	r, _ := newTestRunner(t)
 	r.Now = func() time.Time { return now }
-	r.UpdateAndLog = func(ctx context.Context, sessionID string, event *state.StateEvent, mutate func(*state.SessionState) bool, extraEvents func(*state.StateEvent) []*state.StateEvent) error {
-		return state.UpdateAndLogWithEventsAt(ctx, root, sessionID, event, mutate, extraEvents)
-	}
+	writeToStore(r, root)
 	seed := state.StateEvent{Ts: start, Agent: "claude", Action: "test_seed"}
 	if err := state.UpdateAndLogAt(root, "qm-w1", &seed, func(ss *state.SessionState) bool {
 		ss.Panes["agent"] = state.PaneState{
@@ -853,9 +851,7 @@ func newClaudeChatFeedRunner(t *testing.T, store *state.Store, start time.Time, 
 func TestHookClaudeOutOfOrderDisplayDeltasKeepStateBounded(t *testing.T) {
 	root := t.TempDir()
 	r, _ := newTestRunner(t)
-	r.UpdateAndLog = func(ctx context.Context, sessionID string, event *state.StateEvent, mutate func(*state.SessionState) bool, extraEvents func(*state.StateEvent) []*state.StateEvent) error {
-		return state.UpdateAndLogWithEventsAt(ctx, root, sessionID, event, mutate, extraEvents)
-	}
+	writeToStore(r, root)
 	for index := 1; index <= 2; index++ {
 		runHookWithStdin(r, "claude", "say", "qm-chat", map[string]interface{}{
 			"message_id": "pending", "index": index, "delta": strings.Repeat("x", 1<<20),
@@ -883,9 +879,7 @@ func TestHookCodexLargeChatEventsStayWithinReaderWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, _ := newTestRunner(t)
-	r.UpdateAndLog = func(ctx context.Context, sessionID string, event *state.StateEvent, mutate func(*state.SessionState) bool, extraEvents func(*state.StateEvent) []*state.StateEvent) error {
-		return state.UpdateAndLogWithEventsAt(ctx, root, sessionID, event, mutate, extraEvents)
-	}
+	writeToStore(r, root)
 	runHookWithStdin(r, "codex", "tool_start", "qm-chat", map[string]interface{}{"transcript_path": path})
 	data, err := os.ReadFile(state.SessionStateLogPath(root, "qm-chat"))
 	if err != nil {

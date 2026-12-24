@@ -53,21 +53,11 @@ type HookRunner struct {
 	// LoadState reads the latest session state before bounded rollout reads.
 	LoadState func(sessionID string) (*state.SessionState, error)
 
-	// Update applies a tracker-style locked read-modify-write to the
-	// session's state.json. Returning false from mutate skips the disk
-	// write (used for the hot-path conditional flush).
-	Update func(sessionID string, mutate func(*state.SessionState) bool) error
-
-	// AppendEvent appends one line to state.jsonl. Best-effort: a write
-	// failure here is logged but does not fail the hook.
-	AppendEvent func(sessionID string, ev state.StateEvent) error
-
 	// UpdateAndLog folds the event append and the state.json
 	// read-modify-write into a single flock-guarded critical section: it
 	// always appends ev, then conditionally writes state.json when mutate
-	// returns true. Hot-path handlers use this instead of an AppendEvent +
-	// Update pair to take one lock per event instead of two.
-	// A deadline on ctx bounds the wait for that lock.
+	// returns true, so a hook takes one lock per event.
+	// A deadline on ctx bounds the wait for that lock. Nil writes nothing.
 	UpdateAndLog func(ctx context.Context, sessionID string, ev *state.StateEvent, mutate func(*state.SessionState) bool, extraEvents func(*state.StateEvent) []*state.StateEvent) error
 
 	// RecordConversation appends one entry to a session's conversation (the user's
@@ -131,8 +121,6 @@ func newHookRunner(store hookManifestStore, client hookTmuxEnvironmentSetter) *H
 		TmuxClient:         client,
 		LoadTranscriptTail: loadTranscriptTail,
 		LoadState:          state.LoadSessionState,
-		Update:             state.UpdateSessionState,
-		AppendEvent:        state.AppendStateEvent,
 		UpdateAndLog:       state.UpdateAndLogWithEvents,
 		UpdateAndLogEvents: state.UpdateAndLogBatch,
 		RecordConversation: state.RecordConversation,
@@ -191,53 +179,18 @@ func toolCommandFromInput(input interface{}) string {
 	return ""
 }
 
-// updateAndLog folds the per-event JSONL append and the state.json
-// read-modify-write into a single flock-guarded critical section when the
-// runner exposes UpdateAndLog (the production wiring), taking one lock per
-// event instead of two. It falls back to the separate AppendEvent + Update
-// pair when UpdateAndLog is unset (e.g. test runners that stub the two
-// halves independently), preserving identical observable behavior: the
-// event is always appended and Update's mutate decides the state write.
+// updateAndLog records one hook event through UpdateAndLog, which appends it
+// (split into several lines when its chat entries make it long) and writes
+// state.json when mutate returns true, under one lock.
 //
-// It returns the append and update errors separately so callers can keep
-// their agent-specific stderr messages.
+// It returns an append error and an update error so callers can keep their
+// agent-specific stderr messages.
 func (r *HookRunner) updateAndLog(ctx context.Context, sessionID string, ev *state.StateEvent, mutate func(*state.SessionState) bool) (appendErr, updateErr error) {
 	mutate = trackCompaction(ev, trackWorkerAttention(ev, mutate))
-	var overflowEvents []*state.StateEvent
-	apply := func(ss *state.SessionState) bool {
-		changed := mutate(ss)
-		overflowEvents = splitChatEvent(ev)
-		return changed
+	if r.UpdateAndLog == nil {
+		return nil, nil
 	}
-	appendOverflow := func() error {
-		if len(overflowEvents) == 0 {
-			return nil
-		}
-		if r.UpdateAndLogEvents != nil {
-			return r.UpdateAndLogEvents(ctx, sessionID, overflowEvents, func(*state.SessionState) bool { return false })
-		}
-		if r.AppendEvent != nil {
-			var err error
-			for _, event := range overflowEvents {
-				err = errors.Join(err, r.AppendEvent(sessionID, *event))
-			}
-			return err
-		}
-		return nil
-	}
-	if r.UpdateAndLog != nil {
-		// The combined path expands and logs all lines under the state lock;
-		// surface its single error as the update error.
-		return nil, r.UpdateAndLog(ctx, sessionID, ev, mutate, splitChatEvent)
-	}
-	if r.Update != nil {
-		updateErr = r.Update(sessionID, apply)
-	}
-	if r.AppendEvent != nil {
-		appendErr = r.AppendEvent(sessionID, *ev)
-	}
-	appendErr = errors.Join(appendErr, appendOverflow())
-	return appendErr, updateErr
+	return nil, r.UpdateAndLog(ctx, sessionID, ev, mutate, splitChatEvent)
 }
 
 // trackWorkerAttention maintains the alert tokens under the same lock as the hook.
@@ -403,23 +356,10 @@ func splitChatEvent(event *state.StateEvent) []*state.StateEvent {
 }
 
 func (r *HookRunner) updateAndLogEvents(ctx context.Context, sessionID string, events []*state.StateEvent, mutate func(*state.SessionState) bool) error {
-	if r.UpdateAndLogEvents != nil {
-		return r.UpdateAndLogEvents(ctx, sessionID, events, mutate)
+	if r.UpdateAndLogEvents == nil {
+		return nil
 	}
-	var updateErr error
-	if r.Update != nil {
-		updateErr = r.Update(sessionID, mutate)
-	}
-	if updateErr != nil {
-		return updateErr
-	}
-	var appendErr error
-	if r.AppendEvent != nil {
-		for _, event := range events {
-			appendErr = errors.Join(appendErr, r.AppendEvent(sessionID, *event))
-		}
-	}
-	return appendErr
+	return r.UpdateAndLogEvents(ctx, sessionID, events, mutate)
 }
 
 // hookOptions holds parsed CLI inputs.
