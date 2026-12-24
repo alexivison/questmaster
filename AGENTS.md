@@ -181,7 +181,7 @@ Building, installing and branch-running the app bundle, and what CI runs: `app-b
   (`internal/codexnative`), with a TUI only after a jump. `qm worker tui` (and the `tui`
   serve mutation) jump a worker to its TUI; a Claude worker cut off mid-turn
   carries on there (the TUI gets a first prompt saying so), an idle one waits.
-  A TUI worker returns to headless: `qm worker headless` (and the `headless` mutation) by
+  A TUI worker returns to headless: `qm worker headless` by
   hand, and the daemon's `tui-idle-return` job once no client has been attached and the
   worker idle or done for 3 minutes (`session.IdleReturnGrace`), never with a dialog,
   typed text or work left running, and skips a worker with no recorded mode (an older build)

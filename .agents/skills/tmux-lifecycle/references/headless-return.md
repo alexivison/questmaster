@@ -1,8 +1,7 @@
 # Return to headless (a TUI worker)
 
 A worker that jumped to its TUI (`references/headless-claude-jump.md`) goes back to its headless
-launcher by `questmaster worker headless <id>` (the `headless` serve mutation, both
-`session.SwitchToHeadless`) or by the daemon's `tui-idle-return` job
+launcher by `questmaster worker headless <id>` (`session.SwitchToHeadless`) or by the daemon's `tui-idle-return` job
 (`session.IdleReturnJob`). Both are `Service.returnToHeadless`. Claude, Pi and Codex share it; the
 harness-specific parts are the screen layout (`internal/tuiscreen/screen.go`) and the
 conversation's record of its model and effort (`agent.Runtime.ConversationRuntime`).

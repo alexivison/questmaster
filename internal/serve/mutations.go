@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
@@ -37,11 +36,9 @@ var mutationOperationTimeout = 30 * time.Second
 // twice as long: it waits for a launcher to stop its harness (up to about 14 s),
 // for the new TUI to open its inbox (up to 10 s) and behind a message in flight,
 // which together can pass one operation's bound while the jump still completes.
-// A switch back to headless stops the TUI (up to 5 s), starts the launcher and
-// waits for its inbox (up to 10 s) the same way, so it gets the same bound.
 func mutationTimeout(method string) time.Duration {
 	timeout := mutationOperationTimeout
-	if m := canonicalMutationMethod(method); m == "tui" || m == "headless" {
+	if method == "tui" {
 		timeout *= 2
 	}
 	return timeout
@@ -82,15 +79,10 @@ type mutationPayload struct {
 	DetachIDs   []string        `json:"detach_ids"`
 	ID          string          `json:"id"`
 	SessionID   string          `json:"session_id"`
-	TargetID    string          `json:"target_id"`
-	MasterID    string          `json:"master_id"`
 	Name        string          `json:"name"`
-	Body        string          `json:"body"`
 	Content     string          `json:"content"`
-	Message     string          `json:"message"`
 	Text        string          `json:"text"`
 	Scope       string          `json:"scope"`
-	Repo        string          `json:"repo"`
 	RepoID      string          `json:"repo_identity"`
 	Title       string          `json:"title"`
 	Cwd         string          `json:"cwd"`
@@ -100,24 +92,22 @@ type mutationPayload struct {
 	// limit and budget; either may be left out.
 	ContextLimitTokens json.RawMessage `json:"context_limit_tokens"`
 	BudgetContexts     json.RawMessage `json:"budget_contexts"`
-	// Decode only to reject old start/spawn clients explicitly.
-	LegacyPrimary   json.RawMessage `json:"primary"`
-	Role            string          `json:"role"`
-	Color           string          `json:"color"`
-	Class           string          `json:"class"`
-	Shell           string          `json:"shell"`
-	Model           string          `json:"model"`
-	ReasoningEffort string          `json:"reasoning_effort"`
-	Prompt          string          `json:"prompt"`
-	QuestID         string          `json:"quest_id"`
-	Path            string          `json:"path"`
-	ProjectID       string          `json:"project_id"`
-	ProjectPath     string          `json:"project_path"`
-	ProjectName     string          `json:"project_name"`
-	ProjectChanged  string          `json:"project_changed"`
-	Types           *[]string       `json:"types"`
-	Size            *string         `json:"size"`
-	PullRequests    *[]string       `json:"pull_requests"`
+	Role               string          `json:"role"`
+	Color              string          `json:"color"`
+	Class              string          `json:"class"`
+	Shell              string          `json:"shell"`
+	Model              string          `json:"model"`
+	ReasoningEffort    string          `json:"reasoning_effort"`
+	Prompt             string          `json:"prompt"`
+	QuestID            string          `json:"quest_id"`
+	Path               string          `json:"path"`
+	ProjectID          string          `json:"project_id"`
+	ProjectPath        string          `json:"project_path"`
+	ProjectName        string          `json:"project_name"`
+	ProjectChanged     string          `json:"project_changed"`
+	Types              *[]string       `json:"types"`
+	Size               *string         `json:"size"`
+	PullRequests       *[]string       `json:"pull_requests"`
 }
 
 type mutationHandler func(*Server, context.Context, Request, mutationPayload) (any, error)
@@ -142,10 +132,6 @@ var mutationRegistry = map[string]mutationHandler{
 	"delete":   mutateDelete,
 	"continue": mutateContinue,
 	"tui":      mutateTUI,
-	"headless": mutateHeadless,
-	"spawn": func(s *Server, ctx context.Context, req Request, payload mutationPayload) (any, error) {
-		return s.mutateSpawn(ctx, payload)
-	},
 	"start": func(s *Server, ctx context.Context, req Request, payload mutationPayload) (any, error) {
 		return s.mutateStart(ctx, payload)
 	},
@@ -212,17 +198,8 @@ var mutationRegistry = map[string]mutationHandler{
 	},
 }
 
-func mutationMethodNames() []string {
-	names := make([]string, 0, len(mutationRegistry))
-	for method := range mutationRegistry {
-		names = append(names, method)
-	}
-	sort.Strings(names)
-	return names
-}
-
 func isMutationMethod(method string) bool {
-	_, ok := mutationRegistry[canonicalMutationMethod(method)]
+	_, ok := mutationRegistry[method]
 	return ok
 }
 
@@ -241,26 +218,15 @@ func (s *Server) mutationResponse(ctx context.Context, req Request) Envelope {
 }
 
 func (s *Server) mutate(ctx context.Context, req Request) (any, error) {
-	method := canonicalMutationMethod(req.Method)
 	payload, err := decodeMutationPayload(req.Data)
 	if err != nil {
 		return nil, err
 	}
-	if payload.LegacyPrimary != nil && (method == "start" || method == "spawn") {
-		return nil, fmt.Errorf("unsupported field %q; use %q", "primary", "agent")
-	}
-	handler, ok := mutationRegistry[method]
+	handler, ok := mutationRegistry[req.Method]
 	if !ok {
 		return nil, fmt.Errorf("unknown mutation method %q", req.Method)
 	}
 	return handler(s, ctx, req, payload)
-}
-
-func canonicalMutationMethod(method string) string {
-	if strings.HasPrefix(method, "mutation.") {
-		return strings.TrimPrefix(method, "mutation.")
-	}
-	return method
 }
 
 func decodeMutationPayload(raw json.RawMessage) (mutationPayload, error) {
@@ -298,48 +264,6 @@ func mutateTUI(s *Server, ctx context.Context, _ Request, payload mutationPayloa
 		return nil, err
 	}
 	return s.runCommandJSON(ctx, []string{"worker", "tui", sessionID}, nil)
-}
-
-// mutateHeadless returns a TUI worker to headless mode, through the command an
-// agent runs: questmaster worker headless. Its refusals (working, a dialog, typed text)
-// come back as the mutation's error.
-func mutateHeadless(s *Server, ctx context.Context, _ Request, payload mutationPayload) (any, error) {
-	sessionID, err := requiredFirst("session_id", payload.SessionID, payload.ID)
-	if err != nil {
-		return nil, err
-	}
-	return s.runCommandJSON(ctx, []string{"worker", "headless", sessionID}, nil)
-}
-
-func (s *Server) mutateSpawn(ctx context.Context, payload mutationPayload) (any, error) {
-	args := []string{"worker", "spawn"}
-	if cwd := strings.TrimSpace(payload.Cwd); cwd != "" {
-		args = append(args, "--cwd", cwd)
-	}
-	if agent := strings.TrimSpace(payload.Agent); agent != "" {
-		args = append(args, "--agent", agent)
-	}
-	// An empty model leaves the harness's role default in place; any non-empty
-	// value is passed through untouched, so a model Questmaster has never
-	// heard of still launches.
-	if model := strings.TrimSpace(payload.Model); model != "" {
-		args = append(args, "--model", model)
-	}
-	if effort := strings.TrimSpace(payload.ReasoningEffort); effort != "" {
-		args = append(args, "--reasoning-effort", effort)
-	}
-	var stdin []byte
-	if strings.TrimSpace(payload.Prompt) != "" {
-		args = append(args, "--prompt-file", "-")
-		stdin = []byte(payload.Prompt)
-	}
-	if masterID := strings.TrimSpace(payload.MasterID); masterID != "" {
-		args = append(args, "--master", masterID)
-	}
-	if title := strings.TrimSpace(firstNonEmpty(payload.Title, payload.Name)); title != "" {
-		args = append(args, "--", title)
-	}
-	return s.runCommandJSON(ctx, args, stdin)
 }
 
 func (s *Server) mutateStart(ctx context.Context, payload mutationPayload) (any, error) {
@@ -385,7 +309,7 @@ func (s *Server) mutateStart(ctx context.Context, payload mutationPayload) (any,
 }
 
 func (s *Server) mutateRename(ctx context.Context, payload mutationPayload) (any, error) {
-	sessionID, err := requiredFirst("session_id", payload.SessionID, payload.TargetID, payload.ID)
+	sessionID, err := requiredFirst("session_id", payload.SessionID, payload.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -474,7 +398,7 @@ func (s *Server) mutateRecolor(payload mutationPayload) (any, error) {
 	store := s.mutationStore()
 	switch strings.ToLower(strings.TrimSpace(payload.Scope)) {
 	case "session":
-		sessionID, err := requiredFirst("session_id", payload.SessionID, payload.TargetID, payload.ID)
+		sessionID, err := requiredFirst("session_id", payload.SessionID, payload.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -483,7 +407,7 @@ func (s *Server) mutateRecolor(payload mutationPayload) (any, error) {
 		}
 		return map[string]string{"scope": "session", "session_id": sessionID, "color": color}, nil
 	case "repo":
-		repoIdentity, err := requiredFirst("repo_identity", payload.RepoID, payload.Repo, payload.TargetID, payload.ID)
+		repoIdentity, err := requiredFirst("repo_identity", payload.RepoID, payload.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -497,7 +421,7 @@ func (s *Server) mutateRecolor(payload mutationPayload) (any, error) {
 }
 
 func (s *Server) mutateReclass(payload mutationPayload) (any, error) {
-	sessionID, err := requiredFirst("session_id", payload.SessionID, payload.TargetID, payload.ID)
+	sessionID, err := requiredFirst("session_id", payload.SessionID, payload.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -572,7 +496,7 @@ func (s *Server) mutateRoleDefaultSet(ctx context.Context, payload mutationPaylo
 }
 
 func (s *Server) mutateQuestAdd(payload mutationPayload) (any, error) {
-	content, err := requiredValue("content", firstNonEmpty(payload.Content, payload.Body, payload.Message))
+	content, err := requiredValue("content", payload.Content)
 	if err != nil {
 		return nil, err
 	}
@@ -610,7 +534,7 @@ func (s *Server) mutateQuestAdd(payload mutationPayload) (any, error) {
 }
 
 func (s *Server) mutateQuestEdit(payload mutationPayload) (any, error) {
-	id, err := requiredFirst("quest_id", payload.QuestID, payload.ID, payload.TargetID)
+	id, err := requiredFirst("quest_id", payload.QuestID, payload.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -630,7 +554,7 @@ func (s *Server) mutateQuestEdit(payload mutationPayload) (any, error) {
 	if !found {
 		return nil, fmt.Errorf("quest %q not found", id)
 	}
-	if content := firstNonEmpty(payload.Content, payload.Body, payload.Message); strings.TrimSpace(content) != "" {
+	if content := strings.TrimSpace(payload.Content); content != "" {
 		quest.Content = content
 	}
 	if mutationTruthy(payload.ProjectChanged) ||
@@ -675,7 +599,7 @@ func questProjectFromPayload(stateRoot string, payload mutationPayload) (id, pat
 }
 
 func (s *Server) mutateQuestDelete(payload mutationPayload) (any, error) {
-	id, err := requiredFirst("quest_id", payload.QuestID, payload.ID, payload.TargetID)
+	id, err := requiredFirst("quest_id", payload.QuestID, payload.ID)
 	if err != nil {
 		return nil, err
 	}

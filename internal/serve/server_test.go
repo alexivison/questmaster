@@ -1040,31 +1040,6 @@ func TestServerSessionMutationEndpointsReexecQM(t *testing.T) {
 			wantArgs: []string{"worker", "tui", "qm-headless"},
 		},
 		{
-			name: "headless",
-			request: map[string]any{
-				"id":     "headless",
-				"method": "headless",
-				"data":   map[string]any{"session_id": "qm-tui-worker"},
-			},
-			wantArgs: []string{"worker", "headless", "qm-tui-worker"},
-		},
-		{
-			name: "spawn",
-			request: map[string]any{
-				"id":     "spawn",
-				"method": "spawn",
-				"data": map[string]any{
-					"master_id": "qm-master",
-					"title":     "worker title",
-					"cwd":       "/tmp/worker",
-					"agent":     "codex",
-					"prompt":    "work this",
-				},
-			},
-			wantArgs:  []string{"worker", "spawn", "--cwd", "/tmp/worker", "--agent", "codex", "--prompt-file", "-", "--master", "qm-master", "--", "worker title"},
-			wantStdin: "work this",
-		},
-		{
 			name: "start",
 			request: map[string]any{
 				"id":     "start",
@@ -1123,20 +1098,6 @@ func TestServerSessionMutationEndpointsReexecQM(t *testing.T) {
 			wantArgs: []string{"session", "new", "--cwd", "/tmp/project", "--shell"},
 		},
 		{
-			name: "spawn with model override",
-			request: map[string]any{
-				"id":     "spawn-model",
-				"method": "spawn",
-				"data": map[string]any{
-					"master_id": "qm-master",
-					"cwd":       "/tmp/worker",
-					"agent":     "codex",
-					"model":     "gpt-5.6-sol",
-				},
-			},
-			wantArgs: []string{"worker", "spawn", "--cwd", "/tmp/worker", "--agent", "codex", "--model", "gpt-5.6-sol", "--master", "qm-master"},
-		},
-		{
 			name: "start with reasoning effort override",
 			request: map[string]any{
 				"id":     "start-effort",
@@ -1161,20 +1122,6 @@ func TestServerSessionMutationEndpointsReexecQM(t *testing.T) {
 				},
 			},
 			wantArgs: []string{"session", "new", "--cwd", "/tmp/project", "--shell"},
-		},
-		{
-			name: "spawn with reasoning effort override",
-			request: map[string]any{
-				"id":     "spawn-effort",
-				"method": "spawn",
-				"data": map[string]any{
-					"master_id":        "qm-master",
-					"cwd":              "/tmp/worker",
-					"agent":            "codex",
-					"reasoning_effort": "high",
-				},
-			},
-			wantArgs: []string{"worker", "spawn", "--cwd", "/tmp/worker", "--agent", "codex", "--reasoning-effort", "high", "--master", "qm-master"},
 		},
 	}
 	for _, tc := range tests {
@@ -1207,39 +1154,16 @@ func TestDashboardTerminalMutationNeedsCwd(t *testing.T) {
 	}
 }
 
-func TestSessionMutationsRejectLegacyAgentField(t *testing.T) {
-	for _, method := range []string{"start", "spawn"} {
-		t.Run(method, func(t *testing.T) {
-			runner := &recordingMutationRunner{}
-			srv := &Server{MutationRunner: runner}
-			_, err := srv.mutate(context.Background(), Request{
-				Method: method,
-				Data:   json.RawMessage(`{"primary":"codex"}`),
-			})
-			if err == nil || !strings.Contains(err.Error(), `unsupported field "primary"`) {
-				t.Fatalf("mutate error = %v, want unsupported field error", err)
-			}
-			if commands := runner.Commands(); len(commands) != 0 {
-				t.Fatalf("commands = %#v, want none", commands)
-			}
-		})
-	}
-}
-
 func TestMutationMethodRegistryDrivesRouting(t *testing.T) {
-	methods := mutationMethodNames()
-	if len(methods) == 0 {
+	if len(mutationRegistry) == 0 {
 		t.Fatal("mutation registry is empty")
 	}
-	for _, method := range methods {
+	for method := range mutationRegistry {
 		if !isMutationMethod(method) {
 			t.Fatalf("registered mutation method %q is not routed as a mutation", method)
 		}
-		if !isMutationMethod("mutation." + method) {
-			t.Fatalf("registered mutation method %q is not routed through mutation. prefix", method)
-		}
 	}
-	for _, method := range []string{"mutate", "unknown", "mutation.unknown", "tracker", "relay", "broadcast", "mutation.relay", "mutation.broadcast"} {
+	for _, method := range []string{"mutate", "unknown", "tracker", "relay", "broadcast"} {
 		if isMutationMethod(method) {
 			t.Fatalf("unregistered method %q routed as mutation", method)
 		}
@@ -2484,18 +2408,15 @@ func TestServerMutationRunnerTimeoutReturnsError(t *testing.T) {
 }
 
 // A jump to the TUI waits for a launcher to stop its harness and for the new TUI's
-// inbox, so it may run twice as long as any other mutation; the switch back to
-// headless stops a TUI and waits for a launcher's inbox, and runs as long.
+// inbox, so it may run twice as long as any other mutation.
 func TestMutationTimeoutGivesTheTUIJumpTwiceTheTime(t *testing.T) {
 	old := mutationOperationTimeout
 	t.Cleanup(func() { mutationOperationTimeout = old })
 	mutationOperationTimeout = 30 * time.Second
 	for method, want := range map[string]time.Duration{
-		"tui":          60 * time.Second,
-		"mutation.tui": 60 * time.Second,
-		"headless":     60 * time.Second,
-		"continue":     30 * time.Second,
-		"delete":       30 * time.Second,
+		"tui":      60 * time.Second,
+		"continue": 30 * time.Second,
+		"delete":   30 * time.Second,
 	} {
 		if got := mutationTimeout(method); got != want {
 			t.Errorf("mutationTimeout(%q) = %s, want %s", method, got, want)
