@@ -264,6 +264,13 @@ func serveContractFixtures() []contractFixture {
 		}},
 		Artifacts: []ArtifactSnapshot{artifact, markdownArtifact, imageArtifact, orphanArtifact},
 		Quests:    []QuestSnapshot{activeQuest, secondQuest},
+		UsageLimits: []UsageLimitsSnapshot{{
+			Account: state.UsageAccountClaude,
+			UsageAccount: state.UsageAccount{
+				FiveHour: &state.UsageWindow{UsedPercent: 44, ResetsAt: observedAt.Add(3 * time.Hour), ObservedAt: observedAt.Add(-time.Minute)},
+				Weekly:   &state.UsageWindow{UsedPercent: 16, ResetsAt: observedAt.Add(96 * time.Hour), ObservedAt: observedAt.Add(-time.Minute)},
+			},
+		}},
 	}
 	// Instructions files: the user replaced the default general worker instructions and
 	// wrote general shared ones, and this project has its one instructions slot.

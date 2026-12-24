@@ -293,6 +293,21 @@
       }
     ],
     "health_limit_tokens": 250000,
-    "health_budget_contexts": 4
+    "health_budget_contexts": 4,
+    "usage_limits": [
+      {
+        "account": "claude",
+        "five_hour": {
+          "used_percent": 44,
+          "resets_at": "2026-06-19T07:20:00Z",
+          "observed_at": "2026-06-19T04:19:00Z"
+        },
+        "weekly": {
+          "used_percent": 16,
+          "resets_at": "2026-06-23T04:20:00Z",
+          "observed_at": "2026-06-19T04:19:00Z"
+        }
+      }
+    ]
   }
 }

@@ -566,6 +566,7 @@ func (s *Service) buildSavedLaunch(m state.Manifest, note string) (continueLaunc
 			AgentPath:       l.agentPath,
 			ResumeID:        resumeID,
 			Title:           m.Title,
+			Cwd:             m.Cwd,
 			Role:            agentRole,
 			Class:           m.DisplayClass(),
 			MasterClass:     masterClass,

@@ -124,7 +124,7 @@ Building, installing and branch-running the app bundle, and what CI runs: `app-b
   ```
 
   The tracker row may carry `last_exchange` `{"kind": "instructions" | "report", "at": RFC3339}`, set when a
-  master messages a worker or a worker reports back. The class avatar diffs it for its cues
+  master messages a worker or a worker reports back; the class avatar cues on it
   (`TrackerAvatarEventDetector`; additive).
 
   The row also carries `active_subagents` (omitted at zero; additive).
@@ -153,7 +153,8 @@ Building, installing and branch-running the app bundle, and what CI runs: `app-b
   A blocked call is its own feed kind, `guard`, not a `status` entry: `text` the
   command, `reason` the rule, `grant` the approval ID. Old apps drop it (additive).
   Master rows also carry `pull_request_counts` (non-zero `conflicts`, `open`, `draft`, `merged`, `closed`
-  totals; a conflicting open or draft PR counts only under `conflicts`), scoped like `pull_requests_rev`. Unknown states are excluded; omitted when all are zero. Additive.
+  totals; a conflicting open or draft PR counts only under `conflicts`), scoped like `pull_requests_rev`. Unknown states are excluded; omitted when all zero; additive.
+  `usage_limits`: account quota (additive; `tmux-lifecycle` `references/usage-limits.md`).
   `project.delete` (`{project_id}`, no protocol bump) hides a listed project: it leaves `projects` and `unlisted_folders`,
   its sessions show ungrouped, its name, order and color clear (sessions, quests, artifacts, instructions stay). The
   registry keeps the path `hidden` until `project.add`. It refuses an unknown project and one with a running session
@@ -270,14 +271,14 @@ buttons are the shared components; an empty list is one icon; every modal follow
   with `#require` or `.at(i)`: a trap ends the whole run. A suite using `DashboardStore`
   is `@MainActor`.
   **UI is not unit-tested**; verify it by building and by manual/bench checks.
-- `internal/agentdocs` keeps this file under its size cap and checks that every
-  skill, symlink and pointer below resolves. Keep the root short; put detail in a skill.
+- `internal/agentdocs` caps this file's size and checks each skill, symlink and
+  pointer below resolves; put detail in a skill.
 
 ## Skills index
 
 Skills are real files in `.agents/skills/<name>/` (Codex and Pi read that path;
-`.claude/skills/<name>` symlinks to it for Claude Code). Skill triggering is by
-description and not guaranteed, so **read the file named here with your ordinary file
+`.claude/skills/<name>` symlinks to it for Claude Code). Triggering by
+description is not guaranteed, so **read the file named here with your file
 tool whenever its row applies**.
 
 | When you are… | Read |

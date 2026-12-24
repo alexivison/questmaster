@@ -51,6 +51,9 @@ type CmdOpts struct {
 	SystemBrief string
 	Title       string
 	Role        SessionRole
+	// Cwd is the directory the agent starts in. Claude reads the user's own
+	// status line from its settings there.
+	Cwd string
 	// Class is the session's class. Master launches add its class voice to the
 	// system prompt; workers and classless masters get none.
 	Class string

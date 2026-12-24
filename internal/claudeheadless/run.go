@@ -10,7 +10,7 @@
 // Worker Log, health, resume IDs) still comes from Claude's hooks, which run in
 // the pane's environment. The launcher reads the event stream for the
 // conversation ID, model and reasoning effort in the first system/init event,
-// and for permission requests: Claude, started with --permission-prompt-tool
+// for the plan quota in rate_limit_event, and for permission requests: Claude, started with --permission-prompt-tool
 // stdio, asks the launcher before a tool that needs a person. The launcher
 // allows every request (see permissions.go). A worker asks its master through
 // questmaster send, so AskUserQuestion, which stdio mode would otherwise load, is
@@ -134,6 +134,13 @@ type Options struct {
 	// launcher while a turn is running: the work in flight is lost, and the empty
 	// pane shows nothing of it. nil does nothing.
 	ClosedMidTurn func()
+	// RecordUsage stores the plan quota Claude reports. A TUI gets it from its
+	// status line, which a headless Claude does not run. nil drops it.
+	RecordUsage func(state.UsageReading) error
+	// RenewUsage says the last reported quota still holds. Claude reports the
+	// quota only when it changes, so a finished turn without a new report is the
+	// only sign that the figures are current. nil skips it.
+	RenewUsage func(state.UsageReading) error
 
 	// execTUI replaces the launcher process with the TUI, and newID picks a new
 	// conversation's ID. Tests inject both.
@@ -263,7 +270,9 @@ type run struct {
 	interrupted atomic.Bool
 	// mark is the resumed conversation's transcript as it stood at launch.
 	mark transcriptMark
-	exit chan error
+	// usage is the quota Claude last reported; only the reader touches it.
+	usage state.UsageReading
+	exit  chan error
 }
 
 func (r *run) logf(format string, args ...any) {
@@ -439,6 +448,8 @@ func holdLimit(kind string) int {
 		return maxRequestBytes
 	case kindResult, kindKeyed:
 		return maxResultBytes
+	case kindRateLimit:
+		return maxRequestBytes
 	}
 	return 0
 }
@@ -461,6 +472,8 @@ func (r *run) dispatch(kind string, line, head []byte) {
 		r.turnEnded()
 	case kindKeyed + "-oversize":
 		r.logf("event exceeds %d bytes and is not a type-first line; ignored", maxResultBytes)
+	case kindRateLimit:
+		r.handleRateLimit(line)
 	case kindResponse:
 		r.signalSettled()
 	case kindRunning, kindIdle:
@@ -491,6 +504,9 @@ const (
 	kindResponse = "response"
 	kindRunning  = "running"
 	kindIdle     = "idle"
+	// kindRateLimit is the plan quota, which Claude sends when it first learns
+	// it and again when it changes.
+	kindRateLimit = "rate_limit"
 	// kindKeyed is a line whose first key is not "type". Claude writes its result
 	// event that way: the usage and model usage come first and "type":"result"
 	// follows them, past any bounded head (byte 1170 of 1365 on a failed turn,
@@ -532,8 +548,65 @@ func classify(head []byte) string {
 		return kindResult
 	case bytes.HasPrefix(rest, []byte(`control_response"`)):
 		return kindResponse
+	case bytes.HasPrefix(rest, []byte(`rate_limit_event"`)):
+		return kindRateLimit
 	}
 	return ""
+}
+
+// rateLimitEvent is the part of Claude's rate_limit_event the launcher reads.
+// The event is undocumented, so any field of it can be missing.
+type rateLimitEvent struct {
+	Info struct {
+		Windows struct {
+			FiveHour *rateLimitWindow `json:"five_hour"`
+			SevenDay *rateLimitWindow `json:"seven_day"`
+		} `json:"unifiedWindows"`
+	} `json:"rate_limit_info"`
+}
+
+type rateLimitWindow struct {
+	// Utilization is the fraction used, 0 to 1.
+	Utilization *float64 `json:"utilization"`
+	ResetsAt    *float64 `json:"resetsAt"`
+}
+
+func (w *rateLimitWindow) sample() *state.UsageSample {
+	if w == nil || w.Utilization == nil || w.ResetsAt == nil {
+		return nil
+	}
+	return &state.UsageSample{UsedPercent: *w.Utilization * 100, ResetsAt: int64(*w.ResetsAt)}
+}
+
+// handleRateLimit records the plan quota. It stays on the reader, which keeps
+// reports in order: the store gives up on a busy lock instead of waiting.
+func (r *run) handleRateLimit(line []byte) {
+	if r.opts.RecordUsage == nil {
+		return
+	}
+	var ev rateLimitEvent
+	if err := json.Unmarshal(bytes.TrimSpace(line), &ev); err != nil {
+		r.logf("decode rate_limit_event: %v", err)
+		return
+	}
+	windows := ev.Info.Windows
+	reading := state.UsageReading{FiveHour: windows.FiveHour.sample(), Weekly: windows.SevenDay.sample()}
+	if reading.FiveHour != nil || reading.Weekly != nil {
+		r.usage = reading
+	}
+	if err := r.opts.RecordUsage(reading); err != nil {
+		r.logf("record plan usage: %v", err)
+	}
+}
+
+// renewUsage repeats the last reported quota after a turn that succeeded.
+func (r *run) renewUsage() {
+	if r.opts.RenewUsage == nil || (r.usage.FiveHour == nil && r.usage.Weekly == nil) {
+		return
+	}
+	if err := r.opts.RenewUsage(r.usage); err != nil {
+		r.logf("renew plan usage: %v", err)
+	}
 }
 
 // resultEvent is the part of Claude's result event the launcher reads.
@@ -563,7 +636,11 @@ func (r *run) handleResult(line []byte) {
 		r.interrupted.Store(true)
 	}
 	r.turnEnded()
-	if !ev.IsError || r.stopping.Load() {
+	if !ev.IsError {
+		r.renewUsage()
+		return
+	}
+	if r.stopping.Load() {
 		return
 	}
 	text := failureText(ev)

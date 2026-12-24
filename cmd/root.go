@@ -234,6 +234,9 @@ func executeWithArgs(args []string, in io.Reader, out, stderr io.Writer, rootFac
 	if isGuardInvocation(args) && executeGuardFastPath(args[2:], in, out, stderr) {
 		return nil
 	}
+	if isStatuslineInvocation(args) {
+		return runStatusline(in, out, stderr)
+	}
 	root := rootFactory()
 	root.SetArgs(args)
 	root.SetIn(in)

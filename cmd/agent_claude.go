@@ -26,6 +26,12 @@ func newAgentClaudeCmd(store *state.Store) *cobra.Command {
 					return recordWorkerFailure(store, sessionID, "claude", text, false, time.Now().UTC())
 				},
 				ClosedMidTurn: closedMidTurnRecorder(store, sessionID),
+				RecordUsage: func(reading state.UsageReading) error {
+					return state.RecordUsage(store.Root(), state.UsageAccountClaude, reading, time.Now())
+				},
+				RenewUsage: func(reading state.UsageReading) error {
+					return state.RenewUsage(store.Root(), state.UsageAccountClaude, reading, time.Now())
+				},
 			})
 			recordLauncherExit(store, sessionID, "claude", err)
 			return err

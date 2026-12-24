@@ -8,8 +8,10 @@ package serve
 import (
 	"context"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -87,6 +89,17 @@ type TrackerSnapshot struct {
 	// how many full contexts a conversation may spend before its score reaches 0.
 	HealthLimitTokens    int64 `json:"health_limit_tokens"`
 	HealthBudgetContexts int   `json:"health_budget_contexts"`
+	// UsageLimits is each account's plan usage as its sessions last reported it.
+	// Omitted while none has been.
+	UsageLimits []UsageLimitsSnapshot `json:"usage_limits,omitempty"`
+}
+
+// UsageLimitsSnapshot is one account's quota windows: the percent used, when it
+// resets and when that was seen. A window nothing reported is omitted. A reset
+// time that has passed means the percent is no longer true.
+type UsageLimitsSnapshot struct {
+	Account string `json:"account"`
+	state.UsageAccount
 }
 
 // CurrentSession identifies the session the current process is attached to,
@@ -586,6 +599,7 @@ func (s *Snapshotter) fullTracker() (TrackerSnapshot, error) {
 
 		HealthLimitTokens:    health.ContextLimitTokens,
 		HealthBudgetContexts: health.BudgetContexts,
+		UsageLimits:          s.usageLimits(),
 	}), nil
 }
 
@@ -627,6 +641,8 @@ func cloneTrackerSnapshot(snapshot TrackerSnapshot) TrackerSnapshot {
 	snapshot.Instructions = cloneInstructionsSnapshot(snapshot.Instructions)
 	snapshot.InstructionsRevs = cloneInstructionsRevs(snapshot.InstructionsRevs)
 	snapshot.UnlistedFolders = append([]UnlistedFolderSnapshot(nil), snapshot.UnlistedFolders...)
+	// Windows are pointers, but a rebuild replaces them and nothing edits one.
+	snapshot.UsageLimits = append([]UsageLimitsSnapshot(nil), snapshot.UsageLimits...)
 	return snapshot
 }
 
@@ -913,6 +929,19 @@ func (s *Snapshotter) globalQuests() []state.Quest {
 		return nil
 	}
 	return quests
+}
+
+// usageLimits lists the stored accounts by name. An unreadable file lists none.
+func (s *Snapshotter) usageLimits() []UsageLimitsSnapshot {
+	accounts, err := state.LoadUsageLimits(s.StateRoot())
+	if err != nil {
+		return nil
+	}
+	var limits []UsageLimitsSnapshot
+	for _, name := range slices.Sorted(maps.Keys(accounts)) {
+		limits = append(limits, UsageLimitsSnapshot{Account: name, UsageAccount: accounts[name]})
+	}
+	return limits
 }
 
 // buildProjectSnapshots lists every project the tracker shows, in the user's

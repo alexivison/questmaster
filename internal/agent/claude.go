@@ -2,16 +2,28 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"sync"
 
+	"github.com/alexivison/questmaster/internal/claudestatusline"
 	"github.com/alexivison/questmaster/internal/config"
 	"github.com/alexivison/questmaster/internal/hooks"
 	"github.com/alexivison/questmaster/internal/state"
 )
 
-const claudeDisableTipsSettings = `{"spinnerTipsEnabled":false,"crossSessionInbound":"accept"}`
+// claudeLaunchSettings is the --settings of a session that starts in cwd: no
+// spinner tips, messages from other sessions accepted, and Questmaster's status
+// line, run by the binary launcher.
+func claudeLaunchSettings(cwd, launcher string) string {
+	data, _ := json.Marshal(map[string]any{
+		"spinnerTipsEnabled":  false,
+		"crossSessionInbound": "accept",
+		"statusLine":          claudestatusline.LaunchSetting(cwd, launcher),
+	})
+	return string(data)
+}
 
 var claudeSpec = Spec{
 	Name:           "claude",
@@ -58,7 +70,11 @@ func (c *Claude) BuildCmd(opts CmdOpts) string {
 		binary = c.Binary()
 	}
 	flags := " --permission-mode bypassPermissions"
-	flags += " --settings " + config.ShellQuote(claudeDisableTipsSettings)
+	launcher := opts.LauncherBinary
+	if launcher == "" {
+		launcher, _ = os.Executable()
+	}
+	flags += " --settings " + config.ShellQuote(claudeLaunchSettings(opts.Cwd, launcher))
 	if opts.Chrome {
 		// Print mode ignores claudeInChromeDefaultEnabled, so a headless worker
 		// gets the Chrome tools only from the flag. It is a session flag: the
@@ -85,10 +101,6 @@ func (c *Claude) BuildCmd(opts CmdOpts) string {
 	if opts.Mode == state.ModeHeadless {
 		// The pane runs a launcher that owns a headless Claude. The session flags
 		// follow "--" and are shared with the TUI the launcher switches to.
-		launcher := opts.LauncherBinary
-		if launcher == "" {
-			launcher, _ = os.Executable()
-		}
 		cmd := fmt.Sprintf("export PATH=%s; unset CLAUDECODE; exec %s agent claude --binary %s",
 			config.ShellQuote(opts.AgentPath), config.ShellQuote(launcher), config.ShellQuote(binary))
 		if opts.ResumeID != "" {

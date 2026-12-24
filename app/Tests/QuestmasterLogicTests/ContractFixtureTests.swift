@@ -83,6 +83,9 @@ struct ContractFixtureTests {
         expect(tracker.artifacts.first?.sessionID == "qm-demo", "top-level artifact session_id did not decode")
         expect(tracker.artifacts.first?.projectID == "/tmp/questmaster/.git", "top-level artifact project_id did not decode")
         expect(tracker.artifacts.contains { $0.sessionID == "qm-orphan" && $0.label == "Orphan" }, "top-level orphan artifact did not decode")
+        let usage = try tracker.usageLimits.at(0)
+        expect(usage.account == "claude" && usage.fiveHour?.usedPercent == 44 && usage.weekly?.usedPercent == 16, "usage_limits did not decode")
+        expect(usage.fiveHour?.resetsAt == Date(timeIntervalSince1970: 1_781_853_600) && usage.fiveHour?.observedAt == Date(timeIntervalSince1970: 1_781_842_740), "usage_limits times did not decode")
         expect(tracker.quests.count == 2, "top-level quests did not decode")
         expect(tracker.quests.first?.attachments.first == QuestAttachment(id: "att-00000000000000000000000000000001", name: "design.png", path: "/tmp/example-state/quest-files/att-00000000000000000000000000000001/design.png", size: 1024), "quest attachments did not decode")
         expect(tracker.quests.last?.attachments.isEmpty == true, "omitted attachments should decode as empty")
@@ -98,6 +101,7 @@ struct ContractFixtureTests {
         // An old decoder ignores the additive instructions keys and reads the rest of the row.
         let instructions = try decodeFixture(TrackerSnapshot.self, "tracker_instructions_payload.json")
         expect(instructions.projects.map(\.id) == ["/tmp/questmaster/.git", "/tmp/questmaster/scratch"], "a tracker with instructions rows did not decode its projects")
+        expect(instructions.usageLimits.isEmpty, "omitted usage_limits should decode as empty")
 
         expect(tracker.healthLimitTokens == 250_000 && tracker.healthBudgetContexts == 4, "the tracker's health_limit_tokens and health_budget_contexts did not decode")
         expect(instructions.healthLimitTokens == 175_000 && instructions.healthBudgetContexts == 6, "a saved health limit and budget did not decode")
