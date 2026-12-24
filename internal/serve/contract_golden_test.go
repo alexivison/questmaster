@@ -633,6 +633,18 @@ func serveContractFixtures() []contractFixture {
 			Type:            "response", ID: json.RawMessage(`"session-send-request"`), OK: boolPtr(true), Topic: "session.send",
 			Data: SessionSendResult{SessionID: "qm-demo", Delivery: "", Reason: "text is typed in the input line"},
 		}},
+		// Reading Claude's plan usage on demand: the request, and the replies for a read that was stored and one that failed.
+		{name: "usage_refresh_request.json", value: Request{ID: json.RawMessage(`"usage-refresh-request"`), Method: "usage.refresh", ProtocolVersion: ServeProtocolVersion}},
+		{name: "usage_refresh_response_envelope.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion,
+			Type:            "response", ID: json.RawMessage(`"usage-refresh-request"`), OK: boolPtr(true), Topic: "usage.refresh",
+			Data: UsageRefreshResult{Account: "claude"},
+		}},
+		{name: "usage_refresh_failed_response_envelope.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion,
+			Type:            "response", ID: json.RawMessage(`"usage-refresh-request"`), OK: boolPtr(false),
+			Error: "claude did not answer in 15s",
+		}},
 		{name: "tracker_instructions_payload.json", value: trackerInstructions},
 		{name: "tracker_event_envelope.json", value: Envelope{
 			ProtocolVersion: ServeProtocolVersion,

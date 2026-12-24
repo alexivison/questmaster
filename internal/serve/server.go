@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/alexivison/questmaster/internal/dirsuggest"
@@ -76,8 +77,13 @@ type Server struct {
 	// Nil uses modelsuggest's process-wide cached resolver.
 	ReasoningEfforts func(context.Context, string, string) []string
 	PRRefresh        func(context.Context, []string, bool) (map[string]prstatus.HostResult, error)
+	// ReadUsage overrides the claude run behind usage.refresh in tests.
+	ReadUsage func(ctx context.Context, stateRoot string) (state.UsageReading, error)
 	// onListen synchronizes the in-package socket test transport after binding.
 	onListen func()
+
+	usageMu    sync.Mutex
+	usageFetch *usageFetch // nil while none runs
 }
 
 // HandleRequest serves daemon runtime requests after the transport gate.
