@@ -99,13 +99,14 @@ struct DashboardColumnTests {
         expect(!nav.column.isOpen, "and a closed column stays closed")
     }
 
-    @Test static func shiftCommandLStopsAtTheListUnlessAnArtifactsPanelShows() {
+    @Test static func shiftCommandLStopsAtTheListWhileTheColumnIsClosed() {
         let nav = navigator()
         nav.moveArea(.right)
-        expect(nav.area == .sessions, "with the detail pane showing ⇧⌘L does not move into it (decided 2026-12-16)")
+        expect(nav.area == .detail && nav.column.showsDetail, "with the detail pane showing ⇧⌘L moves into it")
+        nav.moveArea(.left)
         nav.toggleArtifacts()
         nav.moveArea(.right)
-        expect(nav.area == .detail && nav.column.showsArtifacts, "the Artifacts panel is still one stop right of the list")
+        expect(nav.area == .detail && nav.column.showsArtifacts, "and into the Artifacts panel, one stop right of the list")
         nav.moveArea(.left)
         expect(nav.area == .sessions, "⇧⌘H goes back")
         nav.toggleArtifacts()

@@ -357,8 +357,8 @@ public final class DashboardNavigator {
     }
 
     /// The terminal view's chords: ⇧⌘H and ⇧⌘L step the keys one area left or right (the sidebar, the sessions list, the right column's
-    /// Artifacts panel while it shows), from anywhere on the page, and stay at the ends. ⇧⌘L from the list does not enter the detail pane: that
-    /// takes `i`, `a` or `p` (decided 2026-12-16). They are the only way between areas. ⇧⌘K and ⇧⌘J are
+    /// panel while the column is open), from anywhere on the page, and stay at the ends. They are the only way between areas, the detail pane's
+    /// `i`, `a`, `p` and Esc aside. ⇧⌘K and ⇧⌘J are
     /// `moveMaster`'s. The sidebar is skipped while it has no stops. From an Attention row, going right selects that row's master first, so the
     /// list and the pane show it. Keys that come back to the list bring the cursor's group into view, so a cursor scrolled away meanwhile shows
     /// where they landed.
@@ -378,11 +378,6 @@ public final class DashboardNavigator {
                 land(on: id)
             }
             focus(.sessions)
-        case (.right, .sessions):
-            // The detail pane takes the keys only through `i`, `a` or `p` (decided 2026-12-16); an open Artifacts panel is still one stop right.
-            if column.showsArtifacts {
-                focus(columnPanel)
-            }
         case (.right, _): focus(columnPanel)
         case (.up, _), (.down, _): break
         }
