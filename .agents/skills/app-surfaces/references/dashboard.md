@@ -468,8 +468,9 @@ left, a list of groups beside it, the page's own terminal while its column is op
   - *Limits* (`DashboardLimitsSection` in `DashboardLimitsView.swift`; Core `DashboardLimits`, tested): the account's plan usage, pinned under the scroll of the
     sections above, with their header and no count. One 50-high row per account (today Claude alone, from the snapshot's `usage_limits`): its logo, then a `5h`
     and a `wk` line of ten pips, the percent and the reset (the time within 24 hours, else the weekday). From 80% the line's pips and percent are `warn` and its
-    reset body text. A reading over 15 minutes old marks its percent `~`, and the row dims once both lines are old. A window whose reset has passed, or one
-    never reported, is empty with a dash, never 0%; with both so, and with no reading, there is no section. It is no stop of the sidebar's keys and a click does
+    reset body text. A reading over 15 minutes old marks its percent `~`, and the row dims once both lines are old. A window whose reset has passed shows
+    0% and no reset time, never marked old, until the next reading; one never reported is a dash. The section stays once an account has reported a window, and
+    is absent only before the first reading (decided 2026-12-24, the user). It is no stop of the sidebar's keys and a click does
     nothing; the tooltip has the exact percents, the full reset dates and the reading's age. It counts on the page-visible clock (`TrackerPulseClock.durations`)
     in its own view, so nothing else redraws.
   - *The user's toggle* (decided 2026-12-23): the header's Sidebar button (`dock-and-action-bar.md`) and ⌘\ (`Keymap.Command.toggleTracker`, the chord that hides and shows the tracker on the terminal page) hide and show the sidebar;

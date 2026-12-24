@@ -52,17 +52,23 @@ struct DashboardLimitsTests {
         expect(half.lines.map(\.percent) == ["44%", "~16%"] && !half.isDimmed, "one fresh line keeps the row bright: \(half)")
     }
 
-    @Test static func aWindowThatStartedOverIsEmptyNotZero() throws {
+    @Test static func aWindowThatStartedOverShowsZero() throws {
         let row = try rows(window(91, resetsIn: 0, seenAgo: 90), window(33, resetsIn: 50, seenAgo: 90)).at(0)
-        expect(row.lines.first == .init(label: "5h", filledPips: 0, percent: "–", reset: "", look: .unknown), "got \(row.lines)")
+        expect(row.lines.first == .init(label: "5h", filledPips: 0, percent: "0%", reset: "", look: .normal), "got \(row.lines)")
         expect(row.lines.last?.percent == "~33%" && !row.isDimmed, "got \(row)")
         let unreported = try rows(nil, window(33, resetsIn: 50)).at(0)
         expect(unreported.lines.map(\.percent) == ["–", "33%"], "got \(unreported.lines)")
     }
 
-    @Test static func nothingCurrentShowsNoRow() {
-        expect(rows(window(91, resetsIn: -1), window(33, resetsIn: -1)).isEmpty, "both windows started over")
-        expect(rows(window(91, resetsIn: -1), nil).isEmpty, "one over, one never reported")
+    @Test static func theRowStaysOnceBothWindowsStartedOver() throws {
+        let row = try rows(window(91, resetsIn: -1, seenAgo: 90), window(33, resetsIn: -200, seenAgo: 20_000)).at(0)
+        expect(row.lines.map(\.percent) == ["0%", "0%"] && row.lines.map(\.filledPips) == [0, 0], "got \(row.lines)")
+        expect(!row.isDimmed && row.lines.map(\.look) == [.normal, .normal], "a zero is not marked old: \(row)")
+        let half = try rows(window(91, resetsIn: -1), nil).at(0)
+        expect(half.lines.map(\.percent) == ["0%", "–"], "one over, one never reported: \(half.lines)")
+    }
+
+    @Test static func nothingReportedShowsNoRow() {
         expect(rows(nil, nil).isEmpty, "nothing reported")
         expect(DashboardLimits.rows(for: [], now: now, calendar: calendar).isEmpty, "no account")
     }

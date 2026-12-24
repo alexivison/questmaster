@@ -2,7 +2,7 @@ import AppKit
 import QuestmasterCore
 import SwiftUI
 
-/// The Limits section pinned at the sidebar's foot: a row for each account with a current window. It reads the store itself and counts on the
+/// The Limits section pinned at the sidebar's foot: a row for each account that has reported one. It reads the store itself and counts on the
 /// page's clock, so its times and ages redraw nothing else. It is no stop of the sidebar's keys, and a click does nothing.
 struct DashboardLimitsSection: View {
     let store: DashboardStore

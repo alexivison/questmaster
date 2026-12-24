@@ -46,4 +46,4 @@ earlier one is ignored; within one window (a minute of jitter) the higher percen
 not refresh `observed_at`, unless the held reading is over 15 minutes old, when the new one is taken as it
 is. An unchanged reading rewrites `observed_at` at most once a minute. The snapshot's top-level `usage_limits`
 lists `{account, five_hour?, weekly?}`, omitted while nothing was reported. A passed `resets_at` means the
-percent is no longer true: the reader shows no number rather than 0.
+percent is no longer true: the app shows 0% until the next reading.
