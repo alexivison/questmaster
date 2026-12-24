@@ -17,6 +17,8 @@ public struct TrackerSnapshot: Decodable, Equatable {
     public var instructions: InstructionsPresence
     /// The rev of each general instructions file, which moves when its text does. Absent means no files.
     public var instructionsRevs: InstructionsRevs
+    /// Plan usage per account. Absent means none has been reported.
+    public var usageLimits: [AccountUsage]
 
     public init(
         repos: [TrackerRepo],
@@ -27,7 +29,8 @@ public struct TrackerSnapshot: Decodable, Equatable {
         healthLimitTokens: Int = HealthLimitSetting.defaultTokens,
         healthBudgetContexts: Int = HealthBudgetSetting.defaultContexts,
         instructions: InstructionsPresence = .none,
-        instructionsRevs: InstructionsRevs = .none
+        instructionsRevs: InstructionsRevs = .none,
+        usageLimits: [AccountUsage] = []
     ) {
         self.repos = repos
         self.projects = projects
@@ -38,6 +41,7 @@ public struct TrackerSnapshot: Decodable, Equatable {
         self.healthBudgetContexts = healthBudgetContexts
         self.instructions = instructions
         self.instructionsRevs = instructionsRevs
+        self.usageLimits = usageLimits
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -51,10 +55,12 @@ public struct TrackerSnapshot: Decodable, Equatable {
         case healthBudgetContexts = "health_budget_contexts"
         case instructions
         case instructionsRevs = "instructions_revs"
+        case usageLimits = "usage_limits"
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        usageLimits = try container.decodeIfPresent([AccountUsage].self, forKey: .usageLimits) ?? []
         healthLimitTokens = try container.decodeIfPresent(Int.self, forKey: .healthLimitTokens) ?? HealthLimitSetting.defaultTokens
         healthBudgetContexts = try container.decodeIfPresent(Int.self, forKey: .healthBudgetContexts) ?? HealthBudgetSetting.defaultContexts
         instructions = try container.decodeIfPresent(InstructionsPresence.self, forKey: .instructions) ?? .none

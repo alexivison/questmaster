@@ -253,6 +253,7 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (_ StartResult, sta
 				Prompt:          prompt,
 				SystemBrief:     brief,
 				Title:           opts.Title,
+				Cwd:             cwd,
 				Role:            agentRole,
 				Class:           opts.Class,
 				MasterClass:     masterClass,

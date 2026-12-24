@@ -12,7 +12,17 @@ import (
 	"github.com/alexivison/questmaster/internal/state"
 )
 
-const wantClaudeDisableTipsArg = "--settings '{\"spinnerTipsEnabled\":false,\"crossSessionInbound\":\"accept\"}'"
+// wantClaudeSettingsArg is the --settings flag of a launch whose user has no
+// Claude settings of their own, which it arranges.
+func wantClaudeSettingsArg(t *testing.T) string {
+	t.Helper()
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return "--settings " + configShellQuote(`{"crossSessionInbound":"accept","spinnerTipsEnabled":false,"statusLine":{"command":"'`+self+`' agent statusline","type":"command"}}`)
+}
 
 func TestNewRegistry_DefaultConfig(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -116,15 +126,13 @@ func TestRegistryGetAndForRole(t *testing.T) {
 }
 
 func TestClaudeBuildCmd(t *testing.T) {
-	t.Parallel()
-
 	claude := NewClaude(AgentConfig{})
 	got := claude.BuildCmd(CmdOpts{
 		Binary:    "/usr/local/bin/claude",
 		AgentPath: "/tmp/bin:/usr/bin",
 		Role:      RoleWorker,
 	})
-	want := "export PATH='/tmp/bin:/usr/bin'; unset CLAUDECODE; exec '/usr/local/bin/claude' --permission-mode bypassPermissions " + wantClaudeDisableTipsArg + " --append-system-prompt " + configShellQuote(claude.WorkerPrompt())
+	want := "export PATH='/tmp/bin:/usr/bin'; unset CLAUDECODE; exec '/usr/local/bin/claude' --permission-mode bypassPermissions " + wantClaudeSettingsArg(t) + " --append-system-prompt " + configShellQuote(claude.WorkerPrompt())
 	if got != want {
 		t.Fatalf("BuildCmd() = %q, want %q", got, want)
 	}
@@ -397,15 +405,14 @@ func withRole(opts CmdOpts, role SessionRole) CmdOpts {
 }
 
 func TestClaudeBuildCmd_DisablesTips(t *testing.T) {
-	t.Parallel()
-
+	want := wantClaudeSettingsArg(t)
 	claude := NewClaude(AgentConfig{})
 	got := claude.BuildCmd(CmdOpts{
 		Binary:    "/usr/local/bin/claude",
 		AgentPath: "/tmp/bin:/usr/bin",
 		Role:      RoleWorker,
 	})
-	if !strings.Contains(got, wantClaudeDisableTipsArg) {
+	if !strings.Contains(got, want) {
 		t.Fatalf("BuildCmd() should disable Claude tips, got %q", got)
 	}
 }
@@ -455,15 +462,13 @@ func TestClaudeBuildCmd_WorkerPromptAndSystemBrief(t *testing.T) {
 }
 
 func TestClaudeBuildCmd_Master(t *testing.T) {
-	t.Parallel()
-
 	claude := NewClaude(AgentConfig{})
 	got := claude.BuildCmd(CmdOpts{
 		Binary:    "/usr/local/bin/claude",
 		AgentPath: "/tmp/bin:/usr/bin",
 		Role:      RoleMaster,
 	})
-	want := "export PATH='/tmp/bin:/usr/bin'; unset CLAUDECODE; exec '/usr/local/bin/claude' --permission-mode bypassPermissions " + wantClaudeDisableTipsArg + " --append-system-prompt " + configShellQuote(claude.MasterPrompt())
+	want := "export PATH='/tmp/bin:/usr/bin'; unset CLAUDECODE; exec '/usr/local/bin/claude' --permission-mode bypassPermissions " + wantClaudeSettingsArg(t) + " --append-system-prompt " + configShellQuote(claude.MasterPrompt())
 	if got != want {
 		t.Fatalf("BuildCmd(master) = %q, want %q", got, want)
 	}
