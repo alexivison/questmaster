@@ -11,19 +11,8 @@ import SwiftUI
 enum DashboardFigureLibrary {
     static let sizePreset = TrackerSpriteSize.small
 
-    #if DEBUG
-    /// Render previews only: a familiar's pixel as a fraction of the master's, 0.5 to draw the size it had before it matched the masters.
-    static var previewFamiliarFactor: CGFloat = 1
-    #endif
-
-    static func pixelPoints(for kind: TrackerAvatarArtKind = .master, displayScale: CGFloat) -> CGFloat {
-        let pixel = sizePreset.pixelPoints(for: .master, displayScale: displayScale)
-        #if DEBUG
-        if kind == .familiar {
-            return max(1 / displayScale, (pixel * previewFamiliarFactor * displayScale).rounded() / displayScale)
-        }
-        #endif
-        return pixel
+    static func pixelPoints(displayScale: CGFloat) -> CGFloat {
+        sizePreset.pixelPoints(for: .master, displayScale: displayScale)
     }
 
     /// The reach of each art set's figure over its idle and steady loops, in art pixels; measured once and kept. Observable, so a slot that
@@ -73,7 +62,7 @@ enum DashboardFigureLibrary {
             return DashboardFigureSlot(width: 0, height: 0)
         }
         return DashboardFigureSlot.fitting(
-            extent: extent, pixel: Double(pixelPoints(for: key.kind, displayScale: displayScale)), step: Double(Space.row)
+            extent: extent, pixel: Double(pixelPoints(displayScale: displayScale)), step: Double(Space.row)
         )
     }
 
@@ -129,7 +118,7 @@ struct DashboardFigure: View {
             beat: stage.beat,
             finish: stage.finish,
             enter: stage.enter,
-            scale: DashboardFigureLibrary.pixelPoints(for: stage.sprites?.kind ?? .master, displayScale: displayScale),
+            scale: DashboardFigureLibrary.pixelPoints(displayScale: displayScale),
             isPaused: !page.isShowing
         )
         .frame(width: slot.figureWidth, height: slot.height)

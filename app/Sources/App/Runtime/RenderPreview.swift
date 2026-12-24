@@ -18,10 +18,6 @@ enum RenderPreview {
             : NSTemporaryDirectory()
         // The previews read sprite frames at once, without waiting on the background queue.
         TrackerAvatarSprites.decodesOnDemandForTesting = true
-        // Review switch for the avatar's gap above the banner (0, 5 or 10).
-        if let gap = ProcessInfo.processInfo.environment["RENDER_AVATAR_GAP"].flatMap(Double.init) {
-            TrackerListMetrics.avatarBannerGapOverride = CGFloat(gap)
-        }
 
         // RENDER_ONLY=dashboard-limits-normal,... (each file stem), RENDER_SCALE=2: the sidebar's Limits section in each of its states.
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-limits") == true {
@@ -37,15 +33,6 @@ enum RenderPreview {
         // RENDER_ONLY=display-colors, RENDER_SCALE=2: every display colour (base, bright, dark) on the window background.
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("display-colors") == true {
             render(displayColorSheetView(), size: displayColorSheetSize, to: "\(outputDir)/display-colors.png")
-            return true
-        }
-
-        // RENDER_ONLY=pr-parity-card,pr-parity-pane,pr-parity-watcher (each file stem), RENDER_SCALE=2: the same pull requests as the Battle Report's list card, its pane and the Watcher.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("pr-parity") == true {
-            let rows = pullRequestParityRows()
-            render(pullRequestParityCard(rows), size: CGSize(width: 1122, height: 1), autoHeight: true, to: "\(outputDir)/pr-parity-card.png")
-            render(pullRequestParityPane(rows), size: CGSize(width: DashboardLayout.paneWidth, height: 1), autoHeight: true, to: "\(outputDir)/pr-parity-pane.png")
-            render(pullRequestParityWatcher(rows), size: CGSize(width: 480, height: 1), autoHeight: true, to: "\(outputDir)/pr-parity-watcher.png")
             return true
         }
 
@@ -216,10 +203,6 @@ enum RenderPreview {
             render(dashboardPreviewView(pageWidth: 1962, pageHeight: 1075, cursorRowID: "qm-32345678", projectFilters: ["/p/dotfiles", "/p/questmaster"], statusFilter: [.working, .idle, .blocked, .done]), size: size, to: "\(outputDir)/dashboard-status-filters.png")
             render(dashboardPreviewView(pageWidth: 1962, pageHeight: 1075, cursorRowID: "qm-32345678", projectFilters: ["/p/questmaster"], statusFilter: [.done]), size: size, to: "\(outputDir)/dashboard-status-filter-done.png")
             render(dashboardPreviewView(pageWidth: 1962, pageHeight: 1075, cursorRowID: "qm-32345678"), size: size, to: "\(outputDir)/dashboard-no-filters.png")
-            return true
-        }
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains("dashboard-log-growth") == true {
-            renderFamiliarLogGrowth(to: outputDir)
             return true
         }
         // The Log's chat bubbles: the pane mid-turn (a user and an agent bubble with code and a table, the live entry and Pondering), its receipt
@@ -408,7 +391,6 @@ enum RenderPreview {
         render(classPlatesView(), size: CGSize(width: 340, height: 360), to: "\(outputDir)/class-plates.png")
         render(trackerAllClassPlatesView(), size: CGSize(width: 580, height: 1240), to: "\(outputDir)/tracker-all-class-plates.png")
         render(classTrackerView(), size: CGSize(width: 340, height: 960), to: "\(outputDir)/class-tracker.png")
-        render(trackerAvatarView(state: "idle"), size: CGSize(width: 340, height: 960), to: "\(outputDir)/tracker-avatar-idle.png")
         renderTrackerBannerPreview(sessionClass: "wizard", to: "\(outputDir)/tracker-banner-wizard-shells.png")
         renderTrackerBannerPreview(sessionClass: "wizard", attachedID: "s1", to: "\(outputDir)/tracker-banner-shell-attached.png")
         renderTrackerBannerPreview(sessionClass: "wizard", showsShells: false, to: "\(outputDir)/tracker-banner-wizard-no-shells.png")
@@ -424,7 +406,6 @@ enum RenderPreview {
             render(trackerAvatarFrontView(sprites: fixture.sprites), size: TrackerAvatarFrontPreviewMetrics.canvas, to: "\(outputDir)/tracker-avatar-front.png")
             try? FileManager.default.removeItem(at: fixture.folder)
         }
-        render(trackerAvatarView(state: "idle", sessionClass: "wizard"), size: CGSize(width: 340, height: 960), to: "\(outputDir)/tracker-avatar-no-avatar.png")
         render(trackerAvatarView(state: "idle", sessionClass: "bard"), size: CGSize(width: 340, height: 960), to: "\(outputDir)/tracker-tag-bard.png")
         render(trackerAvatarView(state: "idle", sessionClass: "wizard"), size: CGSize(width: 340, height: 960), to: "\(outputDir)/tracker-tag-wizard.png")
         render(trackerAvatarView(state: "idle", sessionClass: "paladin"), size: CGSize(width: 340, height: 960), to: "\(outputDir)/tracker-tag-paladin.png")
@@ -443,7 +424,6 @@ enum RenderPreview {
         render(trackerWithShellsView(viewedShell: "m3-w1"), size: CGSize(width: 340, height: 960), to: "\(outputDir)/tracker-attached-dot-worker.png")
         render(trackerCirclesView(attachedID: nil), size: CGSize(width: 340, height: 420), to: "\(outputDir)/tracker-circles.png")
         render(trackerCirclesView(attachedID: "b-w2"), size: CGSize(width: 340, height: 960), to: "\(outputDir)/tracker-circles-worker-attached.png")
-        render(attachedDotMockView(), size: CGSize(width: 340, height: 380), to: "\(outputDir)/attached-dot-mock.png")
         // 14 shells at the 600pt minimum window, the last one attached: the section stops at 175 and scrolls to it.
         render(trackerWithShellsView(extraMasters: 9, extraShells: 11, viewedShell: "qm-shell-extra-10"), size: CGSize(width: 340, height: 600), to: "\(outputDir)/tracker-shells-crowded.png")
         render(editSheetCanvas(TrackerEditRepoSheet(repo: editRepo, dismiss: {}, save: { _ in true })), size: editCanvas, to: "\(outputDir)/edit-repo.png")
@@ -451,7 +431,6 @@ enum RenderPreview {
         render(confirmationView(), size: CGSize(width: 420, height: 300), autoHeight: true, to: "\(outputDir)/confirmation.png")
         renderView(shellView(size: CGSize(width: 1100, height: 700)), size: CGSize(width: 1100, height: 700), to: "\(outputDir)/shell.png")
         masterScaleSheet(outputDir)
-        familiarEffectsSheet(outputDir)
         render(breathingListView(), size: CGSize(width: 300, height: 720), to: "\(outputDir)/breathing-list.png")
         render(skeletonView(), size: CGSize(width: 340, height: 330), to: "\(outputDir)/tracker-skeleton.png")
         render(trackerEmptyView(), size: CGSize(width: 340, height: 330), to: "\(outputDir)/tracker-empty.png")
@@ -1015,83 +994,6 @@ enum RenderPreview {
         }
         try? png.write(to: URL(fileURLWithPath: path))
         print("RenderPreview: wrote \(path)")
-    }
-
-    // MARK: Familiar effects sheet: the round-2 poses alone in the worker slot, and a company with effects
-
-    /// The round-2 familiars and the poses whose effects changed, in the order of the sheet.
-    private static let familiarEffectPicks: [(classID: String, familiar: String, poses: [TrackerAvatarPose])] = [
-        ("fighter", "War Hound", [.working, .callingOut, .bow]),
-        ("paladin", "Animated Armour", [.working, .callingOut]),
-        ("necromancer", "Skeleton", [.working]),
-        ("druid", "Treant", [.working]),
-        ("cleric", "Light Spirit", [.pondering, .working]),
-        ("rogue", "Shadow", [.pondering]),
-        ("bard", "Imp", [.idle, .working, .bow]),
-        ("ranger", "Hawk", [.working]),
-        ("wizard", "Fire Elemental", [.pondering]),
-        ("sorcerer", "Lightning Elemental", [.pondering]),
-    ]
-    private static let familiarSheetMargin: CGFloat = 40
-
-    /// Each changed familiar pose alone in the worker slot, at the frame where its art covers the most area. Named by
-    /// RENDER_ONLY=familiar-effects-sheet; writes `familiar-effects-sheet.png`.
-    @MainActor
-    private static func familiarEffectsSheet(_ outputDir: String) {
-        guard ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains("familiar-effects-sheet") == true else {
-            return
-        }
-        warmUpFirstWindow()
-        var cells: [(label: String, image: CGImage, guides: [CGFloat])] = []
-        for pick in familiarEffectPicks {
-            for pose in pick.poses {
-                guard let image = familiarPoseShot(classID: pick.classID, pose: pose) else {
-                    print("FAMILIAR-FX \(pick.classID) \(pose.resourceName): no shot")
-                    continue
-                }
-                print("FAMILIAR-FX \(pick.classID) \(pose.resourceName): shot")
-                cells.append(("\(pick.classID) · \(pick.familiar) · \(pose.resourceName)", image, []))
-            }
-        }
-        masterSheetWriteSheet(cells, columns: 4, to: "\(outputDir)/familiar-effects-sheet.png", legend: "Each cell: a round-2 familiar alone in the worker slot at the frame where its art covers the most area.")
-    }
-
-    /// One familiar alone in the worker slot at `pose`, sampled over the pose for the frame where its visible art covers the most area.
-    @MainActor
-    private static func familiarPoseShot(classID: String, pose: TrackerAvatarPose) -> CGImage? {
-        guard let sprites = TrackerAvatarSprites.bundledFamiliars()[classID], sprites.animation.animation(for: pose) != nil else {
-            return nil
-        }
-        let slot = CGSize(width: TrackerAvatarMetrics.slotWidth, height: TrackerAvatarMetrics.slotHeight)
-        let margin = familiarSheetMargin
-        let view = TrackerAvatarView(frame: NSRect(x: margin, y: margin, width: slot.width, height: slot.height))
-        view.sprites = sprites
-        view.scale = sprites.pixelPoints
-        let container = NSView(frame: NSRect(origin: .zero, size: CGSize(width: slot.width + 2 * margin, height: slot.height + 2 * margin)))
-        container.wantsLayer = true
-        container.layer?.backgroundColor = AppPalette.window.cgColor
-        container.addSubview(view)
-        let window = HeadlessWindow(size: container.frame.size, scale: 2)
-        window.contentView = container
-        window.show()
-        defer { window.orderOut(nil) }
-        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
-        view.configure(pose: pose, beat: 0, finish: nil, enter: nil, reduceMotion: false)
-        var cache: [ObjectIdentifier: (columns: ClosedRange<Int>, rows: ClosedRange<Int>)] = [:]
-        var best: (image: CGImage, area: CGFloat)?
-        let began = Date()
-        while Date().timeIntervalSince(began) < masterSheetSampleSeconds {
-            RunLoop.current.run(until: Date().addingTimeInterval(1.0 / 30))
-            guard let reach = masterSheetReach(of: view, cache: &cache) else {
-                continue
-            }
-            let area = reach.width * reach.height
-            guard area > (best?.area ?? -1), let image = masterSheetCapture(container) else {
-                continue
-            }
-            best = (image, area)
-        }
-        return best?.image
     }
 
     /// Artifact rows at rest, under the pointer, on the keyboard cursor, and a missing file under the pointer. The
@@ -2973,30 +2875,6 @@ enum RenderPreview {
         .background(AppPalette.window.swiftUI)
     }
 
-    /// The master in the user's attached-dot mock (2026-10-26): `scry` in indigo, a bard working on "Trace events" at 02m46s, nine
-    /// workers, attached. Rendered at a large scale, it sits beside the mock.
-    @MainActor
-    private static func attachedDotMockView() -> some View {
-        func session(_ id: String, role: String, agent: String, parent: String = "") -> TrackerSession {
-            TrackerSession(
-                id: id, title: role == "worker" ? "worker-title" : "Trace events", repoName: "scry", displayColor: "indigo", sessionClass: "bard",
-                agent: agent, role: role, state: "working", snippet: "Following event dispatch c...", parentID: parent, elapsedSeedMS: 166_000
-            )
-        }
-        let agents = ["codex", "codex", "codex", "claude", "claude", "codex", "claude", "codex", "codex"]
-        let sessions = [session("qm-1", role: "master", agent: "codex")]
-            + agents.enumerated().map { session("qm-1-w\($0.offset)", role: "worker", agent: $0.element, parent: "qm-1") }
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "qm-1")
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "scry", name: "scry", color: "indigo", sessions: sessions)])))
-        return TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
-    }
-
     /// Every class on a master, with each agent's badge, rows of worker circles, a
     /// shell, and a master with no class, which keeps today's agent-logo disc.
     @MainActor
@@ -3373,24 +3251,6 @@ enum RenderPreview {
                 completion(nil, NSError(domain: "RenderPreview", code: 1, userInfo: [NSLocalizedDescriptionKey: "content rule list failed to compile"]))
             }
         }
-    }
-
-    /// RENDER_ONLY=dashboard-log-growth,dashboard-familiar-<class>-before,...: the dock's worker familiar before (half a master's pixel) and after (the master's), and the rows' logs
-    /// growing with their pull request columns.
-    @MainActor
-    private static func renderFamiliarLogGrowth(to outputDir: String) {
-        // A worker's familiar before (half a master's pixel, the earlier size) and after (the master's pixel), in the same pane.
-        for (name, classID) in [("druid", "druid"), ("paladin", "paladin"), ("ranger", "ranger"), ("barbarian", "barbarian")] {
-            for (when, factor) in [("before", CGFloat(0.5)), ("after", 1)] {
-                DashboardFigureLibrary.previewFamiliarFactor = factor
-                dashboardClassOverrides = ["qm-22345678-w1": classID]
-                render(dashboardPreviewView(cursorRowID: "qm-22345678-w1", part: .pane), size: CGSize(width: DashboardLayout.paneWidth, height: 620), to: "\(outputDir)/dashboard-familiar-\(name)-\(when).png")
-            }
-        }
-        DashboardFigureLibrary.previewFamiliarFactor = 1
-        dashboardClassOverrides = [:]
-        // The worker log growing with its row: the rows of the page with several pull requests (5 on one worker, 1 on another, none on a third), each log with many entries.
-        render(dashboardPreviewView(cursorRowID: "qm-22345678", workerFeedRepeats: 4, part: .rows), size: CGSize(width: 1547, height: 1000), to: "\(outputDir)/dashboard-log-growth.png")
     }
 
     private static func previewHTMLArtifact(lightDocument: Bool) -> ArtifactReference {
