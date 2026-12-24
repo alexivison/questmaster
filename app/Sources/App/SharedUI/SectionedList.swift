@@ -221,17 +221,15 @@ struct RowHitShape: Shape {
     }
 }
 
-struct ListRow<Content: View, LeadingDecoration: View, Background: View>: View {
+struct ListRow<Content: View, Background: View>: View {
     let selected: Bool
-    let leadingInset: CGFloat
     /// How far the row's artwork reaches past its layout frame, above and below, and any art past it elsewhere
     /// (`RowHitShape`). Hover and taps cover it, so the visible edges are live while the layout spacing stays the frame's.
     let hitOutset: CGFloat
     let hitOverhang: Path
-    var onTap: (() -> Void)?
+    let onTap: () -> Void
     /// The pointer moved onto the row, for a list whose cursor hover moves (the focused tracker).
     var onHighlight: (() -> Void)?
-    private let leadingDecoration: () -> LeadingDecoration
     private let background: (_ selected: Bool, _ pointerOver: Bool) -> Background
     private let content: () -> Content
 
@@ -240,44 +238,26 @@ struct ListRow<Content: View, LeadingDecoration: View, Background: View>: View {
 
     init(
         selected: Bool,
-        leadingInset: CGFloat,
         hitOutset: CGFloat = 0,
         hitOverhang: Path = Path(),
-        onTap: (() -> Void)? = nil,
+        onTap: @escaping () -> Void,
         onHighlight: (() -> Void)? = nil,
-        @ViewBuilder leadingDecoration: @escaping () -> LeadingDecoration,
         @ViewBuilder background: @escaping (_ selected: Bool, _ pointerOver: Bool) -> Background,
         @ViewBuilder content: @escaping () -> Content
     ) {
         self.selected = selected
-        self.leadingInset = leadingInset
         self.hitOutset = hitOutset
         self.hitOverhang = hitOverhang
         self.onTap = onTap
         self.onHighlight = onHighlight
-        self.leadingDecoration = leadingDecoration
         self.background = background
         self.content = content
     }
 
-    @ViewBuilder
     var body: some View {
-        if let onTap {
-            rowContent
-                .onTapGesture(perform: onTap)
-        } else {
-            rowContent
-        }
-    }
-
-    private var rowContent: some View {
         content()
-            .padding(.leading, leadingInset)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(background(selected, isPointerOver))
-            .overlay(alignment: .leading) {
-                leadingDecoration()
-            }
             .contentShape(RowHitShape(outset: hitOutset, overhang: hitOverhang))
             .onHover { isPointerOver = $0 }
             .highlightOnHover {
@@ -285,5 +265,6 @@ struct ListRow<Content: View, LeadingDecoration: View, Background: View>: View {
                     onHighlight?()
                 }
             }
+            .onTapGesture(perform: onTap)
     }
 }

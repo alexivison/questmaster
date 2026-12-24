@@ -39,14 +39,7 @@ struct DashboardProjectRowView: View, Equatable {
                 .foregroundStyle(AppPalette.textMeta.swiftUI)
                 .fixedSize()
         }
-        .padding(.horizontal, Space.item)
-        .frame(height: DashboardLayout.projectRowHeight)
-        .frame(maxWidth: .infinity)
-        .background {
-            DashboardSidebarRowSurface(look: look)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onClick)
+        .dashboardSidebarRow(height: DashboardLayout.projectRowHeight, look: look, onTap: onClick)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(row.name), \(row.masterCount)")
         .accessibilityValue(isActive ? "Filtering the list" : "")
@@ -82,14 +75,7 @@ struct DashboardStatusRowView: View, Equatable {
                 .foregroundStyle(AppPalette.textMeta.swiftUI)
                 .fixedSize()
         }
-        .padding(.horizontal, Space.item)
-        .frame(height: DashboardLayout.projectRowHeight)
-        .frame(maxWidth: .infinity)
-        .background {
-            DashboardSidebarRowSurface(look: look)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onClick)
+        .dashboardSidebarRow(height: DashboardLayout.projectRowHeight, look: look, onTap: onClick)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(row.bucket.label), \(row.count)")
         .accessibilityValue(isActive ? "Filtering the list" : "")
@@ -125,14 +111,10 @@ struct DashboardAttentionRowView: View, Equatable {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, Space.item)
-        .frame(height: DashboardLayout.attentionRowHeight)
-        .frame(maxWidth: .infinity)
-        .background {
-            DashboardSidebarRowSurface(look: DashboardLook.sidebarRow(isActive: false, isCursor: isCursor, areaFocused: areaFocused))
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { onClick(1) }
+        .dashboardSidebarRow(
+            height: DashboardLayout.attentionRowHeight, look: DashboardLook.sidebarRow(isActive: false, isCursor: isCursor, areaFocused: areaFocused),
+            onTap: { onClick(1) }
+        )
         .simultaneousGesture(TapGesture(count: 2).onEnded { onClick(2) })
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(row.title), \(row.tag)")
@@ -188,18 +170,28 @@ struct DashboardQuestRowView: View, Equatable {
                 .foregroundStyle(AppPalette.textMeta.swiftUI)
                 .fixedSize()
         }
-        .padding(.horizontal, Space.item)
-        .frame(height: DashboardLayout.projectRowHeight)
-        .frame(maxWidth: .infinity)
-        .background {
-            DashboardSidebarRowSurface(look: DashboardLook.sidebarRow(isActive: false, isCursor: isCursor, areaFocused: areaFocused))
-        }
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onClick)
+        .dashboardSidebarRow(
+            height: DashboardLayout.projectRowHeight, look: DashboardLook.sidebarRow(isActive: false, isCursor: isCursor, areaFocused: areaFocused),
+            onTap: onClick
+        )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.age.isEmpty ? row.title : "\(row.title), \(row.age)")
         .accessibilityHint("Open in the Quest Log")
         .accessibilityAddTraits(.isButton)
+    }
+}
+
+private extension View {
+    /// The shell of a sidebar row: its inset, height and full width, the surface behind it, and a click over all of it.
+    func dashboardSidebarRow(height: CGFloat, look: RowLook, onTap: @escaping () -> Void) -> some View {
+        padding(.horizontal, Space.item)
+            .frame(height: height)
+            .frame(maxWidth: .infinity)
+            .background {
+                DashboardSidebarRowSurface(look: look)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onTap)
     }
 }
 

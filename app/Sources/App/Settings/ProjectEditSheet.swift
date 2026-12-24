@@ -30,15 +30,12 @@ final class ProjectEditModel: ObservableObject {
     @Published var pathNonce = 0
     @Published var errorMessage: String?
 
-    private let initialColorIndex: Int
     private let mutationClient: ServeMutationSending
     private let dismissSheet: () -> Void
 
     init(presentation: ProjectEditPresentation, dismiss: @escaping () -> Void) {
         draft = presentation.draft
-        let colorField = ColorFieldModel(selected: presentation.draft.color)
-        color = colorField
-        initialColorIndex = colorField.selectedIndex
+        color = ColorFieldModel(selected: presentation.draft.color)
         mutationClient = presentation.mutationClient
         dismissSheet = dismiss
         // Add Project starts at the path, unless a folder already filled it in: then the name is what's left to type.
@@ -97,15 +94,10 @@ final class ProjectEditModel: ObservableObject {
         ).handle(event)
     }
 
-    /// Saving mid-search takes the colour the swatch shows. A colour left as it was keeps the project's own value, so
-    /// a colour the palette doesn't list isn't taken for "none".
+    /// Saving mid-search takes the colour the swatch shows.
     func submit() {
-        var committed = color
-        committed.commitPendingPick()
-        color = committed
-        let isUnchanged = committed.selectedIndex == initialColorIndex
         var saved = draft
-        saved.color = isUnchanged ? draft.initialColor : committed.selectedColor
+        saved.color = color.commitForProjectSave(initialColor: draft.initialColor)
         draft = saved
         do {
             guard let request = try draft.saveRequest() else {

@@ -292,19 +292,14 @@ final class ProjectSettingsModel: ObservableObject {
         save(draft)
     }
 
-    /// Saves the colour the swatch shows. A colour left as it was keeps the project's own value, so one the palette doesn't
-    /// list isn't taken for none.
+    /// Saves the colour the swatch shows.
     private func commitColor() {
         guard let project else {
             return
         }
-        var committed = color
-        committed.commitPendingPick()
-        committed.endSearch()
-        color = committed
-        let isUnchanged = committed.selectedIndex == ColorFieldModel(selected: project.color).selectedIndex
         var draft = ProjectEditDraft.editing(project)
-        draft.color = isUnchanged ? draft.initialColor : committed.selectedColor
+        draft.color = color.commitForProjectSave(initialColor: draft.initialColor)
+        color.endSearch()
         save(draft)
     }
 

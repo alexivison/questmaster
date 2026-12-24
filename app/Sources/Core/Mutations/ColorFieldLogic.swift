@@ -180,6 +180,26 @@ public extension ColorFieldModel {
         }
     }
 
+    /// The colour a session's or repo's edit sheet saves, taking the pending pick (`NewSessionFormModel.resolvedColorForSave`).
+    /// `initialColor` is the raw value the sheet opened with.
+    mutating func commitForSessionSave(initialColor: String) -> String {
+        commitPendingPick()
+        return NewSessionFormModel.resolvedColorForSave(
+            selectedColor: selectedColor,
+            selectedColorIndex: selectedIndex,
+            initialColorIndex: ColorFieldModel(colors: colors, selected: initialColor).selectedIndex,
+            initialColor: initialColor
+        )
+    }
+
+    /// The colour a project's save sends, taking the pending pick; "" clears it. A colour left as it was keeps the
+    /// project's own value (`initialColor`), so one the palette doesn't list isn't taken for "none".
+    mutating func commitForProjectSave(initialColor: String) -> String {
+        commitPendingPick()
+        let isUnchanged = selectedIndex == ColorFieldModel(colors: colors, selected: initialColor).selectedIndex
+        return isUnchanged ? initialColor : selectedColor
+    }
+
     /// The direction ⌥←/⌥→ cycle the colours in, in either state, or nil for another key. ←/→ in SELECT are the modal's
     /// shared select keys (`ModalKeys`), not the colour's.
     static func optionCycleDelta(_ press: Keymap.KeyPress) -> Int? {
