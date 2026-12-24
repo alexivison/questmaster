@@ -2,11 +2,6 @@ import AppKit
 import QuestmasterCore
 import SwiftUI
 
-struct ArtifactFilterOption: Equatable, Identifiable {
-    var id: String
-    var title: String
-}
-
 struct ArtifactDockModel: Equatable {
     var currentSessionTitle: String
     var currentSessionID: String
