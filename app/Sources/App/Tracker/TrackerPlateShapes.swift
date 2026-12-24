@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Path data copied from `Type=Type3.svg` (the master, 279 x 79) and `Selected Session.svg` (299 x 76), in each SVG's own
-/// coordinates; the worker's (`Type=Worker.svg`) is `WorkerPlateDesign`'s. The plate and the panel parse them, shifted onto whole points and the
-/// list's columns, and draw them in the SVGs' own order. A strip the SVG draws as a rect inside a clip path is the
+/// coordinates; the worker's (`Type=Worker.svg`) is `WorkerPlateDesign`'s. `TrackerPlateArtwork` parses them, shifted onto whole points and the
+/// list's columns, to be drawn in the SVGs' own order. A strip the SVG draws as a rect inside a clip path is the
 /// two's intersection. Figma rounds each strip's outer right corner concentric with the body's 5 point corner (3 on
 /// the plates' 2 point inset, 3.5 on the panel's 1.5), which the export squares off, so those corners are Figma's.
 /// The raw paths keep their earlier widths (260 for master and panel).

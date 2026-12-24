@@ -29,6 +29,6 @@ spacing scan), and say where a surface stays more than 2pt out and why (usually 
 The sides the set currently uses, and the constants that carry them: `ActionBarMetrics.iconSide` (25 in a 30pt button),
 `SettingsMetrics.sectionIconSide` (20, the tab's icon square, and the Projects row's quill, move arrows and add),
 `ArtifactRow.Metrics.iconSide` (30 in the 40pt tile), `ChromeMetrics.glyphSide` (20, the hit square; the Projects header
-uses it too), `ArtifactRow.Metrics.markSide` (20, the gutter), the disc glyph (the logo's side; the shell rows and the
-selected-session panel use it too), the status panes (`ControlHeight.compact`, 25) and the empty state (`Token.Size.emptyIcon`, 40). The casts are not
+uses it too), `ArtifactRow.Metrics.markSide` (20, the gutter), the disc glyph (the logo's side; the shell rows use it
+too), the status panes (`ControlHeight.compact`, 25) and the empty state (`Token.Size.emptyIcon`, 40). The casts are not
 sized here: `TrackerCastIcon` fits each cast's ink to the layout's `iconSide`.

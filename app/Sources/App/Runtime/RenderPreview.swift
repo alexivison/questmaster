@@ -644,11 +644,6 @@ enum RenderPreview {
         for fixture in ["master", "list", "shimmer"] {
             render(castFixtureView(fixture), size: CGSize(width: 340, height: 420), to: "\(outputDir)/cast-\(fixture).png")
         }
-        render(selectedSessionPanelView(), size: SelectedSessionPanel.canvasSize, to: "\(outputDir)/selected-session-panel.png")
-        render(selectedSessionPanelView(withText: false), size: SelectedSessionPanel.canvasSize, to: "\(outputDir)/selected-session-panel-plain.png")
-        render(selectedSessionPanelView(portrait: .master(.cleric)), size: SelectedSessionPanel.canvasSize, to: "\(outputDir)/selected-session-panel-class.png")
-        render(selectedSessionPanelView(portrait: .familiar(.wizard)), size: SelectedSessionPanel.canvasSize, to: "\(outputDir)/selected-session-panel-familiar.png")
-        render(selectedSessionPanelView(isShell: true), size: SelectedSessionPanel.canvasSize, to: "\(outputDir)/selected-session-panel-shell.png")
         render(familiarSlotsView(), size: CGSize(width: 1290, height: 1925), to: "\(outputDir)/familiar-slots.png")
         render(elementalEffectsView(), size: CGSize(width: 1300, height: 1), autoHeight: true, to: "\(outputDir)/elemental-effects.png")
         render(portraitNumbersView(), size: CGSize(width: 140, height: 60), to: "\(outputDir)/portrait-numbers.png")
@@ -685,7 +680,6 @@ enum RenderPreview {
         render(QuestLogView(store: questLogStore(empty: true), filter: questLogFilter(), layout: layout, onCommand: { _ in }), size: layout.sheetSize, to: "\(outputDir)/quest-log-empty.png")
         renderView(questLogWindowView(), size: questLogWindow, to: "\(outputDir)/quest-log-window.png")
         recordQuestLogAnimations(to: outputDir)
-        recordSelectedSessionFade(to: outputDir)
         recordCompactingPulse(to: outputDir)
         recordRefreshSpinner(to: outputDir)
         recordTrackerAvatarMotion(to: outputDir)
@@ -1453,28 +1447,6 @@ enum RenderPreview {
         canvas.layer?.backgroundColor = AppPalette.window.cgColor
         canvas.addSubview(column)
         return (canvas, column)
-    }
-
-    /// The selected-session panel's class icon fading in as the attached session changes, sampled frame by frame: the
-    /// paladin's icon, then the wizard's. Ends past the fade so the last frames are the settled icon.
-    @MainActor
-    private static func recordSelectedSessionFade(to dir: String) {
-        let size = SelectedSessionPanel.canvasSize
-        let model = SelectedSessionPanelFadeModel(SelectedSessionPanelContent(
-            title: "Improve fuzzy search ranking", id: "qm-1789532989", projectName: "Questmaster",
-            projectColor: NSColor(hex: 0x7A7AF0), portrait: .master(.paladin)
-        ))
-        let host = NSHostingView(rootView: SelectedSessionPanelFadeHarness(model: model).background(AppPalette.window.swiftUI))
-        // The fade is Core Animation's, so the frames are its presentation layers, captured from a plain (non-flipped) container.
-        let container = NSView(frame: NSRect(origin: .zero, size: size))
-        host.frame = container.bounds
-        container.addSubview(host)
-        recordAnimation("selected-session-fade-gif", root: container, size: size, crop: CGRect(origin: .zero, size: size), duration: (MotionStep.standard.seconds + 0.12) * Motion.slowdown, capturesLayers: true, to: dir) {
-            model.content = SelectedSessionPanelContent(
-                title: "Wire up the worker chat", id: "qm-1789533001", projectName: "Questmaster",
-                projectColor: NSColor(hex: 0x7A7AF0), portrait: .master(.wizard)
-            )
-        }
     }
 
     /// The Watcher title bar at rest and while a refresh spins its mark: the presentation layers sampled over one
@@ -2734,8 +2706,8 @@ enum RenderPreview {
         .background(AppPalette.window.swiftUI)
     }
 
-    /// Every bundled class as a master plate with four worker circles, beside a pair of selected-session panels. The
-    /// master artwork, worker circles, badge marks, and panels are production views.
+    /// Every bundled class as a master plate with four worker circles. The master artwork, worker circles and badge
+    /// marks are production views.
     @MainActor
     private static func trackerAllClassPlatesView() -> some View {
         let classes: [SessionClass] = [.cleric, .rogue, .paladin, .wizard, .barbarian, .druid, .bard]
@@ -2774,38 +2746,20 @@ enum RenderPreview {
         ])))
         let groups = TrackerRenderer.tracker(snapshot).repos.flatMap(\.groups)
 
-        return HStack(alignment: .top, spacing: Space.section) {
-            VStack(alignment: .leading, spacing: Space.group) {
-                Text("Tracker plates")
-                    .font(AppFonts.trackerTitle.swiftUI)
-                    .foregroundStyle(AppPalette.accent.swiftUI)
-                VStack(alignment: .leading, spacing: Space.section) {
-                    ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
-                        VStack(alignment: .leading, spacing: Space.row) {
-                            Text(SessionClass(id: group.root.session.sessionClass)?.displayName ?? "Class")
-                                .font(AppFonts.monoSmall.swiftUI)
-                                .foregroundStyle(AppPalette.textMeta.swiftUI)
-                            classPlateFixtureRow(group.root, workers: group.workers)
-                        }
+        return VStack(alignment: .leading, spacing: Space.group) {
+            Text("Tracker plates")
+                .font(AppFonts.trackerTitle.swiftUI)
+                .foregroundStyle(AppPalette.accent.swiftUI)
+            VStack(alignment: .leading, spacing: Space.section) {
+                ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+                    VStack(alignment: .leading, spacing: Space.row) {
+                        Text(SessionClass(id: group.root.session.sessionClass)?.displayName ?? "Class")
+                            .font(AppFonts.monoSmall.swiftUI)
+                            .foregroundStyle(AppPalette.textMeta.swiftUI)
+                        classPlateFixtureRow(group.root, workers: group.workers)
                     }
                 }
             }
-            VStack(alignment: .leading, spacing: Space.group) {
-                Text("Selected session panel")
-                    .font(AppFonts.trackerTitle.swiftUI)
-                    .foregroundStyle(AppPalette.accent.swiftUI)
-                selectedSessionPortraitPanel(
-                    .master(.cleric),
-                    title: "Cleric session",
-                    id: "qm-cleric"
-                )
-                selectedSessionPortraitPanel(
-                    .familiar(.wizard),
-                    title: "Wizard familiar",
-                    id: "qm-wizard-worker"
-                )
-            }
-            .frame(width: SelectedSessionPanel.canvasSize.width, alignment: .leading)
         }
         .padding(Space.section)
         .frame(width: 580, height: 1240, alignment: .topLeading)
@@ -2903,21 +2857,6 @@ enum RenderPreview {
             }
         }
         .frame(width: TrackerPlateDesign.badgeDiameter, height: TrackerPlateDesign.badgeDiameter)
-    }
-
-    @MainActor
-    private static func selectedSessionPortraitPanel(_ portrait: SessionPortrait, title: String, id: String) -> some View {
-        SelectedSessionPanel(
-            content: SelectedSessionPanelContent(
-                title: title,
-                id: id,
-                projectName: "Questmaster",
-                projectColor: NSColor(hex: 0x7A7AF0),
-                portrait: portrait
-            ),
-            onCopyID: { _ in }
-        )
-        .frame(width: SelectedSessionPanel.canvasSize.width, height: SelectedSessionPanel.canvasSize.height)
     }
 
     /// The shell row in each state: rest, under the pointer, the keyboard cursor (an outline), the attached shell (filled and
@@ -3094,24 +3033,6 @@ enum RenderPreview {
             navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
             newSessionPresenter: NewSessionSheetPresenter(),
             destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
-    }
-
-    /// The selected-session panel with the strings and the bar colour `Selected Session.svg` shows, or with no text, to
-    /// compare the plate alone against the SVG's raster. With neither a portrait nor `isShell` the disc is empty.
-    @MainActor
-    private static func selectedSessionPanelView(withText: Bool = true, portrait: SessionPortrait? = nil, isShell: Bool = false) -> some View {
-        SelectedSessionPanel(
-            content: SelectedSessionPanelContent(
-                title: withText ? "Improve fuzzy search ranking" : "",
-                id: withText ? "qm-1789532989" : "",
-                projectName: withText ? "Questmaster" : "",
-                projectColor: NSColor(hex: 0x7A7AF0),
-                portrait: portrait,
-                isShell: isShell
-            ),
-            onCopyID: { _ in }
         )
         .background(AppPalette.window.swiftUI)
     }
@@ -4692,21 +4613,4 @@ private final class SettingsPreviewEffortClient: ServeReasoningEffortSuggesting 
     }
 }
 
-/// The selected-session panel over a model its content can change in, for the fade's recording.
-@MainActor
-final class SelectedSessionPanelFadeModel: ObservableObject {
-    @Published var content: SelectedSessionPanelContent
-
-    init(_ content: SelectedSessionPanelContent) {
-        self.content = content
-    }
-}
-
-struct SelectedSessionPanelFadeHarness: View {
-    @ObservedObject var model: SelectedSessionPanelFadeModel
-
-    var body: some View {
-        SelectedSessionPanel(content: model.content, onCopyID: { _ in })
-    }
-}
 #endif

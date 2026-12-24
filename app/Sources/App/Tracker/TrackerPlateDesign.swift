@@ -31,8 +31,6 @@ enum TrackerPlateDesign {
     static let plateWidth: CGFloat = 250
     static let topLevelSize = CGSize(width: plateWidth, height: ControlHeight.row)
     static let topLevelArtSize = CGSize(width: plateWidth + Space.row, height: 55)
-    /// The raw paths retain their previous right edges; moving their caps preserves the discs and corner curves.
-    static let masterBodyShortening: CGFloat = 260 - plateWidth
 
     /// Room around a canvas for the plate band, the art past its edges (the master's side diamond reaches 2 past
     /// x = 0) and the body's and disc's raised shadow (`Elevation.raised.bleed`, 7.5), so no layer clips them. Only the
@@ -69,8 +67,7 @@ enum TrackerPlateDesign {
     /// How much of its own colour a class portrait or familiar keeps; the rest is washed toward the panel's colour, so the
     /// art sits in the theme and the plate's text leads. The disc behind the figure is `discFill`.
     static let portraitStrength = 0.8
-    /// A portrait disc's fill, a step darker than the plates so the figure stands out; the agent badge and the
-    /// selected-session panel's disc take it too.
+    /// A portrait disc's fill, a step darker than the plates so the figure stands out; the agent badge takes it too.
     static let discFill = AppPalette.window
 
     /// The workers' circles are 25 points across with 5 between.
@@ -114,11 +111,11 @@ enum TrackerPlateDesign {
 }
 
 extension TrackerPlateDesign {
-    /// The old selected-session panel's portrait (`Selected Session.svg`): its disc and its ring, with the diamonds at the four compass
+    /// The portrait from `Selected Session.svg`: its disc and its ring, with the diamonds at the four compass
     /// points. The Battle Report draws a master's round portrait in it. The disc's outer edge is 70 across and its centre (38, 38): the
     /// ornaments sit as the Battle Report's designs draw them round a 70 disc, so a 70 portrait draws them at scale 1. The disc's stroke is the 3
     /// the plates' discs have; the status ring sits `panelStatusInset` inside where it does on them. Only the disc
-    /// and the ornaments are used: the panel's strips are the shapes the artwork needs a path for.
+    /// and the ornaments are used: the SVG's strips are the shapes the artwork needs a path for.
     static let panelPortrait = TrackerPlateArtwork(
         size: CGSize(width: 76, height: 76),
         shorteningBy: 0,
@@ -201,17 +198,6 @@ extension GraphicsContext {
     /// A `Recess` token's inner shadow, drawn as the SVG filters' are.
     func fillInnerShadow(_ shape: Path, _ recess: Recess) {
         fillInnerShadow(shape, TrackerPlateShadow(depth: recess.depth, blur: recess.sigma, color: recess.color.swiftUI))
-    }
-
-    /// An SVG drop shadow with no offset: the shape's edge, `depth` points out, blurred. Drawn under the shape, which
-    /// covers its inner half.
-    func fillOuterShadow(_ shape: Path, _ shadow: TrackerPlateShadow) {
-        drawLayer { blurred in
-            if shadow.blur > 0 {
-                blurred.addFilter(.blur(radius: shadow.blur))
-            }
-            blurred.stroke(shape, with: .color(shadow.color), lineWidth: 2 * shadow.depth)
-        }
     }
 }
 
