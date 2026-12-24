@@ -241,7 +241,6 @@ struct WorkerChatDockView: View {
                 ZStack(alignment: .topLeading) {
                     if store.showsTabs {
                         WorkerLogTabRow(
-                            workers: store.workers,
                             selectedID: store.filter.workerID,
                             areaFocused: areaFocused,
                             stage: stage,

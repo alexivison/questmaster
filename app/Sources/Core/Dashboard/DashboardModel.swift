@@ -324,7 +324,6 @@ public enum DashboardModel {
         repos: [TrackerRepo],
         pullRequests: [PullRequestRow],
         workerLines: [String: [WorkerChatLine]],
-        calendar: Calendar = .autoupdatingCurrent,
         projectNames: [String: String] = [:],
         projectColors: [String: String] = [:],
         plainMessage: (_ masterID: String, _ source: String) -> String = { DashboardPlainText.strip($1) }

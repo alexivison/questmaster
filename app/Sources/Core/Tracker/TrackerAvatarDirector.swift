@@ -117,7 +117,6 @@ public struct TrackerAvatarDirector {
     private var rest: Finish?
 
     private struct Finish: Equatable {
-        let pose: TrackerAvatarPose
         let block: TrackerAvatarBlock
         let startedAt: TimeInterval
         /// Whether it plays because a cue is leaving the loop, not because another steady pose is wanted.
@@ -345,7 +344,7 @@ public struct TrackerAvatarDirector {
         if playing.isEmpty {
             // A cue that leaves a loop leaves it through its finish, which plays before the cue's first beat.
             if rest == nil, let shown = steadyShown, let block = cueFinishBlock(leaving: shown) {
-                finishing = Finish(pose: shown, block: block, startedAt: start, forCue: true)
+                finishing = Finish(block: block, startedAt: start, forCue: true)
                 return
             }
             playing = queued.removeFirst()
@@ -412,7 +411,7 @@ public struct TrackerAvatarDirector {
             return
         }
         if let shown = steadyShown, let block = finishBlock(leaving: shown, for: steadyWanted) {
-            finishing = Finish(pose: shown, block: block, startedAt: now)
+            finishing = Finish(block: block, startedAt: now)
             return
         }
         show(steadyWanted, at: now)

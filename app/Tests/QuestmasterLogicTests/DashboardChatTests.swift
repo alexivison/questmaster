@@ -48,7 +48,7 @@ struct DashboardChatTests {
     }
 
     private static func page(_ sessions: [TrackerSession]) -> DashboardPage {
-        DashboardModel.build(repos: [TrackerRepo(id: "r", name: "Repo", sessions: sessions)], pullRequests: [], workerLines: [:], calendar: tokyo)
+        DashboardModel.build(repos: [TrackerRepo(id: "r", name: "Repo", sessions: sessions)], pullRequests: [], workerLines: [:])
     }
 
     @Test static func paneShowsTheConversationElseTheLatestMessage() {

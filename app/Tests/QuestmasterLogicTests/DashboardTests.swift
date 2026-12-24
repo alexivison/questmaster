@@ -63,14 +63,14 @@ struct DashboardTests {
             ]),
             TrackerRepo(id: "b", name: "B", sessions: [master("m3"), worker("orphan", of: "gone")]),
         ]
-        let page = DashboardModel.build(repos: repos, pullRequests: [], workerLines: [:], calendar: tokyo)
+        let page = DashboardModel.build(repos: repos, pullRequests: [], workerLines: [:])
         expect(page.masterIDs == ["m1", "m2", "m3"], "one group per master, in the tracker's order, got \(page.masterIDs)")
         expect(try page.groups.at(0).workers.map(\.id) == ["w1a", "w1b"], "a master's workers keep the tracker's order")
         expect(try page.groups.at(1).workers.map(\.id) == ["w2a"], "workers go to their own master")
         expect(page.groups.flatMap(\.rows).map(\.id).contains("sh") == false, "a shell has no row")
         expect(page.groups.flatMap(\.rows).map(\.id).contains("orphan") == false, "a worker whose master isn't listed has no group")
         expect(try page.groups.at(0).master.kind == .master && page.groups.at(0).workers.at(0).kind == .worker, "row kinds")
-        expect(DashboardModel.build(repos: [], pullRequests: [], workerLines: [:], calendar: tokyo).isEmpty, "no masters is an empty page")
+        expect(DashboardModel.build(repos: [], pullRequests: [], workerLines: [:]).isEmpty, "no masters is an empty page")
     }
 
     // MARK: - Pull requests
@@ -82,7 +82,7 @@ struct DashboardTests {
             pr(2, watchers: [("w2", "2026-12-01T09:00:00Z")]),
             pr(3, watchers: [("m", "2026-12-01T09:00:00.500Z"), ("w1", "2026-12-01T09:00:00Z")]),
         ]
-        let page = DashboardModel.build(repos: repos, pullRequests: rows, workerLines: [:], calendar: tokyo)
+        let page = DashboardModel.build(repos: repos, pullRequests: rows, workerLines: [:])
         func numbers(_ id: String) throws -> [Int] { try #require(page.groups.at(0).rows.first { $0.id == id }).pullRequests.map(\.pullRequest.number) }
         expect(try numbers("w1") == [1], try "PR 1 goes to its newest watcher, w1, got \(numbers("w1"))")
         expect(try numbers("w2") == [2], "PR 2 goes to its only watcher")
@@ -90,7 +90,7 @@ struct DashboardTests {
         let all = page.groups.flatMap(\.rows).flatMap(\.pullRequests).map(\.pullRequest.number).sorted()
         expect(all == [1, 2, 3], "each PR shows exactly once, got \(all)")
 
-        let tied = try DashboardModel.build(repos: repos, pullRequests: [pr(4, watchers: [("w2", "2026-12-01T09:00:00Z"), ("m", "2026-12-01T09:00:00Z")])], workerLines: [:], calendar: tokyo)
+        let tied = try DashboardModel.build(repos: repos, pullRequests: [pr(4, watchers: [("w2", "2026-12-01T09:00:00Z"), ("m", "2026-12-01T09:00:00Z")])], workerLines: [:])
         expect(try #require(tied.groups.at(0).rows.first { $0.id == "w2" }).pullRequests.count == 1, "a tie goes to the watcher listed first")
     }
 
@@ -106,7 +106,7 @@ struct DashboardTests {
             pr(3, watchers: [("m1", "2026-12-01T10:00:00Z")]),
             pr(3, watchers: [("m2", "2026-12-01T11:00:00Z")]),
         ]
-        let page = DashboardModel.build(repos: repos, pullRequests: rows, workerLines: [:], calendar: tokyo)
+        let page = DashboardModel.build(repos: repos, pullRequests: rows, workerLines: [:])
         let m1 = try page.groups.at(0).master.pullRequests.map(\.pullRequest.number)
         let m2 = try page.groups.at(1).master.pullRequests.map(\.pullRequest.number)
         expect(m1 == [1], "a watcher off the page doesn't take the PR; PR 2 shows nowhere, got \(m1)")
@@ -120,7 +120,7 @@ struct DashboardTests {
             pr(2, watchers: [("m", "2026-12-01T10:00:00Z")], state: "open"),
             pr(3, watchers: [("m", "2026-12-01T10:00:00Z")], state: "closed"),
         ]
-        let page = DashboardModel.build(repos: repos, pullRequests: rows, workerLines: [:], calendar: tokyo)
+        let page = DashboardModel.build(repos: repos, pullRequests: rows, workerLines: [:])
         expect(try page.groups.at(0).master.pullRequests.map(\.pullRequest.number) == [2, 3, 1], "open, closed, then merged, as the Watcher orders them")
         expect(try page.groups.at(0).master.pullRequests.allSatisfy { $0.watcherTags.isEmpty }, "the row owns its PRs, so no watcher tag shows")
     }
@@ -132,7 +132,7 @@ struct DashboardTests {
         let chat = date("2026-12-08T00:02:03Z")
         func message(of session: TrackerSession) throws -> String {
             let repos = [TrackerRepo(id: "a", name: "A", sessions: [session])]
-            return try DashboardModel.build(repos: repos, pullRequests: [], workerLines: [:], calendar: tokyo).groups.at(0).master.message
+            return try DashboardModel.build(repos: repos, pullRequests: [], workerLines: [:]).groups.at(0).master.message
         }
         var said = master("m", narration: "narration text", lastChatAt: chat)
         said.lastMessage = TrackerMessage(text: "**Merged** the PR.\n\n- tests pass", at: at)
@@ -156,7 +156,7 @@ struct DashboardTests {
         }
         func ids(fed: Int) throws -> [String] {
             let repos = [TrackerRepo(id: "a", name: "A", sessions: [master("m"), TrackerSession(id: "w", title: "w", repoName: "A", role: "worker", parentID: "m")])]
-            let page = DashboardModel.build(repos: repos, pullRequests: [], workerLines: ["w": (0..<fed).map { line("l\($0)") }], calendar: tokyo)
+            let page = DashboardModel.build(repos: repos, pullRequests: [], workerLines: ["w": (0..<fed).map { line("l\($0)") }])
             return try page.groups.at(0).workers.at(0).lines.map(\.id)
         }
         expect(DashboardModel.workerEntryLimit == 4, "a worker's row shows four entries, one line each")
@@ -171,7 +171,7 @@ struct DashboardTests {
         let requested = TrackerSession(id: "w2", title: "w2", repoName: "A", role: "worker", parentID: "m", requestedModel: "sonnet", requestedReasoningEffort: "low")
         let bare = TrackerSession(id: "w3", title: "w3", repoName: "A", role: "worker", parentID: "m")
         let repos = [TrackerRepo(id: "a", name: "A", sessions: [master("m"), reported, requested, bare])]
-        let page = DashboardModel.build(repos: repos, pullRequests: [], workerLines: [:], calendar: tokyo)
+        let page = DashboardModel.build(repos: repos, pullRequests: [], workerLines: [:])
         let workers = try page.groups.at(0).workers
         expect(try workers.at(0).runtime == ["Opus", "high"] && workers.at(0).runtimeLabel == "Opus \u{00B7} high", try "the reported model and effort, got \(workers.at(0).runtime)")
         expect(try workers.at(1).runtime == ["Sonnet", "low"], "the requested ones when none were reported")

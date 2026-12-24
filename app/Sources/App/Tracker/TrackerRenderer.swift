@@ -42,10 +42,9 @@ struct TrackerRenderedRepo {
     let groups: [TrackerRenderGroup]
 }
 
-/// A shell row, with the repo it was listed under (used by session details and standalone panel previews).
+/// A shell row.
 struct TrackerRenderedShell {
     let rendered: TrackerRenderedSession
-    let repoName: String
 }
 
 /// The tracker's rows: the masters and workers by repo, drawn as plates, then the shells under all of them.
@@ -111,8 +110,7 @@ enum TrackerRenderer {
                     // The panel's project bar colour when the shell is attached: its own colour, else the shell grey. A shell
                     // never takes its repo's colour.
                     groupColor: shellTint(for: row.session) ?? AppPalette.muted
-                ),
-                repoName: row.repoName
+                )
             )
         }
         return TrackerRenderedTracker(repos: repos, shells: shells)
