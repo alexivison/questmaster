@@ -146,6 +146,7 @@ public enum Keymap {
         public static let focusDockBottom = CommandBinding(title: "Focus Bottom Dock Panel", keyEquivalent: "j", modifiers: [.command, .shift])
         public static let undo = CommandBinding(title: "Undo", keyEquivalent: "z")
         public static let redo = CommandBinding(title: "Redo", keyEquivalent: "z", modifiers: [.command, .shift])
+        public static let cut = CommandBinding(title: "Cut", keyEquivalent: "x")
         public static let copy = CommandBinding(title: "Copy", keyEquivalent: "c")
         public static let paste = CommandBinding(title: "Paste", keyEquivalent: "v")
         public static let selectAll = CommandBinding(title: "Select All", keyEquivalent: "a")
