@@ -99,6 +99,7 @@ left, a list of groups beside it, the page's own terminal while its column is op
   | | ⇧⌘A | the right column's Artifacts panel: open on it (a closed column opens), or back to the detail pane (`DashboardColumn.toggleArtifacts`) |
   | | ⇧⌘I | open or close the right column (`DashboardColumn.toggleOpen`; the page only, the terminal view ignores it) |
   | | ⇧⌘S | open the terminal column and give it the keys, or close it (`Keymap.Command.toggleDashboardTerminal`; the page only) |
+  | | ⌘S | nothing: the page starts no shell session (decided 2026-12-24, the user; `PageChord.newTerminal`, its menu item is disabled) |
   | | ⌘\ | hide or show the sidebar (`DashboardStore.toggleSidebar`; the tracker's chord on the terminal page) |
   | | Esc | on the list or the sidebar: closes an open menu, or clears the sidebar's filters; never leaves the page (decided 2026-12-23, the user). In the pane: back to the list |
   | terminal | Esc and every plain key | the shell's own; only a chord or a click on the page leaves |
