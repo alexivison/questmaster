@@ -7,7 +7,7 @@
 //  1. recent launches — models this agent has actually run here before,
 //  2. the harness itself, for harnesses that can enumerate their models,
 //  3. the models.dev catalog (fetched, distilled and cached under the state
-//     root), including the family aliases a harness accepts.
+//     root).
 //
 // Native-only harnesses (Pi) do not consult the catalog or revive unavailable
 // models from history. Their configured default is still reported separately.
@@ -33,7 +33,6 @@ package modelsuggest
 import (
 	"context"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -362,63 +361,18 @@ func probeModels(ctx context.Context, probe Prober) ([]Model, bool) {
 }
 
 // catalogSuggestions renders a harness's catalog sources into its own model
-// vocabulary: family aliases first where the harness accepts them (an alias
-// tracks the latest model in its family, so it never goes stale), then
-// concrete ids newest first.
+// vocabulary: concrete ids, newest first.
 func catalogSuggestions(policy agent.ModelPolicy, catalog Catalog) []Model {
-	aliases := make([]Model, 0, 4)
 	concrete := make([]Model, 0, 32)
 	for _, source := range policy.Sources {
-		models := catalog.Models(source.Catalog)
-		if source.Aliases {
-			aliases = append(aliases, familyAliases(models)...)
-		}
-		for _, model := range models {
+		for _, model := range catalog.Models(source.Catalog) {
 			// The label is the id itself: it is the exact string the harness
 			// receives, so a picked entry is never ambiguous. The prettier
 			// vendor name goes beside it, and in the note.
 			concrete = append(concrete, Model{ID: model.ID, Name: model.Name, Label: model.ID, Note: modelNote(model)})
 		}
 	}
-	return append(aliases, concrete...)
-}
-
-// familyAliases derives one alias per family from a provider's models, ordered
-// by the newest model in each family. "claude-opus" becomes "opus".
-func familyAliases(models []CatalogModel) []Model {
-	type familyEntry struct {
-		alias  string
-		newest CatalogModel
-	}
-	entries := make([]familyEntry, 0, 4)
-	index := make(map[string]int, 4)
-	for _, model := range models {
-		alias := agent.FamilyAlias(model.Family)
-		if alias == "" {
-			continue
-		}
-		if position, ok := index[alias]; ok {
-			if model.ReleaseDate > entries[position].newest.ReleaseDate {
-				entries[position].newest = model
-			}
-			continue
-		}
-		index[alias] = len(entries)
-		entries = append(entries, familyEntry{alias: alias, newest: model})
-	}
-	sort.SliceStable(entries, func(i, j int) bool {
-		return entries[i].newest.ReleaseDate > entries[j].newest.ReleaseDate
-	})
-
-	aliases := make([]Model, 0, len(entries))
-	for _, entry := range entries {
-		aliases = append(aliases, Model{
-			ID:    entry.alias,
-			Label: entry.alias,
-			Note:  "alias · tracks " + modelName(entry.newest),
-		})
-	}
-	return aliases
+	return concrete
 }
 
 // modelNote is deliberately just the vendor's display name: a release date
@@ -426,11 +380,4 @@ func familyAliases(models []CatalogModel) []Model {
 // ordering already carries recency.
 func modelNote(model CatalogModel) string {
 	return model.Name
-}
-
-func modelName(model CatalogModel) string {
-	if model.Name != "" {
-		return model.Name
-	}
-	return model.ID
 }

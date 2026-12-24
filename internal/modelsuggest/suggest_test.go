@@ -161,20 +161,6 @@ func TestPiQueryUsesOnlyNativeAvailableModels(t *testing.T) {
 	}
 }
 
-// TestQueryOffersNoFamilyAliases guards the harness declarations: no built-in
-// provider currently offers family aliases (see ModelPolicy.Sources.Aliases),
-// so the catalog must never contribute one.
-func TestQueryOffersNoFamilyAliases(t *testing.T) {
-	t.Parallel()
-
-	got := Query(context.Background(), Options{Agent: "claude", Role: agent.RoleMaster, Catalog: testCatalog(t)})
-	for _, model := range got.Models {
-		if strings.HasPrefix(model.Note, "alias ·") {
-			t.Errorf("models %v should offer no family alias, found one at %q", ids(got.Models), model.ID)
-		}
-	}
-}
-
 // TestQueryEmptyWhenNothingConfiguredAndEveryDynamicSourceIsEmpty guards the
 // fully-unconfigured, degraded-mode case: with no persisted role default and
 // every dynamic source empty, the list can legitimately be empty — there is
