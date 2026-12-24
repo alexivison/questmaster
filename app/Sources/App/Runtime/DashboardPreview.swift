@@ -17,7 +17,7 @@ extension RenderPreview {
         let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare vehicula metus sem, sit amet vulputate ex laoreet id. Praesent mollis porta mauris non congue."
         func pull(_ number: Int, review: String = "approved", ci: String = "success", author: String? = nil, state: String = "open", draft: Bool = false, conflicts: Bool = false) -> PullRequestDisplayRow {
             PreviewSamples.examplePullRequest(
-                number, title: "fix(agent-f): Support independent Editing of long titles", additions: 1250, deletions: 540,
+                number, title: "fix(example): Keep the selected row in view after a sort", additions: 1250, deletions: 540,
                 review: review, ci: ci, author: author, state: state, draft: draft, conflicts: conflicts
             )
         }
@@ -133,25 +133,25 @@ extension RenderPreview {
             )
         }
         let v10Groups = [
-            group("Dotfiles", masterA, [pull(97612), pull(97613, review: "changes_requested", ci: "failure", author: "john-doe", conflicts: true)], []),
-            group("Dotfiles", masterB, [pull(97621, author: "alexivison")], [
-                (worker1, [pull(97614, author: "alexivison"), pull(97615)]), (worker2, [pull(97616, state: "merged")]),
-                (worker3, [pull(97631, author: "alexivison", draft: true), pull(97632, review: "changes_requested", ci: "failure")]), (worker4, []),
+            group("Dotfiles", masterA, [pull(12312), pull(12313, review: "changes_requested", ci: "failure", author: "john-doe", conflicts: true)], []),
+            group("Dotfiles", masterB, [pull(12321, author: "alexivison")], [
+                (worker1, [pull(12314, author: "alexivison"), pull(12315)]), (worker2, [pull(12316, state: "merged")]),
+                (worker3, [pull(12331, author: "alexivison", draft: true), pull(12332, review: "changes_requested", ci: "failure")]), (worker4, []),
                 (worker7, []), (worker8, []),
             ]),
-            group("Questmaster", masterC, [pull(97630, author: "john-doe")], [
-                (workerC, [pull(97633), pull(97634, review: "changes_requested", ci: "failure")]), (workerC2, []), (workerC3, [pull(97635, ci: "failure", conflicts: true)]),
+            group("Questmaster", masterC, [pull(12330, author: "john-doe")], [
+                (workerC, [pull(12333), pull(12334, review: "changes_requested", ci: "failure")]), (workerC2, []), (workerC3, [pull(12335, ci: "failure", conflicts: true)]),
             ]),
             group("Questmaster", masterD, [], [(worker5, []), (worker6, [])]),
-            group("Scry", masterE, [pull(97640, state: "merged"), pull(97641, state: "merged")], [
-                (workerE1, [pull(97642, state: "merged")]), (workerE2, [pull(97643, state: "merged")]), (workerE3, []),
+            group("Scry", masterE, [pull(12340, state: "merged"), pull(12341, state: "merged")], [
+                (workerE1, [pull(12342, state: "merged")]), (workerE2, [pull(12343, state: "merged")]), (workerE3, []),
             ]),
-            group("Scry", masterF, [pull(97650, author: "alexivison"), pull(97651), pull(97652, draft: true), pull(97653, ci: "failure", conflicts: true), pull(97654, review: "changes_requested", ci: "failure"), pull(97655, ci: "pending"), pull(97656, state: "merged"), pull(97657, author: "alexivison")], []),
+            group("Scry", masterF, [pull(12350, author: "alexivison"), pull(12351), pull(12352, draft: true), pull(12353, ci: "failure", conflicts: true), pull(12354, review: "changes_requested", ci: "failure"), pull(12355, ci: "pending"), pull(12356, state: "merged"), pull(12357, author: "alexivison")], []),
         ]
         let allGroups = v10 ? v10Groups : [
-            DashboardGroup(projectName: "Dotfiles", master: row(masterA, .master, [pull(97612), pull(97613, review: "changes_requested", ci: "failure", author: "john-doe")]), workers: []),
-            DashboardGroup(projectName: "Dotfiles", master: row(masterB, .master, (1...5).map { pull(97620 + $0, author: designRows ? "alexivison" : nil) }), workers: [row(worker1, .worker, [pull(97614)]), row(worker2, .worker, []), row(worker3, .worker, (1...5).map { pull(97630 + $0, author: "alexivison") }), row(worker4, .worker, [])] + (designRows ? [row(worker5, .worker, [pull(97640)]), row(worker6, .worker, [])] : [])),
-            DashboardGroup(projectName: "Questmaster", master: row(masterC, .master, [pull(97630)]), workers: [row(workerC, .worker, [])]),
+            DashboardGroup(projectName: "Dotfiles", master: row(masterA, .master, [pull(12312), pull(12313, review: "changes_requested", ci: "failure", author: "john-doe")]), workers: []),
+            DashboardGroup(projectName: "Dotfiles", master: row(masterB, .master, (1...5).map { pull(12320 + $0, author: designRows ? "alexivison" : nil) }), workers: [row(worker1, .worker, [pull(12314)]), row(worker2, .worker, []), row(worker3, .worker, (1...5).map { pull(12330 + $0, author: "alexivison") }), row(worker4, .worker, [])] + (designRows ? [row(worker5, .worker, [pull(12340)]), row(worker6, .worker, [])] : [])),
+            DashboardGroup(projectName: "Questmaster", master: row(masterC, .master, [pull(12330)]), workers: [row(workerC, .worker, [])]),
             DashboardGroup(projectName: "Questmaster", master: row(masterD, .master, []), workers: []),
         ]
         let masterIdentities = Dictionary(uniqueKeysWithValues: [masterA, masterB, masterC, masterD, masterE, masterF].map { ($0.id, $0.repoIdentity) })
