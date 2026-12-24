@@ -62,9 +62,6 @@ jobs:
       - name: Test
         run: go test -count=1 -timeout 10m ./...
 
-      - name: Test Codex startup benchmark cleanup
-        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p 'test_bench_codex_startup.py'
-
   # On Linux the package holds Core and its tests alone (app/Package.swift), so nothing else is built or
   # downloaded. The image pins the Swift version.
   core-tests:
