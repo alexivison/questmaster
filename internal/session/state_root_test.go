@@ -27,8 +27,8 @@ func TestMain(m *testing.M) {
 	if err := os.Setenv("PATH", root+string(os.PathListSeparator)+os.Getenv("PATH")); err != nil {
 		panic(err)
 	}
-	// A Pi launch installs the extension and retires legacy copies in Pi's
-	// config, so pin the Pi locations to temporary dirs.
+	// A Pi launch installs the extension, so pin the Pi locations to temporary
+	// dirs rather than the developer's real Pi config.
 	piRoot, err := os.MkdirTemp("", "qm-session-pi-*")
 	if err != nil {
 		panic(err)
