@@ -33,7 +33,6 @@ session, named qm-<id>. A master session plans and spawns workers (see
 		newPruneCmd(store, client, router, routerErr),
 		newSessionColorCmd(store, router),
 		newSessionReclassCmd(store),
-		newSessionEventsCmd(store),
 	)
 	return cmd
 }
