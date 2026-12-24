@@ -54,7 +54,7 @@ func newTmuxCmd(store *state.Store, router *tmuxroute.Router, routerErr error) *
 			fmt.Fprintln(os.Stderr, "questmaster: session-closed:", routerErr)
 			return nil
 		}
-		svc := session.NewService(store, nil, "")
+		svc := session.NewService(store, nil)
 		svc.Router = router
 		if err := svc.SessionClosed(cmd.Context(), closedServer, args[0]); err != nil {
 			fmt.Fprintln(os.Stderr, "questmaster: session-closed:", err)
@@ -74,7 +74,7 @@ func newTmuxCmd(store *state.Store, router *tmuxroute.Router, routerErr error) *
 		if err := validateStartCwd(dashboardCwd); err != nil {
 			return err
 		}
-		svc := session.NewService(store, nil, "")
+		svc := session.NewService(store, nil)
 		svc.Router = router
 		result, err := svc.EnsureDashboardShell(cmd.Context(), dashboardCwd)
 		if err != nil {

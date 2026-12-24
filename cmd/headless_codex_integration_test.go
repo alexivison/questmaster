@@ -172,7 +172,6 @@ func TestIntegrationHeadlessCodexWorkerLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.svc.Registry = registry
-	f.svc.CLIResolver = func(string) (string, error) { return fakeCodex, nil }
 	const master = "qm-codex-master"
 	f.startRecorded(t, f.named, master, "test_named", "master", "")
 

@@ -86,10 +86,7 @@ func TestHookFastPathInvalidSessionMatchesHookCommand(t *testing.T) {
 	args := []string{"--session", "../bad", "claude", "starting"}
 
 	var fastErr bytes.Buffer
-	handled, err := executeHookFastPath(args, bytes.NewReader(nil), &fastErr)
-	if err != nil {
-		t.Fatalf("fast path: %v", err)
-	}
+	handled := executeHookFastPath(args, bytes.NewReader(nil), &fastErr)
 	if !handled {
 		t.Fatal("fast path did not handle valid hook shape")
 	}
@@ -228,7 +225,7 @@ func TestVersionReportsLinkTimeStamp(t *testing.T) {
 func TestSpawnReasoningEffortFlag(t *testing.T) {
 	t.Parallel()
 
-	flag := newWorkerSpawnCmd(nil, nil, "").Flags().Lookup("reasoning-effort")
+	flag := newWorkerSpawnCmd(nil, nil).Flags().Lookup("reasoning-effort")
 	if flag == nil {
 		t.Fatal("worker spawn --reasoning-effort flag is not registered")
 	}
@@ -240,7 +237,7 @@ func TestSpawnReasoningEffortFlag(t *testing.T) {
 func TestSessionNewModelAndReasoningEffortFlags(t *testing.T) {
 	t.Parallel()
 
-	flags := newSessionNewCmd(nil, nil, "", nil).Flags()
+	flags := newSessionNewCmd(nil, nil, nil).Flags()
 
 	for _, name := range []string{"model", "color", "class", "shell", "cwd", "prompt", "prompt-file", "agent", "resume-agent"} {
 		if flags.Lookup(name) == nil {

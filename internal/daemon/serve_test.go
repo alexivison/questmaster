@@ -61,7 +61,7 @@ func TestDaemonSocketSharesServeRequestsAndSubscriptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	artifactPath := filepath.Join(root, "report.html")
-	if err := state.UpsertArtifactGlobal(root, state.Artifact{Path: artifactPath}); err != nil {
+	if err := state.UpsertArtifactAt(root, "qm-demo", state.Artifact{Path: artifactPath}); err != nil {
 		t.Fatal(err)
 	}
 	changes := &runtimeChangeSource{changes: make(chan serve.Change, 4)}

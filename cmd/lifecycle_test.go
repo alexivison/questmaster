@@ -387,8 +387,8 @@ func TestStartCmd_ColorFlagPersistsMetadata(t *testing.T) {
 	}
 }
 
-// Note: master start is tested at the session-service level (TestStart_Master)
-// where CLIResolver is mockable. The cmd layer only verifies cobra wiring.
+// Note: master start is tested at the session-service level (TestStart_Master).
+// The cmd layer only verifies cobra wiring.
 
 // ---------------------------------------------------------------------------
 // continue command tests

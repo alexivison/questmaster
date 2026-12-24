@@ -8,7 +8,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newContinueCmd(store *state.Store, client *tmux.Client, repoRoot string, routers ...*tmuxroute.Router) *cobra.Command {
+func newContinueCmd(store *state.Store, client *tmux.Client, routers ...*tmuxroute.Router) *cobra.Command {
 	var router *tmuxroute.Router
 	if len(routers) > 0 {
 		router = routers[0]
@@ -22,7 +22,7 @@ func newContinueCmd(store *state.Store, client *tmux.Client, repoRoot string, ro
 			if _, err := store.Read(sessionID); err != nil {
 				return err
 			}
-			svc := session.NewService(store, client, repoRoot)
+			svc := session.NewService(store, client)
 			if router != nil {
 				svc.Router = router
 			}

@@ -591,7 +591,7 @@ func readWorkerSince(path string, worker worker, cursor Cursor) ([]Entry, Cursor
 				entries, next, _, skipping, readErr := readForward(rotated, worker, cursor.FileID, cursor.Offset, maxIncrementalRead, cursor, false)
 				return entries, next, skipping || hasCompleteLineAfter(rotated, next.Offset, info.Size()), readErr
 			}
-			entries, next, _, readErr := readTail(rotated, worker, fileIdentity(info), InitialTailBytes, Cursor{})
+			entries, next, _, readErr := readTail(rotated, worker, fileIdentity(info), InitialTailBytes)
 			return entries, next, hasCompleteLineAfter(rotated, next.Offset, info.Size()), readErr
 		}
 		if !errors.Is(rotatedErr, os.ErrNotExist) {
@@ -656,7 +656,7 @@ func readInitialTail(path string, current *os.File, worker worker, currentInfo o
 				return nil, Cursor{}, false, err
 			}
 			rotatedBudget := budget - currentInfo.Size()
-			rotatedEntries, cursor, used, err := readTail(rotated, worker, fileIdentity(rotatedInfo), rotatedBudget, Cursor{})
+			rotatedEntries, cursor, used, err := readTail(rotated, worker, fileIdentity(rotatedInfo), rotatedBudget)
 			if err != nil {
 				return nil, Cursor{}, false, err
 			}
@@ -668,23 +668,23 @@ func readInitialTail(path string, current *os.File, worker worker, currentInfo o
 			return nil, Cursor{}, false, err
 		}
 	}
-	entries, next, _, err := readTail(current, worker, currentID, budget, Cursor{})
+	entries, next, _, err := readTail(current, worker, currentID, budget)
 	return entries, next, hasCompleteLineAfter(current, next.Offset, currentInfo.Size()), err
 }
 
-func readTail(file *os.File, worker worker, fileID string, limit int64, cursor Cursor) ([]Entry, Cursor, int, error) {
+func readTail(file *os.File, worker worker, fileID string, limit int64) ([]Entry, Cursor, int, error) {
 	if limit <= 0 {
-		return nil, cursor, 0, nil
+		return nil, Cursor{}, 0, nil
 	}
 	info, err := file.Stat()
 	if err != nil {
-		return nil, cursor, 0, err
+		return nil, Cursor{}, 0, err
 	}
 	start := info.Size() - limit
 	if start < 0 {
 		start = 0
 	}
-	entries, next, used, _, err := readForward(file, worker, fileID, start, int(limit), cursor, start > 0)
+	entries, next, used, _, err := readForward(file, worker, fileID, start, int(limit), Cursor{}, start > 0)
 	return entries, next, used, err
 }
 

@@ -125,7 +125,7 @@ func (s *Server) HandleRequest(ctx context.Context, req Request) Envelope {
 	case "tmux.config":
 		data, err = s.tmuxConfig(ctx)
 	default:
-		data, err = s.snapshot(ctx, req.Method)
+		data, err = s.snapshot(req.Method)
 	}
 	if err != nil {
 		return errorEnvelope(req.ID, err)
@@ -143,7 +143,7 @@ func (s *Server) Subscribe(ctx context.Context, enc *json.Encoder, req Request, 
 	changes, unsubscribe := changeSource.Subscribe(ctx)
 	defer unsubscribe()
 
-	if err := s.pushChanged(ctx, enc, topics, last, allTopicsChange()); err != nil {
+	if err := s.pushChanged(enc, topics, last, allTopicsChange()); err != nil {
 		return err
 	}
 
@@ -155,14 +155,14 @@ func (s *Server) Subscribe(ctx context.Context, enc *json.Encoder, req Request, 
 			if !ok {
 				return nil
 			}
-			if err := s.pushChanged(ctx, enc, topics, last, change); err != nil {
+			if err := s.pushChanged(enc, topics, last, change); err != nil {
 				return err
 			}
 		}
 	}
 }
 
-func (s *Server) pushChanged(ctx context.Context, enc *json.Encoder, topics []string, last map[string][]byte, change Change) error {
+func (s *Server) pushChanged(enc *json.Encoder, topics []string, last map[string][]byte, change Change) error {
 	if s.Snapshotter != nil {
 		s.Snapshotter.Invalidate(change)
 	}
@@ -177,7 +177,7 @@ func (s *Server) pushChanged(ctx context.Context, enc *json.Encoder, topics []st
 			}
 			continue
 		}
-		data, err := s.snapshotForChange(ctx, topic, change)
+		data, err := s.snapshotForChange(topic, change)
 		if err != nil {
 			return WriteEnvelope(enc, errorEnvelope(nil, err))
 		}
@@ -199,11 +199,11 @@ func (s *Server) pushChanged(ctx context.Context, enc *json.Encoder, topics []st
 	return nil
 }
 
-func (s *Server) snapshot(ctx context.Context, topic string) (any, error) {
-	return s.snapshotForChange(ctx, topic, Change{})
+func (s *Server) snapshot(topic string) (any, error) {
+	return s.snapshotForChange(topic, Change{})
 }
 
-func (s *Server) snapshotForChange(ctx context.Context, topic string, change Change) (any, error) {
+func (s *Server) snapshotForChange(topic string, change Change) (any, error) {
 	switch topic {
 	case topicTracker:
 		return s.Snapshotter.TrackerForChange(change)

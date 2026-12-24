@@ -75,7 +75,6 @@ func TestStartShellSessionRejectsAgentOnlyOptions(t *testing.T) {
 	tests := map[string]StartOpts{
 		"worker": {Shell: true, MasterID: "qm-master"},
 		"prompt": {Shell: true, Prompt: "do work"},
-		"system": {Shell: true, SystemBrief: "brief"},
 	}
 	for name, opts := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -272,12 +271,11 @@ func TestStart_RetriesOnIDCollision(t *testing.T) {
 	}
 
 	svc := &Service{
-		Store:       store,
-		Client:      tmux.NewClient(runner),
-		Registry:    registry,
-		Now:         func() int64 { return 100 },
-		RandSuffix:  func() int64 { return 42 },
-		CLIResolver: func(string) (string, error) { return "echo noop", nil },
+		Store:      store,
+		Client:     tmux.NewClient(runner),
+		Registry:   registry,
+		Now:        func() int64 { return 100 },
+		RandSuffix: func() int64 { return 42 },
 	}
 
 	result, err := svc.Start(t.Context(), StartOpts{
@@ -466,12 +464,11 @@ func TestStart_ResolvesAgentFromInteractiveLoginShellPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := &Service{
-		Store:       store,
-		Client:      tmux.NewClient(runner),
-		Registry:    registry,
-		Now:         func() int64 { return 204 },
-		RandSuffix:  func() int64 { return 12 },
-		CLIResolver: func(string) (string, error) { return "echo noop", nil },
+		Store:      store,
+		Client:     tmux.NewClient(runner),
+		Registry:   registry,
+		Now:        func() int64 { return 204 },
+		RandSuffix: func() int64 { return 12 },
 	}
 
 	result, err := svc.Start(t.Context(), StartOpts{

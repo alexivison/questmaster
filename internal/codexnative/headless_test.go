@@ -454,7 +454,7 @@ func TestHeadlessCoexistsWithTheMessagingRelay(t *testing.T) {
 	f.waitReady()
 	// A master's message takes the same path it does for a TUI worker: a socket
 	// frame to the session-owned app-server.
-	if err := Send(t.Context(), f.dir, "thread-msg", "please also run vet"); err != nil {
+	if err := SendWithCheck(t.Context(), f.dir, "thread-msg", "please also run vet", nil); err != nil {
 		t.Fatalf("Send: %v", err)
 	}
 	f.waitFake("the relayed turn", func(s *fakecodex.Server) bool { return len(s.Find("turn/start")) == 1 && s.Active() })

@@ -556,7 +556,7 @@ func (r *run) readEvents(out io.Reader) {
 			}
 			if err != nil {
 				if kind != "" && !oversize {
-					r.dispatch(kind, held, head)
+					r.dispatch(kind, held)
 				}
 				return
 			}
@@ -566,7 +566,7 @@ func (r *run) readEvents(out io.Reader) {
 			r.dispatchOversize(kind, head)
 			continue
 		}
-		r.dispatch(kind, held, head)
+		r.dispatch(kind, held)
 	}
 }
 
@@ -590,7 +590,7 @@ func classify(head []byte) string {
 	return ""
 }
 
-func (r *run) dispatch(kind string, line, head []byte) {
+func (r *run) dispatch(kind string, line []byte) {
 	switch kind {
 	case "response":
 		r.handleResponse(line)

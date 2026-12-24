@@ -72,7 +72,7 @@ func TestNoneIsADistinctPersistedColor(t *testing.T) {
 	if err := repoColors.Set("/repo/.git", "none"); err != nil {
 		t.Fatalf("set repo color to none: %v", err)
 	}
-	repoColor, ok, err := repoColors.Get("/repo/.git")
+	repoColor, ok, err := getRepoColor(repoColors, "/repo/.git")
 	if err != nil {
 		t.Fatalf("get repo color: %v", err)
 	}
@@ -264,7 +264,7 @@ func TestStoreSetDisplayColorParticipatesInLastWriteWins(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read manifest: %v", err)
 	}
-	repoColor, ok, err := repoColors.Get(repoIdentity)
+	repoColor, ok, err := getRepoColor(repoColors, repoIdentity)
 	if err != nil {
 		t.Fatalf("get repo color: %v", err)
 	}
@@ -285,7 +285,7 @@ func TestStoreSetDisplayColorParticipatesInLastWriteWins(t *testing.T) {
 	if err := repoColors.Set(repoIdentity, "green"); err != nil {
 		t.Fatalf("set repo green: %v", err)
 	}
-	repoColor, ok, err = repoColors.Get(repoIdentity)
+	repoColor, ok, err = getRepoColor(repoColors, repoIdentity)
 	if err != nil {
 		t.Fatalf("get repo color: %v", err)
 	}

@@ -14,7 +14,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newSessionCmd(store *state.Store, client *tmux.Client, repoRoot string, router *tmuxroute.Router, routerErr error) *cobra.Command {
+func newSessionCmd(store *state.Store, client *tmux.Client, router *tmuxroute.Router, routerErr error) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "session",
 		Short: "A session is one managed agent or shell: new, ls, status, read, continue, delete, ...",
@@ -23,13 +23,13 @@ session, named qm-<id>. A master session plans and spawns workers (see
 "worker"); a worker session does one task for its master.`,
 	}
 	cmd.AddCommand(
-		newSessionNewCmd(store, client, repoRoot, router),
+		newSessionNewCmd(store, client, router),
 		newSessionLsCmd(store, client, router, routerErr),
 		newStatusCmd(store, client, router),
 		newReadCmd(store, client, router),
-		newContinueCmd(store, client, repoRoot, router),
-		newDeleteCmd(store, client, repoRoot, router),
-		newHandoffCmd(store, client, repoRoot, router),
+		newContinueCmd(store, client, router),
+		newDeleteCmd(store, client, router),
+		newHandoffCmd(store, client, router),
 		newPruneCmd(store, client, router, routerErr),
 		newSessionColorCmd(store, router),
 		newSessionReclassCmd(store),
@@ -85,7 +85,7 @@ func newSessionColorCmd(store *state.Store, router *tmuxroute.Router) *cobra.Com
 	}
 }
 
-func newSessionNewCmd(store *state.Store, client *tmux.Client, repoRoot string, router *tmuxroute.Router) *cobra.Command {
+func newSessionNewCmd(store *state.Store, client *tmux.Client, router *tmuxroute.Router) *cobra.Command {
 	var opts struct {
 		cwd             string
 		shell           bool
@@ -138,7 +138,7 @@ Example:
 				}
 			}
 
-			svc := session.NewService(store, client, repoRoot, registry)
+			svc := session.NewService(store, client, registry)
 			if router != nil {
 				svc.Router = router
 			}
@@ -151,7 +151,6 @@ Example:
 				Class:           opts.class,
 				ResumeIDs:       resumeIDs,
 				Prompt:          userPrompt,
-				Detached:        true,
 				Model:           opts.model,
 				ReasoningEffort: opts.reasoningEffort,
 			})

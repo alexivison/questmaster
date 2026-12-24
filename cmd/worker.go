@@ -7,7 +7,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newWorkerCmd(store *state.Store, client *tmux.Client, repoRoot string, router *tmuxroute.Router) *cobra.Command {
+func newWorkerCmd(store *state.Store, client *tmux.Client, router *tmuxroute.Router) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "worker",
 		Short: "A worker is a session a master spawned for one task: spawn, ls, log, tui, headless",
@@ -17,11 +17,11 @@ switched to its TUI. spawn, ls and log take --master (default: the current
 session, which must be a master); tui and headless take a worker ID.`,
 	}
 	cmd.AddCommand(
-		newWorkerSpawnCmd(store, client, repoRoot, router),
+		newWorkerSpawnCmd(store, client, router),
 		newWorkerLsCmd(store, client, router),
 		newWorkerLogCmd(store, client),
-		newTUICmd(store, client, repoRoot, router),
-		newHeadlessCmd(store, client, repoRoot, router),
+		newTUICmd(store, client, router),
+		newHeadlessCmd(store, client, router),
 	)
 	return cmd
 }

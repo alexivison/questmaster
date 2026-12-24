@@ -16,7 +16,7 @@ func TestRepoColorStoreRoundTrip(t *testing.T) {
 	if err := store.Set("/repos/a/.git", "green"); err != nil {
 		t.Fatalf("set: %v", err)
 	}
-	rc, ok, err := store.Get("/repos/a/.git")
+	rc, ok, err := getRepoColor(store, "/repos/a/.git")
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
@@ -40,7 +40,7 @@ func TestRepoColorStorePersistsAcrossInstances(t *testing.T) {
 	}
 
 	// A fresh store (simulating a tracker restart) sees the persisted color.
-	rc, ok, err := NewRepoColorStore(root).Get("/repos/b/.git")
+	rc, ok, err := getRepoColor(NewRepoColorStore(root), "/repos/b/.git")
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
@@ -59,7 +59,7 @@ func TestRepoColorStoreEmptyColorClears(t *testing.T) {
 	if err := store.Set("/repos/c/.git", ""); err != nil {
 		t.Fatalf("clear: %v", err)
 	}
-	if _, ok, err := store.Get("/repos/c/.git"); err != nil || ok {
+	if _, ok, err := getRepoColor(store, "/repos/c/.git"); err != nil || ok {
 		t.Fatalf("after clear: ok=%v err=%v, want cleared", ok, err)
 	}
 }
@@ -104,7 +104,7 @@ func TestRepoColorStoreSetResetsCorruptFile(t *testing.T) {
 		t.Fatalf("set after corrupt file: %v", err)
 	}
 
-	rc, ok, err := store.Get("/repos/corrupt/.git")
+	rc, ok, err := getRepoColor(store, "/repos/corrupt/.git")
 	if err != nil {
 		t.Fatalf("get after reset: %v", err)
 	}
@@ -155,4 +155,11 @@ func TestEffectiveColorTieKeepsOwn(t *testing.T) {
 	if got := EffectiveColor("blue", at, "red", at); got != "blue" {
 		t.Fatalf("tie should keep own color, got %q", got)
 	}
+}
+
+// getRepoColor returns a repo's color and whether one is set.
+func getRepoColor(s *RepoColorStore, identity string) (RepoColor, bool, error) {
+	m, err := s.Load()
+	rc, ok := m[identity]
+	return rc, ok, err
 }

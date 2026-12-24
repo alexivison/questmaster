@@ -282,7 +282,7 @@ func TestTailReadCrossesTheRotatedFile(t *testing.T) {
 	root, id := t.TempDir(), "qm-tail"
 	ctx := t.Context()
 	chunk := strings.Repeat("a", ConversationEntryRunes/2)
-	per := int(ConversationLogMaxSize / len(chunk))
+	per := ConversationLogMaxSize / len(chunk)
 	// The oldest entry is queued; its file rolls; its receipt lands in the live file.
 	if err := RecordConversationAt(ctx, root, id, ConversationEntry{Role: ConversationRoleUser, Text: "queued", At: conversationAt(0), Queued: true}); err != nil {
 		t.Fatal(err)

@@ -1,7 +1,5 @@
 package agent
 
-import "strings"
-
 // ModelPolicy is a harness's declared model story: where a dynamic list of
 // selectable models comes from. Questmaster's explicit role default is stored
 // in Settings; choices are resolved at runtime from its native listing and
@@ -34,15 +32,10 @@ const (
 
 // ModelSource maps one models.dev provider onto a harness's model vocabulary.
 //
-// Claude and Codex take bare model ids. Claude also accepts family aliases
-// such as "opus". Pi lists its provider-qualified ids through its own CLI.
+// Claude and Codex take bare model ids. Pi lists its provider-qualified ids through its own CLI.
 type ModelSource struct {
 	// Catalog is the models.dev provider id (e.g. "anthropic", "openai").
 	Catalog string
-	// Aliases additionally offers family-derived aliases (the "claude-opus"
-	// family becomes "opus"). Aliases track the latest model in their family,
-	// so they are the preferred choice where a harness supports them.
-	Aliases bool
 }
 
 // ModelPolicyOf returns the named agent's model policy. Unknown agents resolve
@@ -63,15 +56,4 @@ func RoleDefaultsKey(role SessionRole) string {
 	default:
 		return "master"
 	}
-}
-
-// FamilyAlias reduces a models.dev family to the short alias a harness
-// accepts, by dropping the vendor-prefixed head of the family name:
-// "claude-opus" becomes "opus". Families with no separator have no alias.
-func FamilyAlias(family string) string {
-	_, alias, ok := strings.Cut(strings.TrimSpace(family), "-")
-	if !ok {
-		return ""
-	}
-	return alias
 }

@@ -135,7 +135,7 @@ func WriteEnforced(root string) error {
 	}
 	hash := RootMarker(root, label)
 	block = strings.Replace(block, "<sha256 of the absolute state root>", hash, 1)
-	qm, err := config.ResolveQuestmasterCmd("")
+	qm, err := config.ResolveQuestmasterCmd()
 	if err != nil {
 		// A standalone/test build may have no questmaster shim on PATH.
 		// The running executable can still handle the hook for that build.

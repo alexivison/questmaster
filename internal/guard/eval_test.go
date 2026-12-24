@@ -473,7 +473,7 @@ func TestSecretReadRule(t *testing.T) {
 
 func TestRulesCanBeTurnedOff(t *testing.T) {
 	f := newFixture(t)
-	f.env.Rules = Off(RuleProcessKill, RuleSecretRead)
+	f.env.Rules = Rules{off: map[string]bool{RuleProcessKill: true, RuleSecretRead: true}}
 	for _, command := range []string{"pkill foo", "cat .env", "kill $(pgrep x)"} {
 		if got := f.check(t, command, f.zone); got != "" {
 			t.Errorf("%q with its rule off: rule %q", command, got)
@@ -774,17 +774,17 @@ func TestGitCheckoutAmbiguousPathAndBranch(t *testing.T) {
 func TestTooComplexCommands(t *testing.T) {
 	f := newFixture(t)
 	big := strings.Repeat("echo hi; ", maxCommands+10)
-	if _, err := f.env.CheckCommand(big, f.zone); !ErrTooComplex(err) {
+	if _, err := f.env.CheckCommand(big, f.zone); err != errTooComplex {
 		t.Fatalf("a command of %d statements: err %v", maxCommands+10, err)
 	}
 	nested := "echo hi"
 	for i := 0; i < maxDepth+2; i++ {
 		nested = "bash -c '" + strings.ReplaceAll(nested, "'", `'\''`) + "'"
 	}
-	if _, err := f.env.CheckCommand(nested, f.zone); !ErrTooComplex(err) {
+	if _, err := f.env.CheckCommand(nested, f.zone); err != errTooComplex {
 		t.Fatalf("a command nested %d deep: err %v", maxDepth+2, err)
 	}
-	if _, err := f.env.CheckCommand(strings.Repeat("x", maxScriptBytes+1), f.zone); !ErrTooComplex(err) {
+	if _, err := f.env.CheckCommand(strings.Repeat("x", maxScriptBytes+1), f.zone); err != errTooComplex {
 		t.Fatalf("an oversize command: err %v", err)
 	}
 }

@@ -832,7 +832,7 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 		// tool. Mirror Pi's waiting_for_user rendering: flip to blocked
 		// and surface the actual question text instead of the generic
 		// "Agent: …" snippet. Falls back to setActivity from
-		// activityForTool (i.e. "AskUserQuestion") if the payload shape
+		// claudeToolCall (i.e. "AskUserQuestion") if the payload shape
 		// doesn't expose a question string.
 		if payload.ToolName == "AskUserQuestion" {
 			setState = "blocked"
@@ -1757,13 +1757,6 @@ func sameClaudeDisplayTime(a, b *time.Time) bool {
 
 func isTaskNotification(prompt string) bool {
 	return conversation.IsTaskNotification(prompt)
-}
-
-// activityForTool formats the Activity field for a PreToolUse event.
-// Falls back to "Tool: <name>" when the tool isn't one of the rich-format
-// cases claudeToolCall handles.
-func activityForTool(p claudePayload) string {
-	return claudeToolCall(p).activity()
 }
 
 func claudeToolCall(p claudePayload) toolCall {
@@ -3114,10 +3107,6 @@ func isCodexAsyncQuestionTool(name string) bool {
 	return name == "request_user_input_async" || strings.HasSuffix(name, ".request_user_input_async")
 }
 
-func activityForCodexTool(p codexPayload) string {
-	return codexToolCall(p).activity()
-}
-
 func codexToolCall(p codexPayload) toolCall {
 	name := p.ToolName
 	in := p.ToolInput
@@ -3748,10 +3737,6 @@ func piToolName(p piPayload) string {
 		}
 	}
 	return ""
-}
-
-func piToolActivity(p piPayload) string {
-	return piToolCall(p).activity()
 }
 
 func piToolCall(p piPayload) toolCall {

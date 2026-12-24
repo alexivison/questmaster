@@ -509,7 +509,7 @@ func TestReadSinceTailLineBoundaryAndOffsetBeyondEOF(t *testing.T) {
 		t.Fatal(err)
 	}
 	info, _ := file.Stat()
-	tail, _, _, err := readTail(file, worker{id: "qm-w1", title: "Worker"}, fileIdentity(info), int64(len(second)), Cursor{})
+	tail, _, _, err := readTail(file, worker{id: "qm-w1", title: "Worker"}, fileIdentity(info), int64(len(second)))
 	file.Close()
 	if err != nil || len(tail) != 1 || tail[0].Text != "second" {
 		t.Fatalf("line-start tail = %#v, err %v", tail, err)

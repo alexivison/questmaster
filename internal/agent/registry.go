@@ -11,15 +11,14 @@ type Registry struct {
 }
 
 // providerConstructors is derived from providerDefs (the single source of
-// truth) plus the constructor-only stub provider.
+// truth).
 var providerConstructors = buildProviderConstructors()
 
 func buildProviderConstructors() map[string]func(AgentConfig) Agent {
-	m := make(map[string]func(AgentConfig) Agent, len(providerDefs)+1)
+	m := make(map[string]func(AgentConfig) Agent, len(providerDefs))
 	for _, d := range providerDefs {
 		m[d.spec.Name] = d.new
 	}
-	m["stub"] = func(cfg AgentConfig) Agent { return NewStub(cfg) }
 	return m
 }
 

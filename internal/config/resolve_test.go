@@ -15,15 +15,13 @@ func TestResolveQuestmasterCmd_UsesInstalledBinary(t *testing.T) {
 	}
 	t.Setenv("PATH", binDir)
 
-	cmd, err := ResolveQuestmasterCmd("/tmp/repo root")
+	cmd, err := ResolveQuestmasterCmd()
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
 	}
-	if !strings.Contains(cmd, "PARTY_REPO_ROOT='/tmp/repo root'") {
-		t.Fatalf("expected PARTY_REPO_ROOT in command, got: %s", cmd)
-	}
-	if !strings.Contains(cmd, ShellQuote(binPath)) {
-		t.Fatalf("expected binary path in command, got: %s", cmd)
+	// The prefix is part of the generated tmux hook line, so its text is fixed.
+	if want := "PARTY_REPO_ROOT='' " + ShellQuote(binPath); cmd != want {
+		t.Fatalf("command = %q, want %q", cmd, want)
 	}
 	if strings.Contains(cmd, "go run") {
 		t.Fatalf("standalone resolver must not use go run fallback: %s", cmd)
@@ -33,7 +31,7 @@ func TestResolveQuestmasterCmd_UsesInstalledBinary(t *testing.T) {
 func TestResolveQuestmasterCmd_NoPath(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 
-	_, err := ResolveQuestmasterCmd("/nonexistent")
+	_, err := ResolveQuestmasterCmd()
 	if err == nil {
 		t.Fatal("expected error when binary is unavailable")
 	}

@@ -240,10 +240,9 @@ func (j *DeadPaneJob) reconcile(ctx context.Context, d deadPane) error {
 		if err != nil {
 			return err
 		}
-		hookStopped := false
 		if ss != nil && ss.Panes["agent"].State == "stopped" {
 			row := ss.Panes["agent"]
-			hookStopped = row.DiedAt.IsZero() && (row.LastKind == "SessionEnd" || row.LastKind == "session_shutdown")
+			hookStopped := row.DiedAt.IsZero() && (row.LastKind == "SessionEnd" || row.LastKind == "session_shutdown")
 			if !hookStopped || d.pane.Exit == "exit 0" {
 				return nil // already said, or quit as its hook said
 			}

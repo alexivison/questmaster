@@ -40,8 +40,8 @@ func TestHookCodexLargeToolEndClosesToolWithoutRetainingResponse(t *testing.T) {
 	t.Setenv("QUESTMASTER_SESSION", "")
 	t.Setenv("CODEX_THREAD_ID", "")
 	var stderr bytes.Buffer
-	if handled, err := executeHookFastPath([]string{"--session", sessionID, "codex", "tool_start"}, strings.NewReader(`{"tool_name":"Edit","tool_use_id":"call-1"}`), &stderr); err != nil || !handled || stderr.Len() != 0 {
-		t.Fatalf("tool_start: handled=%t err=%v stderr=%q", handled, err, stderr.String())
+	if handled := executeHookFastPath([]string{"--session", sessionID, "codex", "tool_start"}, strings.NewReader(`{"tool_name":"Edit","tool_use_id":"call-1"}`), &stderr); !handled || stderr.Len() != 0 {
+		t.Fatalf("tool_start: handled=%t stderr=%q", handled, stderr.String())
 	}
 	before, err := state.LoadSessionState(sessionID)
 	if err != nil || len(before.Panes["agent"].RunningTools) != 1 {
@@ -58,8 +58,8 @@ func TestHookCodexLargeToolEndClosesToolWithoutRetainingResponse(t *testing.T) {
 	runtime.GC()
 	var start, end runtime.MemStats
 	runtime.ReadMemStats(&start)
-	if handled, err := executeHookFastPath([]string{"--session", sessionID, "codex", "tool_end"}, codexToolEndWithResponse(50<<20), &stderr); err != nil || !handled {
-		t.Fatalf("tool_end: handled=%t err=%v", handled, err)
+	if handled := executeHookFastPath([]string{"--session", sessionID, "codex", "tool_end"}, codexToolEndWithResponse(50<<20), &stderr); !handled {
+		t.Fatalf("tool_end: handled=%t", handled)
 	}
 	runtime.ReadMemStats(&end)
 	if stderr.Len() != 0 {
@@ -91,10 +91,7 @@ func TestHookBeyondHardBoundIsDroppedAndLogged(t *testing.T) {
 	seedHookSession(t, root, sessionID)
 	t.Setenv("QUESTMASTER_SESSION", "")
 	var stderr bytes.Buffer
-	_, err := executeHookFastPath([]string{"--session", sessionID, "codex", "tool_end"}, codexToolEndWithResponse(64<<20), &stderr)
-	if err != nil {
-		t.Fatal(err)
-	}
+	executeHookFastPath([]string{"--session", sessionID, "codex", "tool_end"}, codexToolEndWithResponse(64<<20), &stderr)
 	log := hookErrorLog(t, root, sessionID)
 	if !strings.Contains(log, "codex/tool_end") || !strings.Contains(log, "67108864-byte limit") || !strings.Contains(log, "67108865 bytes") {
 		t.Fatalf("bound error lacks event and size: %s", log)
@@ -118,8 +115,8 @@ func TestHookBridgesAcceptLargeDiscardedResponse(t *testing.T) {
 			seedHookSession(t, root, sessionID)
 			payload := io.MultiReader(strings.NewReader(tc.prefix), io.LimitReader(repeatedHookByte{value: 'x'}, 2<<20), strings.NewReader(tc.suffix))
 			var stderr bytes.Buffer
-			if handled, err := executeHookFastPath([]string{"--session", sessionID, tc.agent, tc.action}, payload, &stderr); err != nil || !handled || stderr.Len() != 0 {
-				t.Fatalf("hook: handled=%t err=%v stderr=%q", handled, err, stderr.String())
+			if handled := executeHookFastPath([]string{"--session", sessionID, tc.agent, tc.action}, payload, &stderr); !handled || stderr.Len() != 0 {
+				t.Fatalf("hook: handled=%t stderr=%q", handled, stderr.String())
 			}
 			if events := stateEventLines(t, root, sessionID); len(events) != 1 {
 				t.Fatalf("events = %+v", events)
@@ -136,8 +133,8 @@ func TestHookSmallMalformedPayloadStillReachesTolerantHandler(t *testing.T) {
 	t.Setenv("QUESTMASTER_SESSION", "")
 	seedHookSession(t, root, "qm-small-malformed")
 	var stderr bytes.Buffer
-	if handled, err := executeHookFastPath([]string{"--session", "qm-small-malformed", "claude", "tool_end"}, strings.NewReader(`{"tool_name":`), &stderr); err != nil || !handled || stderr.Len() != 0 {
-		t.Fatalf("hook: handled=%t err=%v stderr=%q", handled, err, stderr.String())
+	if handled := executeHookFastPath([]string{"--session", "qm-small-malformed", "claude", "tool_end"}, strings.NewReader(`{"tool_name":`), &stderr); !handled || stderr.Len() != 0 {
+		t.Fatalf("hook: handled=%t stderr=%q", handled, stderr.String())
 	}
 	if events := stateEventLines(t, root, "qm-small-malformed"); len(events) != 1 || events[0].Action != "tool_end" {
 		t.Fatalf("events = %+v", events)

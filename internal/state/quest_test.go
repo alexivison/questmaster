@@ -13,22 +13,22 @@ import (
 func TestQuestRegistryCRUDAndFilter(t *testing.T) {
 	root := setStateRoot(t)
 
-	first, err := UpsertQuestAt(root, Quest{
+	first, err := SaveQuestWithAttachmentsAt(root, Quest{
 		ID:          "qst-one",
 		Content:     "Regenerate serve goldens",
 		ProjectID:   "repo-a",
 		ProjectPath: "/tmp/repo-a",
 		ProjectName: "repo-a",
 		SessionID:   "qm-quest",
-	})
+	}, nil, nil)
 	if err != nil {
 		t.Fatalf("upsert first: %v", err)
 	}
-	second, err := UpsertQuestAt(root, Quest{
+	second, err := SaveQuestWithAttachmentsAt(root, Quest{
 		ID:        "qst-two",
 		Content:   "Clean up old notes",
 		ProjectID: "repo-b",
-	})
+	}, nil, nil)
 	if err != nil {
 		t.Fatalf("upsert second: %v", err)
 	}
@@ -79,12 +79,12 @@ func TestQuestRegistryCRUDAndFilter(t *testing.T) {
 func TestQuestTagsNormalizeValidateAndRoundTrip(t *testing.T) {
 	root := setStateRoot(t)
 
-	quest, err := UpsertQuestAt(root, Quest{
+	quest, err := SaveQuestWithAttachmentsAt(root, Quest{
 		ID:      "qst-tagged",
 		Content: "Tagged quest",
 		Types:   []string{"Research", "BUG", "feature"},
 		Size:    "m",
-	})
+	}, nil, nil)
 	if err != nil {
 		t.Fatalf("upsert tagged quest: %v", err)
 	}
@@ -112,7 +112,7 @@ func TestQuestTagsNormalizeValidateAndRoundTrip(t *testing.T) {
 		{name: "unknown size", size: "XL", want: "invalid quest size"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := UpsertQuestAt(root, Quest{ID: "qst-invalid", Content: "Invalid", Types: tc.types, Size: tc.size})
+			_, err := SaveQuestWithAttachmentsAt(root, Quest{ID: "qst-invalid", Content: "Invalid", Types: tc.types, Size: tc.size}, nil, nil)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("upsert error = %v, want %q", err, tc.want)
 			}
@@ -199,7 +199,7 @@ func TestNormalizeQuestPullRequests(t *testing.T) {
 
 func TestQuestPullRequestsSaveAndRoundTrip(t *testing.T) {
 	root := setStateRoot(t)
-	saved, err := UpsertQuestAt(root, Quest{ID: "qst-prs", Content: "Linked", PullRequests: []string{"Example/Repo#3", "https://github.com/example/repo/pull/3", "example/other#4"}})
+	saved, err := SaveQuestWithAttachmentsAt(root, Quest{ID: "qst-prs", Content: "Linked", PullRequests: []string{"Example/Repo#3", "https://github.com/example/repo/pull/3", "example/other#4"}}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,16 +212,16 @@ func TestQuestPullRequestsSaveAndRoundTrip(t *testing.T) {
 	if err != nil || len(loaded) != 1 || !slices.Equal(loaded[0].PullRequests, want) {
 		t.Fatalf("loaded = %#v, %v", loaded, err)
 	}
-	if again, err := UpsertQuestAt(root, loaded[0]); err != nil || !slices.Equal(again.PullRequests, want) {
+	if again, err := SaveQuestWithAttachmentsAt(root, loaded[0], nil, nil); err != nil || !slices.Equal(again.PullRequests, want) {
 		t.Fatalf("resave = %v, %v", again.PullRequests, err)
 	}
-	if _, err := UpsertQuestAt(root, Quest{ID: "qst-prs", Content: "Linked", PullRequests: []string{"nope"}}); err == nil || !strings.Contains(err.Error(), "invalid PR ref") {
+	if _, err := SaveQuestWithAttachmentsAt(root, Quest{ID: "qst-prs", Content: "Linked", PullRequests: []string{"nope"}}, nil, nil); err == nil || !strings.Contains(err.Error(), "invalid PR ref") {
 		t.Fatalf("invalid ref error = %v", err)
 	}
 	if loaded, _ := LoadQuestsAt(root); !slices.Equal(loaded[0].PullRequests, want) {
 		t.Fatalf("failed save changed the list: %v", loaded[0].PullRequests)
 	}
-	cleared, err := UpsertQuestAt(root, Quest{ID: "qst-prs", Content: "Linked"})
+	cleared, err := SaveQuestWithAttachmentsAt(root, Quest{ID: "qst-prs", Content: "Linked"}, nil, nil)
 	if err != nil || len(cleared.PullRequests) != 0 {
 		t.Fatalf("cleared = %v, %v", cleared.PullRequests, err)
 	}

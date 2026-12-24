@@ -729,7 +729,7 @@ func TestStopChildEscalatesToKill(t *testing.T) {
 	pid := r.cmd.Process.Pid
 
 	begin := time.Now()
-	r.stopChild(true)
+	r.stopChild()
 	select {
 	case <-r.done:
 	default:

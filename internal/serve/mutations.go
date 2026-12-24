@@ -144,10 +144,10 @@ var mutationRegistry = map[string]mutationHandler{
 	"tui":      mutateTUI,
 	"headless": mutateHeadless,
 	"spawn": func(s *Server, ctx context.Context, req Request, payload mutationPayload) (any, error) {
-		return s.mutateSpawn(ctx, req, payload)
+		return s.mutateSpawn(ctx, payload)
 	},
 	"start": func(s *Server, ctx context.Context, req Request, payload mutationPayload) (any, error) {
-		return s.mutateStart(ctx, req, payload)
+		return s.mutateStart(ctx, payload)
 	},
 	"rename": func(s *Server, ctx context.Context, _ Request, payload mutationPayload) (any, error) {
 		return s.mutateRename(ctx, payload)
@@ -311,7 +311,7 @@ func mutateHeadless(s *Server, ctx context.Context, _ Request, payload mutationP
 	return s.runCommandJSON(ctx, []string{"worker", "headless", sessionID}, nil)
 }
 
-func (s *Server) mutateSpawn(ctx context.Context, req Request, payload mutationPayload) (any, error) {
+func (s *Server) mutateSpawn(ctx context.Context, payload mutationPayload) (any, error) {
 	args := []string{"worker", "spawn"}
 	if cwd := strings.TrimSpace(payload.Cwd); cwd != "" {
 		args = append(args, "--cwd", cwd)
@@ -342,7 +342,7 @@ func (s *Server) mutateSpawn(ctx context.Context, req Request, payload mutationP
 	return s.runCommandJSON(ctx, args, stdin)
 }
 
-func (s *Server) mutateStart(ctx context.Context, req Request, payload mutationPayload) (any, error) {
+func (s *Server) mutateStart(ctx context.Context, payload mutationPayload) (any, error) {
 	args := []string{"session", "new"}
 	if cwd := strings.TrimSpace(payload.Cwd); cwd != "" {
 		args = append(args, "--cwd", cwd)

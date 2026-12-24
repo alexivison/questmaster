@@ -145,20 +145,12 @@ func trimPullRequestEvents(log *PullRequestEventLog, watchers []PullRequestWatch
 	log.Events = append([]PullRequestEvent(nil), log.Events[trim:]...)
 }
 
-func PullRequestPendingAlerts(root, key, sessionID string) ([]PullRequestEvent, int64, error) {
-	registry, err := loadPullRequestRegistry(root)
-	if err != nil {
-		return nil, 0, err
-	}
-	return selectPullRequestEvents(registry, key, sessionID, true, true)
-}
-
 // ReadPullRequestEvents reads a PR's events for a session. A read that shows the merge, or
 // whose cursor has passed it, ends that session's watch in the same locked write.
 func ReadPullRequestEvents(root, key, sessionID string, unread bool) ([]PullRequestEvent, error) {
 	var events []PullRequestEvent
 	_, err := mutatePullRequestRegistry(root, func(registry *pullRequestRegistry) (int, error) {
-		selected, seq, err := selectPullRequestEvents(*registry, key, sessionID, false, unread)
+		selected, seq, err := selectPullRequestEvents(*registry, key, sessionID, unread)
 		if err != nil {
 			return 0, err
 		}
@@ -240,7 +232,7 @@ func isPullRequestWatcher(prs []PullRequest, key, sessionID string) bool {
 	return false
 }
 
-func selectPullRequestEvents(registry pullRequestRegistry, key, sessionID string, alerts, unread bool) ([]PullRequestEvent, int64, error) {
+func selectPullRequestEvents(registry pullRequestRegistry, key, sessionID string, unread bool) ([]PullRequestEvent, int64, error) {
 	var watcher *PullRequestWatcher
 	found := false
 	for _, pr := range registry.PullRequests {
@@ -258,7 +250,7 @@ func selectPullRequestEvents(registry pullRequestRegistry, key, sessionID string
 	if !found {
 		return nil, 0, fmt.Errorf("no one watches %s", key)
 	}
-	if watcher == nil && (alerts || unread) {
+	if watcher == nil && unread {
 		return nil, 0, fmt.Errorf("session %s does not watch %s; use --session <watcher-id> for --unread", sessionID, key)
 	}
 	log := registry.EventLogs[key]
@@ -268,7 +260,7 @@ func selectPullRequestEvents(registry pullRequestRegistry, key, sessionID string
 	if watcher == nil {
 		watcher = &PullRequestWatcher{}
 	}
-	events, seq := selectEvents(log, *watcher, alerts, unread)
+	events, seq := selectEvents(log, *watcher, false, unread)
 	return events, seq, nil
 }
 

@@ -20,7 +20,7 @@ var gitReads = set("diff", "show", "log", "cat-file", "grep", "blame", "annotate
 var grepFamily = set("grep", "egrep", "fgrep", "rg", "ag", "ack", "ugrep", "zgrep")
 
 // secrets blocks a command that reads .env, .env.* or a secrets directory.
-func (ev *evaluator) secrets(name string, args []decoded, st shellState) *Violation {
+func (ev *evaluator) secrets(name string, args []decoded) *Violation {
 	if !ev.env.Rules.On(RuleSecretRead) {
 		return nil
 	}

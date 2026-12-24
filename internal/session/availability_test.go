@@ -57,32 +57,6 @@ func TestStartReportsAllOffAndStillAllowsShells(t *testing.T) {
 	}
 }
 
-func TestStartKeepsUnlistedProviderOnExistingResolverPath(t *testing.T) {
-	t.Parallel()
-
-	svc, _ := setupService(t)
-	registry, err := agent.NewRegistry(&agent.Config{
-		Agents: map[string]agent.AgentConfig{"stub": {CLI: "/bin/sh"}},
-		Roles:  agent.RolesConfig{Agent: &agent.RoleConfig{Agent: "stub", Window: -1}},
-	})
-	if err != nil {
-		t.Fatalf("create stub registry: %v", err)
-	}
-	svc.Registry = registry
-
-	result, err := svc.Start(t.Context(), StartOpts{Cwd: t.TempDir()})
-	if err != nil {
-		t.Fatalf("Start unlisted provider: %v", err)
-	}
-	manifest, err := svc.Store.Read(result.SessionID)
-	if err != nil {
-		t.Fatalf("read manifest: %v", err)
-	}
-	if len(manifest.Agents) != 1 || manifest.Agents[0].Name != "stub" {
-		t.Fatalf("manifest agents = %+v, want the stub provider", manifest.Agents)
-	}
-}
-
 func TestSpawnRejectsDisabledInheritedAndExplicitAgentsBeforeTmuxWork(t *testing.T) {
 	t.Parallel()
 

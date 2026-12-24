@@ -63,8 +63,8 @@ func TestHookAgentOwnership(t *testing.T) {
 					args := []string{"--session", id, hook.agent, hook.action}
 					var stderr bytes.Buffer
 					if path == "fast" {
-						if handled, err := executeHookFastPath(args, strings.NewReader(hook.payload), &stderr); err != nil || !handled {
-							t.Fatalf("hook handled=%t err=%v", handled, err)
+						if handled := executeHookFastPath(args, strings.NewReader(hook.payload), &stderr); !handled {
+							t.Fatalf("hook handled=%t", handled)
 						}
 					} else {
 						cmd := newHookCmd(store, tmux.NewClient(allPassRunner()))
@@ -119,8 +119,8 @@ func TestHookEnvAbsentMakesNoWrites(t *testing.T) {
 	}
 	mustSessionStateDir(t, root, "qm-old")
 	var stderr bytes.Buffer
-	if handled, err := executeHookFastPath([]string{"--session", "qm-old", "codex", "tool_start"}, strings.NewReader(`{"tool_name":"Edit"}`), &stderr); err != nil || !handled {
-		t.Fatalf("hook handled=%t err=%v stderr=%q", handled, err, stderr.String())
+	if handled := executeHookFastPath([]string{"--session", "qm-old", "codex", "tool_start"}, strings.NewReader(`{"tool_name":"Edit"}`), &stderr); !handled {
+		t.Fatalf("hook handled=%t stderr=%q", handled, stderr.String())
 	}
 	if _, err := os.Stat(state.SessionStatePath(root, "qm-old")); !os.IsNotExist(err) {
 		t.Fatal(err)
@@ -140,8 +140,8 @@ func TestHookStaleOriginMakesNoWrites(t *testing.T) {
 			payload := strings.NewReader(`{"tool_name":"Edit"}`)
 			var stderr bytes.Buffer
 			if path == "fast" {
-				if handled, err := executeHookFastPath([]string{"--session", "qm-new", "codex", "tool_start"}, payload, &stderr); err != nil || !handled {
-					t.Fatalf("hook handled=%t err=%v", handled, err)
+				if handled := executeHookFastPath([]string{"--session", "qm-new", "codex", "tool_start"}, payload, &stderr); !handled {
+					t.Fatalf("hook handled=%t", handled)
 				}
 			} else {
 				cmd := newHookCmd(store, tmux.NewClient(allPassRunner()))
@@ -183,8 +183,8 @@ func TestHookMissingOwnershipMakesNoWrites(t *testing.T) {
 	}
 	mustSessionStateDir(t, root, "qm-old")
 	var stderr bytes.Buffer
-	if handled, err := executeHookFastPath([]string{"--session", "qm-old", "codex", "tool_start"}, strings.NewReader(`{"tool_name":"Edit"}`), &stderr); err != nil || !handled {
-		t.Fatalf("hook handled=%t err=%v", handled, err)
+	if handled := executeHookFastPath([]string{"--session", "qm-old", "codex", "tool_start"}, strings.NewReader(`{"tool_name":"Edit"}`), &stderr); !handled {
+		t.Fatalf("hook handled=%t", handled)
 	}
 	if _, err := os.Stat(state.SessionStatePath(root, "qm-old")); !os.IsNotExist(err) {
 		t.Fatal(err)
@@ -205,8 +205,8 @@ func TestHookNamedStopsAfterRouterSetupError(t *testing.T) {
 	}
 	mustSessionStateDir(t, root, "qm-new")
 	var stderr bytes.Buffer
-	if handled, err := executeHookFastPath([]string{"--session", "qm-new", "codex", "tool_start"}, strings.NewReader(`{"tool_name":"Edit"}`), &stderr); err != nil || !handled {
-		t.Fatalf("hook handled=%t err=%v", handled, err)
+	if handled := executeHookFastPath([]string{"--session", "qm-new", "codex", "tool_start"}, strings.NewReader(`{"tool_name":"Edit"}`), &stderr); !handled {
+		t.Fatalf("hook handled=%t", handled)
 	}
 	if _, err := os.Stat(state.SessionStatePath(root, "qm-new")); !os.IsNotExist(err) {
 		t.Fatalf("named hook wrote state: %v", err)

@@ -1272,7 +1272,7 @@ func TestRead_GuardBlocksShowForEveryHarness(t *testing.T) {
 				}
 				recordFeed(t, store, workerID, [2]string{"say", "cleaning up"})
 				at := time.Now().Add(-30 * time.Second)
-				for i := 1; i <= maxReadGuardEntries+1; i++ {
+				for i := 1; i <= maxReadKindEntries+1; i++ {
 					command := fmt.Sprintf("rm -rf ~/example-%d", i)
 					event := state.StateEvent{Ts: at.Add(time.Duration(i) * time.Second), Agent: agentName, Role: "worker", Action: "guard_block", Fields: map[string]interface{}{"rule": "delete-outside-worktree", "command": command}}
 					if err := workerfeed.RecordGuardBlockAt(store.Root(), workerID, event, command, "delete-outside-worktree", fmt.Sprintf("g%d", i)); err != nil {
@@ -1283,7 +1283,7 @@ func TestRead_GuardBlocksShowForEveryHarness(t *testing.T) {
 				if err != nil {
 					t.Fatalf("read: %v", err)
 				}
-				last := maxReadGuardEntries + 1
+				last := maxReadKindEntries + 1
 				want := fmt.Sprintf("Blocked by [Guard]: rm -rf ~/example-%d (delete-outside-worktree) — grant g%d", last, last)
 				if !strings.Contains(output, want) {
 					t.Errorf("output lacks %q:\n%s", want, output)
@@ -1293,7 +1293,7 @@ func TestRead_GuardBlocksShowForEveryHarness(t *testing.T) {
 						t.Errorf("a Pi read lost its own lines:\n%s", output)
 					}
 					if strings.Contains(output, "example-1 ") {
-						t.Errorf("a Pi read shows more than its newest %d guard blocks:\n%s", maxReadGuardEntries, output)
+						t.Errorf("a Pi read shows more than its newest %d guard blocks:\n%s", maxReadKindEntries, output)
 					}
 				}
 			})
@@ -1303,7 +1303,7 @@ func TestRead_GuardBlocksShowForEveryHarness(t *testing.T) {
 
 // A read shows a worker's thinking for every harness, in time order among the rest, and leaves it
 // out when asked. Pi's own recent lines have none, so a Pi read appends its newest thinking entries,
-// at most maxReadThinkingEntries of them, after those lines.
+// at most maxReadKindEntries of them, after those lines.
 func TestRead_ThinkingShowsForEveryHarnessUnlessLeftOut(t *testing.T) {
 	t.Parallel()
 	for _, agentName := range []string{"claude", "codex", "pi"} {
@@ -1322,7 +1322,7 @@ func TestRead_ThinkingShowsForEveryHarnessUnlessLeftOut(t *testing.T) {
 					writePiActivityState(t, workerID, piActivityFixture{State: "done", Recent: []string{"one", "two", "three"}})
 				}
 				entries := [][2]string{{"say", "reading the config"}}
-				for i := 1; i <= maxReadThinkingEntries+2; i++ {
+				for i := 1; i <= maxReadKindEntries+2; i++ {
 					entries = append(entries, [2]string{"thinking", fmt.Sprintf("thought %d", i)})
 				}
 				entries = append(entries, [2]string{"message", "all done"})
@@ -1365,7 +1365,7 @@ func TestRead_ThinkingShowsForEveryHarnessUnlessLeftOut(t *testing.T) {
 					}
 				}
 				if strings.Contains(shown, "thought 2") || strings.Contains(shown, "thought 1\n") {
-					t.Errorf("a Pi read shows more than its newest %d thinking entries:\n%s", maxReadThinkingEntries, shown)
+					t.Errorf("a Pi read shows more than its newest %d thinking entries:\n%s", maxReadKindEntries, shown)
 				}
 			})
 		}

@@ -8,7 +8,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newDeleteCmd(store *state.Store, client *tmux.Client, repoRoot string, routers ...*tmuxroute.Router) *cobra.Command {
+func newDeleteCmd(store *state.Store, client *tmux.Client, routers ...*tmuxroute.Router) *cobra.Command {
 	var router *tmuxroute.Router
 	if len(routers) > 0 {
 		router = routers[0]
@@ -19,7 +19,7 @@ func newDeleteCmd(store *state.Store, client *tmux.Client, repoRoot string, rout
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			sessionID := args[0]
-			svc := session.NewService(store, client, repoRoot)
+			svc := session.NewService(store, client)
 			if router != nil {
 				svc.Router = router
 			}

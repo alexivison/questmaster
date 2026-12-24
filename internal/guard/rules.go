@@ -39,15 +39,6 @@ type Rules struct {
 // On reports whether the rule is on.
 func (r Rules) On(id string) bool { return !r.off[id] }
 
-// Off returns Rules with the given rules turned off.
-func Off(ids ...string) Rules {
-	r := Rules{off: map[string]bool{}}
-	for _, id := range ids {
-		r.off[id] = true
-	}
-	return r
-}
-
 // settings is the shape of guard.json:
 //
 //	{"rules": {"process-kill": {"enabled": false}}}

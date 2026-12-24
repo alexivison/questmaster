@@ -24,9 +24,9 @@ func stampOf(info os.FileInfo) (fileStamp, bool) {
 	return fileStamp{
 		ino:       st.Ino,
 		size:      st.Size,
-		mtimeSec:  int64(st.Mtimespec.Sec),
-		mtimeNsec: int64(st.Mtimespec.Nsec),
-		ctimeSec:  int64(st.Ctimespec.Sec),
-		ctimeNsec: int64(st.Ctimespec.Nsec),
+		mtimeSec:  st.Mtimespec.Sec,
+		mtimeNsec: st.Mtimespec.Nsec,
+		ctimeSec:  st.Ctimespec.Sec,
+		ctimeNsec: st.Ctimespec.Nsec,
 	}, true
 }

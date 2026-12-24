@@ -29,8 +29,6 @@ const (
 // Optional callbacks supplement the normal command launch and saved resume ID.
 type Runtime struct {
 	Hook HookProtocol
-	// NeedsPrivateRuntime applies when respawning from a legacy manifest.
-	NeedsPrivateRuntime bool
 	// AccentFile names a runtime file watched by the agent's terminal UI.
 	AccentFile string
 	// Headless means a worker launches without a terminal UI, under a launcher

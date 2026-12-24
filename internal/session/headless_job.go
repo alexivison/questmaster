@@ -62,7 +62,7 @@ type IdleReturnJob struct {
 // conversation was last using before a relaunch passes it on (see
 // Service.ReasoningEfforts); nil skips the check.
 func NewIdleReturnJob(store *state.Store, client *tmux.Client, router *tmuxroute.Router, efforts func(context.Context, string, string, string) []string) *IdleReturnJob {
-	service := NewService(store, client, "")
+	service := NewService(store, client)
 	service.Router = router
 	service.ReasoningEfforts = efforts
 	return &IdleReturnJob{

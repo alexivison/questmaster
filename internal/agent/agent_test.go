@@ -244,32 +244,6 @@ func TestModelPoliciesDeclareSources(t *testing.T) {
 			}
 		}
 	}
-	// No built-in provider offers family aliases: the suggestion list stays to
-	// concrete catalog ids everywhere.
-	for _, name := range Names() {
-		for _, source := range ModelPolicyOf(name).Sources {
-			if source.Aliases {
-				t.Errorf("%s should not offer family aliases", name)
-			}
-		}
-	}
-}
-
-func TestFamilyAlias(t *testing.T) {
-	t.Parallel()
-
-	cases := map[string]string{
-		"claude-opus":  "opus",
-		"claude-fable": "fable",
-		"gpt-terra":    "terra",
-		"gpt":          "",
-		"":             "",
-	}
-	for family, want := range cases {
-		if got := FamilyAlias(family); got != want {
-			t.Errorf("FamilyAlias(%q) = %q, want %q", family, got, want)
-		}
-	}
 }
 
 func TestProviderBuildCmd_ResumeKeepsSessionModel(t *testing.T) {

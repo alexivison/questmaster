@@ -28,7 +28,7 @@ func TestIntegrationCleanupHelper(t *testing.T) {
 	store := state.OpenStore(root)
 	client := tmux.NewClient(tmux.SocketServer(socket))
 	router := tmuxroute.New(store, map[string]*tmux.Client{"questmaster": client, "test_named": client}, func() string { return "questmaster" }, nil)
-	svc := NewService(store, client, "")
+	svc := NewService(store, client)
 	svc.Router = router
 	if err := svc.SessionClosed(context.Background(), "test_named", id); err != nil {
 		_ = os.WriteFile(filepath.Join(root, "helper-error"), []byte(err.Error()), 0o600)
@@ -198,7 +198,7 @@ func TestIntegrationContinueMasterAfterCloseHooks(t *testing.T) {
 			t.Setenv("SHELL", "/bin/sh")
 			store, runner := privateCleanupServer(t)
 			client := tmux.NewClient(runner)
-			svc := NewService(store, client, "")
+			svc := NewService(store, client)
 			svc.Router = tmuxroute.New(store, map[string]*tmux.Client{"test_named": client}, func() string { return "test_named" }, nil)
 			cli := filepath.Join(t.TempDir(), "test-agent")
 			if err := os.WriteFile(cli, []byte("#!/bin/sh\nexec /bin/sleep 60\n"), 0o700); err != nil {
@@ -270,7 +270,7 @@ func TestIntegrationDelayedCleanupDoesNotHarmContinue(t *testing.T) {
 	})
 	client := tmux.NewClient(pause)
 	router := tmuxroute.New(store, map[string]*tmux.Client{"questmaster": tmux.NewClient(tmuxtest.NewRunner(t)), "test_named": client}, func() string { return "test_named" }, nil)
-	svc := NewService(store, client, "")
+	svc := NewService(store, client)
 	svc.Router = router
 	continued := make(chan error, 1)
 	go func() { _, err := svc.Continue(t.Context(), id); continued <- err }()

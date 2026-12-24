@@ -478,9 +478,9 @@ func TestActivityForCodexToolNamesShellCommands(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := activityForCodexTool(codexPayload{ToolName: tc.tool, ToolInput: tc.input})
+			got := codexToolCall(codexPayload{ToolName: tc.tool, ToolInput: tc.input}).activity()
 			if got != tc.want {
-				t.Fatalf("activityForCodexTool(%q) = %q, want %q", tc.tool, got, tc.want)
+				t.Fatalf("codexToolCall(%q).activity() = %q, want %q", tc.tool, got, tc.want)
 			}
 		})
 	}

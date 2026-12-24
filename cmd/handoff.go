@@ -17,7 +17,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newHandoffCmd(store *state.Store, client *tmux.Client, repoRoot string, router *tmuxroute.Router) *cobra.Command {
+func newHandoffCmd(store *state.Store, client *tmux.Client, router *tmuxroute.Router) *cobra.Command {
 	var notesFile, masterID string
 	var status, workersOnly bool
 	cmd := &cobra.Command{
@@ -69,7 +69,7 @@ the pending or latest handoff (a worker-only one shows "workers_only": true).
 			if err := ensureHandoffDaemon(ctx, store); err != nil {
 				return err
 			}
-			service := session.NewService(store, client, repoRoot)
+			service := session.NewService(store, client)
 			service.Router = router
 			h, err := service.QueueHandoff(ctx, masterID, notes, workersOnly)
 			if err != nil {

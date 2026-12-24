@@ -23,7 +23,6 @@ import (
 	"time"
 
 	"github.com/alexivison/questmaster/internal/agent"
-	"github.com/alexivison/questmaster/internal/config"
 	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
@@ -35,15 +34,12 @@ type Service struct {
 	Store    *state.Store
 	Client   *tmux.Client
 	Router   *tmuxroute.Router
-	RepoRoot string
 	Registry *agent.Registry
 	// ReasoningEfforts resolves model-specific levels before launch using the
 	// resolved CLI binary.
 	ReasoningEfforts func(context.Context, string, string, string) []string
 	RandClassIndex   func(int) int
 
-	// CLIResolver resolves the questmaster launch command. Defaults to config.ResolveQuestmasterCmd.
-	CLIResolver func(repoRoot string) (string, error)
 	// Now returns the current unix timestamp. Defaults to time.Now().Unix().
 	Now func() int64
 	// RandSuffix returns a random int for session ID dedup.
@@ -107,12 +103,10 @@ func rollbackContext(ctx context.Context) (context.Context, context.CancelFunc) 
 }
 
 // NewService creates a session service with production defaults.
-func NewService(store *state.Store, client *tmux.Client, repoRoot string, registry ...*agent.Registry) *Service {
+func NewService(store *state.Store, client *tmux.Client, registry ...*agent.Registry) *Service {
 	svc := &Service{
 		Store:          store,
 		Client:         client,
-		RepoRoot:       repoRoot,
-		CLIResolver:    config.ResolveQuestmasterCmd,
 		Now:            func() int64 { return time.Now().Unix() },
 		RandSuffix:     func() int64 { return rand.Int64N(100000) },
 		RandClassIndex: rand.IntN,

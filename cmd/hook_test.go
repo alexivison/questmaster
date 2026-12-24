@@ -1465,9 +1465,9 @@ func TestReadStdinNonBlockingAcceptsPayloadsOver64KiB(t *testing.T) {
 
 func TestHookFastPathLogsOversizedStdin(t *testing.T) {
 	var stderr bytes.Buffer
-	handled, err := executeHookFastPath([]string{"pi", "batch"}, io.LimitReader(repeatedHookByte{value: 'x'}, (64<<20)+1), &stderr)
-	if err != nil || !handled {
-		t.Fatalf("executeHookFastPath = %t, %v", handled, err)
+	handled := executeHookFastPath([]string{"pi", "batch"}, io.LimitReader(repeatedHookByte{value: 'x'}, (64<<20)+1), &stderr)
+	if !handled {
+		t.Fatalf("executeHookFastPath = %t", handled)
 	}
 	if !strings.Contains(stderr.String(), "stdin exceeds 67108864-byte limit") {
 		t.Fatalf("stderr = %q", stderr.String())
@@ -3840,8 +3840,8 @@ func TestPiToolActivityUsesClaudeVocabulary(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := piToolActivity(tt.payload); got != tt.want {
-				t.Fatalf("piToolActivity() = %q, want %q", got, tt.want)
+			if got := piToolCall(tt.payload).activity(); got != tt.want {
+				t.Fatalf("piToolCall().activity() = %q, want %q", got, tt.want)
 			}
 		})
 	}

@@ -216,10 +216,6 @@ func LoadQuestsAt(root string) ([]Quest, error) {
 	return quests, err
 }
 
-func UpsertQuestAt(root string, quest Quest) (Quest, error) {
-	return SaveQuestWithAttachmentsAt(root, quest, nil, nil)
-}
-
 // SaveQuestWithAttachmentsAt saves a quest and applies attachment changes atomically.
 // Existing attachments are read under the registry lock, not taken from the caller.
 func SaveQuestWithAttachmentsAt(root string, quest Quest, paths, detachIDs []string) (Quest, error) {

@@ -52,10 +52,9 @@ func newCLITmuxClient(root string) *tmux.Client {
 type Option func(*rootOpts)
 
 type rootOpts struct {
-	store    *state.Store
-	client   *tmux.Client
-	router   *tmuxroute.Router
-	repoRoot string
+	store  *state.Store
+	client *tmux.Client
+	router *tmuxroute.Router
 }
 
 // WithDeps injects the state store and tmux client (used in tests).
@@ -92,9 +91,6 @@ func NewRootCmd(opts ...Option) *cobra.Command {
 	if o.client == nil {
 		o.client = newCLITmuxClient(o.store.Root())
 	}
-	if o.repoRoot == "" {
-		o.repoRoot = os.Getenv("PARTY_REPO_ROOT")
-	}
 	router, routerErr := o.router, error(nil)
 	if router == nil {
 		router, routerErr = tmuxroute.NewProduction(o.store, o.client)
@@ -128,8 +124,8 @@ When invoked with no subcommand, this CLI shows help.`,
 		}
 	}
 
-	sessionCmd := newSessionCmd(o.store, o.client, o.repoRoot, router, routerErr)
-	workerCmd := newWorkerCmd(o.store, o.client, o.repoRoot, router)
+	sessionCmd := newSessionCmd(o.store, o.client, router, routerErr)
+	workerCmd := newWorkerCmd(o.store, o.client, router)
 	sendCmd := newSendCmd(o.store, o.client, router)
 	ensureDaemonOnHandoffGate(o.store, subcommand(sessionCmd, "continue"), subcommand(sessionCmd, "delete"),
 		subcommand(workerCmd, "spawn"), subcommand(workerCmd, "tui"), subcommand(workerCmd, "headless"), sendCmd)
@@ -137,7 +133,7 @@ When invoked with no subcommand, this CLI shows help.`,
 	root.AddCommand(sendCmd)
 	root.AddCommand(sessionCmd)
 	root.AddCommand(workerCmd)
-	root.AddCommand(newQuestCmd(o.store, o.client, o.repoRoot, router))
+	root.AddCommand(newQuestCmd(o.store, o.client, router))
 	root.AddCommand(newArtifactCmd(o.store, o.client))
 	root.AddCommand(newPRCmd(o.store, o.client))
 	root.AddCommand(newGuardCmd(o.store, o.client, router))
@@ -227,8 +223,8 @@ func Execute() error {
 
 func executeWithArgs(args []string, in io.Reader, out, stderr io.Writer, rootFactory func() *cobra.Command) error {
 	if isHookInvocation(args) {
-		if handled, err := executeHookFastPath(args[1:], in, stderr); handled {
-			return err
+		if executeHookFastPath(args[1:], in, stderr) {
+			return nil
 		}
 	}
 	if isGuardInvocation(args) && executeGuardFastPath(args[2:], in, out, stderr) {
@@ -249,17 +245,17 @@ func isHookInvocation(args []string) bool {
 	return len(args) > 0 && args[0] == "hook"
 }
 
-func executeHookFastPath(args []string, in io.Reader, stderr io.Writer) (bool, error) {
+func executeHookFastPath(args []string, in io.Reader, stderr io.Writer) bool {
 	var session string
 	positionals := make([]string, 0, 2)
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		switch {
 		case arg == "--help" || arg == "-h":
-			return false, nil
+			return false
 		case arg == "--session":
 			if i+1 >= len(args) {
-				return false, nil
+				return false
 			}
 			i++
 			session = args[i]
@@ -269,17 +265,17 @@ func executeHookFastPath(args []string, in io.Reader, stderr io.Writer) (bool, e
 			positionals = append(positionals, args[i+1:]...)
 			i = len(args)
 		case strings.HasPrefix(arg, "-"):
-			return false, nil
+			return false
 		default:
 			positionals = append(positionals, arg)
 		}
 	}
 	if len(positionals) != 2 {
-		return false, nil
+		return false
 	}
 
 	opts := hookOptions{agent: positionals[0], action: positionals[1], session: session}
 	opts.stdin, opts.stdinErr = readStdinNonBlocking(in)
 	runHook(defaultHookRunner(), opts, stderr)
-	return true, nil
+	return true
 }

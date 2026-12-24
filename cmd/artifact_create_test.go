@@ -24,7 +24,7 @@ func TestArtifactCreateFromStdinAndImport(t *testing.T) {
 	createManifest(t, store, "qm-create", "create", project, "regular")
 
 	out := runCmdInput(t, store, sessionsRunner(), strings.NewReader("# Report\n"), "artifact", "create", "report.md", "--label", "Report")
-	artifacts, err := state.LoadArtifactsAt(store.Root(), "qm-create")
+	artifacts, err := loadSessionArtifacts(store.Root(), "qm-create")
 	if err != nil || len(artifacts) != 1 {
 		t.Fatalf("created: %#v, %v", artifacts, err)
 	}
@@ -46,7 +46,7 @@ func TestArtifactCreateFromStdinAndImport(t *testing.T) {
 		t.Fatal(err)
 	}
 	runCmd(t, store, sessionsRunner(), "artifact", "create", "diagram.png", "--from", source)
-	artifacts, err = state.LoadArtifactsAt(store.Root(), "qm-create")
+	artifacts, err = loadSessionArtifacts(store.Root(), "qm-create")
 	if err != nil || len(artifacts) != 2 {
 		t.Fatalf("after import: %#v, %v", artifacts, err)
 	}
@@ -87,7 +87,7 @@ func TestArtifactCreateInfersProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	runCmd(t, store, sessionsRunner(), "artifact", "create", "report.html", "--from", source)
-	artifacts, err := state.LoadArtifactsAt(store.Root(), "qm-project")
+	artifacts, err := loadSessionArtifacts(store.Root(), "qm-project")
 	if err != nil || len(artifacts) != 2 {
 		t.Fatalf("artifacts: %#v, %v", artifacts, err)
 	}
@@ -207,7 +207,7 @@ func TestArtifactCreateAndAddRefuseNonUserFacingFiles(t *testing.T) {
 	if _, err := runCmdErr(t, store, sessionsRunner(), "artifact", "add", page, "--kind", "patch"); err == nil || !strings.Contains(err.Error(), "artifact kind") {
 		t.Fatalf("add bad kind err = %v", err)
 	}
-	artifacts, err := state.LoadArtifacts("qm-policy")
+	artifacts, err := loadSessionArtifacts(state.StateRoot(), "qm-policy")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +242,7 @@ func TestArtifactsOfAWorkerLinkToItsMaster(t *testing.T) {
 	runCmdInput(t, store, sessionsRunner(), strings.NewReader("# Named\n"), "artifact", "create", "named.md", "--session", "qm-minion")
 
 	for _, id := range []string{"qm-boss", "qm-minion"} {
-		artifacts, err := state.LoadArtifactsAt(store.Root(), id)
+		artifacts, err := loadSessionArtifacts(store.Root(), id)
 		if err != nil {
 			t.Fatal(err)
 		}

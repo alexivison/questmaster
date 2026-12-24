@@ -174,7 +174,7 @@ func newArtifactUnlinkCmd(store *state.Store, client *tmux.Client, sessionFlag *
 			if err != nil {
 				return err
 			}
-			removed := false
+			var removed bool
 			root := artifactStateRoot(store)
 			if scope == state.ArtifactScopeSession {
 				removed, err = state.RemoveArtifactAt(root, sessionID, target.Path)

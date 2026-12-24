@@ -88,9 +88,8 @@ func TestUnlabelledManifestDoesNotBreakAggregates(t *testing.T) {
 					t.Fatalf("handles=%v", got)
 				}
 			case "start":
-				svc := session.NewService(store, client, "")
+				svc := session.NewService(store, client)
 				svc.Router = router
-				svc.CLIResolver = func(string) (string, error) { return "true", nil }
 				if _, err := svc.Start(t.Context(), session.StartOpts{Shell: true, Cwd: t.TempDir()}); err != nil {
 					t.Fatal(err)
 				}
