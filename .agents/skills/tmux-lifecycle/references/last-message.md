@@ -2,11 +2,11 @@
 
 `PaneState.LastMessage` and `LastMessageAt` hold an agent's latest `say` or final `message` text, set in
 `addChatEntryAt` (`cmd/hook.go`) for Claude, Codex and Pi alike. Thinking, tools and errors never set it (a Pi
-`agent_end` error restores the previous value); thinking has its own field, below. The text is redacted, keeps its line breaks as `\n`, and is cut to
+`agent_settled` error restores the previous value); thinking has its own field, below. The text is redacted, keeps its line breaks as `\n`, and is cut to
 `state.LastMessageRunes` (32,000) runes with a `...` ending (`state.CapLastMessage`).
 
 `PaneState.LastMessageFinal` says whether it is the turn's reply or a mid-turn say, the same for all three harnesses: a `message`
-entry sets it (Codex `Stop`, Pi `agent_settled`/`agent_end`), a `say` clears it, and a Pi error end restores the previous value
+entry sets it (Codex `Stop`, Pi `agent_settled`), a `say` clears it, and a Pi error end restores the previous value
 with the text. Claude's turn-end reply is usually already its last `say` (the `Stop` `message` entry is suppressed as a repeat), so
 `Stop` marks that say final instead. A turn that ends with no reply (aborted or errored)
 leaves a non-final message; the app also checks the session is still working before it calls the message live.

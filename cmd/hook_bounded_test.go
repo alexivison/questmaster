@@ -106,7 +106,7 @@ func TestHookBridgesAcceptLargeDiscardedResponse(t *testing.T) {
 		name, agent, action, prefix, suffix string
 	}{
 		{"claude", "claude", "tool_end", `{"tool_response":{"data":"`, `"},"tool_name":"Edit"}`},
-		{"pi batch", "pi", "batch", `{"events":[{"action":"tool_execution_end","payload":{"tool_response":{"data":"`, `"},"toolName":"bash"}}]}`},
+		{"pi batch", "pi", "batch", `{"events":[{"action":"tool_execution_end","payload":{"tool_response":{"data":"`, `"},"tool_name":"bash"}}]}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := setTestStateRoot(t)
@@ -286,8 +286,8 @@ func TestHookOlderTransitionDoesNotRegressNewerState(t *testing.T) {
 		{
 			name: "pi", agent: "pi",
 			newer:       step{action: "agent_start", payload: map[string]interface{}{}},
-			older:       step{action: "agent_end", payload: map[string]interface{}{}},
-			olderLogged: "agent_end",
+			older:       step{action: "agent_settled", payload: map[string]interface{}{}},
+			olderLogged: "agent_settled",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -414,7 +414,7 @@ func TestHookRedactsCredentialsFromActivity(t *testing.T) {
 			return map[string]interface{}{"tool_name": "Bash", "tool_input": map[string]interface{}{"command": c}}
 		}},
 		{"pi", "tool_execution_start", func(c string) map[string]interface{} {
-			return map[string]interface{}{"toolName": "bash", "args": map[string]interface{}{"command": c}}
+			return map[string]interface{}{"tool_name": "bash", "args": map[string]interface{}{"command": c}}
 		}},
 	} {
 		t.Run(tc.agent, func(t *testing.T) {
@@ -482,7 +482,7 @@ func TestHookAfterSessionDeletionDoesNotRecreateState(t *testing.T) {
 		{"claude", "done", `{"session_id":"example"}`},
 		{"claude", "stopped", `{"session_id":"example"}`},
 		{"codex", "done", `{}`},
-		{"pi", "agent_end", `{}`},
+		{"pi", "agent_settled", `{}`},
 		{"claude", "working", `{}`},
 		{"claude", "no-such-action", `{}`},
 	} {

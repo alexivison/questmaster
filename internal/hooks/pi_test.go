@@ -23,7 +23,7 @@ func TestMain(m *testing.M) {
 	if err := os.Setenv("QUESTMASTER_STATE_ROOT", root); err != nil {
 		panic(err)
 	}
-	// Pin the Pi locations so no test reads or retires a developer's real Pi config.
+	// Pin the Pi locations so no test sees a developer's real Pi config.
 	piRoot, err := os.MkdirTemp("", "qm-hooks-pi-*")
 	if err != nil {
 		panic(err)
@@ -211,13 +211,6 @@ func TestPiGuardBlocksThroughTheBinary(t *testing.T) {
 	}
 }
 
-// legacyPiCopy carries the two marks an older installer's copy has.
-const legacyPiCopy = `const sessionID = process.env.QUESTMASTER_SESSION ?? "";
-spawn("questmaster", ["hook", "pi", action], { stdio: ["pipe", "ignore", "ignore"] });
-`
-
-// newTestPiInstaller returns an installer with a Pi home holding agent/extensions
-// and an owned extension dir that does not exist yet.
 // TestPiNativeMessaging runs the routed-message checks against a fake Pi:
 // acknowledgments, compaction holds, cards, idle and dialog state.
 func TestPiNativeMessaging(t *testing.T) {
@@ -263,13 +256,11 @@ func TestPiQueuedCardsAreListedForAJump(t *testing.T) {
 	}
 }
 
+// newTestPiInstaller returns an installer with a temporary Pi home and an owned
+// extension dir that does not exist yet.
 func newTestPiInstaller(t *testing.T) *PiInstaller {
 	t.Helper()
-	home := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(home, "agent", "extensions"), 0o755); err != nil {
-		t.Fatalf("mkdir pi extensions: %v", err)
-	}
-	return &PiInstaller{Home: home, ExtensionDir: filepath.Join(t.TempDir(), "pi")}
+	return &PiInstaller{Home: t.TempDir(), ExtensionDir: filepath.Join(t.TempDir(), "pi")}
 }
 
 func writeTestFile(t *testing.T, path, content string) {
@@ -279,23 +270,6 @@ func writeTestFile(t *testing.T, path, content string) {
 	}
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatalf("write %s: %v", path, err)
-	}
-}
-
-// writeLegacyPiFiles seeds an older installer's copy and marker in dir.
-func writeLegacyPiFiles(t *testing.T, dir string) (extension, marker string) {
-	t.Helper()
-	extension = filepath.Join(dir, "questmaster-messaging.ts")
-	marker = filepath.Join(dir, ".questmaster-installed")
-	writeTestFile(t, extension, legacyPiCopy)
-	writeTestFile(t, marker, "phase2-v3\n")
-	return extension, marker
-}
-
-func assertGone(t *testing.T, path string) {
-	t.Helper()
-	if _, err := os.Lstat(path); !os.IsNotExist(err) {
-		t.Errorf("%s still present (err=%v)", path, err)
 	}
 }
 
@@ -442,247 +416,19 @@ func TestPiInstallerNeedsResolvedDirs(t *testing.T) {
 	}
 }
 
-// TestPiLegacyCopiesRetiredByInstallAndUninstall covers each directory an older
-// installer may have written to. It sets PI_CODING_AGENT_DIR, so it is not
-// parallel.
-func TestPiLegacyCopiesRetiredByInstallAndUninstall(t *testing.T) {
-	tests := []struct {
-		name string
-		dir  func(home, coding string) string
-	}{
-		{"agent extensions", func(home, _ string) string { return filepath.Join(home, "agent", "extensions") }},
-		{"root extensions", func(home, _ string) string { return filepath.Join(home, "extensions") }},
-		{"coding agent dir", func(_, coding string) string { return filepath.Join(coding, "extensions") }},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			coding := t.TempDir()
-			t.Setenv("PI_CODING_AGENT_DIR", coding)
-			p := newTestPiInstaller(t)
-			extension, marker := writeLegacyPiFiles(t, tt.dir(p.Home, coding))
-
-			if got := p.Status(); got.Status != StatusOutdated || !strings.Contains(got.Detail, "questmaster hooks install pi") {
-				t.Fatalf("status with legacy copy: %+v", got)
-			}
-			if err := p.Install(); err != nil {
-				t.Fatalf("install: %v", err)
-			}
-			assertGone(t, extension)
-			assertGone(t, marker)
-			if got := p.Status(); got.Status != StatusCurrent {
-				t.Fatalf("status after install: %+v", got)
-			}
-
-			extension, marker = writeLegacyPiFiles(t, tt.dir(p.Home, coding))
-			if err := p.Uninstall(); err != nil {
-				t.Fatalf("uninstall: %v", err)
-			}
-			assertGone(t, extension)
-			assertGone(t, marker)
-			assertGone(t, p.extensionFile())
-			if got := p.Status(); got.Status != StatusNotInstalled {
-				t.Fatalf("status after uninstall: %+v", got)
-			}
-		})
-	}
-}
-
-// The first installed copy only read QUESTMASTER_SESSION and never called the
-// hook. It still loads beside the owned extension, so it must be retired too.
-func TestPiLegacyMessagingOnlyCopyIsRetired(t *testing.T) {
-	t.Parallel()
-	p := newTestPiInstaller(t)
-	dir := filepath.Join(p.Home, "agent", "extensions")
-	extension := filepath.Join(dir, "questmaster-messaging.ts")
-	marker := filepath.Join(dir, ".questmaster-installed")
-	writeTestFile(t, extension, "const sessionID = process.env.QUESTMASTER_SESSION ?? \"\";\n")
-	writeTestFile(t, marker, "phase2-v2\n")
-	if got := p.Status(); got.Status != StatusOutdated {
-		t.Fatalf("status with messaging-only copy: %+v", got)
-	}
-	if err := p.Install(); err != nil {
-		t.Fatalf("install: %v", err)
-	}
-	assertGone(t, extension)
-	assertGone(t, marker)
-	if got := p.Status(); got.Status != StatusCurrent {
-		t.Fatalf("status after retiring messaging-only copy: %+v", got)
-	}
-}
-
-func TestPiLegacyRetirementLeavesUserFilesAlone(t *testing.T) {
-	t.Parallel()
-	p := newTestPiInstaller(t)
-	dir := filepath.Join(p.Home, "agent", "extensions")
-	userExtension := filepath.Join(dir, "questmaster-messaging.ts")
-	userMarker := filepath.Join(dir, ".questmaster-installed")
-	writeTestFile(t, userExtension, "// my own Pi extension\n")
-	writeTestFile(t, userMarker, "keep me\n")
-
-	if err := p.Install(); err != nil {
-		t.Fatalf("install: %v", err)
-	}
-	if got := p.Status(); got.Status != StatusCurrent {
-		t.Fatalf("user files changed status: %+v", got)
-	}
-	if err := p.Uninstall(); err != nil {
-		t.Fatalf("uninstall: %v", err)
-	}
-	for _, path := range []string{userExtension, userMarker} {
-		if _, err := os.Stat(path); err != nil {
-			t.Errorf("removed user file %s: %v", path, err)
-		}
-	}
-}
-
-func TestPiLegacySymlinkIsReportedNotRemoved(t *testing.T) {
-	t.Parallel()
-	p := newTestPiInstaller(t)
-	target := filepath.Join(t.TempDir(), "questmaster-messaging.ts")
-	writeTestFile(t, target, legacyPiCopy)
-	link := filepath.Join(p.Home, "agent", "extensions", "questmaster-messaging.ts")
-	if err := os.Symlink(target, link); err != nil {
-		t.Fatalf("symlink legacy copy: %v", err)
-	}
-
-	if got := p.Status(); got.Status != StatusOutdated || !strings.Contains(got.Detail, "left in place") {
-		t.Fatalf("status with legacy symlink: %+v", got)
-	}
-	if err := p.Install(); err == nil {
-		t.Fatal("install with a legacy messaging extension symlink succeeded")
-	} else {
-		for _, want := range []string{link, "remove the symlink", "target will be left untouched"} {
-			if !strings.Contains(err.Error(), want) {
-				t.Errorf("install error %q does not mention %q", err, want)
-			}
-		}
-	}
-	if info, err := os.Lstat(link); err != nil || info.Mode()&fs.ModeSymlink == 0 {
-		t.Fatalf("install changed the legacy symlink: info = %v, err = %v", info, err)
-	}
-	if got := p.Status(); got.Status != StatusOutdated || !strings.Contains(got.Detail, "left in place") {
-		t.Fatalf("status after blocked install with legacy symlink: %+v", got)
-	}
-	if err := p.Uninstall(); err != nil {
-		t.Fatalf("uninstall: %v", err)
-	}
-	if _, err := os.Lstat(link); err != nil {
-		t.Fatalf("uninstall removed the legacy symlink: %v", err)
-	}
-	if _, err := os.Stat(target); err != nil {
-		t.Fatalf("symlink target removed: %v", err)
-	}
-	if _, err := os.Stat(p.extensionFile()); !os.IsNotExist(err) {
-		t.Fatalf("blocked install wrote the owned extension (err=%v)", err)
-	}
-}
-
-func TestPiLegacyMarkerSymlinkDoesNotBlockInstall(t *testing.T) {
-	t.Parallel()
-	p := newTestPiInstaller(t)
-	target := filepath.Join(t.TempDir(), ".questmaster-installed")
-	writeTestFile(t, target, "phase2-v3\n")
-	link := filepath.Join(p.Home, "agent", "extensions", ".questmaster-installed")
-	if err := os.Symlink(target, link); err != nil {
-		t.Fatalf("symlink legacy marker: %v", err)
-	}
-
-	if err := p.Install(); err != nil {
-		t.Fatalf("install with a legacy marker symlink: %v", err)
-	}
-	if data, err := os.ReadFile(p.extensionFile()); err != nil || string(data) != piMessagingExtension {
-		t.Fatalf("owned extension = %q, err = %v", data, err)
-	}
-	if info, err := os.Lstat(link); err != nil || info.Mode()&fs.ModeSymlink == 0 {
-		t.Fatalf("install changed the legacy marker symlink: info = %v, err = %v", info, err)
-	}
-	if _, err := os.Stat(target); err != nil {
-		t.Fatalf("legacy marker symlink target removed: %v", err)
-	}
-}
-
-func TestPiInstallDryRunReportsLegacyExtensionLinkBlockWithoutWriting(t *testing.T) {
-	t.Parallel()
-	p := newTestPiInstaller(t)
-	target := filepath.Join(t.TempDir(), "questmaster-messaging.ts")
-	writeTestFile(t, target, legacyPiCopy)
-	link := filepath.Join(p.Home, "agent", "extensions", piLegacyExtensionName)
-	if err := os.Symlink(target, link); err != nil {
-		t.Fatalf("symlink legacy copy: %v", err)
-	}
-
-	var log bytes.Buffer
-	if err := p.InstallWithOptions(InstallOptions{DryRun: true, Log: &log}); err != nil {
-		t.Fatalf("dry-run install: %v", err)
-	}
-	if !strings.Contains(log.String(), "install blocked") || !strings.Contains(log.String(), link) {
-		t.Fatalf("dry-run log = %q, want blocked action naming %s", log.String(), link)
-	}
-	if info, err := os.Lstat(link); err != nil || info.Mode()&fs.ModeSymlink == 0 {
-		t.Fatalf("dry-run changed the legacy symlink: info = %v, err = %v", info, err)
-	}
-	if _, err := os.Stat(target); err != nil {
-		t.Fatalf("dry-run changed the symlink target: %v", err)
-	}
-	if _, err := os.Stat(p.ExtensionDir); !os.IsNotExist(err) {
-		t.Fatalf("dry-run created owned extension dir (err=%v)", err)
-	}
-}
-
 func TestPiInstallDryRunTouchesNothing(t *testing.T) {
 	t.Parallel()
 	p := newTestPiInstaller(t)
-	extension, marker := writeLegacyPiFiles(t, filepath.Join(p.Home, "agent", "extensions"))
 
 	var log bytes.Buffer
 	if err := p.InstallWithOptions(InstallOptions{DryRun: true, Log: &log}); err != nil {
 		t.Fatalf("dry-run install: %v", err)
 	}
-	for _, want := range []string{
-		"would remove legacy Pi file " + extension,
-		"would remove legacy Pi file " + marker,
-		"would write Pi extension " + p.extensionFile(),
-	} {
-		if !strings.Contains(log.String(), want) {
-			t.Errorf("dry-run log missing %q: %q", want, log.String())
-		}
-	}
-	for _, path := range []string{extension, marker} {
-		if _, err := os.Stat(path); err != nil {
-			t.Errorf("dry-run removed %s: %v", path, err)
-		}
+	if want := "would write Pi extension " + p.extensionFile(); !strings.Contains(log.String(), want) {
+		t.Errorf("dry-run log missing %q: %q", want, log.String())
 	}
 	if _, err := os.Stat(p.ExtensionDir); !os.IsNotExist(err) {
 		t.Errorf("dry-run created %s (err=%v)", p.ExtensionDir, err)
-	}
-}
-
-func TestPiLegacySidecarWarnsOnInstallAndStatus(t *testing.T) {
-	t.Setenv("PI_CODING_AGENT_DIR", "")
-	p := newTestPiInstaller(t)
-	legacy := filepath.Join(p.Home, "agent", "extensions", "activity-sidecar.ts")
-	settings := filepath.Join(p.Home, "agent", "settings.json")
-	if err := os.WriteFile(legacy, []byte("legacy extension"), 0o644); err != nil {
-		t.Fatalf("write legacy sidecar: %v", err)
-	}
-	if err := os.WriteFile(settings, []byte(`{"extensions":["extensions/activity-sidecar.ts"]}`), 0o644); err != nil {
-		t.Fatalf("write Pi settings: %v", err)
-	}
-	if got := p.Status(); got.Status != StatusOutdated || !strings.Contains(got.Detail, "remove the activity-sidecar.ts file") {
-		t.Fatalf("status with legacy sidecar: %+v", got)
-	}
-
-	var log bytes.Buffer
-	if err := p.InstallWithOptions(InstallOptions{Log: &log}); err != nil {
-		t.Fatalf("install alongside legacy sidecar: %v", err)
-	}
-	if !strings.Contains(log.String(), "warning: legacy Pi activity sidecar detected") || !strings.Contains(log.String(), settings) {
-		t.Fatalf("install warning = %q", log.String())
-	}
-	for _, path := range []string{legacy, settings} {
-		if _, err := os.Stat(path); err != nil {
-			t.Errorf("install removed legacy file %s: %v", path, err)
-		}
 	}
 }
 

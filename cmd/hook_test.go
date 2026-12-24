@@ -113,7 +113,7 @@ func TestHookChatEntriesForHarnesses(t *testing.T) {
 	}{
 		{name: "claude", agent: "claude", action: "tool_start", payload: map[string]interface{}{"tool_name": "Bash"}, final: "last_assistant_message", finalEvent: "done"},
 		{name: "codex", agent: "codex", action: "tool_start", payload: map[string]interface{}{"tool_name": "Bash"}, final: "last_assistant_message", finalEvent: "done"},
-		{name: "pi", agent: "pi", action: "tool_execution_start", payload: map[string]interface{}{"toolName": "Bash"}, final: "text", finalEvent: "agent_end"},
+		{name: "pi", agent: "pi", action: "tool_execution_start", payload: map[string]interface{}{"tool_name": "Bash"}, final: "message", finalEvent: "agent_settled"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, rec := newTestRunner(t)
@@ -157,7 +157,7 @@ func TestHookLastMessageForHarnesses(t *testing.T) {
 		{name: "codex", agent: "codex", finalEvent: "done", payload: func(text string) map[string]interface{} {
 			return map[string]interface{}{"last_assistant_message": text}
 		}},
-		{name: "pi", agent: "pi", finalEvent: "agent_end", payload: func(text string) map[string]interface{} {
+		{name: "pi", agent: "pi", finalEvent: "agent_settled", payload: func(text string) map[string]interface{} {
 			return map[string]interface{}{"message": map[string]interface{}{"role": "assistant", "content": text}}
 		}},
 	} {
@@ -1753,10 +1753,6 @@ func TestHookPiBeforeAgentStartLeavesActivityUnchanged(t *testing.T) {
 	pane := rec.lastState.Panes["agent"]
 	if pane.Activity != "started" {
 		t.Fatalf("before_agent_start activity = %q, want previous value %q", pane.Activity, "started")
-	}
-	runHookWithStdin(r, "pi", "before_agent_start", "qm-abc", map[string]interface{}{"text": "private fallback prompt"})
-	if got := rec.lastState.Panes["agent"].Activity; got != "started" {
-		t.Fatalf("before_agent_start fallback activity = %q, want previous value %q", got, "started")
 	}
 	runHookWithStdin(r, "pi", "agent_start", "qm-abc", nil)
 	pane = rec.lastState.Panes["agent"]
@@ -3801,22 +3797,22 @@ func TestPiToolActivityUsesClaudeVocabulary(t *testing.T) {
 		},
 		{
 			name:    "bash",
-			payload: piPayload{Name: "shell", Arguments: map[string]interface{}{"cmd": "OPENAI_API_KEY=sk-test echo hi"}},
+			payload: piPayload{ToolName: "shell", Args: map[string]interface{}{"cmd": "OPENAI_API_KEY=sk-test echo hi"}},
 			want:    "Bash: echo hi",
 		},
 		{
 			name:    "agent",
-			payload: piPayload{ToolNameSnake: "Task", Input: map[string]interface{}{"description": "check this\nignore"}},
+			payload: piPayload{ToolName: "Task", Args: map[string]interface{}{"description": "check this\nignore"}},
 			want:    "Agent: check this",
 		},
 		{
 			name:    "search",
-			payload: piPayload{Tool: piToolPayload{ToolName: "grep"}, Args: map[string]interface{}{"pattern": "needle\nignore"}},
+			payload: piPayload{Tool: piToolPayload{Name: "grep"}, Args: map[string]interface{}{"pattern": "needle\nignore"}},
 			want:    "Search: needle",
 		},
 		{
 			name:    "unknown raw name",
-			payload: piPayload{Name: "custom_tool", Args: map[string]interface{}{"query": "ignored"}},
+			payload: piPayload{ToolName: "custom_tool", Args: map[string]interface{}{"query": "ignored"}},
 			want:    "custom_tool",
 		},
 		{
@@ -3835,90 +3831,29 @@ func TestPiToolActivityUsesClaudeVocabulary(t *testing.T) {
 	}
 }
 
-func TestHookPiMessageActivityUsesStreamingText(t *testing.T) {
-	tests := []struct {
-		action  string
-		payload map[string]interface{}
-		want    string
-	}{
-		{
-			action: "message_update",
-			payload: map[string]interface{}{
-				"assistantMessageEvent": map[string]interface{}{"type": "text_end", "content": "Streaming answer\nignored"},
-			},
-			want: "Streaming answer",
-		},
-		{
-			action: "message_end",
-			payload: map[string]interface{}{
-				"message": map[string]interface{}{
-					"role":    "assistant",
-					"content": []interface{}{map[string]interface{}{"type": "text", "text": "Finished answer\nignored"}},
-				},
-			},
-			want: "Finished answer",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.action, func(t *testing.T) {
-			r, rec := newTestRunner(t)
-			runHookWithStdin(r, "pi", tt.action, "qm-abc", tt.payload)
-			pane := rec.lastState.Panes["agent"]
-			if pane.Activity != tt.want {
-				t.Fatalf("activity: want %q, got %q", tt.want, pane.Activity)
-			}
-		})
-	}
-}
-
-func TestHookPiMessageActivityFallsBackWhenTextMissing(t *testing.T) {
-	for _, action := range []string{"message_update", "message_end"} {
-		t.Run(action, func(t *testing.T) {
-			r, rec := newTestRunner(t)
-			rec.lastState = &state.SessionState{
-				SessionID: "qm-abc",
-				Version:   state.SchemaVersion,
-				Panes: map[string]state.PaneState{
-					"agent": {Role: "agent", Agent: "pi", State: "working", Activity: "previous activity"},
-				},
-			}
-			runHookWithStdin(r, "pi", action, "qm-abc", nil)
-			pane := rec.lastState.Panes["agent"]
-			if pane.Activity != "previous activity" {
-				t.Fatalf("activity: want previous value %q, got %q", "previous activity", pane.Activity)
-			}
-		})
-	}
-}
-
 func TestHookPiPromptOnlyFallbackDoesNotUpdateActivityOrSay(t *testing.T) {
-	for _, action := range []string{"message_update", "message_end", "say"} {
-		t.Run(action, func(t *testing.T) {
-			r, rec := newTestRunner(t)
-			rec.lastState = &state.SessionState{
-				SessionID: "qm-abc",
-				Version:   state.SchemaVersion,
-				Panes: map[string]state.PaneState{
-					"agent": {Role: "agent", Agent: "pi", State: "working", Activity: "previous activity"},
-				},
-			}
-			runHookWithStdin(r, "pi", action, "qm-abc", map[string]interface{}{
-				"prompt": "private prompt", "text": "private prompt", "snippet": "You: private prompt",
-				"recent": []string{"private prompt"},
-			})
-			pane := rec.lastState.Panes["agent"]
-			if pane.Activity != "previous activity" {
-				t.Fatalf("activity = %q, want previous value %q", pane.Activity, "previous activity")
-			}
-			if got := chatTextFor(rec.events[len(rec.events)-1], "say"); got != "" {
-				t.Fatalf("prompt-only event emitted say entry %q", got)
-			}
-		})
+	r, rec := newTestRunner(t)
+	rec.lastState = &state.SessionState{
+		SessionID: "qm-abc",
+		Version:   state.SchemaVersion,
+		Panes: map[string]state.PaneState{
+			"agent": {Role: "agent", Agent: "pi", State: "working", Activity: "previous activity"},
+		},
+	}
+	runHookWithStdin(r, "pi", "say", "qm-abc", map[string]interface{}{
+		"prompt": "private prompt", "snippet": "You: private prompt",
+		"recent": []string{"private prompt"},
+	})
+	pane := rec.lastState.Panes["agent"]
+	if pane.Activity != "previous activity" {
+		t.Fatalf("activity = %q, want previous value %q", pane.Activity, "previous activity")
+	}
+	if got := chatTextFor(rec.events[len(rec.events)-1], "say"); got != "" {
+		t.Fatalf("prompt-only event emitted say entry %q", got)
 	}
 }
 
-// agent_settled is the idle report; agent_end is not, because Pi may still retry.
+// agent_settled is the idle report.
 // A dialog that closes resumes the run only when the run is still open.
 func TestHookPiAgentSettledIsIdleAndDialogEndResumes(t *testing.T) {
 	r, rec := newTestRunner(t)
@@ -3969,7 +3904,7 @@ func TestHookPiWaitingForUserBlocksWithQuestion(t *testing.T) {
 		t.Fatalf("last_kind: want %q, got %q", "waiting_for_user", pane.LastKind)
 	}
 
-	runHookWithStdin(r, "pi", "tool_execution_start", "qm-abc", map[string]interface{}{"toolName": "ask_user"})
+	runHookWithStdin(r, "pi", "tool_execution_start", "qm-abc", map[string]interface{}{"tool_name": "ask_user"})
 	pane = rec.lastState.Panes["agent"]
 	if pane.State != "blocked" || pane.Activity != "Question: Pick a deployment target" || pane.LastKind != "waiting_for_user" {
 		t.Fatalf("tool heartbeat should preserve blocked question, got %+v", pane)
@@ -3978,7 +3913,7 @@ func TestHookPiWaitingForUserBlocksWithQuestion(t *testing.T) {
 		t.Fatalf("blocked tool action chat kinds = %v, want [action]", got)
 	}
 
-	runHookWithStdin(r, "pi", "tool_execution_end", "qm-abc", map[string]interface{}{"toolName": "ask_user"})
+	runHookWithStdin(r, "pi", "tool_execution_end", "qm-abc", map[string]interface{}{"tool_name": "ask_user"})
 	pane = rec.lastState.Panes["agent"]
 	if pane.State != "working" || pane.Activity != "" || pane.Tool != "" || pane.LastKind != "tool_execution_end" {
 		t.Fatalf("tool end should clear blocked question, got %+v", pane)
@@ -4007,14 +3942,10 @@ func TestHookPiEventsEndToEnd(t *testing.T) {
 		},
 		{action: "before_agent_start", wantState: "starting", wantActivity: "started"},
 		{action: "agent_start", wantState: "working", wantActivity: "started"},
-		{action: "message_update", wantState: "working", wantActivity: "started"},
 		{
-			action: "message_end",
+			action: "say",
 			payload: map[string]interface{}{
-				"message": map[string]interface{}{
-					"role":    "assistant",
-					"content": []interface{}{map[string]interface{}{"type": "text", "text": "Hello\nfrom Pi"}},
-				},
+				"message": map[string]interface{}{"role": "assistant", "content": "Hello\nfrom Pi"},
 			},
 			wantState:    "working",
 			wantActivity: "Hello",
@@ -4022,21 +3953,18 @@ func TestHookPiEventsEndToEnd(t *testing.T) {
 		{
 			action: "tool_execution_start",
 			payload: map[string]interface{}{
-				"toolName": "bash",
-				"args":     map[string]interface{}{"command": command},
+				"tool_name": "bash",
+				"args":      map[string]interface{}{"command": command},
 			},
 			wantState:    "working",
 			wantActivity: "Bash: echo hello from pi",
 			wantTool:     "bash",
 		},
-		{action: "tool_execution_end", payload: map[string]interface{}{"toolName": "bash"}, wantState: "working", wantActivity: "Bash: echo hello from pi"},
+		{action: "tool_execution_end", payload: map[string]interface{}{"tool_name": "bash"}, wantState: "working", wantActivity: "Bash: echo hello from pi"},
 		{
-			action: "agent_end",
+			action: "agent_settled",
 			payload: map[string]interface{}{
-				"messages": []interface{}{
-					map[string]interface{}{"role": "user", "content": "ignored"},
-					map[string]interface{}{"role": "assistant", "content": []interface{}{map[string]interface{}{"type": "text", "text": "Final answer\nsecond line ignored"}}},
-				},
+				"message": map[string]interface{}{"role": "assistant", "content": "Final answer\nsecond line ignored"},
 			},
 			wantState:    "done",
 			wantActivity: "Final answer",
@@ -4134,7 +4062,7 @@ func TestHookPiDiscreteChatEventsAndMetadata(t *testing.T) {
 		t.Fatalf("tool end did not clear tool without a chat entry: pane=%+v event=%+v", rec.lastState.Panes["agent"], rec.events[len(rec.events)-1])
 	}
 
-	runHookWithStdin(r, "pi", "agent_end", "qm-chat", map[string]interface{}{
+	runHookWithStdin(r, "pi", "agent_settled", "qm-chat", map[string]interface{}{
 		"message": map[string]interface{}{"role": "assistant", "content": "All tests passed.\nReady to merge."},
 		"snippet": "Ready to merge.",
 		"recent":  []string{"All tests passed.", "Ready to merge."},
@@ -4218,7 +4146,7 @@ func TestHookPiBatchPreservesEventOrderAndChatEntries(t *testing.T) {
 			map[string]interface{}{"action": "tool_execution_start", "payload": map[string]interface{}{"tool": map[string]interface{}{"name": "bash"}}},
 			map[string]interface{}{"action": "waiting_for_user", "payload": map[string]interface{}{"prompt": "Continue?"}},
 			map[string]interface{}{"action": "tool_execution_end", "payload": map[string]interface{}{}},
-			map[string]interface{}{"action": "agent_end", "payload": map[string]interface{}{"message": map[string]interface{}{"role": "assistant", "content": "Finished."}}},
+			map[string]interface{}{"action": "agent_settled", "payload": map[string]interface{}{"message": map[string]interface{}{"role": "assistant", "content": "Finished."}}},
 		},
 	})
 	if stderr != "" {
@@ -4266,9 +4194,9 @@ func TestHookPiBatchProductionPathFeedsWorkerChat(t *testing.T) {
 	}
 	input := `{"events":[
 		{"action":"agent_start","payload":{}},
-		{"action":"tool_execution_start","payload":{"toolName":"bash","args":{"command":"go test ./..."}}},
+		{"action":"tool_execution_start","payload":{"tool_name":"bash","args":{"command":"go test ./..."}}},
 		{"action":"say","payload":{"message":{"role":"assistant","content":"Running the checks."}}},
-		{"action":"agent_end","payload":{"message":{"role":"assistant","content":"All checks passed."}}}
+		{"action":"agent_settled","payload":{"message":{"role":"assistant","content":"All checks passed."}}}
 	]}`
 	var stderr bytes.Buffer
 	if err := executeWithArgs([]string{"hook", "pi", "batch"}, strings.NewReader(input), &bytes.Buffer{}, &stderr, func() *cobra.Command { return NewRootCmd() }); err != nil {
@@ -4293,7 +4221,7 @@ func TestHookPiBatchProductionPathFeedsWorkerChat(t *testing.T) {
 	if len(events) != 4 {
 		t.Fatalf("event count = %d, want 4", len(events))
 	}
-	if got := []string{events[0].Action, events[1].Action, events[2].Action, events[3].Action}; !slices.Equal(got, []string{"agent_start", "tool_execution_start", "say", "agent_end"}) {
+	if got := []string{events[0].Action, events[1].Action, events[2].Action, events[3].Action}; !slices.Equal(got, []string{"agent_start", "tool_execution_start", "say", "agent_settled"}) {
 		t.Fatalf("event order = %v", got)
 	}
 	ss, err := state.LoadSessionStateAt(root, "qm-pi-worker")
@@ -4401,7 +4329,7 @@ func TestHookPiBatchStateWriteFailureKeepsFeedRecords(t *testing.T) {
 		SessionID: sessionID,
 		Version:   state.SchemaVersion,
 		Panes: map[string]state.PaneState{
-			"agent": {Role: "agent", Agent: "pi", State: "idle", LastKind: "agent_end"},
+			"agent": {Role: "agent", Agent: "pi", State: "idle", LastKind: "agent_settled"},
 		},
 	}
 	if err := state.SaveSessionState(sessionID, initial); err != nil {
@@ -4431,7 +4359,7 @@ func TestHookPiBatchStateWriteFailureKeepsFeedRecords(t *testing.T) {
 	stderr := runHookWithStdin(r, "pi", "batch", sessionID, map[string]interface{}{
 		"events": []interface{}{
 			map[string]interface{}{"action": "agent_start", "payload": map[string]interface{}{}},
-			map[string]interface{}{"action": "tool_execution_start", "payload": map[string]interface{}{"toolName": "bash"}},
+			map[string]interface{}{"action": "tool_execution_start", "payload": map[string]interface{}{"tool_name": "bash"}},
 		},
 	})
 	if !strings.Contains(stderr, "write tmp state") {
@@ -4479,7 +4407,7 @@ func TestHookPiBatchStateWriteFailureKeepsFeedRecords(t *testing.T) {
 	if err := os.Remove(statePath + ".tmp"); err != nil {
 		t.Fatalf("remove state write blocker: %v", err)
 	}
-	if stderr := runHookWithStdin(r, "pi", "agent_end", sessionID, map[string]interface{}{"message": map[string]interface{}{"role": "assistant", "content": "Finished."}}); stderr != "" {
+	if stderr := runHookWithStdin(r, "pi", "agent_settled", sessionID, map[string]interface{}{"message": map[string]interface{}{"role": "assistant", "content": "Finished."}}); stderr != "" {
 		t.Fatalf("follow-up hook stderr: %q", stderr)
 	}
 	laterFeed, err := workerfeed.ReadSince(root, masterID, failedFeed.Cursors)
@@ -4488,19 +4416,6 @@ func TestHookPiBatchStateWriteFailureKeepsFeedRecords(t *testing.T) {
 	}
 	if len(laterFeed.Entries) != 2 || laterFeed.Entries[0].Kind != "message" || laterFeed.Entries[1].Kind != "status" {
 		t.Fatalf("later feed = %#v, want only final message and done status", laterFeed.Entries)
-	}
-}
-
-func TestHookPiThinkingIsNotChat(t *testing.T) {
-	r, rec := newTestRunner(t)
-	runHookWithStdin(r, "pi", "message_update", "qm-chat", map[string]interface{}{
-		"assistantMessageEvent": map[string]interface{}{"type": "thinking_delta", "delta": "private reasoning"},
-	})
-	if got := chatEntries(rec.events[len(rec.events)-1]); len(got) != 1 || got[0]["chat_kind"] != "status" {
-		t.Fatalf("thinking produced unexpected chat entries: %#v", got)
-	}
-	if pane := rec.lastState.Panes["agent"]; pane.PiProgress != "" || pane.Activity != "" || pane.Narration != "" || len(pane.Recent) != 0 {
-		t.Fatalf("thinking reached display state: %+v", pane)
 	}
 }
 
@@ -4536,8 +4451,8 @@ func TestHookPiProgressFollowsTurnBoundaries(t *testing.T) {
 		payload map[string]interface{}
 		want    string
 	}{
-		{"message_update", map[string]interface{}{
-			"assistantMessageEvent": map[string]interface{}{"type": "thinking_end", "content": "**Private label**"},
+		{"thinking", map[string]interface{}{
+			"message": map[string]interface{}{"role": "assistant", "content": "**Private label**"},
 		}, label},
 		{"tool_execution_start", map[string]interface{}{"tool_name": "bash", "tool_call_id": "sample"}, label},
 		{"tool_execution_end", map[string]interface{}{"tool_name": "bash", "tool_call_id": "sample"}, label},
@@ -4584,9 +4499,8 @@ func TestHookPiAgentEndDoesNotUseActivityFallbackForChat(t *testing.T) {
 		"tool": map[string]interface{}{"name": "bash", "summary": "bash: echo done"},
 	})
 	previousActivity := rec.lastState.Panes["agent"].Activity
-	runHookWithStdin(r, "pi", "agent_end", "qm-chat", map[string]interface{}{
+	runHookWithStdin(r, "pi", "agent_settled", "qm-chat", map[string]interface{}{
 		"prompt":  "You are a smoke-test worker",
-		"text":    "You are a smoke-test worker",
 		"snippet": "You: You are a smoke-test worker",
 		"recent":  []string{"You are a smoke-test worker"},
 	})
@@ -4614,9 +4528,8 @@ func TestHookPiAgentEndReplaysAuthErrorTurnWithoutPromptEcho(t *testing.T) {
 	}
 	prompt := "You are a smoke-test worker"
 	errorMessage := "Your authentication token has expired. Please try refreshing it."
-	runHookWithStdin(r, "pi", "agent_end", "qm-chat", map[string]interface{}{
+	runHookWithStdin(r, "pi", "agent_settled", "qm-chat", map[string]interface{}{
 		"prompt":       prompt,
-		"text":         prompt,
 		"snippet":      "You: " + prompt,
 		"recent":       []string{prompt},
 		"stopReason":   "error",
@@ -4647,7 +4560,7 @@ func TestHookPiAgentEndErrorKeepsLastMessage(t *testing.T) {
 		"message": map[string]interface{}{"role": "assistant", "content": "Running the suite."},
 	})
 	before := rec.lastState.Panes["agent"]
-	runHookWithStdin(r, "pi", "agent_end", "qm-chat", map[string]interface{}{"stopReason": "error", "errorMessage": "Token expired."})
+	runHookWithStdin(r, "pi", "agent_settled", "qm-chat", map[string]interface{}{"stopReason": "error", "errorMessage": "Token expired."})
 	after := rec.lastState.Panes["agent"]
 	if before.LastMessage != "Running the suite." || after.LastMessage != before.LastMessage || !after.LastMessageAt.Equal(before.LastMessageAt) {
 		t.Fatalf("last message before %q at %v, after %q at %v: an error is not the agent's text", before.LastMessage, before.LastMessageAt, after.LastMessage, after.LastMessageAt)
@@ -4662,11 +4575,11 @@ func TestHookPiLastMessageIsFinalOnlyAtTurnEnd(t *testing.T) {
 	if pane := rec.lastState.Panes["agent"]; pane.LastMessage != "Running the suite." || pane.LastMessageFinal {
 		t.Fatalf("mid-turn message %q final = %v, want a message that is not final", pane.LastMessage, pane.LastMessageFinal)
 	}
-	runHookWithStdin(r, "pi", "agent_end", "qm-chat", map[string]interface{}{"stopReason": "error", "errorMessage": "Token expired."})
+	runHookWithStdin(r, "pi", "agent_settled", "qm-chat", map[string]interface{}{"stopReason": "error", "errorMessage": "Token expired."})
 	if pane := rec.lastState.Panes["agent"]; pane.LastMessageFinal {
 		t.Fatal("an error turn end marked the mid-turn message final")
 	}
-	runHookWithStdin(r, "pi", "agent_end", "qm-chat", map[string]interface{}{"message": map[string]interface{}{"role": "assistant", "content": "All done."}})
+	runHookWithStdin(r, "pi", "agent_settled", "qm-chat", map[string]interface{}{"message": map[string]interface{}{"role": "assistant", "content": "All done."}})
 	if pane := rec.lastState.Panes["agent"]; pane.LastMessage != "All done." || !pane.LastMessageFinal {
 		t.Fatalf("turn-end reply %q final = %v, want final", pane.LastMessage, pane.LastMessageFinal)
 	}
@@ -4679,7 +4592,7 @@ func TestHookPiAgentEndAbortDoesNotReportError(t *testing.T) {
 	})
 	previousActivity := rec.lastState.Panes["agent"].Activity
 	runHookWithStdin(r, "pi", "agent_start", "qm-chat", nil)
-	runHookWithStdin(r, "pi", "agent_end", "qm-chat", map[string]interface{}{
+	runHookWithStdin(r, "pi", "agent_settled", "qm-chat", map[string]interface{}{
 		"prompt":       "You are a smoke-test worker",
 		"message":      map[string]interface{}{"role": "assistant", "content": "Partial output before cancellation"},
 		"snippet":      "You: You are a smoke-test worker",
@@ -4740,7 +4653,7 @@ func TestHookPiAgentEndErrorCanBeInferredFromEitherField(t *testing.T) {
 	} {
 		r, rec := newTestRunner(t)
 		runHookWithStdin(r, "pi", "agent_start", "qm-chat", nil)
-		runHookWithStdin(r, "pi", "agent_end", "qm-chat", payload)
+		runHookWithStdin(r, "pi", "agent_settled", "qm-chat", payload)
 		final := rec.events[len(rec.events)-1]
 		if got := rec.lastState.Panes["agent"].State; got != "blocked" || chatTextFor(final, "status") != "blocked" {
 			t.Fatalf("error payload %#v state/status = %q/%q, want blocked/blocked", payload, got, chatTextFor(final, "status"))
@@ -4872,54 +4785,6 @@ func TestHookClaudeWorkingSinceLifecycle(t *testing.T) {
 		}
 	})
 
-	t.Run("working→working backfills missing WorkingSince from prior event", func(t *testing.T) {
-		r, rec := newTestRunner(t)
-		prior := fixedNow.Add(-5 * time.Minute)
-		rec.lastState = &state.SessionState{
-			SessionID: "qm-abc",
-			Version:   state.SchemaVersion,
-			Panes: map[string]state.PaneState{
-				"agent": {Role: "agent", Agent: "claude", State: "working", Activity: "Edit: foo.go", Tool: "Edit", LastKind: "PreToolUse", LastEvent: prior},
-			},
-		}
-		// Older state files can already be working with no working_since.
-		runHookWithStdin(r, "claude", "tool_end", "qm-abc", map[string]interface{}{"tool_name": "Edit"})
-		pane := rec.lastState.Panes["agent"]
-		if pane.State != "working" {
-			t.Fatalf("state = %q, want working", pane.State)
-		}
-		if !pane.WorkingSince.Equal(prior) {
-			t.Fatalf("WorkingSince = %v, want prior last_event %v", pane.WorkingSince, prior)
-		}
-	})
-
-	t.Run("state-preserving subagent hook backfills missing WorkingSince", func(t *testing.T) {
-		r, rec := newTestRunner(t)
-		prior := fixedNow.Add(-7 * time.Minute)
-		rec.lastState = &state.SessionState{
-			SessionID: "qm-abc",
-			Version:   state.SchemaVersion,
-			Panes: map[string]state.PaneState{
-				"agent": {Role: "agent", Agent: "claude", State: "working", Activity: "Thinking", LastKind: "UserPromptSubmit", LastEvent: prior},
-			},
-		}
-		runHookWithStdin(r, "claude", "tool_start", "qm-abc", map[string]interface{}{
-			"agent_id":   "subagent-1",
-			"tool_name":  "Read",
-			"tool_input": map[string]interface{}{"file_path": "/tmp/foo.go"},
-		})
-		pane := rec.lastState.Panes["agent"]
-		if pane.State != "working" {
-			t.Fatalf("state = %q, want working", pane.State)
-		}
-		if !pane.WorkingSince.Equal(prior) {
-			t.Fatalf("WorkingSince = %v, want prior last_event %v", pane.WorkingSince, prior)
-		}
-		if !pane.LastEvent.Equal(fixedNow) {
-			t.Fatalf("LastEvent = %v, want current hook time %v", pane.LastEvent, fixedNow)
-		}
-	})
-
 	t.Run("working→done clears WorkingSince", func(t *testing.T) {
 		r, rec := newTestRunner(t)
 		rec.transcriptTail = []byte("ok done")
@@ -4942,44 +4807,6 @@ func TestHookClaudeWorkingSinceLifecycle(t *testing.T) {
 			t.Fatalf("WorkingSince = %v, want zero (cleared on leaving working)", pane.WorkingSince)
 		}
 	})
-}
-
-func TestHookWorkingSinceOnlyBackfillWritesState(t *testing.T) {
-	fixedNow := time.Date(2026, 5, 20, 12, 0, 0, 0, time.UTC)
-
-	cases := []struct {
-		name     string
-		agent    string
-		action   string
-		lastKind string
-		payload  map[string]interface{}
-	}{
-		{name: "claude", agent: "claude", action: "tool_end", lastKind: "PostToolUse", payload: map[string]interface{}{"tool_name": "Edit"}},
-		{name: "codex", agent: "codex", action: "tool_end", lastKind: "PostToolUse", payload: map[string]interface{}{"tool_name": "Edit"}},
-		{name: "pi", agent: "pi", action: "tool_execution_end", lastKind: "tool_execution_end"},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			r, rec := newTestRunner(t)
-			rec.lastState = &state.SessionState{
-				SessionID: "qm-abc",
-				Version:   state.SchemaVersion,
-				Panes: map[string]state.PaneState{
-					"agent": {Role: "agent", Agent: tc.agent, State: "working", LastKind: tc.lastKind, LastEvent: fixedNow},
-				},
-			}
-
-			runHookWithStdin(r, tc.agent, tc.action, "qm-abc", tc.payload)
-			if rec.writeCalls != 1 {
-				t.Fatalf("writeCalls = %d, want 1 for WorkingSince-only renderer-visible change", rec.writeCalls)
-			}
-			pane := rec.lastState.Panes["agent"]
-			if !pane.WorkingSince.Equal(fixedNow) {
-				t.Fatalf("WorkingSince = %v, want %v", pane.WorkingSince, fixedNow)
-			}
-		})
-	}
 }
 
 func TestHookClaudeSubagentsCountRunningChildrenUntilTheyStop(t *testing.T) {

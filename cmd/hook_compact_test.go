@@ -71,7 +71,7 @@ var compactHarnesses = []compactHarness{
 		triggers: map[string]string{"manual": "manual", "threshold": "auto", "overflow": "auto"},
 		done:     compactStep{"compacted", map[string]interface{}{"pi_session_id": "ctx", "compaction_reason": "threshold"}},
 		failed:   compactStep{"compact_failed", map[string]interface{}{"pi_session_id": "ctx", "compaction_reason": "threshold"}},
-		activity: compactStep{"tool_execution_start", map[string]interface{}{"pi_session_id": "ctx", "toolName": "bash"}},
+		activity: compactStep{"tool_execution_start", map[string]interface{}{"pi_session_id": "ctx", "tool_name": "bash"}},
 	},
 }
 
@@ -237,7 +237,7 @@ func TestCompactionEnds(t *testing.T) {
 			if h.name != "pi" {
 				return compactStep{}
 			}
-			return compactStep{"thinking", map[string]interface{}{"pi_session_id": "ctx", "assistantMessageEvent": map[string]interface{}{"type": "thinking_end", "content": "hmm"}}}
+			return compactStep{"thinking", map[string]interface{}{"pi_session_id": "ctx", "message": map[string]interface{}{"role": "assistant", "content": "hmm"}}}
 		}, "", 0},
 	} {
 		for _, h := range compactHarnesses {
@@ -293,13 +293,13 @@ func piEquivalent(action string, payload map[string]interface{}) compactStep {
 	case "working":
 		return compactStep{"agent_start", pi}
 	case "done":
-		return compactStep{"agent_end", pi}
+		return compactStep{"agent_settled", pi}
 	case "blocked":
 		return compactStep{"waiting_for_user", map[string]interface{}{"pi_session_id": "ctx", "prompt": "Pick one"}}
 	case "stopped":
 		return compactStep{"session_shutdown", pi}
 	case "say":
-		return compactStep{"say", map[string]interface{}{"pi_session_id": "ctx", "text": "Still here."}}
+		return compactStep{"say", map[string]interface{}{"pi_session_id": "ctx", "message": map[string]interface{}{"role": "assistant", "content": "Still here."}}}
 	case "subagent_start":
 		return compactStep{"subagent_start", map[string]interface{}{"pi_session_id": "ctx", "subagent_id": "child", "agent_type": "worker"}}
 	}

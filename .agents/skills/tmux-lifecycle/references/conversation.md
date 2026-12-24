@@ -69,7 +69,7 @@ One path for Claude, Codex and Pi, run after the hook's own state write (like th
 
 - User: Claude and Codex `UserPromptSubmit` (`working`), Pi `before_agent_start`. The Pi extension sends the prompt as typed
   in `prompt_text` (`prompt` stays its flattened 180-character line; an extension without `prompt_text` falls back to it).
-- Agent: Claude and Codex `Stop` (`done`) `last_assistant_message` (or the transcript tail), Pi `agent_settled` / `agent_end`
+- Agent: Claude and Codex `Stop` (`done`) `last_assistant_message` (or the transcript tail), Pi `agent_settled`
   text, unless the run aborted or errored. Pi's text is the extension's `capChatText` cut (3 paragraphs, 1,500 characters),
   as for its `last_message`.
 - A prompt counts as the user's only if `conversation.Classify` says so (`internal/conversation`, the one classifier). It

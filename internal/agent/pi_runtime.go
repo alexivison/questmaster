@@ -18,7 +18,6 @@ var piRuntime = Runtime{
 	HoldsQuestions:      true,
 	AccentFile:          "pi-accent",
 	newHookInstaller:    func(func() string) hooks.Installer { return hooks.NewPiInstaller("") },
-	checkInstall:        checkPiInstall,
 	install:             installPiExtension,
 	validateRuntimeDir:  validatePiRuntimeDir,
 	recoverResumeID:     recoverPiResumeID,
@@ -31,13 +30,6 @@ func piInstaller(root string) *hooks.PiInstaller {
 	installer := hooks.NewPiInstaller("")
 	installer.ExtensionDir = state.PiExtensionDir(root)
 	return installer
-}
-
-func checkPiInstall(root string) error {
-	if err := piInstaller(root).CheckLegacyExtensionSymlink(); err != nil {
-		return fmt.Errorf("install Pi extension: %w", err)
-	}
-	return nil
 }
 
 func installPiExtension(root string) error {
