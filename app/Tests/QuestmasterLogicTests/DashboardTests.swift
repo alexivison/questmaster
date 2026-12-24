@@ -525,7 +525,7 @@ struct DashboardTests {
         expect(arrow.cursorID == "w1", "the up arrow is k")
     }
 
-    /// l on a worker, and on a master with no workers, does nothing (decided 2026-12-10: ⇧⌘L is the only way to the pane); ⇧⌘L keeps its meaning on a worker.
+    /// l on a worker, and on a master with no workers, does nothing (decided 2026-12-10); ⇧⌘L keeps its meaning on a worker.
     @Test static func lFromAWorkerOrAMasterWithNoWorkersDoesNothing() {
         let nav = navigator(["m1", "w1", "m2"])
         nav.select("w1")
@@ -535,11 +535,11 @@ struct DashboardTests {
         nav.focus(.sessions)
         nav.select("w1")
         nav.moveArea(.right)
-        expect(nav.area == .sessions, "⇧⌘L from a worker no longer enters the pane (decided 2026-12-16): it takes `i`, `a` or `p`")
+        expect(nav.area == .detail && nav.cursorID == "w1", "⇧⌘L from a worker goes to the pane")
         nav.focus(.sessions)
         nav.select("m1")
         nav.moveArea(.right)
-        expect(nav.area == .sessions && nav.cursorID == "m1", "nor from a master with workers")
+        expect(nav.area == .detail && nav.cursorID == "m1", "⇧⌘L from a master with workers goes straight to the pane")
     }
 
     /// A click on a worker selects it, and j and k then walk its group; Return and a double click still jump.
@@ -565,8 +565,7 @@ struct DashboardTests {
         expect(nav.hasKeys(.sessions, modalDrawn: false) && !nav.hasKeys(.detail, modalDrawn: false), "the list has the keys at first")
         expect(!nav.hasKeys(.sessions, modalDrawn: true), "a modal over the page takes them")
         nav.moveArea(.right)
-        expect(nav.area == .sessions, "⇧⌘L from the list does not jump the keys to the pane")
-        nav.focus(.detail)
+        expect(nav.area == .detail, "⇧⌘L jumps the keys to the pane")
         nav.moveArea(.left)
         expect(nav.area == .sessions, "⇧⌘H jumps them back to the list")
         nav.moveArea(.up)
@@ -611,8 +610,7 @@ struct DashboardTests {
 
         let direct = navigator(["m1", "m2"])
         direct.moveArea(.right)
-        expect(direct.area == .sessions, "⇧⌘L is no jump to the pane from a row")
-        direct.focus(.detail)
+        expect(direct.area == .detail, "⇧⌘L is a direct jump to the pane from a row")
         expect(direct.handle(key("l")) == .none && direct.area == .detail, "l in the pane does nothing")
         expect(direct.handle(key("h")) == .none && direct.area == .detail, "h in the pane does nothing: it no longer goes back to the row")
         expect(direct.handle(key("j")) == .none && direct.area == .detail, "j still scrolls it")

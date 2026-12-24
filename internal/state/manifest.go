@@ -119,6 +119,9 @@ type AgentManifest struct {
 	// are never relaunch input. The next start overwrites them.
 	ActualModel           string `json:"actual_model,omitempty"`
 	ActualReasoningEffort string `json:"actual_reasoning_effort,omitempty"`
+	// ActualModelName is the harness's own display name for ActualModel, as it
+	// gave it. Only Pi reports one.
+	ActualModelName string `json:"actual_model_name,omitempty"`
 }
 
 // Agent modes recorded in AgentManifest.Mode.
@@ -268,6 +271,17 @@ func (m Manifest) ActualAgentRuntime() (model, reasoningEffort string) {
 	return "", ""
 }
 
+// ActualModelName returns the harness's own display name for the model
+// ActualAgentRuntime returns, empty when it gave none.
+func (m Manifest) ActualModelName() string {
+	for _, spec := range m.Agents {
+		if spec.Role == "agent" && spec.Name != "" {
+			return spec.ActualModelName
+		}
+	}
+	return ""
+}
+
 // RequestedAgentRuntime returns the model and reasoning effort the agent was
 // launched with on request, empty for a value that took its default.
 func (m Manifest) RequestedAgentRuntime() (model, reasoningEffort string) {
@@ -288,6 +302,8 @@ type AgentRuntime struct {
 	// Model and ReasoningEffort are what a headless harness reported at start.
 	Model           string `json:"model,omitempty"`
 	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	// ModelName is the harness's own display name for Model.
+	ModelName string `json:"model_name,omitempty"`
 	// RequestedModel and RequestedReasoningEffort are what the agent was launched
 	// with on request.
 	RequestedModel           string `json:"requested_model,omitempty"`
@@ -298,6 +314,7 @@ type AgentRuntime struct {
 func (m Manifest) AgentRuntime() AgentRuntime {
 	rt := AgentRuntime{Mode: m.AgentMode()}
 	rt.Model, rt.ReasoningEffort = m.ActualAgentRuntime()
+	rt.ModelName = m.ActualModelName()
 	rt.RequestedModel, rt.RequestedReasoningEffort = m.RequestedAgentRuntime()
 	return rt
 }

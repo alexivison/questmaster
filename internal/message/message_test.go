@@ -2001,7 +2001,7 @@ func TestWorkers_ReportsModeModelAndEffort(t *testing.T) {
 	m := state.Manifest{TmuxServer: "dev_previous", SessionID: "qm-w1", Title: "headless", Cwd: "/tmp",
 		Agents: []state.AgentManifest{{
 			Name: "claude", Role: "agent", Mode: state.ModeHeadless, Model: "haiku", ReasoningEffort: "medium",
-			ActualModel: "claude-haiku-5-5", ActualReasoningEffort: "medium",
+			ActualModel: "claude-haiku-5-5", ActualReasoningEffort: "medium", ActualModelName: "Haiku",
 		}},
 		Extra: map[string]json.RawMessage{"parent_session": json.RawMessage(`"qm-master"`)},
 	}
@@ -2022,7 +2022,7 @@ func TestWorkers_ReportsModeModelAndEffort(t *testing.T) {
 		t.Fatalf("workers = %v, %v", workers, err)
 	}
 	want := state.AgentRuntime{
-		Mode: state.ModeHeadless, Model: "claude-haiku-5-5", ReasoningEffort: "medium",
+		Mode: state.ModeHeadless, Model: "claude-haiku-5-5", ReasoningEffort: "medium", ModelName: "Haiku",
 		RequestedModel: "haiku", RequestedReasoningEffort: "medium",
 	}
 	if workers[0].AgentRuntime != want {
@@ -2032,7 +2032,7 @@ func TestWorkers_ReportsModeModelAndEffort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{`"mode":"headless"`, `"model":"claude-haiku-5-5"`, `"reasoning_effort":"medium"`, `"requested_model":"haiku"`, `"requested_reasoning_effort":"medium"`, `"session_id":"qm-w1"`} {
+	for _, key := range []string{`"mode":"headless"`, `"model":"claude-haiku-5-5"`, `"model_name":"Haiku"`, `"reasoning_effort":"medium"`, `"requested_model":"haiku"`, `"requested_reasoning_effort":"medium"`, `"session_id":"qm-w1"`} {
 		if !strings.Contains(string(out), key) {
 			t.Errorf("worker JSON lacks %s: %s", key, out)
 		}

@@ -9,6 +9,7 @@ public enum DashboardPageGeometry {
     public static let inset = 20.0
     public static let columnGap = 20.0
     public static let sidebarWidth = 240.0
+    /// The terminal view's dock takes it too (`DockWidthPreference.panelWidth`).
     public static let paneWidth = 640.0
     /// An open artifact (the Artifacts panel's viewer) widens the right column to this share of the page's width (decided 2026-12-15; the terminal view's viewer
     /// dock takes 30% of the window, which is under the pane's 640 on every window narrower than 2133, so it would narrow the column), never under `paneWidth`.

@@ -231,6 +231,27 @@ struct NewSessionLogicTests {
     // while MutationRequests.start's trimming silently sends no override at
     // submit time — setModelOptions must drop it rather than offer a
     // selection that lies about what actually launches.
+    @Test static func theRestingFieldNamesItsModelAndSubmitsTheID() {
+        var model = NewSessionFormModel(initialPath: "/tmp", initialFocus: .model)
+        expect(model.restingModel == nil, "an empty field shows its placeholder")
+        model.setModelOptions(
+            [SessionModelOption(modelID: "mistral/mistral-medium-2604", reportedName: "Mistral Medium 3.5"), SessionModelOption(modelID: "claude-opus-5-6")],
+            defaultModel: "mistral/mistral-medium-2604"
+        )
+        expect(model.restingModel?.label == "Mistral Medium 3.5" && model.restingModel?.detail == "mistral/mistral-medium-2604", "the field shows the name with the id")
+        model.startModelSearch(.seed("o"))
+        expect(model.restingModel == nil, "a search shows what is typed")
+        model.typeModel("opus 5.6")
+        expect(model.modelSuggestions.map(\.id) == ["claude-opus-5-6"], "a model is found by its name, got \(model.modelSuggestions.map(\.id))")
+        model.acceptHighlightedModel()
+        expect(model.restingModel?.label == "Opus 5.6" && model.selectedModel == "claude-opus-5-6", "a pick rests by name and launches by id")
+        model.startModelSearch(.editCurrent)
+        expect(model.modelText == "claude-opus-5-6", "an edit starts from the id")
+        model.typeModel("Unlisted:7b")
+        model.endModelSearch(keepingText: true)
+        expect(model.restingModel?.label == "Unlisted:7b" && model.restingModel?.detail == nil, "an id with no name shows once")
+    }
+
     @Test static func setModelOptionsDropsWhitespaceOnlyIDs() {
         var model = NewSessionFormModel(initialPath: "/tmp/project")
         model.setModelOptions(

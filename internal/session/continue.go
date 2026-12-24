@@ -608,6 +608,7 @@ func (s *Service) buildSavedLaunch(m state.Manifest, note string) (continueLaunc
 			// none. A TUI reports nothing and keeps what its headless run did.
 			ActualModel:           agentState.ActualModel,
 			ActualReasoningEffort: agentState.ActualReasoningEffort,
+			ActualModelName:       agentState.ActualModelName,
 			Mode:                  mode,
 		})
 	}

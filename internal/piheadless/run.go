@@ -429,6 +429,7 @@ func (r *run) recordState(ch <-chan response) {
 		Model *struct {
 			ID       string `json:"id"`
 			Provider string `json:"provider"`
+			Name     string `json:"name"`
 		} `json:"model"`
 		ThinkingLevel string `json:"thinkingLevel"`
 		SessionFile   string `json:"sessionFile"`
@@ -437,10 +438,10 @@ func (r *run) recordState(ch <-chan response) {
 		r.logf("decode get_state: %v", err)
 		return
 	}
-	model := ""
+	model, name := "", ""
 	// With no model available Pi reports provider and id "unknown"; that is no model.
 	if data.Model != nil && data.Model.ID != "" && data.Model.ID != "unknown" {
-		model = data.Model.ID
+		model, name = data.Model.ID, data.Model.Name
 		if data.Model.Provider != "" {
 			model = data.Model.Provider + "/" + model
 		}
@@ -452,7 +453,7 @@ func (r *run) recordState(ch <-chan response) {
 	if model == "" && data.ThinkingLevel == "" {
 		return
 	}
-	if err := recordActual(r.opts.Store, r.opts.SessionID, model, data.ThinkingLevel); err != nil {
+	if err := recordActual(r.opts.Store, r.opts.SessionID, model, name, data.ThinkingLevel); err != nil {
 		r.logf("record model and effort: %v", err)
 	}
 }
@@ -897,12 +898,12 @@ func readBoundedLine(br *bufio.Reader, limit int) ([]byte, error) {
 
 // recordActual stores the model and thinking level Pi reported at start, only
 // when they changed.
-func recordActual(store *state.Store, sessionID, model, effort string) error {
+func recordActual(store *state.Store, sessionID, model, name, effort string) error {
 	current, err := store.Read(sessionID)
 	if err != nil {
 		return err
 	}
-	if m, e := current.ActualAgentRuntime(); m == model && e == effort {
+	if m, e := current.ActualAgentRuntime(); m == model && e == effort && current.ActualModelName() == name {
 		return nil
 	}
 	return store.Update(sessionID, func(m *state.Manifest) {
@@ -910,6 +911,7 @@ func recordActual(store *state.Store, sessionID, model, effort string) error {
 		for i := range m.Agents {
 			if m.Agents[i].Role == "agent" && m.Agents[i].Name == "pi" {
 				m.Agents[i].ActualModel, m.Agents[i].ActualReasoningEffort = model, effort
+				m.Agents[i].ActualModelName = name
 			}
 		}
 	})

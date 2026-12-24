@@ -44,6 +44,7 @@ struct DashboardRowDrawnTests {
         // Drawn through other fields of the row: the model pill, the message and its style.
         "model": Field { $0.model = "claude-opus-5-5" },
         "reasoningEffort": Field { $0.reasoningEffort = "high" },
+        "modelName": Field { $0.model = "example/model-1"; $0.modelName = "Example One" },
         "requestedModel": Field { $0.requestedModel = "claude-opus-5-5" },
         "requestedReasoningEffort": Field { $0.requestedReasoningEffort = "high" },
         "narration": Field { $0.narration = "A new line." },

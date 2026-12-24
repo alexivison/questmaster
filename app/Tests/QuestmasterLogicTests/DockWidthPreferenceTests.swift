@@ -3,12 +3,11 @@ import QuestmasterCore
 import Testing
 
 struct DockWidthPreferenceTests {
-    @Test static func panelsAndViewerAreShareOfTheWindow() {
-        expect(DockWidthPreference.panelWidth(forWindowWidth: 1512) == 360, "panels keep the 360 minimum on a small window")
-        expect(DockWidthPreference.panelWidth(forWindowWidth: 2560) == 512, "panels take 20% of the window")
+    @Test static func panelsMatchTheBattleReportAndTheViewerIsAShareOfTheWindow() {
+        expect(DockWidthPreference.panelWidth == DashboardPageGeometry.paneWidth, "panels are as wide as the Battle Report's right column")
         expect(DockWidthPreference.viewerWidth(fraction: nil, windowWidth: 2560) == 768, "the viewer takes 30% by default")
         expect(DockWidthPreference.viewerWidth(fraction: 0.5, windowWidth: 2560) == 1280, "the viewer takes the user's share")
-        expect(DockWidthPreference.viewerWidth(fraction: 0.1, windowWidth: 2560) == 512, "the viewer is never narrower than the panels")
+        expect(DockWidthPreference.viewerWidth(fraction: 0.1, windowWidth: 2560) == 640, "the viewer is never narrower than the panels")
     }
 
     @Test static func clampPreservesTerminalAndDockMinimums() {

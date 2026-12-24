@@ -32,6 +32,7 @@ public enum NewSessionAgentPickerState: Equatable {
 /// text, and model ids are never validated.
 public struct SessionModelOption: Equatable {
     public let id: String
+    /// The name a row shows, with the id beside it (`detail`).
     public let label: String
     public let note: String
 
@@ -39,6 +40,16 @@ public struct SessionModelOption: Equatable {
         self.id = id
         self.label = label
         self.note = note
+    }
+
+    /// The option for a model id, named by its display name. `reportedName` is the backend's name for it, empty when it has none.
+    public init(modelID: String, reportedName: String = "", note: String = "") {
+        self.init(id: modelID, label: ModelDisplayName.name(for: modelID, reported: reportedName), note: note)
+    }
+
+    /// The raw id drawn dimmed beside the label; nil when the label is the id.
+    public var detail: String? {
+        label == id ? nil : id
     }
 }
 
@@ -225,6 +236,15 @@ public struct NewSessionFormModel: Equatable {
     /// The model id this launch passes on: the field's text, trimmed. Empty means no override.
     public var selectedModel: String {
         clean(modelText) ?? ""
+    }
+
+    /// The chosen model, which the field shows by name with its id while no search edits the text; nil while one does, or with
+    /// no text. An id outside the list is named too.
+    public var restingModel: SessionModelOption? {
+        guard modelMode == .select, !selectedModel.isEmpty else {
+            return nil
+        }
+        return modelOptions.first { $0.id == selectedModel } ?? SessionModelOption(modelID: selectedModel)
     }
 
     /// The resolved models that match what's typed, best first (`PickerFieldMode.ranked`). An empty

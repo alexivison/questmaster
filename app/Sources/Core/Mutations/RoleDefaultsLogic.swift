@@ -282,6 +282,16 @@ public struct RoleDefaultsSettingsModel: Equatable {
         return field == .model ? row.selectedModelOption?.label ?? "" : row.selectedEffortOption?.label ?? ""
     }
 
+    /// A role's chosen model, which its field shows by name with its id while no search edits the field; nil while one does, or
+    /// with none chosen.
+    public func restingModel(role: String) -> SessionModelOption? {
+        guard let rowIndex = index(agent: selectedAgent, role: role),
+              !(rowIndex == focusedRowIndex && focusedField == .model && pickerMode == .search) else {
+            return nil
+        }
+        return rows[rowIndex].selectedModelOption
+    }
+
     private var pickerOptions: [SessionModelOption] {
         guard let rowIndex = focusedRowIndex else { return [] }
         let row = rows[rowIndex]

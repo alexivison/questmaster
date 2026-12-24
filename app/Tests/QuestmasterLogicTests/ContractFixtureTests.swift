@@ -69,6 +69,7 @@ struct ContractFixtureTests {
         guard var pi = tracker.repos.flatMap(\.sessions).first(where: { $0.id == "qm-pi" }) else {
             return fail("Pi tracker session missing")
         }
+        expect(pi.model == "example-provider/example-model-2" && pi.modelName == "Example Model 2" && headless.modelName.isEmpty, "the Pi row's model_name did not decode, or another row gained one")
         expect(pi.requestedModel == "example-model" && pi.requestedReasoningEffort.isEmpty, "the Pi row's requested model did not decode on its own")
         expect(TrackerRowText.snippet(for: pi) == "Reviewing index changes", "the active Pi heading should appear on its plate")
         pi.state = "done"
@@ -116,9 +117,9 @@ struct ContractFixtureTests {
         // wire rows must map onto that type without loss — every option must
         // be a real, concrete id, never the empty id that means "nothing
         // selected" in the form's own selection state.
-        let options = models.models.map { SessionModelOption(id: $0.id, label: $0.label, note: $0.note ?? "") }
+        let options = models.models.map { SessionModelOption(modelID: $0.id, reportedName: $0.name ?? "", note: $0.note ?? "") }
         expect(options.allSatisfy { !$0.id.isEmpty }, "resolved models must never carry an empty id")
-        expect(options.last?.label == "claude-opus-9-unreleased", "models label did not decode")
+        expect(options.map(\.label) == ["Opus", "Opus 5", "Opus 9 Unreleased"], "models should read by name, got \(options.map(\.label))")
 
         let reasoningEfforts = try decodeFixture(ReasoningEffortsFixture.self, "reasoning_efforts_payload.json")
         expect(reasoningEfforts.agent == "codex" && reasoningEfforts.role == "master", "reasoning_efforts agent/role did not decode")
@@ -549,6 +550,7 @@ private struct DirSuggestFixture: Decodable {
 private struct ModelsFixture: Decodable {
     struct Row: Decodable {
         var id: String
+        var name: String?
         var label: String
         var note: String?
     }

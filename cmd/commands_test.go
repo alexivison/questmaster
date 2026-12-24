@@ -870,7 +870,7 @@ func TestStatus_ReportsModeModelAndEffort(t *testing.T) {
 		SessionID: "qm-hl", TmuxServer: "dev_previous", Title: "headless", Cwd: "/home/user/code", SessionType: "worker",
 		Agents: []state.AgentManifest{{
 			Name: "claude", Role: "agent", CLI: "/usr/bin/claude", Mode: state.ModeHeadless,
-			Model: "haiku", ReasoningEffort: "medium", ActualModel: "claude-haiku-5-5", ActualReasoningEffort: "medium",
+			Model: "haiku", ReasoningEffort: "medium", ActualModel: "claude-haiku-5-5", ActualReasoningEffort: "medium", ActualModelName: "Haiku",
 		}},
 	}
 	if err := store.Create(m); err != nil {
@@ -882,7 +882,7 @@ func TestStatus_ReportsModeModelAndEffort(t *testing.T) {
 		t.Fatalf("status output is not JSON: %v\n%s", err, out)
 	}
 	for key, want := range map[string]string{
-		"mode": "headless", "model": "claude-haiku-5-5", "reasoning_effort": "medium",
+		"mode": "headless", "model": "claude-haiku-5-5", "reasoning_effort": "medium", "model_name": "Haiku",
 		"requested_model": "haiku", "requested_reasoning_effort": "medium",
 	} {
 		if got[key] != want {
@@ -896,7 +896,7 @@ func TestStatus_ReportsModeModelAndEffort(t *testing.T) {
 	if err := json.Unmarshal([]byte(runCmd(t, store, sessionsRunner("qm-plain"), "session", "status", "qm-plain")), &plain); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"model", "reasoning_effort", "requested_model", "requested_reasoning_effort"} {
+	for _, key := range []string{"model", "model_name", "reasoning_effort", "requested_model", "requested_reasoning_effort"} {
 		if _, ok := plain[key]; ok {
 			t.Errorf("a default launch reports %s", key)
 		}

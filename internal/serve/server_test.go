@@ -1723,14 +1723,14 @@ func TestServerDirSuggestReturnsPickerSuggestionsAndRecents(t *testing.T) {
 
 func TestServerModelsTopicCanReturnFullNativeInventory(t *testing.T) {
 	const modelCount = 205
-	var script strings.Builder
-	script.WriteString("#!/bin/sh\ncat <<'MODELS'\nprovider model context max-out thinking images\n")
-	for i := range modelCount {
-		fmt.Fprintf(&script, "example model-%03d 64K 8K no no\n", i)
+	entries := make([]string, modelCount)
+	for i := range entries {
+		entries[i] = fmt.Sprintf(`{"id":"model-%03d","name":"Model %d","provider":"example"}`, i, i)
 	}
-	script.WriteString("MODELS\n")
+	script := "#!/bin/sh\ncat <<'MODELS'\n" +
+		`{"type":"response","command":"get_available_models","success":true,"data":{"models":[` + strings.Join(entries, ",") + "]}}\nMODELS\n"
 	pi := filepath.Join(t.TempDir(), "pi")
-	if err := os.WriteFile(pi, []byte(script.String()), 0o700); err != nil {
+	if err := os.WriteFile(pi, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PI_BIN", pi)

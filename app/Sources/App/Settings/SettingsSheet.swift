@@ -349,7 +349,7 @@ struct SettingsSheetView: View {
                 SettingsSkeletonControl()
             } else if disabled {
                 SettingsSavedDefaultControl(
-                    value: model.savedDefault(agent: agent, role: role, field: field),
+                    saved: model.savedDefault(agent: agent, role: role, field: field),
                     accessibilityLabel: "\(role) \(title)"
                 )
             } else {
@@ -361,13 +361,14 @@ struct SettingsSheetView: View {
                     placeholder: "Not configured",
                     focusNonce: model.focusNonce(role: role, field: field),
                     focused: focused,
+                    resting: field == .model ? model.state.restingModel(role: role) : nil,
                     onFocusChanged: { editing in
                         if editing { model.search(role: role, field: field) }
                     }
                 )
                 .accessibilityLabel("\(role) \(title)")
                 .floatingDropdown(focused && model.state.showsPickerSuggestions ? SuggestionDropdown(
-                    rows: model.state.pickerSuggestions.map(\.label),
+                    models: model.state.pickerSuggestions,
                     highlightedIndex: model.state.pickerWindow.visibleHighlightIndex,
                     onSelect: { model.pickSuggestion(visibleRow: $0) }
                 ) : nil)
@@ -386,24 +387,23 @@ enum AgentsScrollTarget: Hashable {
 /// A saved value remains readable when its agent is disabled, while avoiding
 /// a focusable field or suggestion list.
 private struct SettingsSavedDefaultControl: View {
-    let value: String
+    let saved: SessionModelOption?
     let accessibilityLabel: String
 
     var body: some View {
-        BaselineText(
-            value.isEmpty ? "Not configured" : value,
-            font: AppFonts.questLogBody,
-            color: value.isEmpty ? AppPalette.textMeta : AppPalette.textBody,
-            baseline: FormFieldMetrics.baseline(forHeight: SettingsMetrics.fieldHeight)
+        NameDetailText(
+            name: saved?.label ?? "Not configured",
+            detail: saved?.detail,
+            nameColor: saved == nil ? AppPalette.textMeta : AppPalette.textBody,
+            detailColor: AppPalette.textMeta
         )
-        .lineLimit(1)
-        .truncationMode(.middle)
+        .alignmentGuide(.top) { $0[.firstTextBaseline] - FormFieldMetrics.baseline(forHeight: SettingsMetrics.fieldHeight) }
         .padding(.horizontal, FormFieldMetrics.textInset)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .fieldChrome(focused: false)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
-        .accessibilityValue(value.isEmpty ? "Not configured" : value)
+        .accessibilityValue(saved?.id ?? "Not configured")
     }
 }
 
@@ -601,11 +601,17 @@ final class SettingsSheetModel: ObservableObject {
         focusedAvailabilityToggleAgent == agent
     }
 
-    func savedDefault(agent: String, role: String, field: RoleDefaultField) -> String {
+    /// A disabled agent's saved value: a model by name with its id, an effort by its level. Nil when none is saved.
+    func savedDefault(agent: String, role: String, field: RoleDefaultField) -> SessionModelOption? {
         guard let value = availability?.agents.first(where: { $0.name == agent })?.defaults[role] else {
-            return ""
+            return nil
         }
-        return field == .model ? value.model : value.reasoningEffort
+        switch field {
+        case .model:
+            return value.model.isEmpty ? nil : SessionModelOption(modelID: value.model)
+        case .effort:
+            return value.reasoningEffort.isEmpty ? nil : SessionModelOption(id: value.reasoningEffort, label: value.reasoningEffort)
+        }
     }
 
     /// Saves one agent's launch preference. Disabling takes effect in the view

@@ -241,6 +241,9 @@ func serveContractFixtures() []contractFixture {
 			Narration:  "I will look at the changed files.",
 			Repo:       RepoSnapshot{Identity: "/tmp/questmaster/.git", Name: "questmaster", Color: "green"},
 
+			Mode:           "headless",
+			Model:          "example-provider/example-model-2",
+			ModelName:      "Example Model 2",
 			RequestedModel: "example-model",
 		}},
 		Projects: []ProjectSnapshot{{
@@ -298,7 +301,7 @@ func serveContractFixtures() []contractFixture {
 		Default: "sonnet",
 		Models: []modelsuggest.Model{
 			{ID: "opus", Label: "opus", Note: "alias · tracks Claude Opus 5"},
-			{ID: "claude-opus-5", Label: "claude-opus-5", Note: "Claude Opus 5 · 2026-07-24"},
+			{ID: "claude-opus-5", Name: "Claude Opus 5", Label: "claude-opus-5", Note: "Claude Opus 5 · 2026-07-24"},
 			{ID: "claude-opus-9-unreleased", Label: "claude-opus-9-unreleased", Note: "recent"},
 		},
 		Source: modelsuggest.SourceCatalog,

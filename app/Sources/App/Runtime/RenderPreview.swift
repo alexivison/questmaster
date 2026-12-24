@@ -3653,11 +3653,11 @@ enum RenderPreview {
         var model = NewSessionFormModel(initialPath: "", initialFocus: .path)
         let state = NewSessionViewState(model: model)
         // Stand-ins for what the serve models/reasoning_efforts topics resolve at runtime.
-        let claudeModels = ["claude-sonnet-5.5", "claude-opus-5.5", "claude-haiku-5.5"].map { SessionModelOption(id: $0, label: $0) }
+        let claudeModels = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"].map { SessionModelOption(modelID: $0) }
         let levels = ["low", "medium", "high", "xhigh", "max"]
         switch preview {
         case .initial:
-            model.setModelOptions(claudeModels, defaultModel: "claude-sonnet-5.5")
+            model.setModelOptions(claudeModels, defaultModel: "claude-sonnet-5-5")
             model.setEffortOptions(levels, defaultLevel: "medium")
             state.paths.show(["/Users/aleksi.tuominen/Code", "/Users/aleksi.tuominen/Code/Scry", "/Users/aleksi.tuominen/Code/Questmaster"])
         case .agentsLoading:
@@ -3669,7 +3669,7 @@ enum RenderPreview {
         case .filled:
             model.path = "/Users/aleksi.tuominen/Code"
             model.title = "PR Reviews"
-            model.setModelOptions(claudeModels, defaultModel: "claude-sonnet-5.5")
+            model.setModelOptions(claudeModels, defaultModel: "claude-sonnet-5-5")
             model.setEffortOptions(levels, defaultLevel: "xhigh")
             model.focusedField = .model
             model.startModelSearch(.seed("o"))
@@ -3677,25 +3677,25 @@ enum RenderPreview {
         case .modelSelect:
             model.path = "/Users/aleksi.tuominen/Code"
             model.title = "PR Reviews"
-            model.setModelOptions(claudeModels, defaultModel: "claude-sonnet-5.5")
+            model.setModelOptions(claudeModels, defaultModel: "claude-sonnet-5-5")
             model.setEffortOptions(levels, defaultLevel: "xhigh")
             model.focusedField = .model
         case .tabsFocused:
             model.path = "/Users/aleksi.tuominen/Code"
-            model.setModelOptions(claudeModels, defaultModel: "claude-sonnet-5.5")
+            model.setModelOptions(claudeModels, defaultModel: "claude-sonnet-5-5")
             model.setEffortOptions(levels, defaultLevel: "medium")
             model.focusedField = .agent
         case .noEffort:
             model.path = "/Users/aleksi.tuominen/Code/questmaster"
             model.focusedField = .agent
             model.cycleSelection(-1)
-            model.setModelOptions([SessionModelOption(id: "local-model", label: "local-model")], defaultModel: "local-model")
+            model.setModelOptions([SessionModelOption(modelID: "local-model")], defaultModel: "local-model")
             model.setEffortOptions([])
             model.focusedField = .model
         case .classRandom, .classChosen:
             model.path = "/Users/aleksi.tuominen/Code"
             model.title = "PR Reviews"
-            model.setModelOptions(claudeModels, defaultModel: "claude-opus-5.5")
+            model.setModelOptions(claudeModels, defaultModel: "claude-opus-5-5")
             model.setEffortOptions(levels, defaultLevel: "xhigh")
             model.focusedField = .title
             if preview == .classChosen {
@@ -3773,9 +3773,9 @@ enum RenderPreview {
         if let searchField {
             for role in RoleDefaultsSettingsModel.roles {
                 model.state.setModelOptions([
-                    SessionModelOption(id: "example-standard", label: "example-standard"),
-                    SessionModelOption(id: "example-fast", label: "example-fast"),
-                    SessionModelOption(id: "example-extended", label: "example-extended"),
+                    SessionModelOption(modelID: "example-standard"),
+                    SessionModelOption(modelID: "example-fast"),
+                    SessionModelOption(modelID: "example-provider/example-extended-20260101", reportedName: "Example Extended"),
                 ], defaultModel: "example-standard", agent: model.state.selectedAgent, role: role)
                 model.state.setEffortOptions(["low", "medium", "high", "max"], defaultLevel: "medium", agent: model.state.selectedAgent, role: role)
             }
@@ -4605,8 +4605,8 @@ private final class SettingsPreviewMutationClient: ServeMutationSending {
     init(disabledAgent: String? = nil) {
         let defaults: [String: [String: AgentAvailability.RoleDefault]] = [
             "claude": [
-                "master": AgentAvailability.RoleDefault(model: "claude-opus-5.5", reasoningEffort: "xhigh"),
-                "worker": AgentAvailability.RoleDefault(model: "claude-haiku-5.5", reasoningEffort: "high"),
+                "master": AgentAvailability.RoleDefault(model: "claude-opus-5-5", reasoningEffort: "xhigh"),
+                "worker": AgentAvailability.RoleDefault(model: "claude-haiku-5-5", reasoningEffort: "high"),
             ],
             "codex": ["master": AgentAvailability.RoleDefault(model: "gpt-6-sol", reasoningEffort: "high")],
             "pi": ["master": AgentAvailability.RoleDefault(model: "local-model", reasoningEffort: "high")],
@@ -4705,9 +4705,9 @@ private final class SettingsPreviewModelClient: ServeModelSuggesting {
         completion: @escaping (Result<ModelSuggestionResponse, Error>) -> Void
     ) {
         // settings-models.svg's values: Opus for the master, Haiku for the worker.
-        let model = role == "worker" ? "claude-haiku-5.5" : "claude-opus-5.5"
+        let model = role == "worker" ? "claude-haiku-5-5" : "claude-opus-5-5"
         completion(.success(ModelSuggestionResponse(
-            models: [SessionModelOption(id: model, label: model, note: "")],
+            models: [SessionModelOption(modelID: model)],
             defaultModel: model
         )))
     }

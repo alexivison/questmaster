@@ -103,7 +103,7 @@ func fakePi(mode string) int {
 		switch msg.Type {
 		case "get_state":
 			logf("cmd get_state")
-			respond(msg.ID, "get_state", true, fmt.Sprintf(`,"data":{"model":{"id":"fake-model","provider":"fakeprov"},"thinkingLevel":"low","isStreaming":%t,"sessionFile":%s}`, os.Getenv(fakeStreamingEnv) != "", sessionFile))
+			respond(msg.ID, "get_state", true, fmt.Sprintf(`,"data":{"model":{"id":"fake-model","name":"Fake Model","provider":"fakeprov"},"thinkingLevel":"low","isStreaming":%t,"sessionFile":%s}`, os.Getenv(fakeStreamingEnv) != "", sessionFile))
 		case "prompt":
 			if path := os.Getenv(fakeSessionFileEnv); path != "" && os.Getenv(fakeRecordEnv) != "" {
 				entry, _ := json.Marshal(msg.Message)
@@ -351,6 +351,9 @@ func TestRunStartsRPCRecordsStateAndSendsPrompt(t *testing.T) {
 	r := h.run()
 
 	waitFor(t, "the model to be recorded", func() bool { return h.manifestAgent().ActualModel == fakeModelName })
+	if name := h.manifestAgent().ActualModelName; name != "Fake Model" {
+		t.Errorf("recorded model name = %q, want Pi's", name)
+	}
 	waitFor(t, "the prompt to arrive", func() bool { return h.logHas("cmd prompt do the thing") })
 	agent := h.manifestAgent()
 	if agent.ActualReasoningEffort != "low" || agent.Mode != state.ModeHeadless {
