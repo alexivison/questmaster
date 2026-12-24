@@ -62,7 +62,7 @@ Example:
 			if err != nil {
 				return err
 			}
-			quest, err := state.SaveQuestWithAttachmentsAt(questStateRoot(store), state.Quest{
+			quest, err := state.SaveQuestWithAttachmentsAt(store.Root(), state.Quest{
 				Content:      content,
 				ProjectID:    projectMeta.id,
 				ProjectPath:  projectMeta.path,
@@ -100,7 +100,7 @@ func newQuestListCmd(store *state.Store) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			projectID := ""
 			if cmd.Flags().Changed("project") {
-				meta, err := questProjectFromPath(questStateRoot(store), project, true)
+				meta, err := questProjectFromPath(store.Root(), project, true)
 				if err != nil {
 					return err
 				}
@@ -111,7 +111,7 @@ func newQuestListCmd(store *state.Store) *cobra.Command {
 			if len(args) > 0 {
 				quests, err = questsByID(store, args)
 			} else {
-				quests, err = state.LoadQuestsAt(questStateRoot(store))
+				quests, err = state.LoadQuestsAt(store.Root())
 			}
 			if err != nil {
 				return err
@@ -150,7 +150,7 @@ func newQuestEditCmd(store *state.Store) *cobra.Command {
 		Short: "Edit a quest",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			quests, err := state.LoadQuestsAt(questStateRoot(store))
+			quests, err := state.LoadQuestsAt(store.Root())
 			if err != nil {
 				return err
 			}
@@ -176,7 +176,7 @@ func newQuestEditCmd(store *state.Store) *cobra.Command {
 				if strings.TrimSpace(project) == "" {
 					quest.ProjectID, quest.ProjectPath, quest.ProjectName = "", "", ""
 				} else {
-					meta, err := questProjectFromPath(questStateRoot(store), project, true)
+					meta, err := questProjectFromPath(store.Root(), project, true)
 					if err != nil {
 						return err
 					}
@@ -192,7 +192,7 @@ func newQuestEditCmd(store *state.Store) *cobra.Command {
 			if cmd.Flags().Changed("pr") {
 				quest.PullRequests = questTagFlagValues(pullRequests)
 			}
-			saved, err := state.SaveQuestWithAttachmentsAt(questStateRoot(store), quest, attachments, detachIDs)
+			saved, err := state.SaveQuestWithAttachmentsAt(store.Root(), quest, attachments, detachIDs)
 			if err != nil {
 				return err
 			}
@@ -229,7 +229,7 @@ func newQuestRemoveCmd(store *state.Store) *cobra.Command {
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			for _, id := range args {
-				removed, err := state.RemoveQuestAt(questStateRoot(store), id)
+				removed, err := state.RemoveQuestAt(store.Root(), id)
 				if err != nil {
 					return err
 				}
@@ -311,29 +311,21 @@ func questContent(cmd *cobra.Command, args []string, file string) (string, error
 }
 
 func questSession(ctx context.Context, store *state.Store, router *tmuxroute.Router, sessionFlag string) (string, error) {
-	if sessionFlag != "" {
-		if state.IsValidSessionID(sessionFlag) {
-			return sessionFlag, nil
-		}
-		return "", fmt.Errorf("invalid session id %q (expected qm-*)", sessionFlag)
-	}
-	if sessionID := state.SessionIDFromEnv(); state.IsValidSessionID(sessionID) {
-		return sessionID, nil
-	}
-	sessionID, err := discoverSessionRouted(ctx, store, router)
-	if err != nil {
+	sessionID, err := resolveArtifactSession(ctx, store, router, sessionFlag)
+	// A quest needs no session: only a bad --session is an error.
+	if err != nil && sessionFlag == "" {
 		return "", nil
 	}
-	return sessionID, nil
+	return sessionID, err
 }
 
 func questProject(cmd *cobra.Command, store *state.Store, sessionID, project string) (questProjectMeta, error) {
 	if cmd.Flags().Changed("project") {
-		return questProjectFromPath(questStateRoot(store), project, true)
+		return questProjectFromPath(store.Root(), project, true)
 	}
-	if store != nil && sessionID != "" {
+	if sessionID != "" {
 		if m, err := store.Read(sessionID); err == nil {
-			if meta, err := questProjectFromPath(questStateRoot(store), m.Cwd, false); err == nil && meta.id != "" {
+			if meta, err := questProjectFromPath(store.Root(), m.Cwd, false); err == nil && meta.id != "" {
 				return meta, nil
 			}
 		}
@@ -342,19 +334,12 @@ func questProject(cmd *cobra.Command, store *state.Store, sessionID, project str
 	if err != nil {
 		return questProjectMeta{}, nil
 	}
-	return questProjectFromPath(questStateRoot(store), cwd, false)
+	return questProjectFromPath(store.Root(), cwd, false)
 }
 
 func questProjectFromPath(stateRoot, path string, strict bool) (questProjectMeta, error) {
 	id, abs, name, err := state.ResolveQuestProject(stateRoot, path, strict)
 	return questProjectMeta{id: id, path: abs, name: name}, err
-}
-
-func questStateRoot(store *state.Store) string {
-	if store != nil {
-		return store.Root()
-	}
-	return state.StateRoot()
 }
 
 func findQuest(quests []state.Quest, id string) (state.Quest, bool) {
@@ -367,7 +352,7 @@ func findQuest(quests []state.Quest, id string) (state.Quest, bool) {
 }
 
 func questsByID(store *state.Store, ids []string) ([]state.Quest, error) {
-	all, err := state.LoadQuestsAt(questStateRoot(store))
+	all, err := state.LoadQuestsAt(store.Root())
 	if err != nil {
 		return nil, err
 	}

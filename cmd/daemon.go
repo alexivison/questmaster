@@ -27,8 +27,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// newDaemonTmuxClient is the tmux client the daemon and its jobs use. It keeps
-// the default send timeout (see cliSendTimeout).
+// newDaemonTmuxClient is the tmux client the daemon, its jobs and hooks use. It
+// keeps the default send timeout (see cliSendTimeout).
 func newDaemonTmuxClient(root string) *tmux.Client {
 	paths := tmuxconfig.Paths(root)
 	return tmux.NewClient(tmux.DefaultServer(paths.Config, paths.Enforced))

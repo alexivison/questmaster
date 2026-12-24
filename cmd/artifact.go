@@ -45,7 +45,7 @@ func newArtifactAddCmd(store *state.Store, router *tmuxroute.Router, sessionFlag
 				return err
 			}
 			sessionID = artifactOwnerSession(store, sessionID)
-			root := artifactStateRoot(store)
+			root := store.Root()
 			artifacts, err := state.LoadArtifactsGlobal(root)
 			if err != nil {
 				return err
@@ -175,7 +175,7 @@ func newArtifactUnlinkCmd(store *state.Store, router *tmuxroute.Router, sessionF
 				return err
 			}
 			var removed bool
-			root := artifactStateRoot(store)
+			root := store.Root()
 			if scope == state.ArtifactScopeSession {
 				removed, err = state.RemoveArtifactAt(root, sessionID, target.Path)
 			} else {
@@ -215,7 +215,7 @@ func resolveArtifactSession(ctx context.Context, store *state.Store, router *tmu
 // master, never the worker, so the user finds it where they are talking and it
 // outlives the worker. Any other session, or an unreadable manifest, is itself.
 func artifactOwnerSession(store *state.Store, sessionID string) string {
-	if store == nil || sessionID == "" {
+	if sessionID == "" {
 		return sessionID
 	}
 	m, err := store.Read(sessionID)
@@ -241,7 +241,7 @@ func resolveArtifactScopeContext(ctx context.Context, store *state.Store, router
 }
 
 func resolveArtifactProjectID(store *state.Store, sessionID string) string {
-	if store == nil || sessionID == "" {
+	if sessionID == "" {
 		return ""
 	}
 	m, err := store.Read(sessionID)
@@ -249,13 +249,6 @@ func resolveArtifactProjectID(store *state.Store, sessionID string) string {
 		return ""
 	}
 	return state.ProjectIDAt(store.Root(), m.Cwd)
-}
-
-func artifactStateRoot(store *state.Store) string {
-	if store != nil {
-		return store.Root()
-	}
-	return state.StateRoot()
 }
 
 func resolveArtifactPath(raw string) (string, error) {
@@ -274,7 +267,7 @@ func resolveArtifactPath(raw string) (string, error) {
 }
 
 func loadScopedArtifacts(store *state.Store, scope, sessionID, projectID string) ([]state.Artifact, error) {
-	artifacts, err := state.LoadArtifactsGlobal(artifactStateRoot(store))
+	artifacts, err := state.LoadArtifactsGlobal(store.Root())
 	if err != nil {
 		return nil, err
 	}

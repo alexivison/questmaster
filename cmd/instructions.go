@@ -143,7 +143,7 @@ func instructionsProject(store *state.Store, cmd *cobra.Command, project string)
 	if strings.TrimSpace(path) == "" {
 		return questProjectMeta{}, fmt.Errorf("project path is required")
 	}
-	return questProjectFromPath(questStateRoot(store), path, true)
+	return questProjectFromPath(store.Root(), path, true)
 }
 
 func newInstructionsCmd(store *state.Store) *cobra.Command {

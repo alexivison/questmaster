@@ -13,7 +13,7 @@ func newArtifactDeleteCmd(store *state.Store) *cobra.Command {
 		Short: "Permanently delete an artifact file and all session links",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			root := artifactStateRoot(store)
+			root := store.Root()
 			idOrPath := args[0]
 			var err error
 			if !looksLikeArtifactID(idOrPath) {

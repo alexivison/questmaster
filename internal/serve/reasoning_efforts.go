@@ -3,10 +3,7 @@
 package serve
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"fmt"
 	"strings"
 
 	"github.com/alexivison/questmaster/internal/agent"
@@ -37,7 +34,7 @@ type ReasoningEffortSuggestions struct {
 // models topic, it is advisory — start and spawn accept any level when the
 // harness did not report a list for that model.
 func (s *Server) reasoningEfforts(ctx context.Context, req Request) (any, error) {
-	payload, err := decodeReasoningEffortsPayload(req.Data)
+	payload, err := decodeData[reasoningEffortsPayload]("reasoning_efforts", req.Data)
 	if err != nil {
 		return nil, err
 	}
@@ -46,10 +43,7 @@ func (s *Server) reasoningEfforts(ctx context.Context, req Request) (any, error)
 		return nil, err
 	}
 	agentName = strings.ToLower(strings.TrimSpace(agentName))
-	root := state.StateRoot()
-	if s.Snapshotter != nil {
-		root = s.Snapshotter.StateRoot()
-	}
+	root := s.mutationStore().Root()
 	if err := agentavailability.RequireBuiltinEnabled(root, agentName); err != nil {
 		return nil, err
 	}
@@ -92,15 +86,4 @@ func (s *Server) resolveReasoningEfforts(ctx context.Context, agentName, model s
 		return s.ReasoningEfforts(ctx, agentName, model)
 	}
 	return modelsuggest.ResolveReasoningEfforts(ctx, agentName, model, "")
-}
-
-func decodeReasoningEffortsPayload(raw json.RawMessage) (reasoningEffortsPayload, error) {
-	if len(bytes.TrimSpace(raw)) == 0 {
-		return reasoningEffortsPayload{}, nil
-	}
-	var payload reasoningEffortsPayload
-	if err := json.Unmarshal(raw, &payload); err != nil {
-		return reasoningEffortsPayload{}, fmt.Errorf("decode reasoning_efforts data: %w", err)
-	}
-	return payload, nil
 }

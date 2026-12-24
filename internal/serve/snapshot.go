@@ -344,7 +344,7 @@ func (s *Snapshotter) TrackerForChange(change Change) (TrackerSnapshot, error) {
 	var typicalCache toolTypicalDurationCache
 	next.Artifacts = artifactSnapshots(artifacts)
 	next.Quests = questSnapshots(quests)
-	changed := !artifactsEqual(cached.Artifacts, next.Artifacts) || !questsEqual(cached.Quests, next.Quests)
+	changed := !elementsDeepEqual(cached.Artifacts, next.Artifacts) || !elementsDeepEqual(cached.Quests, next.Quests)
 	for _, sessionID := range change.SessionIDs {
 		idx := trackerSessionIndex(next.Sessions, sessionID)
 		if idx < 0 {
@@ -361,7 +361,7 @@ func (s *Snapshotter) TrackerForChange(change Change) (TrackerSnapshot, error) {
 			if routeErr != nil {
 				return s.refreshTracker()
 			}
-			if _, live := liveSessions[handle.Label()+"\x00"+sessionID]; live {
+			if liveSessions[tmuxroute.SessionKey{Label: handle.Label(), ID: sessionID}] {
 				next.Sessions[idx].Status = "active"
 			}
 		}
@@ -469,7 +469,7 @@ func sameClockTrackerRow(a, b SessionSnapshot) bool {
 		sameTime(a.LastChatAt, b.LastChatAt) &&
 		sameExchange(a.LastExchange, b.LastExchange) &&
 		a.ActiveSubagents == b.ActiveSubagents &&
-		artifactsEqual(a.Artifacts, b.Artifacts)
+		elementsDeepEqual(a.Artifacts, b.Artifacts)
 }
 
 func sameCast(a, b *CastSnapshot) bool {
@@ -507,7 +507,7 @@ func sameExchange(a, b *ExchangeRow) bool {
 	return a.Kind == b.Kind && a.At.Equal(b.At)
 }
 
-func (s *Snapshotter) liveSessionSet() (map[string]struct{}, error) {
+func (s *Snapshotter) liveSessionSet() (map[tmuxroute.SessionKey]bool, error) {
 	if s.router == nil {
 		return nil, fmt.Errorf("tmux router is required")
 	}
@@ -517,11 +517,7 @@ func (s *Snapshotter) liveSessionSet() (map[string]struct{}, error) {
 			return nil, fmt.Errorf("tmux server %s unavailable: %s", server.Label, server.Error)
 		}
 	}
-	live := make(map[string]struct{}, len(inv.Rows))
-	for _, row := range inv.Rows {
-		live[row.Label+"\x00"+row.ID] = struct{}{}
-	}
-	return live, nil
+	return inv.Live(), nil
 }
 
 func (s *Snapshotter) refreshTracker() (TrackerSnapshot, error) {
@@ -1043,26 +1039,7 @@ func exchangeRow(result sessionactivity.Result) *ExchangeRow {
 	return &ExchangeRow{Kind: result.LastExchangeKind, At: result.LastExchangeAt.UTC()}
 }
 
-func artifactsEqual(a, b []ArtifactSnapshot) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if !reflect.DeepEqual(a[i], b[i]) {
-			return false
-		}
-	}
-	return true
-}
-
-func questsEqual(a, b []QuestSnapshot) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if !reflect.DeepEqual(a[i], b[i]) {
-			return false
-		}
-	}
-	return true
+// elementsDeepEqual is reflect.DeepEqual on slices, except that nil and empty are equal.
+func elementsDeepEqual[T any](a, b []T) bool {
+	return slices.EqualFunc(a, b, func(x, y T) bool { return reflect.DeepEqual(x, y) })
 }

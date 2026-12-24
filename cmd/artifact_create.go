@@ -28,13 +28,13 @@ func newArtifactCreateCmd(store *state.Store, router *tmuxroute.Router, sessionF
 				if err != nil {
 					return err
 				}
-				if projectID := state.ProjectIDAt(artifactStateRoot(store), opts.SourcePath); projectID != "" {
+				if projectID := state.ProjectIDAt(store.Root(), opts.SourcePath); projectID != "" {
 					opts.ProjectID = projectID
 				}
 			} else {
 				opts.Content = cmd.InOrStdin()
 			}
-			artifact, err := state.CreateArtifactAt(artifactStateRoot(store), sessionID, opts)
+			artifact, err := state.CreateArtifactAt(store.Root(), sessionID, opts)
 			if err != nil {
 				return err
 			}

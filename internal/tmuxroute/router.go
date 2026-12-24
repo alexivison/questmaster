@@ -53,6 +53,19 @@ type Inventory struct {
 	Rows    []Row             `json:"rows"`
 }
 
+// SessionKey names a session on one server.
+type SessionKey struct{ Label, ID string }
+
+// Live returns the sessions the inventory saw. An unavailable server adds none,
+// so a caller that must not read that as stopped checks Servers.
+func (i Inventory) Live() map[SessionKey]bool {
+	live := make(map[SessionKey]bool, len(i.Rows))
+	for _, row := range i.Rows {
+		live[SessionKey{row.Label, row.ID}] = true
+	}
+	return live
+}
+
 type cacheEntry struct {
 	at     time.Time
 	server ServerInventory
