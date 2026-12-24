@@ -136,8 +136,8 @@ Building, installing and branch-running the app bundle, and what CI runs: `app-b
   Tracker rows may carry `mode` (`headless` or `tui`) and, for a headless worker, the `model` and `reasoning_effort` it
   reported at start (and `model_name`, the harness's display name for it: Pi), plus `requested_model` and `requested_reasoning_effort`, the manifest's launch request (any mode;
   each omitted by default). The Worker Log's worker tag shows the reported value, else
-  the requested one, and its turn time is `elapsed_since`, as on the plates. All are additive; `qm session status <id>`
-  and each `qm worker ls` entry carry the same six keys.
+  the requested one, and its turn time is `elapsed_since`, as on the plates. All additive; `qm session status <id>`
+  and `qm worker ls` carry the same six keys.
   Tracker rows may carry `pi_progress`, a transient Pi provider-summary heading, in active work only (additive).
   Tracker rows may carry `last_message` `{text, at}`, a 1000-rune preview of its latest `say`/`message`;
   request `last_message` `{session_id}` returns it whole (additive; `tmux-lifecycle` `references/last-message.md`).
@@ -147,12 +147,12 @@ Building, installing and branch-running the app bundle, and what CI runs: `app-b
   agent compacts (`state` is kept); the feed has kind `compact` (additive; `tmux-lifecycle` `references/compaction.md`).
   The `thinking` feed kind (Claude, Pi, Codex) is stored apart in `thinking.jsonl`, never `state.jsonl` (storage
   and caps: `tmux-lifecycle` `references/headless-pi.md`). `qm worker log` and `qm session read` show it (`--no-thinking` hides it).
-  `worker_feed` sends it only if the request sets `include_thinking`, with `thinking_cursors` beside `cursors`; an old
-  app never asks (additive).
-  A blocked call is its own feed kind, `guard`, not a `status` entry (the app reads `blocked` as Blocked): `text` the
+  `worker_feed` sends it only if the request sets `include_thinking`, with `thinking_cursors` beside `cursors` (additive).
+  A blocked `status` may carry `reason`; an `action` `summary` is its call's detail (additive).
+  A blocked call is its own feed kind, `guard`, not a `status` entry: `text` the
   command, `reason` the rule, `grant` the approval ID. Old apps drop it (additive).
   Master rows also carry `pull_request_counts` (non-zero `conflicts`, `open`, `draft`, `merged`, `closed`
-  totals; a conflicting open or draft PR counts only under `conflicts`), scoped like `pull_requests_rev`. Unknown states are excluded; omitted when all counts are zero. Additive.
+  totals; a conflicting open or draft PR counts only under `conflicts`), scoped like `pull_requests_rev`. Unknown states are excluded; omitted when all are zero. Additive.
   `project.delete` (`{project_id}`, no protocol bump) hides a listed project: it leaves `projects` and `unlisted_folders`,
   its sessions show ungrouped, its name, order and color clear (sessions, quests, artifacts, instructions stay). The
   registry keeps the path `hidden` until `project.add`. It refuses an unknown project and one with a running session

@@ -249,9 +249,13 @@ try {
 	stopped = false;
 	await masterHandlers.get("session_start")({}, context);
 	await masterHandlers.get("message_update")({ assistantMessageEvent: { type: "thinking_end", contentIndex: 0, content: "A master's block." } }, context);
+	const longPath = `/workspace/${"é".repeat(1100)}`;
+	await masterHandlers.get("tool_execution_start")({ toolCallId: "read-1", toolName: "read", args: { path: longPath, content: "file body", limit: 5 } }, context);
 	await masterHandlers.get("session_shutdown")();
 	stopped = true;
 	assert.equal(entries.slice(masterFrom).filter(({ args }) => args[2] === "thinking").length, 0);
+	const readStart = entries.slice(masterFrom).find(({ args }) => args[2] === "tool_execution_start");
+	assert.deepEqual(readStart.payload.args, { path: Array.from(longPath).slice(0, 1_024).join("") }, "a file tool forwards its path, capped, and no other argument");
 } finally {
 	if (!stopped) await handlers.get("session_shutdown")?.();
 	await rm(runtimeDir, { recursive: true, force: true });

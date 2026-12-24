@@ -22,6 +22,14 @@
         "summary": "Bash: go test ./..."
       },
       {
+        "timestamp": "2026-06-19T04:20:01Z",
+        "worker_id": "qm-worker",
+        "worker_title": "Worker",
+        "kind": "status",
+        "text": "blocked",
+        "reason": "Question: Which branch should this target?"
+      },
+      {
         "timestamp": "2026-06-19T04:20:02Z",
         "worker_id": "qm-worker",
         "worker_title": "Worker",
