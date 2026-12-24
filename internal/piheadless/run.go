@@ -25,8 +25,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -165,9 +163,7 @@ func Run(ctx context.Context, opts Options) error {
 	// does can lose the session.
 	id := state.SanitizeResumeID(opts.ResumeID)
 	if id == "" {
-		if id, err = newConversationID(); err != nil {
-			return err
-		}
+		id = launcher.NewUUID()
 	}
 	r.conversation = id
 	if err := recordResume(opts.Store, opts.SessionID, id); err != nil {
@@ -262,19 +258,6 @@ type run struct {
 
 func (r *run) logf(format string, args ...any) {
 	fmt.Fprintf(r.log, "launcher: "+format+"\n", args...)
-}
-
-// newConversationID makes a random version-4 UUID, the form Pi gives its own
-// sessions.
-func newConversationID() (string, error) {
-	var raw [16]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		return "", fmt.Errorf("generate the Pi conversation id: %w", err)
-	}
-	raw[6] = raw[6]&0x0f | 0x40
-	raw[8] = raw[8]&0x3f | 0x80
-	h := hex.EncodeToString(raw[:])
-	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:], nil
 }
 
 // sessionFlags returns the flags that open the conversation: Pi resumes the

@@ -1115,10 +1115,7 @@ func TestNewConversationIDIsAUUID(t *testing.T) {
 	t.Parallel()
 	seen := map[string]bool{}
 	for range 5 {
-		id, err := newConversationID()
-		if err != nil {
-			t.Fatal(err)
-		}
+		id := launcher.NewUUID()
 		if len(id) != 36 || id[14] != '4' || state.SanitizeResumeID(id) != id || seen[id] {
 			t.Errorf("id %q is not a fresh version-4 UUID", id)
 		}

@@ -21,8 +21,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -71,19 +69,6 @@ var (
 	termGrace  = 2 * time.Second
 	lockWait   = 15 * time.Second
 )
-
-// newConversationID picks the ID of a new conversation up front, so the launcher
-// knows it before Claude's first turn.
-func newConversationID() string {
-	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		panic(err)
-	}
-	b[6] = b[6]&0x0f | 0x40 // version 4
-	b[8] = b[8]&0x3f | 0x80 // RFC 4122 variant
-	h := hex.EncodeToString(b[:])
-	return h[0:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
-}
 
 // headlessFlags make Claude run without a UI, take stream-json user turns on
 // stdin and write stream-json events on stdout. --verbose is required by
@@ -287,8 +272,9 @@ func (r *run) start() error {
 	} else {
 		newID := r.opts.newID
 		if newID == nil {
-			newID = newConversationID
+			newID = launcher.NewUUID
 		}
+		// Chosen up front, so the launcher knows it before Claude's first turn.
 		r.sessionID = newID()
 		args = append(args, "--session-id", r.sessionID)
 	}

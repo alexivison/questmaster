@@ -65,7 +65,7 @@ func TestNewConversationIDLooksLikeAUUID(t *testing.T) {
 	t.Parallel()
 	seen := map[string]bool{}
 	for range 50 {
-		id := newConversationID()
+		id := launcher.NewUUID()
 		if len(id) != 36 || id[8] != '-' || id[13] != '-' || id[18] != '-' || id[23] != '-' || id[14] != '4' || strings.ContainsAny(id[19:20], "01234567") {
 			t.Fatalf("not a version 4 UUID: %q", id)
 		}
