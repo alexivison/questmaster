@@ -391,9 +391,9 @@ func loadOrResetSessionStateLocked(root, id string) (*SessionState, error) {
 // SessionState, then appends the possibly enriched event and rewrites state.json
 // only when mutate returns true (matching UpdateSessionState).
 //
-// The event append uses appendRotatingJSONL directly rather than
-// AppendStateEvent: the shared per-session lockfile is already held here,
-// and re-locking the same file from this process would self-block.
+// The event append uses appendSessionEvent rather than AppendStateEventAt:
+// the shared per-session lockfile is already held here, and re-locking the
+// same file from this process would self-block.
 //
 // A failed state write does not undo the appended event line.
 func UpdateAndLogAt(root, id string, ev *StateEvent, mutate func(*SessionState) bool) error {
@@ -1224,15 +1224,10 @@ type StateEvent struct {
 	Fields    map[string]interface{} `json:"fields,omitempty"`
 }
 
-// AppendStateEvent appends to state.jsonl and rotates the file when it
-// crosses StateJSONLMaxSize. The state root must already exist (the
-// session-state directory is created lazily). Rotation drops the previous
-// .1 file, so only one rolled file is retained on disk.
-func AppendStateEvent(id string, ev StateEvent) error {
-	return AppendStateEventAt(StateRoot(), id, ev)
-}
-
-// AppendStateEventAt appends an event under the given state root.
+// AppendStateEventAt appends to state.jsonl under the given state root and
+// rotates the file when it crosses StateJSONLMaxSize. The state root must
+// already exist (the session-state directory is created lazily). Rotation drops
+// the previous .1 file, so only one rolled file is retained on disk.
 func AppendStateEventAt(root, id string, ev StateEvent) error {
 	if !IsValidSessionID(id) {
 		return fmt.Errorf("invalid session id: %q", id)
