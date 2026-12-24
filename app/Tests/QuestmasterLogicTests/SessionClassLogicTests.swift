@@ -178,7 +178,7 @@ struct SessionClassLogicTests {
         }
     }
 
-    /// A master the backfill hasn't reached has no class, but it is still a master: its row is decided by its role.
+    /// A master with no class is still a master: its row is decided by its role.
     @Test static func anUnassignedMasterIsEditableAndStartsAtThePaladin() {
         for sessionClass in ["", "unknown"] {
             let session = TrackerSession(id: "qm-1", title: "t", repoName: "r", sessionClass: sessionClass, role: "master")

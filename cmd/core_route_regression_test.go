@@ -62,7 +62,7 @@ func TestIntegrationPruneProtectsCorruptManifestOnPreviousDevLabel(t *testing.T)
 		"questmaster":  tmux.NewClient(tmuxtest.NewRunner(t)),
 		"dev_previous": tmux.NewClient(previous),
 	}, func() string { return "questmaster" }, nil)
-	result, err := pruneManifestsWithLegacyRoot(context.Background(), store, nil, 7, false, "", router)
+	result, err := pruneManifests(context.Background(), store, nil, 7, false, router)
 	if err != nil || result.Pruned != 0 {
 		t.Fatalf("prune with recorded live server = %+v, %v", result, err)
 	}
@@ -97,7 +97,7 @@ func TestPruneRefusesUnreadableTmuxServerLabels(t *testing.T) {
 	if err != nil {
 		t.Fatalf("construct router for non-destructive commands: %v", err)
 	}
-	result, err := pruneManifestsWithLegacyRoot(t.Context(), store, nil, 7, false, "", router)
+	result, err := pruneManifests(t.Context(), store, nil, 7, false, router)
 	if err == nil || result.Pruned != 0 {
 		t.Fatalf("prune with unreadable labels = %+v, %v", result, err)
 	}

@@ -203,15 +203,7 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (_ StartResult, sta
 		// The class voice is part of the launch command, so the class is
 		// chosen after the binaries resolve and before the commands build.
 		if role == roleMaster && opts.Class == "" {
-			activeClasses, err := s.activeMasterClasses(ctx)
-			if err != nil {
-				return StartResult{}, err
-			}
-			randClassIndex := s.RandClassIndex
-			if randClassIndex == nil {
-				randClassIndex = rand.IntN
-			}
-			opts.Class = state.ChooseSessionClass(activeClasses, randClassIndex)
+			opts.Class = s.chooseMasterClass(ctx)
 		}
 
 		agentCmds = make(map[agent.Role]string, len(bindings))
@@ -548,12 +540,39 @@ func (s *Service) startDisplayMetadata(opts StartOpts) *state.DisplayMetadata {
 	return display
 }
 
-func (s *Service) activeMasterClasses(ctx context.Context) ([]string, error) {
-	_, classes, err := visibleLiveMasterClasses(ctx, s.Store, s.router())
-	if err != nil {
-		return nil, fmt.Errorf("list live sessions for class assignment: %w", err)
+// chooseMasterClass picks the class of a master that has none, balanced
+// against the running masters.
+func (s *Service) chooseMasterClass(ctx context.Context) string {
+	randClassIndex := s.RandClassIndex
+	if randClassIndex == nil {
+		randClassIndex = rand.IntN
 	}
-	return classes, nil
+	return state.ChooseSessionClass(s.activeMasterClasses(ctx), randClassIndex)
+}
+
+// activeMasterClasses returns the classes of the running masters. Balancing is
+// optional, so a temporarily unavailable server does not prevent choosing one.
+func (s *Service) activeMasterClasses(ctx context.Context) []string {
+	router := s.router()
+	inv := router.Inventory(ctx)
+	classes := make([]string, 0, len(inv.Rows))
+	for _, row := range inv.Rows {
+		if !state.IsValidSessionID(row.ID) {
+			continue
+		}
+		manifest, err := s.Store.Read(row.ID)
+		if err != nil {
+			continue
+		}
+		handle, err := router.Route(manifest)
+		if err != nil || handle.Label() != row.Label || manifest.AgentSessionType() != "master" {
+			continue
+		}
+		if class := manifest.DisplayClass(); class != "" {
+			classes = append(classes, class)
+		}
+	}
+	return classes
 }
 
 func (s *Service) seedRepoDisplayColor(cwd, color string) error {

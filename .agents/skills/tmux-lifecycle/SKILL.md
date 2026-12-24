@@ -9,8 +9,8 @@ The always-needed tmux rules (name the server and the exact session on every cal
 
 - **Routing detail.** For targeted actions, missing ownership and explicit `default`
   are errors; aggregates treat them as stopped and omit them from route/handle
-  discovery. `qm tmux audit --backfill` upgrades stopped manifests to
-  `questmaster`. Besides stripping the TMUX variables, `Server.Run` passes `-u`: a
+  discovery. Delete refuses them too; `questmaster session prune` removes one once
+  stopped. Besides stripping the TMUX variables, `Server.Run` passes `-u`: a
   tmux client without a UTF-8 locale rewrites tabs in its output to `_`, which
   breaks every reader that splits on a tab (`RolePane` then reports no agent pane).
   `Server.Command` adds no `-u`, so attach keeps the user's terminal as it is;
@@ -42,8 +42,8 @@ The always-needed tmux rules (name the server and the exact session on every cal
   shared `questmaster.conf`. Each label has its own `reload.<label>.conf`, which
   sources the user and enforced files in one tmux command. Config reload and
   restart refuse running servers with a missing or foreign root marker. A manifest
-  without the field predates it and keeps its old path until the session stops
-  (`Manifest.RuntimeDirOrLegacy`, the one legacy branch).
+  without the field gets a directory when Continue relaunches it
+  (`Manifest.RuntimeDirOrLegacy` validates a recorded path and refuses an empty one).
 - **Every agent launch goes to tmux as a short command that runs a private
   script**, `launch.sh` in the runtime dir (`stageLaunchCommand`): Start,
   Continue, the restart of an exited agent and handoff, masters and workers,
@@ -111,20 +111,12 @@ The always-needed tmux rules (name the server and the exact session on every cal
   Blocked alerts include the worker's recorded server and exact session target
   for manual inspection of a native dialog; they do not answer the dialog.
 - **The user's default server has no operational route.** `ProbeDefaultSessions`
-  is the one remaining reader, used by audit, stopped-manifest backfill and
+  is the one remaining reader, used by audit and
   cleanup guards to detect managed sessions that remain there. It runs only `list-sessions` through
   an explicit socket path computed from `TMUX_TMPDIR` (or `/tmp`) and the uid;
   default is never a router handle or part of operational lifecycle/messaging
   inventory. Cleanup only preserves or refuses its sessions; it cannot mutate them.
   A missing socket is empty; a failed probe makes the audit gate unknown.
-  `qm tmux audit --backfill` alone writes: read manifests directly, never route
-  missing ownership, take one complete live snapshot and abort before all
-  writes if it fails,
-  then hold each lifecycle lock while rechecking dedicated liveness. Rewrite
-  only stopped absent/default ownership to `questmaster`, ignoring the dev
-  label. Preserve resume IDs, watches, runtime paths and manifest age; report
-  updated/live/already-set/failed counts,
-  and keep it idempotent.
 
 ## CLI command names
 
@@ -381,7 +373,7 @@ queue API is an error. They never answer server approval/input requests or cold-
 TUI. Once the marker exists, delivery errors do not fall back to tmux or retry an
 uncertain RPC. The marker follows the transport on every relaunch, including a
 dead-pane Continue; live reattachment preserves it. Restarting an exited Codex
-agent with a legacy runtime allocates a private recorded runtime.
+agent whose manifest records no runtime directory allocates a private one.
 
 ### Headless Codex workers
 

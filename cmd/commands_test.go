@@ -77,6 +77,7 @@ func createManifest(t *testing.T, store *state.Store, id, title, cwd, sessionTyp
 	m := state.Manifest{
 		SessionID:   id,
 		TmuxServer:  "dev_previous",
+		RuntimeDir:  state.NewRuntimeDir(store.Root(), id),
 		Title:       title,
 		Cwd:         cwd,
 		SessionType: sessionType,

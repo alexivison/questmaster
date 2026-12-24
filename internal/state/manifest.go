@@ -67,8 +67,8 @@ type Manifest struct {
 	Workers       []string         `json:"workers,omitempty"`
 	Display       *DisplayMetadata `json:"display,omitempty"`
 	// RuntimeDir is the session's runtime directory (NewRuntimeDir). It is
-	// empty for a session started before it was recorded; read it through
-	// RuntimeDirOrLegacy.
+	// empty for a session started before it was recorded. Read it through
+	// RuntimeDirOrLegacy, which validates it.
 	RuntimeDir string `json:"runtime_dir,omitempty"`
 
 	// Extra preserves unknown fields written by bash helpers
@@ -79,13 +79,13 @@ type Manifest struct {
 }
 
 // NeedsTmuxBackfill marks historical ownership that cannot name a route.
-// Aggregates treat these manifests as stopped; targeted actions require backfill.
+// Aggregates treat these manifests as stopped; targeted actions refuse them.
 func (m Manifest) NeedsTmuxBackfill() bool {
 	return m.TmuxServer == "" || m.TmuxServer == "default"
 }
 
 // TmuxServer records the tmux socket label used when the session was created.
-// Routing requires a nonempty dedicated label; audit --backfill upgrades stopped manifests.
+// Routing requires a nonempty dedicated label.
 type TmuxServer string
 
 // AgentManifest stores per-agent runtime state in the manifest.

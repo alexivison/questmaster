@@ -18,8 +18,8 @@ func defaultSocketPath() (string, error) {
 }
 
 // ProbeDefaultSessions is the only production reader of the user's default
-// server. Audit and stopped-manifest backfill need proof that no managed
-// session remains there; no caller receives a client capable of mutations.
+// server. Audit and cleanup need proof that no managed session remains there;
+// no caller receives a client capable of mutations.
 func ProbeDefaultSessions(ctx context.Context) ([]string, bool, error) {
 	socket, err := defaultSocketPath()
 	if err != nil {

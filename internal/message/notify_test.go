@@ -34,7 +34,7 @@ func TestNotifyHoldsUnsafeSessionsAndRecentTyping(t *testing.T) {
 			t.Parallel()
 			store := setupStore(t)
 			id := "qm-alert"
-			if err := store.Create(state.Manifest{TmuxServer: "dev_previous", SessionID: id, Agents: []state.AgentManifest{{Name: tc.agent, Role: "agent"}}}); err != nil {
+			if err := store.Create(state.Manifest{TmuxServer: "dev_previous", SessionID: id, RuntimeDir: state.NewRuntimeDir(store.Root(), id), Agents: []state.AgentManifest{{Name: tc.agent, Role: "agent"}}}); err != nil {
 				t.Fatal(err)
 			}
 			dir := filepath.Dir(state.SessionStatePath(store.Root(), id))

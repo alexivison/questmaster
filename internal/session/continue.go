@@ -96,6 +96,10 @@ func (s *Service) continueLocked(ctx context.Context, sessionID, asMode string) 
 		}
 		s = s.onHandle(handle)
 	}
+	if manifestErr == nil && m.AgentSessionType() == "master" && m.DisplayClass() == "" {
+		// Best-effort: a missing class never stops a Continue.
+		_, _ = s.Store.SetSessionClassIfMissing(sessionID, s.chooseMasterClass(ctx))
+	}
 	alive, err := s.Client.HasSession(ctx, sessionID)
 	if err != nil {
 		return ContinueResult{}, fmt.Errorf("check session: %w", err)
@@ -145,15 +149,13 @@ func (s *Service) continueLocked(ctx context.Context, sessionID, asMode string) 
 		return ContinueResult{}, err
 	}
 
-	rtDir, err := m.RuntimeDirOrLegacy()
-	if err != nil {
-		return ContinueResult{}, err
-	}
-	if m.RuntimeDir == "" {
-		// A legacy directory belonged to the tmux session that is gone;
-		// the relaunched session gets a private one, recorded before launch so
-		// every reader finds it.
-		rtDir = state.NewRuntimeDir(s.Store.Root(), sessionID)
+	// A manifest that records no runtime directory gets one, recorded before
+	// launch so every reader finds it.
+	rtDir := state.NewRuntimeDir(s.Store.Root(), sessionID)
+	if m.RuntimeDir != "" {
+		if rtDir, err = m.RuntimeDirOrLegacy(); err != nil {
+			return ContinueResult{}, err
+		}
 	}
 	if err := prepareRuntimeDir(rtDir, sessionID, runtime); err != nil {
 		return ContinueResult{}, err
@@ -316,7 +318,7 @@ type respawnPlan struct {
 // prepareRespawn does every check that can refuse the relaunch of m's agent in
 // pane, and the preparation that touches nothing live: the saved launch, the
 // resume ID, the working directory, the harness's launch assets and a private
-// runtime directory for a legacy manifest. A caller that stops a live process
+// runtime directory for a manifest that records none. A caller that stops a live process
 // first (the return to headless) runs it before the stop, so a refusal leaves
 // that process running. A new launch ID fences the previous process's hooks
 // when rotateLaunch is set; a switch of mode keeps the one the session has, since
@@ -344,8 +346,7 @@ func (s *Service) prepareRespawn(ctx context.Context, m state.Manifest, pane tmu
 		return respawnPlan{}, err
 	}
 	if m.RuntimeDir == "" {
-		// The staged launch script needs a private runtime. The exited agent's
-		// legacy /tmp directory belongs to its previous launch.
+		// The staged launch script needs a private runtime.
 		m.RuntimeDir = state.NewRuntimeDir(s.Store.Root(), m.SessionID)
 		if err := s.reuseRuntimeDir(ctx, m); err != nil {
 			return respawnPlan{}, err
@@ -657,17 +658,18 @@ func (s *Service) recordResume(sessionID string, l continueLaunch, agentExit str
 }
 
 // reuseRuntimeDir hands a live session the runtime directory its manifest
-// records, recreating a recorded one that has gone missing. A legacy
-// session's directory is used as it is and never recreated.
+// records, recreating one that has gone missing. A manifest that records none
+// has nothing to hand over.
 func (s *Service) reuseRuntimeDir(ctx context.Context, m state.Manifest) error {
+	if m.RuntimeDir == "" {
+		return nil
+	}
 	dir, err := m.RuntimeDirOrLegacy()
 	if err != nil {
 		return err
 	}
-	if m.RuntimeDir != "" {
-		if err := ensureRuntimeDir(dir, m.SessionID); err != nil {
-			return err
-		}
+	if err := ensureRuntimeDir(dir, m.SessionID); err != nil {
+		return err
 	}
 	return s.Client.SetEnvironment(ctx, m.SessionID, state.RuntimeDirEnv, dir)
 }

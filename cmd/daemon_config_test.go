@@ -3,7 +3,6 @@
 package cmd
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -34,11 +33,10 @@ func TestDaemonConfigRegistersSessionJobs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("daemon config: %v", err)
 	}
-	if len(config.Jobs) != 6 || config.Jobs[0].Name() != "session-class-backfill" ||
-		config.Jobs[1].Name() != "worker-attention" || config.Jobs[2].Name() != "session-handoff" ||
-		config.Jobs[3].Name() != "tui-idle-return" || config.Jobs[4].Name() != "dead-pane-reconcile" ||
-		config.Jobs[5].Name() != "session-prune" {
-		t.Fatalf("daemon jobs = %#v, want class-backfill, worker-attention, session handoff, TUI idle return, dead pane reconcile and session prune jobs", config.Jobs)
+	if len(config.Jobs) != 5 || config.Jobs[0].Name() != "worker-attention" ||
+		config.Jobs[1].Name() != "session-handoff" || config.Jobs[2].Name() != "tui-idle-return" ||
+		config.Jobs[3].Name() != "dead-pane-reconcile" || config.Jobs[4].Name() != "session-prune" {
+		t.Fatalf("daemon jobs = %#v, want worker-attention, session handoff, TUI idle return, dead pane reconcile and session prune jobs", config.Jobs)
 	}
 }
 
@@ -60,7 +58,7 @@ func TestDaemonSessionPruneJobNeverKeepsTheDaemonAlive(t *testing.T) {
 	}
 }
 
-func TestDaemonClassBackfillUsesAbsoluteStateRootAfterChdir(t *testing.T) {
+func TestDaemonJobsUseAbsoluteStateRootAfterChdir(t *testing.T) {
 	originalDir, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
@@ -72,21 +70,18 @@ func TestDaemonClassBackfillUsesAbsoluteStateRootAfterChdir(t *testing.T) {
 	}()
 
 	absoluteRoot := filepath.Join(t.TempDir(), "state")
-	store, err := state.NewStore(absoluteRoot)
-	if err != nil {
-		t.Fatalf("new store: %v", err)
+	if err := os.MkdirAll(filepath.Join(absoluteRoot, "handoffs"), 0o700); err != nil {
+		t.Fatal(err)
 	}
-	if err := store.Create(state.Manifest{TmuxServer: "dev_previous",
-		SessionID: "qm-relative-root",
-		Agents:    []state.AgentManifest{{Name: "codex", Role: "agent"}},
-	}); err != nil {
-		t.Fatalf("create master: %v", err)
+	// A pending handoff record is work the handoff job finds only under this root.
+	if err := os.WriteFile(filepath.Join(absoluteRoot, "handoffs", "qm-relative-root.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
 	}
 	relativeRoot, err := filepath.Rel(originalDir, absoluteRoot)
 	if err != nil {
 		t.Fatalf("relative root: %v", err)
 	}
-	config, err := daemonConfigForTest(state.OpenStore(relativeRoot), tmux.NewClient(&pruneRunner{sessions: map[string]bool{"qm-relative-root": true}}))
+	config, err := daemonConfigForTest(state.OpenStore(relativeRoot), tmux.NewClient(&pruneRunner{sessions: map[string]bool{}}))
 	if err != nil {
 		t.Fatalf("daemon config: %v", err)
 	}
@@ -96,14 +91,7 @@ func TestDaemonClassBackfillUsesAbsoluteStateRootAfterChdir(t *testing.T) {
 	if err := os.Chdir(t.TempDir()); err != nil {
 		t.Fatalf("change working directory: %v", err)
 	}
-	watcher := watchManifestDirectory(t, store.Root())
-
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- config.Jobs[0].Run(ctx) }()
-	waitForManifestDisplayClass(t, watcher, store, "qm-relative-root", done)
-	cancel()
-	if err := <-done; err != nil {
-		t.Fatalf("backfill after cancellation: %v", err)
+	if job := config.Jobs[1]; job.Name() != "session-handoff" || !job.HasWork() {
+		t.Fatalf("job %s found no pending handoff after chdir", job.Name())
 	}
 }

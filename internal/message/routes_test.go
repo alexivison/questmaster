@@ -56,7 +56,7 @@ func routeFixture(t *testing.T, namedRecent ...bool) (*state.Store, *Service, *i
 
 func routeManifest(t *testing.T, store *state.Store, id, role, server, parent string) {
 	t.Helper()
-	m := state.Manifest{SessionID: id, SessionType: role, TmuxServer: state.TmuxServer(server), Agents: []state.AgentManifest{{Name: "codex", Role: "agent"}}}
+	m := state.Manifest{SessionID: id, SessionType: role, TmuxServer: state.TmuxServer(server), RuntimeDir: state.NewRuntimeDir(store.Root(), id), Agents: []state.AgentManifest{{Name: "codex", Role: "agent"}}}
 	if parent != "" {
 		m.SetExtra("parent_session", parent)
 	}

@@ -131,15 +131,6 @@ func newDaemonCmd(store *state.Store, router *tmuxroute.Router, routerErr error)
 		if err != nil {
 			return err
 		}
-		if record.Identity == "canonical" {
-			home, err := os.UserHomeDir()
-			if err != nil {
-				return err
-			}
-			if err := daemon.MigrateLegacyShims(home, daemon.StableExecutable(c.Root)); err != nil {
-				return err
-			}
-		}
 		if buildFrom != "" {
 			_, _ = daemon.CheckUpgrade(c)
 		}
@@ -185,7 +176,6 @@ func newDaemonConfigWithRouter(store *state.Store, tmuxClient *tmux.Client, rout
 	return daemon.Config{
 		Root: root,
 		Jobs: []daemon.Job{
-			session.NewClassBackfillJob(state.OpenStore(root), tmuxClient, router),
 			workeralert.NewJob(state.OpenStore(root), router),
 			session.NewHandoffJob(state.OpenStore(root), tmuxClient, router),
 			session.NewIdleReturnJob(state.OpenStore(root), tmuxClient, router, modelsuggest.ResolveReasoningEfforts),

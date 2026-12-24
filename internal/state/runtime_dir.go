@@ -40,17 +40,6 @@ func NewRuntimeDir(root, sessionID string) string {
 // path must be absolute, clean and named after the session, since lifecycle
 // cleanup removes that directory.
 func (m Manifest) RuntimeDirOrLegacy() (string, error) {
-	if m.RuntimeDir == "" {
-		// LEGACY: a session started before runtime_dir was recorded keeps its
-		// /tmp/<id> directory until it stops. Questmaster reads and removes that
-		// directory but never creates it; Continue moves a stopped session to
-		// NewRuntimeDir. Delete this branch once no live manifest lacks
-		// runtime_dir (the follow-up quest's gate).
-		if !IsValidSessionID(m.SessionID) {
-			return "", fmt.Errorf("invalid session ID %q", m.SessionID)
-		}
-		return filepath.Join("/tmp", m.SessionID), nil
-	}
 	dir := m.RuntimeDir
 	if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir || filepath.Base(dir) != m.SessionID {
 		return "", fmt.Errorf("session %s records runtime_dir %q, which is not an absolute path named after the session", m.SessionID, dir)

@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alexivison/questmaster/internal/session"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
@@ -88,78 +87,6 @@ func writeManifestFile(t *testing.T, root, sessionID string, data map[string]any
 	past := time.Now().Add(-age)
 	if err := os.Chtimes(path, past, past); err != nil {
 		t.Fatalf("chtimes: %v", err)
-	}
-}
-
-func TestClassBackfillPreservesOldManifestRecencyForPrune(t *testing.T) {
-	root := t.TempDir()
-	store, err := state.NewStore(root)
-	if err != nil {
-		t.Fatalf("new store: %v", err)
-	}
-	if err := store.Create(state.Manifest{TmuxServer: "dev_previous",
-		SessionID: "qm-old",
-		Cwd:       "/tmp",
-		Agents:    []state.AgentManifest{{Name: "codex", Role: "agent"}},
-	}); err != nil {
-		t.Fatalf("create manifest: %v", err)
-	}
-	manifest, err := store.Read("qm-old")
-	if err != nil {
-		t.Fatalf("read manifest: %v", err)
-	}
-	manifest.UpdatedAt = "2020-01-02T03:04:05Z"
-	raw, err := json.Marshal(manifest)
-	if err != nil {
-		t.Fatalf("marshal manifest: %v", err)
-	}
-	manifestPath := filepath.Join(root, "qm-old.json")
-	if err := os.WriteFile(manifestPath, raw, 0o644); err != nil {
-		t.Fatalf("write old manifest: %v", err)
-	}
-	oldTime := time.Now().Add(-30 * 24 * time.Hour)
-	if err := os.Chtimes(manifestPath, oldTime, oldTime); err != nil {
-		t.Fatalf("age manifest: %v", err)
-	}
-	watcher := watchManifestDirectory(t, root)
-	beforeInfo, err := os.Stat(manifestPath)
-	if err != nil {
-		t.Fatalf("stat old manifest: %v", err)
-	}
-
-	client := tmux.NewClient(&pruneRunner{sessions: map[string]bool{}})
-	job := session.NewClassBackfillJob(store, client, testPruneRouter(store, client))
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-	go func() { done <- job.Run(ctx) }()
-	after := waitForManifestDisplayClass(t, watcher, store, "qm-old", done)
-	cancel()
-	if err := <-done; err != nil {
-		t.Fatalf("backfill job: %v", err)
-	}
-	if _, err := state.ValidateSessionClass(after.DisplayClass()); err != nil {
-		t.Fatalf("backfilled class = %q, want a valid non-empty class: %v", after.DisplayClass(), err)
-	}
-	if after.UpdatedAt != manifest.UpdatedAt {
-		t.Fatalf("updated_at = %q, want preserved %q", after.UpdatedAt, manifest.UpdatedAt)
-	}
-	if after.CreatedAt != manifest.CreatedAt {
-		t.Fatalf("created_at = %q, want preserved %q", after.CreatedAt, manifest.CreatedAt)
-	}
-	afterInfo, err := os.Stat(manifestPath)
-	if err != nil {
-		t.Fatalf("stat backfilled manifest: %v", err)
-	}
-	if !afterInfo.ModTime().Equal(beforeInfo.ModTime()) {
-		t.Fatalf("manifest mtime = %v, want preserved %v", afterInfo.ModTime(), beforeInfo.ModTime())
-	}
-
-	result, err := pruneManifests(t.Context(), store, client, 7, true, testPruneRouter(store, client))
-	if err != nil {
-		t.Fatalf("prune old manifest: %v", err)
-	}
-	if result.Pruned != 2 || len(result.Paths) != 2 || result.Paths[0] != manifestPath || result.Paths[1] != manifestPath+".lock" {
-		t.Fatalf("prune result = %#v, want old manifest candidate", result)
 	}
 }
 
@@ -395,9 +322,8 @@ func TestPruneRuntimeDirectories(t *testing.T) {
 	if err := os.Chtimes(orphan, old, old); err != nil {
 		t.Fatal(err)
 	}
-	legacyRoot := filepath.Join(t.TempDir(), "legacy")
 	for _, dryRun := range []bool{true, false} {
-		result, err := pruneManifestsWithLegacyRoot(t.Context(), store, client, 7, dryRun, legacyRoot, testPruneRouter(store, client))
+		result, err := pruneManifests(t.Context(), store, client, 7, dryRun, testPruneRouter(store, client))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -437,9 +363,8 @@ func TestPruneStaleManifestRemovesRecordedRuntimeDir(t *testing.T) {
 	writeManifestFile(t, root, id, map[string]any{"session_id": id, "cwd": "/tmp", "runtime_dir": dir}, 10*24*time.Hour)
 	manifestPath := filepath.Join(root, id+".json")
 	client := tmux.NewClient(&pruneRunner{sessions: map[string]bool{}})
-	legacyRoot := filepath.Join(t.TempDir(), "legacy")
 	for _, dryRun := range []bool{true, false} {
-		result, err := pruneManifestsWithLegacyRoot(t.Context(), store, client, 7, dryRun, legacyRoot, testPruneRouter(store, client))
+		result, err := pruneManifests(t.Context(), store, client, 7, dryRun, testPruneRouter(store, client))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -452,112 +377,6 @@ func TestPruneStaleManifestRemovesRecordedRuntimeDir(t *testing.T) {
 				t.Fatalf("dry_run=%t stat %s: %v", dryRun, path, err)
 			}
 		}
-	}
-}
-
-func TestPruneLegacyRuntimeDirectories(t *testing.T) {
-	root := t.TempDir()
-	t.Setenv(state.StateRootEnv, root)
-	t.Setenv("HOME", t.TempDir())
-	store, err := state.NewStore(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	base := t.TempDir()
-	realRoot := filepath.Join(base, "real")
-	legacyRoot := filepath.Join(base, "link")
-	if err := os.Mkdir(realRoot, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(realRoot, legacyRoot); err != nil {
-		t.Fatal(err)
-	}
-	// qm-orphan has no manifest; qm-502 and qm-probe stand for the daemon's
-	// socket directory and another tool's scratch directory, which share the
-	// qm- prefix. The legacy root is never scanned, so all three stay.
-	for _, id := range []string{"qm-orphan", "qm-live", "qm-manifest", "qm-stale", "qm-502", "qm-probe"} {
-		if err := os.Mkdir(filepath.Join(realRoot, id), 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	target := filepath.Join(base, "target")
-	if err := os.Mkdir(target, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(target, filepath.Join(realRoot, "qm-symlink")); err != nil {
-		t.Fatal(err)
-	}
-	writeManifestFile(t, root, "qm-manifest", map[string]any{"session_id": "qm-manifest", "cwd": "/tmp"}, 0)
-	writeManifestFile(t, root, "qm-stale", map[string]any{"session_id": "qm-stale", "cwd": "/tmp"}, 10*24*time.Hour)
-	client := tmux.NewClient(&pruneRunner{sessions: map[string]bool{"qm-live": true}})
-	for _, dryRun := range []bool{true, false} {
-		result, err := pruneManifestsWithLegacyRoot(t.Context(), store, client, 7, dryRun, legacyRoot, testPruneRouter(store, client))
-		if err != nil {
-			t.Fatal(err)
-		}
-		want := map[string]bool{
-			filepath.Join(root, "qm-stale.json"):  true,
-			filepath.Join(legacyRoot, "qm-stale"): true,
-		}
-		if result.Pruned != len(want) || len(result.Paths) != len(want) {
-			t.Fatalf("dry_run=%t result=%+v", dryRun, result)
-		}
-		for _, path := range result.Paths {
-			if !want[path] {
-				t.Fatalf("dry_run=%t unexpected path %s", dryRun, path)
-			}
-			delete(want, path)
-		}
-		if len(want) != 0 {
-			t.Fatalf("dry_run=%t missing paths %v", dryRun, want)
-		}
-		for _, id := range []string{"qm-stale"} {
-			_, err := os.Lstat(filepath.Join(legacyRoot, id))
-			if dryRun && err != nil || !dryRun && !os.IsNotExist(err) {
-				t.Fatalf("dry_run=%t stat %s: %v", dryRun, id, err)
-			}
-		}
-	}
-	for _, id := range []string{"qm-live", "qm-manifest", "qm-orphan", "qm-502", "qm-probe"} {
-		if _, err := os.Lstat(filepath.Join(legacyRoot, id)); err != nil {
-			t.Fatalf("protected legacy directory %s removed: %v", id, err)
-		}
-	}
-	if _, err := os.Lstat(filepath.Join(realRoot, "qm-symlink")); err != nil {
-		t.Fatalf("symlinked entry was removed: %v", err)
-	}
-	if _, err := os.Stat(target); err != nil {
-		t.Fatalf("symlinked entry's target was removed: %v", err)
-	}
-}
-
-func TestPruneLegacyRuntimeParentSymlinkToFile(t *testing.T) {
-	root := t.TempDir()
-	t.Setenv(state.StateRootEnv, root)
-	t.Setenv("HOME", t.TempDir())
-	store, err := state.NewStore(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	base := t.TempDir()
-	file := filepath.Join(base, "file")
-	if err := os.WriteFile(file, []byte("untouched"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	legacyRoot := filepath.Join(base, "link")
-	if err := os.Symlink(file, legacyRoot); err != nil {
-		t.Fatal(err)
-	}
-	client := tmux.NewClient(&pruneRunner{sessions: map[string]bool{}})
-	result, err := pruneManifestsWithLegacyRoot(t.Context(), store, client, 7, false, legacyRoot, testPruneRouter(store, client))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.Pruned != 0 || len(result.Paths) != 0 {
-		t.Fatalf("prune result = %+v, want no paths", result)
-	}
-	if data, err := os.ReadFile(file); err != nil || string(data) != "untouched" {
-		t.Fatalf("symlink target changed: %q, %v", data, err)
 	}
 }
 
@@ -581,7 +400,7 @@ func TestPruneRuntimeParentSymlinkIsSkipped(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := tmux.NewClient(&pruneRunner{sessions: map[string]bool{}})
-	result, err := pruneManifestsWithLegacyRoot(t.Context(), store, client, 7, false, "", testPruneRouter(store, client))
+	result, err := pruneManifests(t.Context(), store, client, 7, false, testPruneRouter(store, client))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -674,15 +493,14 @@ func TestPruneOneRunRemovesWholeSessionTree(t *testing.T) {
 		}
 	}
 	client := tmux.NewClient(&pruneRunner{sessions: map[string]bool{}})
-	legacyRoot := filepath.Join(t.TempDir(), "legacy")
-	dry, err := pruneManifestsWithLegacyRoot(t.Context(), store, client, 7, true, legacyRoot, testPruneRouter(store, client))
+	dry, err := pruneManifests(t.Context(), store, client, 7, true, testPruneRouter(store, client))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(sessionLeftovers(root, ids...)) != 36 {
 		t.Fatalf("dry run changed the tree: %v", sessionLeftovers(root, ids...))
 	}
-	real, err := pruneManifestsWithLegacyRoot(t.Context(), store, client, 7, false, legacyRoot, testPruneRouter(store, client))
+	real, err := pruneManifests(t.Context(), store, client, 7, false, testPruneRouter(store, client))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -718,9 +536,8 @@ func TestPruneMasterKeepsRecentWorkerAndModTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := tmux.NewClient(&pruneRunner{sessions: map[string]bool{}})
-	legacyRoot := filepath.Join(t.TempDir(), "legacy")
 	for _, dryRun := range []bool{true, false} {
-		if _, err := pruneManifestsWithLegacyRoot(t.Context(), store, client, 7, dryRun, legacyRoot, testPruneRouter(store, client)); err != nil {
+		if _, err := pruneManifests(t.Context(), store, client, 7, dryRun, testPruneRouter(store, client)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -757,8 +574,7 @@ func TestPruneKeepsLiveSessionTree(t *testing.T) {
 	pruneTreeFixture(t, root, "qm-live-m", old, map[string]time.Duration{"qm-old": old})
 	pruneTreeFixture(t, root, "qm-dead-m", old, map[string]time.Duration{"qm-live-w": old})
 	client := tmux.NewClient(&pruneRunner{sessions: map[string]bool{"qm-live-m": true, "qm-live-w": true}})
-	legacyRoot := filepath.Join(t.TempDir(), "legacy")
-	if _, err := pruneManifestsWithLegacyRoot(t.Context(), store, client, 7, false, legacyRoot, testPruneRouter(store, client)); err != nil {
+	if _, err := pruneManifests(t.Context(), store, client, 7, false, testPruneRouter(store, client)); err != nil {
 		t.Fatal(err)
 	}
 	if left := sessionLeftovers(root, "qm-live-m", "qm-live-w", "qm-dead-m"); len(left) != 9 {
@@ -789,10 +605,9 @@ func TestPruneMasterWithDanglingWorker(t *testing.T) {
 			// qm-ghost has no manifest; the master lists it.
 			writeManifestFile(t, root, "qm-m", map[string]any{"session_id": "qm-m", "cwd": "/tmp", "session_type": "master", "agents": []map[string]any{{"name": "claude", "role": "master", "cli": "claude"}}, "workers": []string{"qm-ghost"}}, old)
 			client := tmux.NewClient(&pruneRunner{sessions: tc.live})
-			legacyRoot := filepath.Join(t.TempDir(), "legacy")
 			var paths [2][]string
 			for i, dryRun := range []bool{true, false} {
-				result, err := pruneManifestsWithLegacyRoot(t.Context(), store, client, 7, dryRun, legacyRoot, testPruneRouter(store, client))
+				result, err := pruneManifests(t.Context(), store, client, 7, dryRun, testPruneRouter(store, client))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -919,13 +734,12 @@ func TestPruneRemovesLockFilesOfSessionsWithoutManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := tmux.NewClient(&pruneRunner{sessions: map[string]bool{"qm-live": true}})
-	legacyRoot := filepath.Join(t.TempDir(), "legacy")
 
-	dry, err := pruneManifestsWithLegacyRoot(t.Context(), store, client, 7, true, legacyRoot, testPruneRouter(store, client))
+	dry, err := pruneManifests(t.Context(), store, client, 7, true, testPruneRouter(store, client))
 	if err != nil {
 		t.Fatal(err)
 	}
-	real, err := pruneManifestsWithLegacyRoot(t.Context(), store, client, 7, false, legacyRoot, testPruneRouter(store, client))
+	real, err := pruneManifests(t.Context(), store, client, 7, false, testPruneRouter(store, client))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -946,7 +760,7 @@ func TestPruneRemovesLockFilesOfSessionsWithoutManifest(t *testing.T) {
 	if strings.Join(sorted(dry.Paths), "\n") != strings.Join(sorted(real.Paths), "\n") || dry.Pruned != real.Pruned {
 		t.Fatalf("dry-run paths differ from real run:\n%v\n%v", sorted(dry.Paths), sorted(real.Paths))
 	}
-	if again, err := pruneManifestsWithLegacyRoot(t.Context(), store, client, 7, false, legacyRoot, testPruneRouter(store, client)); err != nil || again.Pruned != 0 {
+	if again, err := pruneManifests(t.Context(), store, client, 7, false, testPruneRouter(store, client)); err != nil || again.Pruned != 0 {
 		t.Fatalf("second run = %#v, %v", again, err)
 	}
 }

@@ -85,7 +85,7 @@ func newAlertFixture(t *testing.T) (*Job, *alertRunner) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	master := state.Manifest{SessionID: "qm-master", TmuxServer: "dev_previous", Workers: []string{"qm-worker"}, Agents: []state.AgentManifest{{Name: "codex", Role: "agent"}}}
+	master := state.Manifest{SessionID: "qm-master", TmuxServer: "dev_previous", RuntimeDir: state.NewRuntimeDir(store.Root(), "qm-master"), Workers: []string{"qm-worker"}, Agents: []state.AgentManifest{{Name: "codex", Role: "agent"}}}
 	worker := state.Manifest{SessionID: "qm-worker", TmuxServer: "questmaster", Title: "Parser fix", Agents: []state.AgentManifest{{Name: "claude", Role: "agent"}}}
 	worker.SetExtra("parent_session", master.SessionID)
 	for _, m := range []state.Manifest{master, worker} {

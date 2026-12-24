@@ -71,6 +71,7 @@ func createManifest(t *testing.T, store *state.Store, id, title, sessionType str
 	m := state.Manifest{
 		SessionID:   id,
 		TmuxServer:  "dev_previous",
+		RuntimeDir:  state.NewRuntimeDir(store.Root(), id),
 		Title:       title,
 		Cwd:         "/tmp",
 		SessionType: sessionType,
@@ -181,6 +182,7 @@ func createWorkerManifest(t *testing.T, store *state.Store, id, parentID string)
 	m := state.Manifest{
 		SessionID:  id,
 		TmuxServer: "dev_previous",
+		RuntimeDir: state.NewRuntimeDir(store.Root(), id),
 		Cwd:        "/tmp",
 		Agents: []state.AgentManifest{
 			{Name: "claude", Role: agentRole, CLI: "/usr/bin/claude", Window: 1},

@@ -73,8 +73,6 @@ type Router struct {
 	factory        func(string) (*tmux.Client, error)
 	defaultProbe   func(context.Context) ([]string, bool, error)
 	labelRecordErr error
-	// beforeLifecycleLock synchronizes the in-package backfill ordering test.
-	beforeLifecycleLock func()
 }
 
 func New(store *state.Store, clients map[string]*tmux.Client, creation func() string, namedConfigFiles []string) *Router {
@@ -179,7 +177,7 @@ func (r *Router) handle(label string) (Handle, error) {
 func (r *Router) Route(m state.Manifest) (Handle, error) {
 	label := string(m.TmuxServer)
 	if m.NeedsTmuxBackfill() {
-		return Handle{}, fmt.Errorf("session %s has no dedicated tmux_server (recorded %q); run qm tmux audit --backfill for stopped manifests", m.SessionID, label)
+		return Handle{}, fmt.Errorf("session %s has no dedicated tmux_server (recorded %q); questmaster session prune removes it once stopped", m.SessionID, label)
 	}
 	return r.handle(label)
 }
@@ -304,6 +302,15 @@ func (r *Router) AuditInventory(ctx context.Context) (Inventory, error) {
 		return inv, err
 	}
 	return r.includeDefaultProbe(ctx, inv)
+}
+
+func (r *Router) probeDefault(ctx context.Context) ([]string, bool, error) {
+	if r.defaultProbe == nil {
+		return nil, false, fmt.Errorf("default server audit probe is unavailable")
+	}
+	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	return r.defaultProbe(callCtx)
 }
 
 func (r *Router) includeDefaultProbe(ctx context.Context, inv Inventory) (Inventory, error) {
