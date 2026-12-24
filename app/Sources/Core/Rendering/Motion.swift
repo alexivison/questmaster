@@ -1,8 +1,8 @@
 import Foundation
 
-/// The app's one-shot motion steps (.agents/skills/app-ui/references/motion.md). A small change (a toggle, a fade-out, a page swap) takes
-/// `fast`; a panel, a modal or a layout move takes `standard`. Every one-shot transition names one, so no view states its own
-/// duration.
+/// The app's one-shot motion steps. A change the user caused lands at once and a change that happened to them animates
+/// (.agents/skills/app-ui/references/motion.md names the exceptions): a small one (a fade, a page swap) over `fast`, a layout move over
+/// `standard`. Every one-shot transition names a step, so no view states its own duration.
 public enum MotionStep: Equatable, Sendable {
     case fast
     case standard

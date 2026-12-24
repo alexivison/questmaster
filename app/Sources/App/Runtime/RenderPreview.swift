@@ -685,7 +685,6 @@ enum RenderPreview {
         render(QuestLogView(store: questLogStore(empty: true), filter: questLogFilter(), layout: layout, onCommand: { _ in }), size: layout.sheetSize, to: "\(outputDir)/quest-log-empty.png")
         renderView(questLogWindowView(), size: questLogWindow, to: "\(outputDir)/quest-log-window.png")
         recordQuestLogAnimations(to: outputDir)
-        recordDockPanelAnimations(to: outputDir)
         recordSelectedSessionFade(to: outputDir)
         recordCompactingPulse(to: outputDir)
         recordRefreshSpinner(to: outputDir)
@@ -800,7 +799,7 @@ enum RenderPreview {
         splitView.addArrangedSubview(dockColumn)
         splitView.sendTerminalToBack()
         splitView.trackerVisible = true
-        splitView.setDockVisible(true, animated: false)
+        splitView.setDockVisible(true)
         splitView.applyCanonicalLayout()
         return splitView
     }
@@ -1479,26 +1478,6 @@ enum RenderPreview {
         }
     }
 
-    /// A panel coming and going while the other grows or shrinks, as `DockColumnView` runs it, sampled frame by frame.
-    @MainActor
-    private static func recordDockPanelAnimations(to dir: String) {
-        let size = CGSize(width: 520, height: 900)
-        let whole = CGRect(origin: .zero, size: size)
-        let slow = Motion.slowdown
-        let duration = (MotionStep.standard.seconds + 0.12) * slow
-        func record(_ name: String, from: DockPanels, to: DockPanels) {
-            let (canvas, column) = dockSplitCanvas(bottom: from.bottom ? .artifacts : nil, top: from.top, focus: nil)
-            column.setPanels(from)
-            recordAnimation(name, root: canvas, size: size, crop: whole, duration: duration, to: dir) {
-                column.setPanels(to, animated: true)
-            }
-        }
-        record("dock-panel-top-show-gif", from: DockPanels(bottom: true), to: DockPanels(top: true, bottom: true))
-        record("dock-panel-top-hide-gif", from: DockPanels(top: true, bottom: true), to: DockPanels(bottom: true))
-        record("dock-panel-bottom-hide-gif", from: DockPanels(top: true, bottom: true), to: DockPanels(top: true))
-    }
-
-
     /// The Watcher title bar at rest and while a refresh spins its mark: the presentation layers sampled over one
     /// turn of the spinner (the offscreen snapshot can't see Core Animation's own animation), as a contact sheet in slow
     /// motion and a GIF at real speed. Only runs when RENDER_ONLY names `watcher-refresh-spinner`.
@@ -1622,7 +1601,7 @@ enum RenderPreview {
         )
         splitView.setHeader(header)
         splitView.trackerVisible = trackerVisible
-        splitView.setDockVisible(dockVisible, animated: false)
+        splitView.setDockVisible(dockVisible)
         splitView.applyCanonicalLayout()
         return ShellRootContainerView(splitView: splitView)
     }
@@ -4412,30 +4391,12 @@ enum RenderPreview {
     @MainActor
     private static func recordQuestLogAnimations(to dir: String) {
         let size = CGSize(width: 1400, height: 900)
-        // The Quest Log centred in the window, with 30pt of the scrim around it.
-        let modalCrop = CGRect(x: 220, y: 30, width: 960, height: 840)
-        do {
-            let shell = shellWithHeaderView(size: size, trackerVisible: true, dockVisible: true)
-            let stack = InWindowModalStack()
-            (shell as? ShellRootContainerView)?.addOverlay(InWindowModalHost(stack: stack))
-            // The Quest Log at its fit is 1280 x 860 in this window: the crop takes all of it, with the scrim around.
-            recordAnimation("quest-log-open-gif", root: shell, size: size, crop: CGRect(x: 40, y: 10, width: 1320, height: 880), duration: 0.75 * Motion.slowdown, capturesLayers: true, to: dir) {
-                stack.presentQuestLog(questLogModal(questLogStore()))
-            }
-        }
-        do {
-            // The log opens, then Abandon's confirmation fades in over it and back out; the log stays put.
-            let shell = shellWithHeaderView(size: size, trackerVisible: true, dockVisible: true)
-            let stack = InWindowModalStack()
-            (shell as? ShellRootContainerView)?.addOverlay(InWindowModalHost(stack: stack))
-            let slow = Motion.slowdown
-            recordAnimation("confirm-fade-gif", root: shell, size: size, crop: modalCrop, duration: 1.6 * slow, to: dir) {
-                stack.presentQuestLog(questLogModal(questLogStore()))
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6 * slow) {
-                    stack.present(id: "confirm", AnyView(DestructiveConfirmationSheetView(spec: .deleteQuests(count: 1), onDecision: { _ in })))
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2 * slow) { stack.dismiss(id: "confirm") }
-            }
+        let shell = shellWithHeaderView(size: size, trackerVisible: true, dockVisible: true)
+        let stack = InWindowModalStack()
+        (shell as? ShellRootContainerView)?.addOverlay(InWindowModalHost(stack: stack))
+        // The Quest Log at its fit is 1280 x 860 in this window: the crop takes all of it, with the scrim around.
+        recordAnimation("quest-log-open-gif", root: shell, size: size, crop: CGRect(x: 40, y: 10, width: 1320, height: 880), duration: 0.75 * Motion.slowdown, capturesLayers: true, to: dir) {
+            stack.presentQuestLog(questLogModal(questLogStore()))
         }
     }
 

@@ -1,7 +1,7 @@
 # Modal keys
 
 While an in-window modal is drawn, the window confines keyboard events and view shortcuts to the modal overlay.
-The terminal, tracker and dock resume keyboard handling after the last modal finishes closing. Standard text editing
+The terminal, tracker and dock resume keyboard handling as the last modal closes. Standard text editing
 and the Quest Log's own menu shortcuts still work through the menu's modal routing.
 
 **Modal keys.** Every in-window modal takes its keys the same way: its focused field's own keys first (a picker's, the

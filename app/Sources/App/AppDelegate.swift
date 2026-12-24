@@ -294,7 +294,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     private func showFirstPage() {
         // The connection starts once the login shell is read; until then the page is loading too, not empty.
         runtimeStore.apply(RuntimeUpdate(connection: .connecting))
-        focusCoordinator.applyNavigationState(animateDockVisibility: false)
+        focusCoordinator.applyNavigationState()
         if let sessionID = TerminalSessionChipResolver.cleanSessionID(config.tmuxSession ?? LastSessionPreference.read()) {
             dashboardStore.selectWhenListed(sessionID)
         }
@@ -622,11 +622,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         renderSnapshot()
     }
 
-    private func renderSnapshot(animateDockVisibility: Bool = false, animateDockLayout: Bool = false) {
-        snapshotRenderer.render(
-            animateDockVisibility: animateDockVisibility,
-            animateDockLayout: animateDockLayout
-        )
+    private func renderSnapshot() {
+        snapshotRenderer.render()
         syncWorkerChat()
         // The worker log's attachment settles in the sync above, after the render updated the tabs.
         updateDockTabs()
@@ -1056,7 +1053,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         }
         dockCoordinator.state.show(content)
         let outcome = navigation.focusDockPanel(.bottom)
-        renderSnapshot(animateDockVisibility: true, animateDockLayout: true)
+        renderSnapshot()
         focusCoordinator.applyNavigationOutcome(outcome)
     }
 
@@ -1071,7 +1068,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         }
         dockCoordinator.state.showArtifact(artifactID)
         let outcome = navigation.focusDockPanel(.bottom)
-        renderSnapshot(animateDockVisibility: true, animateDockLayout: true)
+        renderSnapshot()
         focusCoordinator.applyNavigationOutcome(outcome)
     }
 
@@ -1153,7 +1150,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         ))
     }
 
-    /// The modal host hands focus back once the log has faded out.
+    /// The modal host hands focus back as the log closes.
     private func closeQuestLog() {
         questLogStore.close()
         InWindowModalStack.shared.dismiss(id: QuestLogModal.stackID)
@@ -1253,7 +1250,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         }
         dockCoordinator.state.topVisible = true
         let outcome = navigation.focusDockPanel(.top)
-        renderSnapshot(animateDockVisibility: true, animateDockLayout: true)
+        renderSnapshot()
         focusCoordinator.applyNavigationOutcome(outcome)
     }
 
@@ -1486,12 +1483,12 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     /// to the top panel, or to the terminal when it was the dock's last one (`NavigationStore.settleDock`).
     private func hideBottomDock() {
         dockCoordinator.state.bottomVisible = false
-        renderSnapshot(animateDockVisibility: true, animateDockLayout: true)
+        renderSnapshot()
     }
 
     private func hideWatcher() {
         dockCoordinator.state.topVisible = false
-        renderSnapshot(animateDockVisibility: true, animateDockLayout: true)
+        renderSnapshot()
     }
 
     private func sendMutation(

@@ -401,24 +401,4 @@ struct DashboardPaneCursorTests {
             expect(viewing(page).sidebarShown == (page >= G.minPageWidthWithSidebar), "\(page): the sidebar's visibility reads the pane's width, not the artifact's")
         }
     }
-
-    @Test static func theWidthMotionKeepsTheLargerRoomWhileItRuns() {
-        var motion = DashboardColumnWidthMotion(width: 640)
-        expect(motion.request(width: 862, animated: true, reduceMotion: false) == .animate, "an artifact opening animates")
-        expect(motion.layoutWidth == 862 && motion.isRunning && motion.target == 862, "the list takes the wider room at the start, under the growing column")
-        motion.finished()
-        expect(motion.layoutWidth == 862 && !motion.isRunning, "and keeps it")
-        expect(motion.request(width: 640, animated: true, reduceMotion: false) == .animate, "closing it animates")
-        expect(motion.layoutWidth == 862 && motion.target == 640, "the list keeps the room while the column narrows")
-        expect(motion.request(width: 862, animated: true, reduceMotion: false) == .animate && motion.layoutWidth == 862, "a reversal mid-step keeps the larger room")
-        motion.finished()
-        expect(motion.request(width: 862, animated: true, reduceMotion: false) == .unchanged, "a request for the width it holds does nothing")
-        expect(motion.request(width: 700, animated: false, reduceMotion: false) == .snap && motion.layoutWidth == 700 && !motion.isRunning, "a resize snaps, list and column together")
-        expect(motion.request(width: 900, animated: true, reduceMotion: true) == .snap && motion.layoutWidth == 900, "Reduce Motion snaps")
-        _ = motion.request(width: 640, animated: true, reduceMotion: false)
-        _ = motion.request(width: 640, animated: true, reduceMotion: false)
-        motion.finished()
-        motion.finished()
-        expect(motion.layoutWidth == 640, "the room goes back at the end of a narrowing")
-    }
 }

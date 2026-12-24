@@ -87,6 +87,6 @@
   (`write_screen_file:paste`); the View menu items are enabled only for the dock route. With no modal, ⇧⌘R toggles
   Watcher from the monitor before the terminal; while a modal is drawn, app shortcuts are consumed or disabled,
   except text editing, Quit and modal commands the top modal accepts (the Quest Log permits its toggle and New Quest as
-  a child). A panel appearing or going away fades and slides (`DockPanelMotion.slide`) while the other grows or shrinks, over the standard
-  motion step and only once (`DockPanelMotion`; Reduce Motion skips it, see "Motion"): never an animation that keeps
-  running, as the terminal shares the main thread.
+  a child). The dock and its panels appear and go at once (decided 2026-12-24, the user; `app-ui` `references/motion.md`), and the
+  other panel takes its size in the same layout pass, also when the dock opens or hides by itself (a new artifact, the
+  session going away).

@@ -6,7 +6,7 @@ import SwiftUI
 /// keeps, re-fitted to the 5pt rhythm (2026-10-22). Baselines are where the design's glyph outlines sit. The sheet
 /// is fixed at `QuestLogMetrics.sheetSize`; `QuestLogLayout` places its parts.
 enum QuestLogMetrics {
-    /// The sheet's fixed size. A window smaller than it shrinks the modal to fit (`ModalScaleView`), as other modals do.
+    /// The sheet's fixed size. A window smaller than it shrinks the modal to fit (`ModalFitView`), as other modals do.
     static let sheetSize = CGSize(width: 900, height: 780)
 
     /// Rounds a length to the nearest grid line.
@@ -364,13 +364,13 @@ private struct QuestLogPageView: View {
         .clipShape(RoundedRectangle(cornerRadius: QuestLogMetrics.pageCornerRadius))
     }
 
-    /// Plays once per opening (the view is rebuilt for each): the paper unrolls top to bottom as the modal's fade-in
-    /// ends, and the ink follows it down. Reduce Motion skips it: the paper is just there.
+    /// Plays once per opening (the view is rebuilt for each): the paper unrolls top to bottom, and the ink follows
+    /// it down. Reduce Motion skips it: the paper is just there.
     private func unroll() {
-        withAnimation(Motion.animation(.standard, after: .fast)) {
+        withAnimation(Motion.animation(.standard)) {
             unrolled = true
         }
-        withAnimation(Motion.animation(.standard, after: .standard)) {
+        withAnimation(Motion.animation(.standard, after: .fast)) {
             inked = true
         }
     }

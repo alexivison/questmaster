@@ -122,13 +122,13 @@ final class ShellFocusCoordinator {
         splitView()?.cutTransitionShort()
     }
 
-    func applyNavigationState(animateDockVisibility: Bool = true) {
+    func applyNavigationState() {
         splitView()?.isZenMode = navigation.isZenMode
         splitView()?.show(navigation.isDashboardMode ? .dashboard : .terminal)
         terminalShell()?.isZenMode = navigation.isZenMode
         splitView()?.trackerVisible = navigation.trackerVisible
-        splitView()?.setDockVisible(navigation.dockVisible, animated: animateDockVisibility)
-        dockColumn()?.setPanels(dockPanels(), animated: animateDockVisibility)
+        splitView()?.setDockVisible(navigation.dockVisible)
+        dockColumn()?.setPanels(dockPanels())
         updateRegionKeys()
         actionBar()?.update(
             navigation: navigation.state,
@@ -137,7 +137,7 @@ final class ShellFocusCoordinator {
             isDashboardOpen: navigation.isDashboardMode
         )
         updateDockTabs()
-        splitView()?.layoutCanonicalFramesIfIdle()
+        splitView()?.layoutCanonicalFrames()
     }
 
     /// A region has the keys while it is the focused region and no modal is drawn (`NavigationStore.hasKeys`): a

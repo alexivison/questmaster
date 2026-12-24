@@ -37,15 +37,10 @@ final class ShellSnapshotRenderer {
 
     /// The dock's state is app-wide: a session switch renders it as it was, and only what the dock lists (the
     /// viewed session's artifacts and workers) changes.
-    func render(animateDockVisibility: Bool = false, animateDockLayout: Bool = false) {
+    func render() {
         let viewedSessionID = runtimeStore.currentTerminalSessionID
         terminalShell()?.setReturnToMasterVisible(runtimeStore.returnToMasterSessionID != nil)
-        var shouldAnimateDockVisibility = animateDockVisibility
-        var shouldAnimateDockLayout = animateDockLayout
         var panels = dockPanels()
-        if navigation.dockVisible != panels.isShown {
-            shouldAnimateDockVisibility = true
-        }
         // The keys pass on from a panel that went away (and from a dock with nothing left to show).
         var focusOutcome = navigation.settleDock(panels)
 
@@ -56,8 +51,6 @@ final class ShellSnapshotRenderer {
         )
         if let update = artifactUpdate {
             if case .open(let artifact) = update.intent, openArtifactDockIfActive(artifact) {
-                shouldAnimateDockVisibility = true
-                shouldAnimateDockLayout = true
                 panels = dockPanels()
                 let reopened = navigation.settleDock(panels)
                 if reopened != .unchanged {
@@ -72,22 +65,14 @@ final class ShellSnapshotRenderer {
                 dockCoordinator.state.followList(selectedArtifactID: update.selectedArtifactID)
             }
         }
-        splitView()?.setDockPreferredFraction(
-            dockCoordinator.state.dockPreferredFraction,
-            animated: shouldAnimateDockLayout
-        )
+        splitView()?.setDockPreferredFraction(dockCoordinator.state.dockPreferredFraction)
         // The column is as wide as the bottom panel wants it; Watcher alone takes its own width.
-        splitView()?.setDockWidthMode(
-            panels.bottom ? dockView()?.currentWidthMode ?? .standard : .panel,
-            animated: shouldAnimateDockLayout
-        )
+        splitView()?.setDockWidthMode(panels.bottom ? dockView()?.currentWidthMode ?? .standard : .panel)
 
         if runtimeStore.currentTerminalSessionID != nil {
             terminalShell()?.clearEnded()
         }
-        focusCoordinator()?.applyNavigationState(
-            animateDockVisibility: shouldAnimateDockVisibility && splitView()?.window?.isVisible == true
-        )
+        focusCoordinator()?.applyNavigationState()
         if case .focused = focusOutcome {
             focusCoordinator()?.focusCurrentRegion()
         }
