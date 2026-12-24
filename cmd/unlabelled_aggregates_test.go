@@ -58,7 +58,7 @@ func TestUnlabelledManifestDoesNotBreakAggregates(t *testing.T) {
 				}
 			case "tracker":
 				fetch := tracker.NewLiveSessionFetcher(client, store, state.NewProjectResolver(), router)
-				got, err := fetch(tracker.SessionInfo{})
+				got, err := fetch()
 				if err != nil {
 					t.Fatal(err)
 				}

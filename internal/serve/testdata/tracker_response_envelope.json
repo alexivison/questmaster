@@ -6,11 +6,6 @@
   "topic": "tracker",
   "data": {
     "observed_at": "2026-06-19T04:20:00Z",
-    "current": {
-      "id": "qm-demo",
-      "title": "Serve runtime JSON",
-      "session_type": "master"
-    },
     "sessions": [
       {
         "id": "qm-demo",

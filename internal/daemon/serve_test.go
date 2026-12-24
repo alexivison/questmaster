@@ -118,9 +118,8 @@ func TestDaemonSocketSharesServeRequestsAndSubscriptions(t *testing.T) {
 		{"reasoning_efforts", map[string]any{"agent": "codex", "model": "test"}, "reasoning_efforts"},
 		{"worker_feed", map[string]any{"master_id": "qm-demo"}, "worker_feed"},
 		{"models", map[string]any{"agent": "codex", "role": "master"}, "models"},
-		{"mutation.delete", map[string]any{"session_id": "qm-demo"}, "mutation.delete"},
+		{"delete", map[string]any{"session_id": "qm-demo"}, "delete"},
 		{"continue", map[string]any{"session_id": "qm-demo"}, "continue"},
-		{"spawn", map[string]any{"master_id": "qm-demo", "title": "worker"}, "spawn"},
 		{"start", map[string]any{"title": "test"}, "start"},
 		{"rename", map[string]any{"session_id": "qm-demo", "title": "renamed"}, "rename"},
 		{"recolor", map[string]any{"scope": "session", "session_id": "qm-demo", "color": "violet"}, "recolor"},
@@ -135,7 +134,7 @@ func TestDaemonSocketSharesServeRequestsAndSubscriptions(t *testing.T) {
 			t.Fatalf("%s reply=%+v", tc.method, reply)
 		}
 	}
-	if mutations.Load() != 4 {
+	if mutations.Load() != 3 {
 		t.Fatalf("mutation runner called %d times", mutations.Load())
 	}
 	for _, method := range []string{"unknown"} {
@@ -240,7 +239,6 @@ func TestDaemonAndServeSessionMutationsShareRunnerEnvironment(t *testing.T) {
 		data   string
 	}{
 		{"start", `{"title":"master"}`},
-		{"spawn", `{"master_id":"qm-master","title":"worker"}`},
 	} {
 		req := serve.Request{Method: tc.method, Data: json.RawMessage(tc.data)}
 		legacy := shared.HandleRequest(t.Context(), req)

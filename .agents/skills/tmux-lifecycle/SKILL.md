@@ -83,8 +83,7 @@ The always-needed tmux rules (name the server and the exact session on every cal
   session ID. It runs under the master's lifecycle lock, the one lock that orders
   spawns: `Service.Start` checks before claiming an ID, and the socket `rename`
   mutation takes that lock around its check and manifest write (only for a
-  worker; the pane write follows outside it). The `spawn` mutation shells out to
-  the CLI, so its error carries the CLI's stderr. The first-prompt hook
+  worker; the pane write follows outside it). The first-prompt hook
   (`maybeDeriveTitle`) never writes a worker's title: a hook cannot wait on the
   lifecycle lock, and spawn already gives every worker an explicit locked title.
 - The daemon's `dead-pane-reconcile` job marks the row of an agent whose pane is dead and whose
@@ -284,7 +283,7 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   directly as a TUI, with no interrupt and no carry-on. The rules, the transcript check
   and the locks are in `references/headless-claude-jump.md`: read it before changing
   `SwitchToTUI`, `tuiArgs` or `waitForTUIInbox`.
-- **Return to headless** (`qm worker headless <id>`, serve mutation `headless`, both
+- **Return to headless** (`qm worker headless <id>`, which is
   `session.SwitchToHeadless`; and the daemon's `tui-idle-return` job). The TUI worker is
   stopped and the same conversation resumes under the headless launcher in its pane, with
   the model and effort the TUI last ran with, under the lifecycle and then the delivery lock

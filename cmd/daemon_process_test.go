@@ -13,7 +13,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -1413,7 +1412,7 @@ func TestDaemonBadHandoffFallsBackToLockedStart(t *testing.T) {
 	}
 }
 
-func TestDaemonEnvironmentFromPollutedPaneReachesBothSessionMutations(t *testing.T) {
+func TestDaemonEnvironmentFromPollutedPaneReachesSessionStart(t *testing.T) {
 	h := newDaemonHarness(t, "")
 	helper := filepath.Join(t.TempDir(), "qm-helper")
 	copyDaemonBinary(t, cachedDaemonHelper.binary(t, "../internal/daemon/testdata/exithelper"), helper)
@@ -1505,10 +1504,6 @@ func TestDaemonEnvironmentFromPollutedPaneReachesBothSessionMutations(t *testing
 		return reply.Data
 	}
 	startEnv := call("start", map[string]any{"title": "environment"})
-	spawnEnv := call("spawn", map[string]any{"master_id": "qm-demo", "title": "environment"})
-	if !reflect.DeepEqual(startEnv, spawnEnv) {
-		t.Fatalf("start/spawn child environments differ: start=%+v spawn=%+v", startEnv, spawnEnv)
-	}
 	prefix := filepath.Join(h.root, "daemon", "bin", "canonical")
 	if startEnv["SSH_AUTH_SOCK"] != "/tmp/agent.sock" || startEnv["CODEX_HOME"] != codexHome ||
 		startEnv["QUESTMASTER_APP"] != "1" || startEnv["QUESTMASTER_STATE_ROOT"] != h.root ||

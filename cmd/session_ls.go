@@ -59,7 +59,7 @@ func collectSessionRows(store *state.Store, client *tmux.Client, router *tmuxrou
 	if router == nil {
 		return nil, fmt.Errorf("tmux router is required for session ls")
 	}
-	snapshot, err := tracker.NewLiveSessionFetcher(client, store, state.NewProjectResolver(), router)(tracker.SessionInfo{})
+	snapshot, err := tracker.NewLiveSessionFetcher(client, store, state.NewProjectResolver(), router)()
 	if err != nil {
 		return nil, err
 	}
