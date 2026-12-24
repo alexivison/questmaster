@@ -102,7 +102,6 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             onArtifactAction: { [weak self] in self?.runArtifactAction($0, artifactID: $1) },
             onFocusPage: { [weak self] in self?.focusCoordinator.focusCurrentRegion() },
             terminalView: dashboardTerminal.containerView,
-            onCloseTerminal: { [weak self] in self?.dashboardTerminal.close() },
             onTerminalVisible: { [weak self] in self?.dashboardTerminal.setVisible($0) }
         ),
         pages: shellPages

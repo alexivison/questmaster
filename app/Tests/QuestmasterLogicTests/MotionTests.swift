@@ -40,8 +40,8 @@ struct MotionTests {
     }
 
     @Test static func stepsAreShortAndFastIsFaster() {
-        expect(MotionStep.fast.seconds == 0.12, "the fast step is 0.12s, got \(MotionStep.fast.seconds)")
-        expect(MotionStep.standard.seconds == 0.18, "the standard step is 0.18s (the dock panels' motion), got \(MotionStep.standard.seconds)")
+        expect(MotionStep.fast.seconds == 0.1, "the fast step is 0.1s, got \(MotionStep.fast.seconds)")
+        expect(MotionStep.standard.seconds == 0.15, "the standard step is 0.15s (the dock panels' motion), got \(MotionStep.standard.seconds)")
         expect(MotionStep.fast.seconds < MotionStep.standard.seconds, "fast is faster than standard")
     }
 

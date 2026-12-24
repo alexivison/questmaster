@@ -1,29 +1,23 @@
 import QuestmasterCore
 import SwiftUI
 
-/// The Battle Report's right column coming and going (`DashboardColumnMotion` decides; this runs it). The column fades in and slides in from its
-/// edge over `standard`, as the dock does in the terminal view, and out again; the list and the sidebar take its room at the start of an opening and give
-/// it back at the end of a closing (`layoutOpen`), so only the column moves.
+/// One of the Battle Report's columns coming and going: the right column, the terminal or the sidebar (`DashboardColumnMotion` decides; this runs it).
+/// The column fades in and slides in from its edge over `standard`, as the dock does in the terminal view, and out again.
 ///
-/// `layoutOpen` is read by the page, which re-lays out when it changes, once at each end. `presence` changes every frame while the column moves and is
-/// read by the column's own leaf modifier only (`dashboardColumnMotion()`), so nothing else runs a body for it.
+/// `layoutOpen` and `isArriving` are read by the page, which re-lays out when they change, at the ends of a step. `presence` is read by leaf modifiers
+/// only, so nothing else runs a body for it.
 @MainActor
 @Observable
-final class DashboardColumnState {
-    /// Whether the list and sidebar stand as with the column open.
+final class DashboardPresenceState {
+    /// Whether the column is on the page: from the start of its opening to the end of its closing.
     private(set) var layoutOpen: Bool
+    /// The column is on its way in.
+    private(set) var isArriving = false
     /// How far in the column is: 0 gone, 1 in place.
     private(set) var presence: Double
     @ObservationIgnored private var motion: DashboardColumnMotion
     /// The step that is running; a landing for an older one does nothing.
     @ObservationIgnored private var token = 0
-    /// How wide the column is drawn, which moves over `standard` on the Snappy easing when an artifact opens or closes in it; nil until the page has asked
-    /// once, so the first frame uses the width the page computes (`DashboardPagePlan.columnWidth`).
-    private(set) var width: Double?
-    /// The width the list leaves for the column: the larger of the old and the new while the column's width moves (`DashboardColumnWidthMotion`).
-    private(set) var layoutWidth: Double?
-    @ObservationIgnored private var widthMotion: DashboardColumnWidthMotion?
-    @ObservationIgnored private var widthToken = 0
 
     init(open: Bool = true) {
         motion = DashboardColumnMotion(open: open)
@@ -31,30 +25,55 @@ final class DashboardColumnState {
         presence = open ? 1 : 0
     }
 
-    /// The column should now be `open`. `animated` is false while the page is not on screen.
-    func request(open: Bool, animated: Bool) {
-        let step = motion.request(open: open, animated: animated, reduceMotion: Motion.reducesMotion())
-        switch step {
+    /// The column should now be `open`. `animated` is false while the page is not on screen. A closing column that `staysPut` keeps its place for the
+    /// step and then goes at once (`DashboardColumnPassage.leaveUnderTerminal`).
+    func request(open: Bool, animated: Bool, staysPut: Bool = false) {
+        switch motion.request(open: open, animated: animated, reduceMotion: Motion.reducesMotion()) {
         case .unchanged:
             return
         case .snap:
             token += 1
-            apply(layoutOpen: motion.layoutOpen)
-            place(presence: open ? 1 : 0)
+            settle()
         case .animate:
             token += 1
             let step = token
-            apply(layoutOpen: motion.layoutOpen)
-            withAnimation(Motion.animation(.standard)) { presence = open ? 1 : 0 }
+            withoutAnimation {
+                layoutOpen = motion.layoutOpen
+                isArriving = open
+            }
+            if !staysPut {
+                withAnimation(Motion.animation(.standard)) { presence = open ? 1 : 0 }
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + Motion.duration(.standard)) { [weak self] in
                 guard let self, self.token == step else {
                     return
                 }
                 self.motion.finished()
-                self.apply(layoutOpen: self.motion.layoutOpen)
+                self.settle()
             }
         }
     }
+
+    /// At rest where the motion says, never on the step's easing.
+    private func settle() {
+        withoutAnimation {
+            layoutOpen = motion.layoutOpen
+            isArriving = false
+            presence = motion.target ? 1 : 0
+        }
+    }
+}
+
+/// How wide the right column is drawn, which moves over `standard` on the Snappy easing when an artifact opens or closes in it.
+@MainActor
+@Observable
+final class DashboardColumnState {
+    /// Nil until the page has asked once, so the first frame uses the width the page computes (`DashboardPagePlan.columnWidth`).
+    private(set) var width: Double?
+    /// The width the list leaves for the column: the larger of the old and the new while the column's width moves (`DashboardColumnWidthMotion`).
+    private(set) var layoutWidth: Double?
+    @ObservationIgnored private var widthMotion: DashboardColumnWidthMotion?
+    @ObservationIgnored private var widthToken = 0
 
     /// The column should now be `width` wide. `animated` is true only for an artifact opening or closing in an open column on a page that shows.
     func request(width target: Double, animated: Bool) {
@@ -89,32 +108,22 @@ final class DashboardColumnState {
 
     /// Only the list's room, so a width already moving is not cut short.
     private func placeLayoutWidth(_ layout: Double) {
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) { layoutWidth = layout }
+        withoutAnimation { layoutWidth = layout }
     }
 
     private func placeWidth(_ value: Double, layout: Double) {
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
+        withoutAnimation {
             width = value
             layoutWidth = layout
         }
     }
+}
 
-    /// The room changes at once, never on the step's easing.
-    private func apply(layoutOpen open: Bool) {
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) { layoutOpen = open }
-    }
-
-    private func place(presence value: Double) {
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) { presence = value }
-    }
+@MainActor
+private func withoutAnimation(_ change: () -> Void) {
+    var transaction = Transaction()
+    transaction.disablesAnimations = true
+    withTransaction(transaction, change)
 }
 
 private struct DashboardColumnStateKey: EnvironmentKey {
@@ -128,25 +137,60 @@ extension EnvironmentValues {
     }
 }
 
-/// The column's panel at its place: pushed out to its own edge by how far out it stands, and as faded as it is out.
+/// A column at its place: pushed out to its own edge by how far out it stands, and as faded as it is out.
 private struct DashboardColumnSlot: ViewModifier {
-    @Environment(\.dashboardColumn) private var column
+    let state: DashboardPresenceState
+    let edge: HorizontalEdge
+    /// How far it travels.
+    let distance: CGFloat
 
     func body(content: Content) -> some View {
-        let presence = column?.presence ?? 1
+        let out = CGFloat(DashboardColumnMotion.offset(presence: state.presence, columnWidth: Double(distance)))
         content
-            .offset(x: DashboardColumnMotion.offset(presence: presence, columnWidth: column?.width ?? Double(DashboardLayout.paneWidth)))
-            .opacity(presence)
+            .offset(x: edge == .leading ? -out : out)
+            .opacity(state.presence)
+    }
+}
+
+/// The list's shift from its slot. Animatable by the presence alone: the slot itself changes at once, so the two never have to land in one update.
+private struct DashboardListShift: ViewModifier, Animatable {
+    var presence: Double
+    let sidebarShown: Bool
+
+    nonisolated var animatableData: Double {
+        get { presence }
+        set { presence = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content.offset(x: CGFloat(DashboardSidebarMotion.listShift(presence: presence, sidebarShown: sidebarShown)))
+    }
+}
+
+/// Reads the sidebar's presence, so only this leaf runs a body for it.
+private struct DashboardListSlot: ViewModifier {
+    let sidebar: DashboardPresenceState
+    let sidebarShown: Bool
+    let slotWidth: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .modifier(DashboardListShift(presence: sidebar.presence, sidebarShown: sidebarShown))
+            .frame(width: slotWidth, alignment: .leading)
+            // Cut at the slot's far edge only: the list may stand over the sidebar's room while the sidebar moves.
+            .padding(.leading, CGFloat(DashboardSidebarMotion.room))
+            .clipped()
+            .padding(.leading, -CGFloat(DashboardSidebarMotion.room))
     }
 }
 
 extension View {
-    /// The column's panel comes and goes with the column's state: it slides in from its edge and fades in. The slot clips it to the column, widened
+    /// The right column's panel comes and goes with its state: it slides in from its edge and fades in. The slot clips it to the column, widened
     /// by the panel's shadow (`Elevation.modal.bleed`) above, below and at the leading side, so the shadow is not cut into a square in the
     /// scooped corners, and at the trailing side by the page's inset only, so a sliding panel never shows past the window's edge.
-    func dashboardColumnMotion() -> some View {
+    func dashboardColumnMotion(_ state: DashboardPresenceState, width: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
-            modifier(DashboardColumnSlot())
+            modifier(DashboardColumnSlot(state: state, edge: .trailing, distance: width))
         }
         .mask {
             Rectangle()
@@ -155,6 +199,24 @@ extension View {
                 .padding(.leading, -Elevation.modal.bleed)
                 .padding(.trailing, -DashboardLayout.inset)
         }
+    }
+
+    /// The terminal comes and goes as the right column does, clipped to its slot and the gap after it. A plain clip: a mask would have the live terminal
+    /// composed off screen for every frame it draws.
+    func dashboardTerminalMotion(_ state: DashboardPresenceState, width: CGFloat) -> some View {
+        modifier(DashboardColumnSlot(state: state, edge: .trailing, distance: width + DashboardLayout.columnGap))
+            .padding(.trailing, DashboardLayout.columnGap)
+            .clipped()
+            .padding(.trailing, -DashboardLayout.columnGap)
+    }
+
+    /// The sidebar slides out past the page's left edge, and the list travels with it (`dashboardListMotion`).
+    func dashboardSidebarMotion(_ state: DashboardPresenceState) -> some View {
+        modifier(DashboardColumnSlot(state: state, edge: .leading, distance: CGFloat(DashboardSidebarMotion.room)))
+    }
+
+    func dashboardListMotion(sidebar: DashboardPresenceState, sidebarShown: Bool, slotWidth: CGFloat) -> some View {
+        modifier(DashboardListSlot(sidebar: sidebar, sidebarShown: sidebarShown, slotWidth: slotWidth))
     }
 }
 

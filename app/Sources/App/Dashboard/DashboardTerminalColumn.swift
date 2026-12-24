@@ -5,31 +5,25 @@ import SwiftUI
 enum DashboardTerminalMetrics {
     /// The frame's line to the terminal inside it.
     static let frameInset = Space.item
-    /// The header line to the frame.
-    static let headerGap = Space.row
 }
 
-/// The Battle Report's terminal column: a section header line over a hairline frame around the terminal. Plainer than a dock on purpose.
+/// The Battle Report's terminal column: a hairline frame around the terminal, with no header. Plainer than a dock on purpose.
 struct DashboardTerminalColumn: View {
     let terminal: NSView
     let hasKeys: Bool
     let width: CGFloat
-    let onClose: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DashboardTerminalMetrics.headerGap) {
-            DashboardSectionHeader(title: "Terminal", titleColor: AppPalette.textBody) {
-                ChromeIconButton(glyph: .icon(.dockCloseCross), accessibilityLabel: "Close Terminal", tooltip: "Close Terminal", action: onClose)
+        DashboardTerminalSurface(terminal: terminal)
+            .padding(DashboardTerminalMetrics.frameInset)
+            .overlay {
+                RoundedRectangle(cornerRadius: DashboardLayout.groupRadius)
+                    .strokeBorder(OutlineLook.frame(focused: hasKeys).border.color.swiftUI, lineWidth: Token.Size.divider)
             }
-            DashboardTerminalSurface(terminal: terminal)
-                .padding(DashboardTerminalMetrics.frameInset)
-                .overlay {
-                    RoundedRectangle(cornerRadius: DashboardLayout.groupRadius)
-                        .strokeBorder(OutlineLook.frame(focused: hasKeys).border.color.swiftUI, lineWidth: Token.Size.divider)
-                }
-        }
-        .frame(width: width)
-        .frame(maxHeight: .infinity, alignment: .top)
+            .frame(width: width)
+            .frame(maxHeight: .infinity)
+            // It slides over the right column where the page has room for only one of them.
+            .background(AppPalette.window.swiftUI)
     }
 }
 

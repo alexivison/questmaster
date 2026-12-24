@@ -97,6 +97,12 @@ struct DashboardPagePlanTests {
     @Test static func besideATerminalTheViewerDoesNotWidenTheColumn() {
         let plan = plan(2560, terminalOpen: true, viewerOpen: true)
         expect(plan.columnWidth == 640, "the column stays the pane's width, got \(plan.columnWidth)")
+        for width in stride(from: 1500.0, through: 2350, by: 50) {
+            let covered = DashboardPageGeometry.plan(pageWidth: width, sidebarWanted: true, terminalOpen: true, columnOpen: true, viewerOpen: true)
+            let alone = DashboardPageGeometry.plan(pageWidth: width, sidebarWanted: true, terminalOpen: false, columnOpen: true, viewerOpen: true)
+            expect(!covered.columnShown && covered.columnWidth == alone.columnWidth, "\(width): a column the terminal covers keeps its width")
+            expect((covered.terminalWidth ?? 0) >= covered.columnWidth, "\(width): the terminal covers the whole column")
+        }
         expect(plan.terminalWidth == 800, "and the terminal its own, got \(plan.terminalWidth ?? 0)")
     }
 

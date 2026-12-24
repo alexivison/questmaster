@@ -66,7 +66,7 @@ public struct DashboardPagePlan: Equatable, Sendable {
     /// Nil while the page shows no terminal.
     public let terminalWidth: Double?
     public let columnShown: Bool
-    /// The right column's own width: the pane's, or the wider viewer's.
+    /// The right column's own width: the pane's, or the wider viewer's. Where the terminal covers the column, the width it has without the terminal.
     public let columnWidth: Double
     /// Whether the page has room for the right column beside a terminal: list, terminal and column each at its least.
     public let columnFitsBesideTerminal: Bool
@@ -76,7 +76,7 @@ extension DashboardPageGeometry {
     /// The page's columns, in one place: the view, its menus' shadow layout and the preview read the same plan. `sidebarWanted` is the user's choice
     /// (`DashboardSidebarPreference`); a page too narrow hides the sidebar all the same. A closed column leaves its room to the list.
     ///
-    /// With no terminal, an artifact open in the column's viewer (`viewerOpen`) widens the column to `viewerColumnFraction` of the page, whole points, never
+    /// Unless it stands beside a terminal, an artifact open in the column's viewer (`viewerOpen`) widens the column to `viewerColumnFraction` of the page, whole points, never
     /// under `paneWidth` and never so wide that the list falls under its minimum (`minListWidth`) beside the sidebar. Whether the sidebar shows is decided by
     /// the narrow column, so opening an artifact never hides it, and with it the filters it carries. A window too narrow for the sidebar and the minimum
     /// list keeps `paneWidth`. `columnLayoutWidth` is the room the right column takes while its width animates (the larger of the old and new); nil uses
@@ -94,7 +94,7 @@ extension DashboardPageGeometry {
         let fits = available >= minListWidth + columnGap + terminalMinWidth + columnGap + paneWidth
         let columnShown = columnOpen && (!terminalOpen || fits)
         let columnWidth: Double
-        if viewerOpen, !terminalOpen {
+        if viewerOpen, !(terminalOpen && fits) {
             // The room is what the sidebar leaves beside an open column, also while the column is closed.
             let sidebarBesideColumn = sidebarWanted && pageWidth >= minPageWidthWithSidebar(columnShown: true)
             let room = pageWidth - 2 * inset - columnGap - minListWidth - (sidebarBesideColumn ? sidebarWidth + columnGap : 0)
@@ -102,7 +102,7 @@ extension DashboardPageGeometry {
         } else {
             columnWidth = paneWidth
         }
-        // Beside a terminal the column never animates its width, so a width still in motion is not its room.
+        // With a terminal the column never animates its width, so a width still in motion is not its room.
         let columnRoom = columnShown ? ((terminalOpen ? nil : columnLayoutWidth) ?? columnWidth) + columnGap : 0
         var terminalWidth: Double?
         if terminalOpen {

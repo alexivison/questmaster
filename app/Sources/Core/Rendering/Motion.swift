@@ -9,8 +9,8 @@ public enum MotionStep: Equatable, Sendable {
 
     public var seconds: TimeInterval {
         switch self {
-        case .fast: 0.12
-        case .standard: 0.18
+        case .fast: 0.1
+        case .standard: 0.15
         }
     }
 
