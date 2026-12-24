@@ -12,7 +12,6 @@ import (
 	"github.com/alexivison/questmaster/internal/daemon"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
-	"github.com/alexivison/questmaster/internal/tmuxconfig"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 	"github.com/spf13/cobra"
 )
@@ -42,8 +41,7 @@ const cliSendTimeout = 7 * time.Second
 
 // newCLITmuxClient is the tmux client CLI commands use.
 func newCLITmuxClient(root string) *tmux.Client {
-	paths := tmuxconfig.Paths(root)
-	client := tmux.NewClient(tmux.DefaultServer(paths.Config, paths.Enforced))
+	client := newDaemonTmuxClient(root)
 	client.SendTimeout = cliSendTimeout
 	return client
 }

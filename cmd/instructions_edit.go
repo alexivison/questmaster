@@ -47,60 +47,24 @@ func runEditor(editor, path string) error {
 
 // editInstructions lets the user change one slot of instructions in an editor, and
 // returns the text a launch carries for the slot afterwards (the built-in default for
-// a general master or worker slot with no file). See editStoredText for how the edit
-// is kept safe.
+// a general master or worker slot with no file). The editor works on a private copy
+// in a new temporary directory, never on the stored text. Nothing is saved unless the
+// text changed and can be stored. When the editor fails or the text is rejected, the
+// copy stays where the error says, so the user's text is not lost. At rejected text
+// the user can also reopen the editor or discard the edit.
 func editInstructions(files *state.InstructionsStore, slot instructionSlot, opts editOptions) (string, error) {
 	current, _, err := slot.read(files)
 	if err != nil {
 		return "", err
 	}
-	return editStoredText(current, storedTextEdit{
-		edit:        "instructions edit",
-		tempPrefix:  "questmaster-instructions-",
-		tempName:    slot.audience + "-instructions.md",
-		notSaved:    "instructions not saved",
-		saveCommand: slot.saveCommand(),
-		discarded:   errInstructionsEditDiscarded,
-		validate:    state.ValidateInstructions,
-		write:       func(text string) error { return files.Write(slot.audience, slot.projectID, text) },
-		read:        func() (string, error) { text, _, err := slot.read(files); return text, err },
-	}, opts)
-}
-
-// storedTextEdit is what an interactive edit changes and how it speaks about it.
-type storedTextEdit struct {
-	// tempPrefix and tempName name the private copy the editor works on.
-	tempPrefix, tempName string
-	// edit names the edit in system errors, such as "instructions edit".
-	edit string
-	// notSaved opens the message for a rejected or unsaved edit.
-	notSaved string
-	// saveCommand is the command that saves a kept copy: the copy's path follows it.
-	saveCommand string
-	// discarded is the error for an edit the user threw away.
-	discarded error
-	// validate rejects text that cannot be stored.
-	validate func(string) error
-	// write stores text, and read returns what is stored afterwards.
-	write func(string) error
-	read  func() (string, error)
-}
-
-// editStoredText lets the user change text in an editor, and returns the text as
-// stored afterwards. The editor works on a private copy in a new temporary
-// directory, never on the stored text. Nothing is saved unless the text changed
-// from current and passes spec.validate. When the editor fails or the text is
-// rejected, the copy stays where the error says, so the user's text is not lost.
-// At rejected text the user can also reopen the editor or discard the edit.
-func editStoredText(current string, spec storedTextEdit, opts editOptions) (string, error) {
-	dir, err := os.MkdirTemp("", spec.tempPrefix)
+	dir, err := os.MkdirTemp("", "questmaster-instructions-")
 	if err != nil {
-		return "", fmt.Errorf("create %s directory: %w", spec.edit, err)
+		return "", fmt.Errorf("create instructions edit directory: %w", err)
 	}
-	path := filepath.Join(dir, spec.tempName)
+	path := filepath.Join(dir, slot.audience+"-instructions.md")
 	if err := os.WriteFile(path, []byte(current), 0o600); err != nil {
 		os.RemoveAll(dir)
-		return "", fmt.Errorf("write %s copy: %w", spec.edit, err)
+		return "", fmt.Errorf("write instructions edit copy: %w", err)
 	}
 	for {
 		runErr := opts.run(opts.editor, path)
@@ -109,7 +73,7 @@ func editStoredText(current string, spec storedTextEdit, opts editOptions) (stri
 			// With no copy there is no text to save. Leaving the stored text as it
 			// is keeps a vanished copy from clearing it.
 			os.RemoveAll(dir)
-			return "", errors.Join(runErr, fmt.Errorf("read %s copy: %w", spec.edit, err))
+			return "", errors.Join(runErr, fmt.Errorf("read instructions edit copy: %w", err))
 		}
 		text := string(edited)
 		if text == current {
@@ -120,25 +84,26 @@ func editStoredText(current string, spec storedTextEdit, opts editOptions) (stri
 			return current, nil
 		}
 		if runErr != nil {
-			return "", keptEdit(spec, path, fmt.Errorf("editor %s failed: %w", opts.editor, runErr))
+			return "", keptEdit(slot, path, fmt.Errorf("editor %s failed: %w", opts.editor, runErr))
 		}
-		if verr := spec.validate(text); verr != nil {
-			fmt.Fprintf(opts.out, "%s: %v\n", spec.notSaved, verr)
+		if verr := state.ValidateInstructions(text); verr != nil {
+			fmt.Fprintf(opts.out, "instructions not saved: %v\n", verr)
 			answer, err := askEditRetry(opts.in, opts.out)
 			if err != nil {
-				return "", keptEdit(spec, path, verr)
+				return "", keptEdit(slot, path, verr)
 			}
 			if answer == 'e' {
 				continue
 			}
 			os.RemoveAll(dir)
-			return "", spec.discarded
+			return "", errInstructionsEditDiscarded
 		}
-		if err := spec.write(text); err != nil {
-			return "", keptEdit(spec, path, err)
+		if err := files.Write(slot.audience, slot.projectID, text); err != nil {
+			return "", keptEdit(slot, path, err)
 		}
 		os.RemoveAll(dir)
-		return spec.read()
+		stored, _, err := slot.read(files)
+		return stored, err
 	}
 }
 
@@ -163,6 +128,6 @@ func askEditRetry(in *bufio.Reader, out io.Writer) (byte, error) {
 
 // keptEdit leaves the edited copy where it is and names it in the error. The
 // copy holds the only copy of the text until it is saved.
-func keptEdit(spec storedTextEdit, path string, cause error) error {
-	return fmt.Errorf("%s (%w); your edit is kept at %s: save it with %s %s, or delete it to discard", spec.notSaved, cause, path, spec.saveCommand, path)
+func keptEdit(slot instructionSlot, path string, cause error) error {
+	return fmt.Errorf("instructions not saved (%w); your edit is kept at %s: save it with %s %s, or delete it to discard", cause, path, slot.saveCommand(), path)
 }
