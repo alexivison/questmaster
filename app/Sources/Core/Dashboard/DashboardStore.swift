@@ -827,7 +827,6 @@ public final class DashboardStore {
             repos: repos,
             pullRequests: pullRequests,
             workerLines: lines,
-            calendar: calendar,
             projectNames: projectNames,
             projectColors: projectColors,
             plainMessage: { plainMessages.plain($1, for: $0) }

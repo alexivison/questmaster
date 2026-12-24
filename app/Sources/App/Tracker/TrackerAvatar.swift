@@ -1444,7 +1444,7 @@ fileprivate final class TrackerAvatarIdleRig: TrackerAvatarPoseRig {
         idle.blink && lids != nil
     }
 
-    init?(pose: TrackerAvatarPose, placement: TrackerAvatarPoseAnimation, sprites: TrackerAvatarSprites) {
+    init?(placement: TrackerAvatarPoseAnimation, sprites: TrackerAvatarSprites) {
         guard let idle = sprites.animation.idle, let stillArt = sprites.idleStillArt else {
             return nil
         }
@@ -1527,13 +1527,12 @@ fileprivate final class TrackerAvatarIdleEffectRig: TrackerAvatarPoseRig {
     let root = CALayer()
     private let track: TrackerAvatarTrack
     private let images: [CGImage]
-    private let figureCanvas: CGSize
     private let placement: TrackerAvatarPoseAnimation
     private let figureAt: TrackerAvatarPixel
 
     /// Nil when the idle has no such effect, or a frame its track names has no art.
     init?(kind: TrackerAvatarLayer, placement: TrackerAvatarPoseAnimation, sprites: TrackerAvatarSprites) {
-        guard let idle = sprites.animation.idle, let track = idle.effect(kind), let figure = sprites.idleFrame(1) else {
+        guard let idle = sprites.animation.idle, let track = idle.effect(kind), sprites.idleFrame(1) != nil else {
             return nil
         }
         let images = track.steps.compactMap { sprites.frame(.idle, kind, $0.frame) }
@@ -1544,7 +1543,6 @@ fileprivate final class TrackerAvatarIdleEffectRig: TrackerAvatarPoseRig {
         self.images = images
         self.placement = placement
         figureAt = idle.characterAt
-        figureCanvas = CGSize(width: figure.width, height: figure.height)
         root.actions = TrackerAvatarLayerActions.immediate
         root.magnificationFilter = .nearest
         root.minificationFilter = .nearest
@@ -2195,7 +2193,7 @@ final class TrackerAvatarView: NSView {
                 return nil
             }
             if pose.playKind == .layers && placement.loop == nil {
-                return TrackerAvatarIdleRig(pose: pose, placement: placement, sprites: sprites)
+                return TrackerAvatarIdleRig(placement: placement, sprites: sprites)
             }
             // Barbarian keeps its authored idle loop, with no layered-idle blink or fidgets.
             return TrackerAvatarFrameRig(pose: pose, placement: placement, sprites: sprites)

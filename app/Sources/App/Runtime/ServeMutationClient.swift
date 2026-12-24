@@ -375,17 +375,9 @@ extension UnixSocketMutationClient {
                 ], connection: connection)
                 completion(.success(try ack.decoded([TmuxRoute].self)))
             } catch {
-                completion(.failure(Self.tmuxRouteError(error)))
+                completion(.failure(error))
             }
         }
-    }
-
-    static func tmuxRouteError(_ error: Error) -> Error {
-        if let serveError = error as? ServeClientError,
-           case .unknownMethod("tmux.routes") = serveError {
-            return TmuxRouteError.unsupportedDaemon
-        }
-        return error
     }
 }
 

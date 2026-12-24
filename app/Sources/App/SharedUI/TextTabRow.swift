@@ -30,8 +30,6 @@ struct TextTabRow: View {
     let selectedIndex: Int
     /// Whether the panel has the keys, which a selected tab's label follows.
     let areaFocused: Bool
-    /// The tab under the pointer, for the renders.
-    var previewHoveredIndex: Int?
     let onSelect: (Int) -> Void
 
     var body: some View {
@@ -45,7 +43,6 @@ struct TextTabRow: View {
                         title: title,
                         selected: index == selectedIndex,
                         areaFocused: areaFocused,
-                        previewHovered: index == previewHoveredIndex,
                         onSelect: { onSelect(index) }
                     )
                     .id(index)
@@ -152,14 +149,13 @@ struct TextTab: View {
     let title: String
     let selected: Bool
     let areaFocused: Bool
-    let previewHovered: Bool
     var width: CGFloat?
     let onSelect: () -> Void
 
     @State private var pointerOver = false
 
     var body: some View {
-        let look = TextTabLook.tab(selected: selected, areaFocused: areaFocused, underPointer: pointerOver || previewHovered)
+        let look = TextTabLook.tab(selected: selected, areaFocused: areaFocused, underPointer: pointerOver)
         BaselineText(title, font: look.bold ? AppFonts.workerTabSelected : AppFonts.workerTab, color: look.label.color, baseline: TextTabMetrics.labelBaseline)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)

@@ -320,7 +320,7 @@ struct DashboardRowDrawnTests {
     }
 
     private static func page(_ master: TrackerSession, _ worker: TrackerSession) -> DashboardPage {
-        DashboardModel.build(repos: repos([master, worker]), pullRequests: [], workerLines: [:], calendar: tokyo)
+        DashboardModel.build(repos: repos([master, worker]), pullRequests: [], workerLines: [:])
     }
 }
 

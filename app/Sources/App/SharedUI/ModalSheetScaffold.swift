@@ -1,11 +1,13 @@
 import AppKit
 import SwiftUI
 
+private enum ModalSheetMetrics {
+    static let errorHeight: CGFloat = 45
+}
+
 struct ModalSheetScaffold<Content: View>: View {
     let title: String
     let errorMessage: String?
-    var horizontalInset = PanelMetrics.contentInset
-    var errorHeight: CGFloat = 45
     /// The one departure from the shared gold chrome: a destructive sheet's
     /// title stays semantic red so its danger signal survives the theme.
     var titleColor: NSColor = AppPalette.accent
@@ -13,12 +15,11 @@ struct ModalSheetScaffold<Content: View>: View {
     var onCancel: (() -> Void)?
     var primaryLabel: String?
     var onPrimary: (() -> Void)?
-    var destructivePrimary = false
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         VStack(spacing: 0) {
-            ModalSheetHeader(title: title, titleColor: titleColor, horizontalInset: horizontalInset)
+            ModalSheetHeader(title: title, titleColor: titleColor)
             content()
             errorRow
             if hasFooter {
@@ -39,9 +40,9 @@ struct ModalSheetScaffold<Content: View>: View {
             .foregroundStyle(AppPalette.deleted.swiftUI)
             .lineLimit(2)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, horizontalInset)
+            .padding(.horizontal, PanelMetrics.contentInset)
             .padding(.vertical, Space.row)
-            .frame(height: error.isEmpty ? 0 : errorHeight, alignment: .topLeading)
+            .frame(height: error.isEmpty ? 0 : ModalSheetMetrics.errorHeight, alignment: .topLeading)
             .clipped()
     }
 
@@ -53,17 +54,12 @@ struct ModalSheetScaffold<Content: View>: View {
                         .buttonStyle(OutlineButtonStyle())
                 }
                 if let primaryLabel, let onPrimary {
-                    if destructivePrimary {
-                        Button(primaryLabel, action: onPrimary)
-                            .buttonStyle(DangerButtonStyle())
-                    } else {
-                        Button(primaryLabel, action: onPrimary)
-                            .buttonStyle(GoldButtonStyle())
-                    }
+                    Button(primaryLabel, action: onPrimary)
+                        .buttonStyle(DangerButtonStyle())
                 }
             }
         }
-        .padding(.horizontal, horizontalInset)
+        .padding(.horizontal, PanelMetrics.contentInset)
         .padding(.top, Space.item)
         .padding(.bottom, Space.section)
     }
@@ -77,7 +73,6 @@ struct ModalSheetHeader: View {
 
     let title: String
     var titleColor: NSColor = AppPalette.accent
-    var horizontalInset = PanelMetrics.contentInset
 
     var body: some View {
         VStack(spacing: PanelHeaderMetrics.elementGap) {
@@ -85,7 +80,7 @@ struct ModalSheetHeader: View {
                 .frame(height: PanelHeaderMetrics.titleRowHeight)
             ModalChapterRule()
         }
-        .padding(.horizontal, horizontalInset)
+        .padding(.horizontal, PanelMetrics.contentInset)
         .frame(height: Self.height)
         .padding(.bottom, PanelHeaderMetrics.contentGap)
     }

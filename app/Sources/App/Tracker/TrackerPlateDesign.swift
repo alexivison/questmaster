@@ -96,28 +96,20 @@ enum TrackerPlateDesign {
 
     static let topLevel = topLevel(plateWidth: plateWidth)
 
-    /// The master plate with its right edge `plateWidth` from the row's left edge: only the straight runs lengthen or shorten (the
-    /// Dashboard's pane stretches it across its width).
-    /// The Dashboard pane's plate (`docked`) has a taller, bordered tab; the tracker's is the SVG's.
-    static func topLevel(plateWidth: CGFloat, docked: Bool = false) -> TrackerPlateArtwork {
-        var artwork = TrackerPlateArtwork(
-        size: CGSize(width: plateWidth + Space.row, height: topLevelArtSize.height),
-        shorteningBy: 260 - plateWidth,
-        tab: docked ? TrackerPlateShapes.masterTabTall : TrackerPlateShapes.masterTab,
-        body: TrackerPlateShapes.masterBody,
-        titleStrip: TrackerPlateShapes.masterTitleStrip,
-        bar: TrackerPlateShapes.masterBar,
-        snippetStrip: nil,
-        disc: TrackerPlateDisc(center: CGPoint(x: 27.1738, y: 27.1739), radius: 23.5, stroke: 3),
-        ornaments: TrackerPlateShapes.masterOrnaments,
-        offset: CGSize(width: -svgSlip - svgDiscInset, height: -svgSlip)
+    /// The master plate with its right edge `plateWidth` from the row's left edge: only the straight runs lengthen or shorten.
+    static func topLevel(plateWidth: CGFloat) -> TrackerPlateArtwork {
+        TrackerPlateArtwork(
+            size: CGSize(width: plateWidth + Space.row, height: topLevelArtSize.height),
+            shorteningBy: 260 - plateWidth,
+            tab: TrackerPlateShapes.masterTab,
+            body: TrackerPlateShapes.masterBody,
+            titleStrip: TrackerPlateShapes.masterTitleStrip,
+            bar: TrackerPlateShapes.masterBar,
+            snippetStrip: nil,
+            disc: TrackerPlateDisc(center: CGPoint(x: 27.1738, y: 27.1739), radius: 23.5, stroke: 3),
+            ornaments: TrackerPlateShapes.masterOrnaments,
+            offset: CGSize(width: -svgSlip - svgDiscInset, height: -svgSlip)
         )
-        if docked {
-            artwork.tabInterior = TrackerPlateShapes.parse(
-                TrackerPlateShapes.masterTabTallInterior, shorteningBy: 260 - plateWidth, dx: -svgSlip - svgDiscInset, dy: -svgSlip
-            )
-        }
-        return artwork
     }
 }
 
@@ -234,8 +226,6 @@ struct TrackerPlateArtwork {
     let titleStrip: Path
     let bar: Path?
     let snippetStrip: Path?
-    /// The Dashboard pane's tab inside its border, painted over the tab in the border colour; nil leaves the tab as it is, borderless.
-    var tabInterior: Path?
     /// The disc's stroke path, and its outer edge, which its fill and shadows follow.
     let disc: Path
     let discEdge: Path
@@ -308,7 +298,7 @@ struct TrackerPlateArtwork {
 extension TrackerPlateArtwork: Equatable {
     /// By the parsed paths: every other path is made from these.
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.size == rhs.size && lhs.tabInterior == rhs.tabInterior && lhs.tab == rhs.tab && lhs.body == rhs.body && lhs.titleStrip == rhs.titleStrip
+        lhs.size == rhs.size && lhs.tab == rhs.tab && lhs.body == rhs.body && lhs.titleStrip == rhs.titleStrip
             && lhs.bar == rhs.bar && lhs.snippetStrip == rhs.snippetStrip && lhs.disc == rhs.disc
             && lhs.discStroke == rhs.discStroke
             && lhs.ornaments.elementsEqual(rhs.ornaments) { $0.role == $1.role && $0.path == $1.path }

@@ -69,8 +69,6 @@ struct WorkerLogFilterPanel: View {
 struct DashboardViewPanel: View {
     let shown: Set<DashboardCardContent>
     let cursor: Int
-    /// The row drawn under the pointer, for the renders.
-    var previewHoveredRow: Int?
     let onToggle: (Int) -> Void
 
     var body: some View {
@@ -79,7 +77,6 @@ struct DashboardViewPanel: View {
             accessibilityLabel: "Card content",
             items: DashboardCardContent.allCases.map { TickMenuItem(title: $0.title, isChecked: shown.contains($0), icon: AppIcon(rawValue: $0.iconName)) },
             cursor: cursor,
-            previewHoveredRow: previewHoveredRow,
             onToggle: onToggle
         )
     }

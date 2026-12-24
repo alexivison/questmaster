@@ -117,18 +117,9 @@ struct WorkerItemView: View {
     let worker: TrackerSession
     let title: String
     let strip: String
-    /// Whether the title strip shows the turn's time and the narration strip the session id. The Dashboard's row shows both beside the plate.
-    var showsTime = true
-    var showsID = true
-    /// Whether the TUI badge stands before the title (the Dashboard pane's header) rather than at the strip's right end.
-    var badgeLeadsTitle = false
-    /// Whether the TUI badge shows while the worker runs as a TUI; a compact list of plates leaves it out.
-    var showsMode = true
-    /// Whether the session id stands on the title line, right-aligned, instead of on the narration strip over the health bar (the Dashboard pane's plates).
-    var idOnTitleLine = false
 
     private var portrait: SessionPortrait? { SessionPortrait(session: worker) }
-    private var runsAsTUI: Bool { showsMode && HeadlessJump.runsAsTUI(worker) }
+    private var runsAsTUI: Bool { HeadlessJump.runsAsTUI(worker) }
 
     var body: some View {
         GeometryReader { proxy in
@@ -146,9 +137,7 @@ struct WorkerItemView: View {
                     portrait: portrait,
                     healthScore: worker.healthScore,
                     text: WorkerItemText(
-                        worker: worker, title: title, strip: strip, runsAsTUI: runsAsTUI, rightEdge: artwork.plateWidth - Space.item,
-                        showsTime: showsTime, showsID: showsID, badgeLeadsTitle: badgeLeadsTitle,
-                        idOnTitleLine: idOnTitleLine
+                        worker: worker, title: title, strip: strip, runsAsTUI: runsAsTUI, rightEdge: artwork.plateWidth - Space.item
                     )
                 )
                 if portrait == nil {
@@ -180,40 +169,26 @@ private struct WorkerItemText: View {
     let runsAsTUI: Bool
     /// The text column's right edge in the plate's canvas.
     let rightEdge: CGFloat
-    let showsTime: Bool
-    let showsID: Bool
-    var badgeLeadsTitle = false
-    var idOnTitleLine = false
 
     var body: some View {
         // The narration strip's right end holds the session id; the model line ends `textGap` short of it.
-        let id = showsID ? worker.id.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        let id = worker.id.trimmingCharacters(in: .whitespacesAndNewlines)
         let idWidth = min(WorkerItemMetrics.idWidth(id), max(rightEdge - WorkerPlateDesign.textX, 0))
         ZStack(alignment: .topLeading) {
             TrackerElapsedTime(session: worker) { shownTime in
-                let time = showsTime ? TrackerCompactingOverlay.timeSlot(for: worker, turnTime: shownTime) : ""
+                let time = TrackerCompactingOverlay.timeSlot(for: worker, turnTime: shownTime)
                 // The title strip's right end, from the right: the time (while the worker works, or "compacting" while it compacts), then the TUI badge `textGap` short of it;
                 // the title ends the title row's own gap short of the badge.
                 let badgeRight = time.isEmpty ? rightEdge : rightEdge - TrackerPlateTextLayout.timeWidth(for: time) - WorkerItemMetrics.textGap
-                // Leading, the badge stands at the title's start and the title starts `textGap` past it.
-                let leads = runsAsTUI && badgeLeadsTitle
-                let titleLayout = leads
-                    ? TrackerPlateTextLayout(
-                        titleX: WorkerPlateDesign.textX + WorkerItemMetrics.modeWidth + WorkerItemMetrics.textGap, rightEdge: rightEdge,
-                        titleBaseline: WorkerPlateDesign.titleBaseline, timeBaseline: WorkerPlateDesign.timeBaseline
-                    )
-                    : WorkerPlateDesign.textLayout(rightEdge: rightEdge)
                 ZStack(alignment: .topLeading) {
                     TrackerPlateTitleRow(
-                        title: title, time: time, layout: titleLayout,
+                        title: title, time: time, layout: WorkerPlateDesign.textLayout(rightEdge: rightEdge),
                         color: RowLook.pick(highlighted: false, areaFocused: true).text.color,
-                        titleEnd: titleEnd(leads: leads, badgeRight: badgeRight, idWidth: idWidth)
+                        // The title ends short of the TUI badge, where there is one.
+                        titleEnd: runsAsTUI ? badgeRight - WorkerItemMetrics.modeWidth - TrackerPlateTextLayout.titleTimeGap : nil
                     )
                     if runsAsTUI {
-                        WorkerItemModeBadge(
-                            rightEdge: leads ? WorkerPlateDesign.textX + WorkerItemMetrics.modeWidth : badgeRight,
-                            baseline: WorkerPlateDesign.timeBaseline
-                        )
+                        WorkerItemModeBadge(rightEdge: badgeRight, baseline: WorkerPlateDesign.timeBaseline)
                     }
                 }
             }
@@ -236,25 +211,11 @@ private struct WorkerItemText: View {
                     color: AppPalette.textMeta,
                     x: rightEdge - idWidth,
                     width: idWidth,
-                    baseline: idOnTitleLine ? WorkerPlateDesign.timeBaseline : WorkerPlateDesign.narrationBaseline,
+                    baseline: WorkerPlateDesign.narrationBaseline,
                     alignment: .trailing,
                     castsShadow: true
                 )
             }
-        }
-    }
-}
-
-extension WorkerItemText {
-    /// Where the title must end, short of what shares its line: the TUI badge at the right end, or the id when it stands on the title line.
-    fileprivate func titleEnd(leads: Bool, badgeRight: CGFloat, idWidth: CGFloat) -> CGFloat? {
-        let badge: CGFloat? = runsAsTUI && !leads ? badgeRight - WorkerItemMetrics.modeWidth - TrackerPlateTextLayout.titleTimeGap : nil
-        let id: CGFloat? = idOnTitleLine && idWidth > 0 ? rightEdge - idWidth - WorkerItemMetrics.textGap : nil
-        switch (badge, id) {
-        case let (badge?, id?): return min(badge, id)
-        case let (badge?, nil): return badge
-        case let (nil, id?): return id
-        case (nil, nil): return nil
         }
     }
 }

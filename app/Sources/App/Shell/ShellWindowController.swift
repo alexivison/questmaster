@@ -62,7 +62,7 @@ final class ShellWindowController {
     }
 
     @discardableResult
-    func createWindow(makeTrackerEffectExecutor: (NSWindow) -> TrackerEffectExecutor) -> Handles {
+    func createWindow(makeTrackerEffectExecutor: () -> TrackerEffectExecutor) -> Handles {
         let frame = NSRect(x: 0, y: 0, width: 1520, height: 900)
         let window = ShellWindow(
             contentRect: frame,
@@ -85,7 +85,7 @@ final class ShellWindowController {
         splitView.wantsLayer = true
         splitView.layer?.backgroundColor = AppPalette.window.cgColor
 
-        let trackerEffectExecutor = makeTrackerEffectExecutor(window)
+        let trackerEffectExecutor = makeTrackerEffectExecutor()
         let keyboardBridge = TrackerKeyboardBridge()
         // The page switch moves the Battle Report's list and slides its sidebar and pane: it reads the list's scroll view and sets the slide.
         let listScroller = DashboardListScroller()

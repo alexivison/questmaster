@@ -382,8 +382,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     }
 
     private func createWindow() {
-        let handles = shellWindowController.createWindow { [unowned self] window in
-            self.makeTrackerEffectExecutor(window: window)
+        let handles = shellWindowController.createWindow { [unowned self] in
+            self.makeTrackerEffectExecutor()
         }
         shellHandles = handles
         handles.window.delegate = self
@@ -539,10 +539,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
                                 finishStartup(selected?.sessionID)
                             }
                         }
-                    case .failure(let error):
-                        if case TmuxRouteError.unsupportedDaemon = error {
-                            self.errorPresenter.showMutationFailure(label: "terminal start", error: error)
-                        }
+                    case .failure:
                         finishStartup(nil)
                     }
                 }
@@ -573,7 +570,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         }
     }
 
-    private func makeTrackerEffectExecutor(window: NSWindow) -> TrackerEffectExecutor {
+    private func makeTrackerEffectExecutor() -> TrackerEffectExecutor {
         TrackerEffectExecutor(dependencies: TrackerEffectExecutor.Dependencies(
             sendMutation: { [weak self] request, label, switchToSessionID, switchBeforeMutation, switchBeforeMutationIntent, clearTerminalOnSuccess in
                 self?.sendMutation(
@@ -1427,7 +1424,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             return modalCommandRoute(.editRepo) != .ignored
                 && shellHandles?.trackerKeyboardBridge.editRepo(sessionID: sessionID) == true
         case .delete:
-            guard modalCommandRoute(.deleteSession) != .ignored, let window = shellHandles?.window else {
+            guard modalCommandRoute(.deleteSession) != .ignored, shellHandles != nil else {
                 return false
             }
             let rows = TrackerRenderer.flatSessions(in: TrackerRenderer.tracker(runtimeStore.snapshot))
@@ -1439,7 +1436,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             ) else {
                 return false
             }
-            makeTrackerEffectExecutor(window: window).execute(effects)
+            makeTrackerEffectExecutor().execute(effects)
             return true
         }
     }

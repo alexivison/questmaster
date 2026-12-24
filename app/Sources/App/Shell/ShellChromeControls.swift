@@ -29,13 +29,11 @@ struct ChromeIconButton: View {
     var tint: NSColor?
     /// Draws the glyph's filled drawing, for a button that is on (where the glyph has one).
     var filled = false
-    /// Draws the button as if the pointer were over it, for the renders.
-    var previewHovered = false
     let action: () -> Void
     @State private var isHovered = false
 
     var body: some View {
-        let color = tint ?? RowLook.pick(highlighted: isHovered || previewHovered, areaFocused: true).icon.color
+        let color = tint ?? RowLook.pick(highlighted: isHovered, areaFocused: true).icon.color
         Button(action: action) {
             glyphView(color)
                 .frame(width: ChromeMetrics.iconWidth, height: ChromeMetrics.iconHeight)

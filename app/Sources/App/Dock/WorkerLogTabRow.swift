@@ -56,7 +56,6 @@ final class WorkerLogTabPositions {
 /// the other text tab rows (`TextTab`). On the All tab each worker's familiar stands centred above its own tab and the agent stack above All;
 /// they scroll with the tabs, so the side fades cover them too. A tab is as wide as its label and never narrower than what stands on it.
 struct WorkerLogTabRow: View {
-    let workers: [WorkerLogWorker]
     /// The selected worker's id; nil selects All.
     let selectedID: String?
     /// Whether the panel has the keys, which a selected tab's look follows.
@@ -154,7 +153,6 @@ struct WorkerLogTabRow: View {
                     title: title,
                     selected: selected,
                     areaFocused: areaFocused,
-                    previewHovered: false,
                     width: width,
                     onSelect: {
                         if !(entry?.isLeaving ?? false) {

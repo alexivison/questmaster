@@ -30,21 +30,10 @@ final class DashboardListScroller {
     private var movingItself = false
     private weak var observedScroll: NSScrollView?
     private var observers: [NSObjectProtocol] = []
-    /// How long after a move the list settles once more, and the clock the user's scrolling is measured on. A render fixture shortens the
-    /// first and holds the second still, so it waits out neither.
-    private let settleDelay: TimeInterval
-    private let clock: () -> Date
+    /// How long after a move the list settles once more.
+    private static let settleInterval: TimeInterval = 0.1
 
-    init(settleDelay: TimeInterval = 0.1, clock: @escaping () -> Date = Date.init) {
-        self.settleDelay = settleDelay
-        self.clock = clock
-    }
-
-    /// Whether every scroll this list has scheduled has run: a render fixture waits for it instead of for a fixed time.
-    var isSettled: Bool { !settleScheduled && !growthCheckScheduled }
-
-    /// When the list's own move of its rows ends (`motionStarted`). The rows' places are read from layout, so a settle reads them only once it is over;
-    /// the real time is used, never `clock`, which a render fixture holds still.
+    /// When the list's own move of its rows ends (`motionStarted`). The rows' places are read from layout, so a settle reads them only once it is over.
     private var motionEnd = Date.distantPast
     /// How long past the motion's end the last settle waits, for the layout pass that lands the final frame.
     private static let motionSlack: TimeInterval = 0.02
@@ -60,15 +49,6 @@ final class DashboardListScroller {
 
     /// How far a row stays from the viewport's ends when the cursor is brought into view: the list's fade.
     private let fade = Space.item
-
-    /// Where the rows from `first` to `last` stand in the viewport (their top and bottom from its top), or nil while they are not laid out.
-    func span(from first: String, to last: String) -> (top: CGFloat, bottom: CGFloat, viewport: CGFloat)? {
-        guard let a = probes[first], let b = probes[last], let scroll = a.enclosingScrollView else {
-            return nil
-        }
-        let origin = scroll.contentView.bounds.origin.y
-        return (Self.top(of: a, in: scroll) - origin, bottom(from: first, to: b, in: scroll) - origin, scroll.contentView.bounds.height)
-    }
 
     /// The list's scroll view, nil while no row is laid out: the layer the page switch's rise runs on (`PageRise`).
     var scrollView: NSScrollView? {
@@ -113,10 +93,10 @@ final class DashboardListScroller {
         let center = NotificationCenter.default
         observers = [
             center.addObserver(forName: NSScrollView.willStartLiveScrollNotification, object: scroll, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.activity.began(at: self?.clock() ?? Date()) }
+                MainActor.assumeIsolated { self?.activity.began(at: Date()) }
             },
             center.addObserver(forName: NSScrollView.didEndLiveScrollNotification, object: scroll, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.activity.ended(at: self?.clock() ?? Date()) }
+                MainActor.assumeIsolated { self?.activity.ended(at: Date()) }
             },
             center.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.scrolled() }
@@ -128,7 +108,7 @@ final class DashboardListScroller {
     /// growth is compared with where the group stands under this scroll.
     private func scrolled() {
         if !movingItself {
-            activity.moved(at: clock())
+            activity.moved(at: Date())
         }
         snapshot = capture()?.span
     }
@@ -189,7 +169,7 @@ final class DashboardListScroller {
         snapshot = now.span
         guard let before, revealing == nil, !settleScheduled,
               let target = DashboardGroupGrowth.origin(
-                  before: before, after: now.span, row: now.row, margin: fade, userScrolling: activity.isScrolling(at: clock())
+                  before: before, after: now.span, row: now.row, margin: fade, userScrolling: activity.isScrolling(at: Date())
               )
         else {
             return
@@ -227,7 +207,7 @@ final class DashboardListScroller {
             return
         }
         settleScheduled = true
-        let delay = settleDelay
+        let delay = Self.settleInterval
         DispatchQueue.main.async { [weak self] in
             self?.settle(keepsReveal: true)
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
