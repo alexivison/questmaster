@@ -9,8 +9,9 @@ enum WorkerLogFilterMetrics {
     static let rowHeight = ControlHeight.control
 }
 
-/// The Action chip: "Action:" and the ticked names in bold, and its x clears the ticks. It grows with them.
-struct WorkerLogChip: View {
+/// The Action chip under the dock's title (`PanelHeaderMetrics`): "Action:" and the ticked names in bold, and its x clears the ticks. It grows
+/// with them. It sits `elementGap` under the title, on the top bar's bottom edge.
+struct WorkerLogChipRow: View {
     let summary: String
     let onClear: () -> Void
 
@@ -21,18 +22,8 @@ struct WorkerLogChip: View {
                 .foregroundStyle(AppPalette.textBody.swiftUI)
                 .lineLimit(1)
         }
-    }
-}
-
-/// The Action chip under the dock's title (`PanelHeaderMetrics`). It sits `elementGap` under the title, on the top bar's bottom edge.
-struct WorkerLogChipRow: View {
-    let summary: String
-    let onClear: () -> Void
-
-    var body: some View {
-        WorkerLogChip(summary: summary, onClear: onClear)
-            .padding(.horizontal, WorkerChatMetrics.inset)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, WorkerChatMetrics.inset)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
