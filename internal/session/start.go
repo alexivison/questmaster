@@ -362,9 +362,6 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (_ StartResult, sta
 			}
 		}
 
-		if err := runtime.CheckInstall(s.Store.Root()); err != nil {
-			return s.startRollbackError(ctx, sessionID, false, handle.Label(), err)
-		}
 		if err := s.prepareCreation(ctx, handle); err != nil {
 			return s.startRollbackError(ctx, sessionID, false, handle.Label(), err)
 		}
@@ -445,9 +442,6 @@ func (s *Service) checkBeforePrepare(ctx context.Context, handle tmuxroute.Handl
 			continue
 		}
 		runtime := agent.SpecOf(binding.Agent.Name()).Runtime
-		if err := runtime.CheckInstall(s.Store.Root()); err != nil {
-			return err
-		}
 		if err := runtime.ValidateRuntimeDir(runtimeDir); err != nil {
 			return err
 		}

@@ -163,9 +163,6 @@ func (s *Service) handoffMembers(ctx context.Context, master state.Manifest, not
 			return nil, err
 		}
 		runtime := launchRuntime(launch.agents)
-		if err := runtime.CheckInstall(s.Store.Root()); err != nil {
-			return nil, err
-		}
 		dir, err := s.handoffRuntimeDir(m)
 		if err != nil {
 			return nil, err
@@ -350,9 +347,6 @@ func (s *Service) advanceHandoffMember(ctx context.Context, h state.Handoff, mem
 			return fail(err)
 		}
 		runtime := launchRuntime(launch.agents)
-		if err := runtime.CheckInstall(s.Store.Root()); err != nil {
-			return fail(err)
-		}
 		dir, err := s.handoffRuntimeDir(m)
 		if err != nil {
 			return fail(err)

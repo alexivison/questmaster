@@ -145,9 +145,6 @@ func (s *Service) continueLocked(ctx context.Context, sessionID, asMode string) 
 	}
 	s = s.onHandle(creation)
 	runtime := launchRuntime(launch.agents)
-	if err := runtime.CheckInstall(s.Store.Root()); err != nil {
-		return ContinueResult{}, err
-	}
 
 	// A manifest that records no runtime directory gets one, recorded before
 	// launch so every reader finds it.
