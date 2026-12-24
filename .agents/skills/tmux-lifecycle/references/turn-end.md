@@ -1,6 +1,6 @@
 # How a turn ends, and what runs on after it
 
-Code: `cmd/hook_turn_end.go` and `handleClaude` / `handleCodex` in `cmd/hook.go`. Payload facts were captured from Claude Code
+Code: `cmd/hook_turn_end.go` and `handleClaude` / `handleCodex` in `cmd/hook_claude.go` / `cmd/hook_codex.go`. Payload facts were captured from Claude Code
 2.1.356 on 2026-12-23. Codex facts are from its source (rust-v0.172.0): no live Codex session has confirmed them.
 
 ## The four ends
