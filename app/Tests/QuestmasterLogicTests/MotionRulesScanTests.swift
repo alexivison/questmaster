@@ -40,7 +40,7 @@ struct MotionRulesScanTests {
     private static let rawEasing = SpacingRulesScanTests.regex(#"\bCAMediaTimingFunction\(|\.timingCurve\("#)
     private static let rawLoop = SpacingRulesScanTests.regex(#"\.repeatCount\s*=\s*\.infinity|\.repeatForever\(|\.autoreverses\s*=\s*true"#)
     /// Sprite frame players: each loop is a list of frames held in turn already.
-    static let steppedByHand: Set = ["Tracker/TrackerAvatar.swift"]
+    static let steppedByHand: Set = ["Tracker/TrackerAvatarRigs.swift"]
 
     /// Each rule fires on its deliberate break, and spares comments, steps, the tokens and the token layer.
     @Test static func scannerCatchesEachRule() {
