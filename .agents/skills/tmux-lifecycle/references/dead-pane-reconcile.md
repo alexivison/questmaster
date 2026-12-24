@@ -23,6 +23,9 @@ Under `jobs.lock`, every 10 s (`deadPanePass`):
    pane must have been dead for `deadPaneGrace` (5 s): its exit hook may still be on its way, and a
    Continue may be about to respawn it. The age is tmux's `pane_dead_time`; if tmux reports none, the
    job's own first-seen clock (`firstSeen`, in memory: a restart only restarts the grace).
+   tmux before 3.7 reports a pane dead once its terminal closes, before it has reaped the process,
+   so a first sighting can have no exit status and no death time. The grace covers it: a later pass
+   reads both, and the row is written from the reread in step 4.
 4. For each candidate, under the session's own lifecycle lock (waited for at most `deadPaneLockWait`;
    a busy session is left for the next pass, never an error), it rereads the manifest and stops
    unless:

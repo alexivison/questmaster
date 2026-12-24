@@ -299,23 +299,25 @@ func TestIntegrationListAgentPanesReportsADeadPane(t *testing.T) {
 	client := tmux.NewClient(tmux.SocketServer(runner.Socket()))
 	ctx := t.Context()
 
-	var panes []tmux.AgentPane
+	var live, dead tmux.AgentPane
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		var err error
-		if panes, err = client.ListAgentPanes(ctx); err != nil {
+		panes, err := client.ListAgentPanes(ctx)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if len(panes) == 2 && (panes[0].Dead || panes[1].Dead) || time.Now().After(deadline) {
+		bySession := map[string]tmux.AgentPane{}
+		for _, p := range panes {
+			bySession[p.Session] = p
+		}
+		live, dead = bySession["qm-live"], bySession["qm-dead"]
+		// Wait for the death time, not the dead flag: tmux before 3.7 calls a
+		// pane dead before it has the exit status and the time.
+		if !dead.DeadAt.IsZero() || time.Now().After(deadline) {
 			break
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	bySession := map[string]tmux.AgentPane{}
-	for _, p := range panes {
-		bySession[p.Session] = p
-	}
-	live, dead := bySession["qm-live"], bySession["qm-dead"]
 	if live.ID == "" || live.Dead {
 		t.Errorf("live pane = %+v, want a live pane", live)
 	}
