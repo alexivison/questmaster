@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"time"
 )
@@ -263,15 +264,7 @@ func (s *Store) AddWorker(sessionID, workerID string) error {
 
 // RemoveWorker removes a worker ID from the manifest's workers list.
 func (s *Store) RemoveWorker(sessionID, workerID string) error {
-	return s.Update(sessionID, func(m *Manifest) {
-		filtered := make([]string, 0, len(m.Workers))
-		for _, w := range m.Workers {
-			if w != workerID {
-				filtered = append(filtered, w)
-			}
-		}
-		m.Workers = filtered
-	})
+	return s.Update(sessionID, func(m *Manifest) { dropWorker(m, workerID) })
 }
 
 // RemoveWorkerKeepingModTime removes workerID from a master's list without
@@ -291,20 +284,20 @@ func (s *Store) RemoveWorkerKeepingModTime(sessionID, workerID string) error {
 		if err != nil {
 			return err
 		}
-		filtered := make([]string, 0, len(m.Workers))
-		for _, w := range m.Workers {
-			if w != workerID {
-				filtered = append(filtered, w)
-			}
-		}
-		if len(filtered) == len(m.Workers) {
+		if !dropWorker(&m, workerID) {
 			return nil
 		}
-		m.Workers = filtered
 		m.SessionID = sessionID
 		modTime := info.ModTime()
 		return s.writeManifestWithTimestamps(path, m, false, &modTime)
 	})
+}
+
+// dropWorker removes workerID from m's workers and reports whether it was there.
+func dropWorker(m *Manifest, workerID string) bool {
+	before := len(m.Workers)
+	m.Workers = slices.DeleteFunc(m.Workers, func(w string) bool { return w == workerID })
+	return len(m.Workers) < before
 }
 
 // GetWorkers returns the worker IDs from a manifest.
