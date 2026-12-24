@@ -35,9 +35,10 @@ public struct WorkerFeedRequest: Equatable {
 /// The worker chat feed for an attached master and its workers. It owns the cursors, the bounded
 /// history and the rendered `lines`; the app only executes requests and feeds responses back.
 ///
-/// The log filter (the Action boxes and the selected worker tab) narrows the records before the lines are folded, so a
-/// line it hides never splits a fold: with Thinking hidden a Cast run folds across the thinking between its calls, and
-/// with another worker's lines hidden a worker's run folds across them. The line trim still counts every built line,
+/// The log filter (the Action boxes and the selected worker tab) narrows the records before the runs and orders are folded,
+/// so a line it hides never splits a fold: with Thinking hidden a Cast run folds across the thinking between its calls, and
+/// with another worker's lines hidden a worker's run folds across them. The pairs (`WorkerChatPairs`) are folded before the
+/// filter, so a paired line reads the same under any filter. The line trim still counts every built line,
 /// shown or not, so a filter never changes what history is kept.
 /// The Action ticks are app-wide: one selection shared by every master, kept when the attached master changes. The
 /// selected worker tab names that master's workers, so each master remembers its own. Both live in memory only.
@@ -306,20 +307,22 @@ public final class WorkerChatStore {
         }
     }
 
-    /// The most records of one worker `recentLines` builds from: enough that a run of tool calls folds into its few lines.
+    /// The most records of one worker `recentLines` draws lines from: enough that a run of tool calls folds into its few lines.
+    /// The pairs are folded over all the worker's records first, so a turn longer than this keeps its time.
     public static let recentRecordLimit = 40
 
     /// A worker's newest `limit` lines, folded as its own tab folds them (no other worker's line splits a run, none leads with
     /// its name), from the records the store holds. A log action in `excluding` is left out before the fold, as the filter
     /// leaves one out. Oldest first. Empty for a worker the store holds nothing for.
     public func recentLines(forWorker id: String, limit: Int, excluding: Set<WorkerLogAction> = []) -> [WorkerChatLine] {
-        let mine = records.filter { $0.workerID == id && !excluding.contains($0.kind.logAction) }.suffix(Self.recentRecordLimit)
+        let mine = records.filter { $0.workerID == id }
         guard !mine.isEmpty, limit > 0 else {
             return []
         }
         let names = feedNames.merging(trackerNames) { _, tracker in tracker }
         let build = WorkerChatLineBuilder.build(
-            from: Array(mine), names: names, agents: agents, calendar: calendar, home: homeDirectory, showsNames: false
+            from: mine, showing: { !excluding.contains($0.kind.logAction) }, newestRecords: Self.recentRecordLimit,
+            names: names, agents: agents, calendar: calendar, home: homeDirectory, showsNames: false
         )
         return Array(build.lines.suffix(limit))
     }
@@ -511,13 +514,17 @@ public final class WorkerChatStore {
             if let title = entry.workerTitle, !title.isEmpty {
                 feedNames[entry.workerID] = title
             }
-            records.append(WorkerChatRecord(
+            var record = WorkerChatRecord(
                 sequence: nextSequence,
                 timestamp: timestamp,
                 workerID: entry.workerID,
                 kind: kind,
                 text: entry.text
-            ))
+            )
+            if case .action(let tool) = kind {
+                record.detail = WorkerChatLineBuilder.castDetail(summary: entry.summary ?? "", tool: tool)
+            }
+            records.append(record)
             nextSequence += 1
         }
         // Entries that were all skipped (no kind, no time) leave the records as they were.
@@ -550,6 +557,8 @@ public final class WorkerChatStore {
             // A trimmed line's records go with it, even ones that sort after the kept lines.
             let kept = Set(build.sources.joined())
             visibleKept = visibleKept.filter { kept.contains($0.sequence) }
+            // Built again from what is kept, so a line never notes something (a Done's turn start) the next build cannot.
+            build = WorkerChatLineBuilder.build(from: visibleKept, names: names, agents: agents, calendar: calendar, home: homeDirectory)
         }
         if didTrim {
             trimCount += 1
@@ -596,9 +605,8 @@ public final class WorkerChatStore {
     }
 
     /// Sets the lines on screen from the visible workers' `kept` records. With nothing narrowed they are the lines already
-    /// built; otherwise they are built again from the records the filter allows, so the fold rules run over what is
-    /// shown and a hidden record leaves a run, or an orders line and its Working status, whole. A line's id is still
-    /// its first record's sequence.
+    /// built; otherwise they are built again with the filter, so the fold rules run over what is shown and a hidden record
+    /// leaves a run, or an orders line and its Working status, whole. A line's id is still its first record's sequence.
     private func setShown(from kept: [WorkerChatRecord], names: [String: String], replaced: Bool) {
         guard filter.narrows else {
             shownSources = lineSources
@@ -606,7 +614,7 @@ public final class WorkerChatStore {
             return
         }
         let shown = WorkerChatLineBuilder.build(
-            from: kept.filter(filter.allows), names: names, agents: agents, calendar: calendar, home: homeDirectory, showsNames: filter.workerID == nil
+            from: kept, showing: filter.allows, names: names, agents: agents, calendar: calendar, home: homeDirectory, showsNames: filter.workerID == nil
         )
         shownSources = shown.sources
         setLines(shown.lines, replaced: replaced)
@@ -720,7 +728,7 @@ public final class WorkerChatStore {
         case "status":
             switch text.lowercased() {
             case "working": return .status(.working)
-            case "done": return .status(.done)
+            case "done": return .done(closing: "")
             case "blocked": return .status(.blocked)
             default: return nil
             }

@@ -24,8 +24,8 @@ enum WorkerChatMetrics {
     /// Design `#D8DEE9` and `#9DA7B1` land on the nearest palette tokens by RGB; `#768390` is exact, and
     /// `#E8B34A` has its own `chatWorking` token. Worker free text (say, message and report text) is the body grey, `muted`, a step under
     /// the bold name's `text`, and a worker's thinking is the meta grey, `dim`, in italics (`WorkerChatSegment.Style.thinking`). Tags are
-    /// named by RPG rarity: common (white) for tool calls and summoned or dismissed familiars, rare and epic for item tags.
-    /// Status tags keep their status colours, and the mode lines' "Summoner's Will" tag is the Possession teal.
+    /// named by RPG rarity: common (white) for tool calls and sub-agents, rare for the report's and epic for the orders'.
+    /// Status tags keep their status colours, and the mode lines' "Possessed" and "Released" tags are the Possession teal.
     enum Color {
         static let text = AppPalette.text
         static let speech = AppPalette.muted

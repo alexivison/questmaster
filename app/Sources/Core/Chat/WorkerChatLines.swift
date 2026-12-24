@@ -13,7 +13,7 @@ public struct WorkerChatSegment: Equatable {
         case blocked
         /// The tag of a compaction line, "Compacting": the compacting colour the plates' pulse shares.
         case compacting
-        /// The tag of a worker's mode line, "Summoner's Will": the colour the worker tag's TUI badge shares.
+        /// The tag of a worker's mode line, "Possessed" or "Released": the colour the worker tag's TUI badge shares.
         case possession
         case rarity(WorkerChatRarity)
     }
@@ -27,7 +27,7 @@ public struct WorkerChatSegment: Equatable {
     }
 }
 
-/// The RPG tier a bracketed tag is drawn in. Tool calls are common; item tags carry their own tier, and a familiar's tag is epic.
+/// The RPG tier a bracketed tag is drawn in. Tool calls and sub-agents are common; the report's tag is rare and the orders' epic.
 public enum WorkerChatRarity: Equatable {
     case common
     case rare
@@ -41,16 +41,18 @@ public enum WorkerChatLineKind: Equatable, Sendable {
     case speech
     /// A worker's thinking.
     case thinking
-    /// An order the worker received. The line draws no text of its own today, so the cap is for a line that later does.
+    /// The master's message the worker received: "[Scroll] text".
     case orders
-    /// A report the worker sent: "Used [Debriefing Stone]: text".
+    /// A report the worker sent: "[Raven] text".
     case report
-    /// Status, cast, possession and summon lines: short, and never cut.
+    /// A run of tool calls: its tags and the newest call's detail.
+    case cast
+    /// Status, sub-agent, mode, guard and compaction lines: short, and never cut.
     case uncut
 
     public var compactLimit: Int? {
         switch self {
-        case .thinking: 1
+        case .thinking, .cast: 1
         case .speech, .orders, .report: 2
         case .uncut: nil
         }
@@ -182,23 +184,15 @@ public enum WorkerCompactPhase: Equatable {
         default: return nil
         }
     }
-
-    /// A compaction's length as the log's note shows it: `41s`, `1m05s`, `1h02m`, and `<1s` under a second.
-    public static func durationText(milliseconds: Int) -> String {
-        let seconds = (max(milliseconds, 0) + 500) / 1000
-        switch seconds {
-        case 0: return "<1s"
-        case ..<60: return "\(seconds)s"
-        case ..<3600: return "\(seconds / 60)m" + String(format: "%02d", seconds % 60) + "s"
-        default: return "\(seconds / 3600)h" + String(format: "%02d", (seconds / 60) % 60) + "m"
-        }
-    }
 }
 
 /// One feed entry the store keeps; `sequence` is its arrival order and gives its line a stable id.
 struct WorkerChatRecord: Equatable {
     enum Kind: Equatable {
+        /// A Working or Blocked status.
         case status(WorkerChatSegment.Style)
+        /// A Done status, with the worker's closing words once `WorkerChatPairs` has given it them ("" with none).
+        case done(closing: String)
         case action(tool: String)
         case say
         case message
@@ -217,15 +211,26 @@ struct WorkerChatRecord: Equatable {
         /// on the All tab it cuts another worker's run.
         case guardBlock(rule: String)
         /// A compaction began or ended. `trigger` is `manual` or `auto` (as the entry's reason says it, "" when it names none), and
-        /// `durationMS` is set only on a finish the harness reported (`compacted`, `failed`). Its own line on every tab, like a status.
+        /// `durationMS` is set only on a finish the harness reported (`compacted`, `failed`). One line with its end on every tab.
         case compact(phase: WorkerCompactPhase, trigger: String, durationMS: Int?)
     }
 
     let sequence: Int
     let timestamp: Date
     let workerID: String
-    let kind: Kind
+    var kind: Kind
     let text: String
+    /// An action's command, file or pattern (`WorkerChatLineBuilder.castDetail`); "" with none, and on every other kind.
+    var detail = ""
+    /// The time the line notes: the turn a Done ends, or how long a dismissed sub-agent ran.
+    var elapsedMS: Int?
+    /// The record paired into this one, which draws no line of its own (`WorkerChatPairs`).
+    var pairedSequence: Int?
+
+    /// The records the line shows.
+    var sources: [Int] {
+        pairedSequence.map { [sequence, $0] } ?? [sequence]
+    }
 }
 
 extension WorkerChatRecord.Kind {
@@ -235,7 +240,9 @@ extension WorkerChatRecord.Kind {
         case .thinking: .thinking
         case .report: .report
         case .instructions: .orders
-        case .status, .action, .summon, .dismiss, .mode, .guardBlock, .compact: .uncut
+        case .done(let closing): closing.isEmpty ? .uncut : .speech
+        case .action: .cast
+        case .status, .summon, .dismiss, .mode, .guardBlock, .compact: .uncut
         }
     }
 }
@@ -253,7 +260,10 @@ struct WorkerChatLineBuild {
 
 public enum WorkerChatLineBuilder {
     static let maxNameLength = 16
-    private static let actionVerb = "Cast"
+    /// The tag of the master's message to a worker.
+    public static let ordersItem = "Scroll"
+    /// The tag of a worker's report.
+    public static let reportItem = "Raven"
 
     private struct Tool {
         let name: String
@@ -262,7 +272,8 @@ public enum WorkerChatLineBuilder {
 
     private enum Body {
         case record(WorkerChatRecord)
-        case run([Tool])
+        /// `detail` is the newest call's.
+        case run([Tool], detail: String)
     }
 
     private struct Draft {
@@ -282,13 +293,14 @@ public enum WorkerChatLineBuilder {
 
         var kind: WorkerChatLineKind {
             switch body {
-            case .run: .uncut
+            case .run: .cast
             case .record(let record): record.kind.lineKind
             }
         }
     }
 
-    /// `records` must already be in chronological order. Same-worker actions in one minute fold
+    /// `records` must already be in chronological order. `WorkerChatPairs` folds its pairs over all of them first, then
+    /// `allows` cuts the ones the filter hides, then `newestRecords` keeps that many of the rest. Same-worker actions in one minute fold
     /// unless a same-worker non-action or earlier-arriving other-worker line follows the run. An `instructions`
     /// record absorbs the same worker's next record when that is a `working` status (the turn the orders started), so
     /// the two show as one line; other workers' lines in between leave the fold open, and any other record of the
@@ -298,6 +310,8 @@ public enum WorkerChatLineBuilder {
     /// a line then leads with its verb or text, not the worker's name.
     static func build(
         from records: [WorkerChatRecord],
+        showing allows: ((WorkerChatRecord) -> Bool)? = nil,
+        newestRecords: Int? = nil,
         names: [String: String],
         agents: [String: String],
         calendar: Calendar,
@@ -307,9 +321,16 @@ public enum WorkerChatLineBuilder {
         var drafts: [Draft] = []
         var openRuns: [String: Int] = [:]
         var openOrders: [String: Int] = [:]
-        for record in records {
+        var shown = WorkerChatPairs.folding(records)
+        if let allows {
+            shown = shown.filter(allows)
+        }
+        if let newestRecords {
+            shown = Array(shown.suffix(newestRecords))
+        }
+        for record in shown {
             if let index = openOrders.removeValue(forKey: record.workerID), case .status(.working) = record.kind {
-                drafts[index].sources.append(record.sequence)
+                drafts[index].sources += record.sources
                 continue
             }
             guard case .action(let tool) = record.kind else {
@@ -321,7 +342,7 @@ public enum WorkerChatLineBuilder {
                 continue
             }
             if let index = openRuns[record.workerID],
-               case .run(var tools) = drafts[index].body,
+               case .run(var tools, _) = drafts[index].body,
                calendar.isDate(record.timestamp, equalTo: drafts[index].timestamp, toGranularity: .minute),
                !drafts.dropFirst(index + 1).contains(where: { $0.workerID != record.workerID && $0.sequence < record.sequence }) {
                 if let toolIndex = tools.firstIndex(where: { $0.name == tool }) {
@@ -331,11 +352,11 @@ public enum WorkerChatLineBuilder {
                 }
                 drafts[index].sequence = min(drafts[index].sequence, record.sequence)
                 drafts[index].sources.append(record.sequence)
-                drafts[index].body = .run(tools)
+                drafts[index].body = .run(tools, detail: record.detail)
                 continue
             }
             openRuns[record.workerID] = drafts.count
-            drafts.append(Draft(id: "e\(record.sequence)", timestamp: record.timestamp, workerID: record.workerID, sequence: record.sequence, sources: [record.sequence], body: .run([Tool(name: tool, count: 1)])))
+            drafts.append(Draft(id: "e\(record.sequence)", timestamp: record.timestamp, workerID: record.workerID, sequence: record.sequence, sources: [record.sequence], body: .run([Tool(name: tool, count: 1)], detail: record.detail)))
         }
 
         return WorkerChatLineBuild(
@@ -371,7 +392,7 @@ public enum WorkerChatLineBuilder {
     }
 
     private static func recordDraft(_ record: WorkerChatRecord) -> Draft {
-        Draft(id: "e\(record.sequence)", timestamp: record.timestamp, workerID: record.workerID, sequence: record.sequence, sources: [record.sequence], body: .record(record))
+        Draft(id: "e\(record.sequence)", timestamp: record.timestamp, workerID: record.workerID, sequence: record.sequence, sources: record.sources, body: .record(record))
     }
 
     /// The segments with the home folder shown as `~` (`WorkerChatHomePath`). Display only: the records keep their text.
@@ -393,19 +414,47 @@ public enum WorkerChatLineBuilder {
         count > 1 ? "[\(name)](x\(count))" : "[\(name)]"
     }
 
+    /// An action entry's detail: its summary ("Bash: go test ./...") without the `Word: ` prefix, the same for all three
+    /// harnesses. "" when the summary is empty, is only the tool's name, or has nothing after the prefix.
+    static func castDetail(summary: String, tool: String) -> String {
+        let summary = summary.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard summary.caseInsensitiveCompare(tool) != .orderedSame else {
+            return ""
+        }
+        guard let colon = summary.firstIndex(of: ":"), colon > summary.startIndex, summary[..<colon].allSatisfy(\.isLetter) else {
+            return summary
+        }
+        let rest = summary[summary.index(after: colon)...]
+        // A colon with no space after it is part of the text ("https://..."), not a prefix.
+        guard rest.isEmpty || rest.first == " " else {
+            return summary
+        }
+        return rest.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// The time a line notes, a compaction's, a turn's or a sub-agent's: `41s`, `1m05s`, `1h02m`, and `<1s` under a second.
+    public static func durationText(milliseconds: Int) -> String {
+        let seconds = (max(milliseconds, 0) + 500) / 1000
+        switch seconds {
+        case 0: return "<1s"
+        case ..<60: return "\(seconds)s"
+        case ..<3600: return "\(seconds / 60)m" + String(format: "%02d", seconds % 60) + "s"
+        default: return "\(seconds / 3600)h" + String(format: "%02d", (seconds / 60) % 60) + "m"
+        }
+    }
+
     private static func timeLabel(_ date: Date, calendar: Calendar) -> String {
         let parts = calendar.dateComponents([.hour, .minute], from: date)
         return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
     }
 
+    /// Every line but speech and thinking: a bracketed tag, then an optional muted note, then optional text in the speech
+    /// style. No verb.
     private static func segments(for body: Body) -> [WorkerChatSegment] {
         switch body {
-        case .run(let tools):
+        case .run(let tools, let detail):
             let calls = tools.map { callLabel(name: $0.name, count: $0.count) }
-            return [
-                WorkerChatSegment(" \(actionVerb) ", .muted),
-                WorkerChatSegment(calls.joined(separator: " "), .rarity(.common)),
-            ]
+            return [WorkerChatSegment(" " + calls.joined(separator: " "), .rarity(.common))] + speech(detail)
         case .record(let record):
             return segments(for: record)
         }
@@ -415,72 +464,71 @@ public enum WorkerChatLineBuilder {
         let text = record.text.trimmingCharacters(in: .whitespacesAndNewlines)
         switch record.kind {
         case .status(let style):
-            // A turn starts; any other status is something the worker became.
-            return [
-                WorkerChatSegment(style == .working ? " Started " : " Became ", .muted),
-                WorkerChatSegment("[\(text.capitalized)]", style),
-            ]
+            return [tag(text.capitalized, style)]
+        case .done(let closing):
+            let words = closing.trimmingCharacters(in: .whitespacesAndNewlines)
+            var line = [tag("Done", .done)]
+            if let turn = record.elapsedMS {
+                line.append(WorkerChatSegment(" " + durationText(milliseconds: turn), .muted))
+                if !words.isEmpty {
+                    line.append(WorkerChatSegment(" ·", .muted))
+                }
+            }
+            return line + speech(words)
         case .report:
-            return itemSegments(verb: "Used", item: "Debriefing Stone", rarity: .rare) + [
-                WorkerChatSegment(":", .muted),
-                WorkerChatSegment(" " + text, .normal),
-            ]
+            return [tag(reportItem, .rarity(.rare))] + speech(text)
         case .instructions:
-            return itemSegments(verb: "Received", item: "Scroll of Orders", rarity: .epic)
+            return [tag(ordersItem, .rarity(.epic))] + speech(droppingHeadingMarks(text))
         case .summon:
-            return itemSegments(verb: "Summoned", item: text, rarity: .common)
+            let line = [tag("Summon", .rarity(.common))] + speech(text)
+            return line + note(record.elapsedMS.map { durationText(milliseconds: $0) })
         case .dismiss:
-            return itemSegments(verb: "Dismissed", item: text, rarity: .common)
+            // A dismiss with no summon held; a paired one draws nothing (`WorkerChatPairs`).
+            return [tag("Dismiss", .rarity(.common))] + speech(text)
         case .mode(let toTUI, let idle):
-            let line = [
-                WorkerChatSegment(toTUI ? " Possessed by " : " Released from ", .muted),
-                WorkerChatSegment("[Summoner's Will]", .possession),
-            ]
-            return idle ? line + [WorkerChatSegment(" (idle)", .muted)] : line
+            return [tag(toTUI ? "Possessed" : "Released", .possession)] + note(idle ? "idle" : nil)
         case .guardBlock(let rule):
-            // A blocked call: a muted verb, the guard's tag in the Blocked colour, the command, then the rule as a muted note.
-            let line = [
-                WorkerChatSegment(" Blocked by ", .muted),
-                WorkerChatSegment("[Guard]", .blocked),
-                WorkerChatSegment(":", .muted),
-                WorkerChatSegment(" " + text, .normal),
-            ]
-            return rule.isEmpty ? line : line + [WorkerChatSegment(" (\(rule))", .muted)]
+            return [tag("Guard", .blocked)] + speech(text) + note(rule.isEmpty ? nil : "(\(rule))")
         case .compact(let phase, let trigger, let durationMS):
-            // A muted verb, the tag, then a muted note: the trigger at the start, the time at the end. A finish that claims no
-            // success (`ended`) says only that it is over.
-            let verb: String
-            switch phase {
-            case .started: verb = " Started "
-            case .compacted: verb = " Finished "
-            case .failed: verb = " Failed "
-            case .ended: verb = " Ended "
+            let trigger = ["auto", "manual"].contains(trigger) ? trigger : nil
+            let time = durationMS.map { durationText(milliseconds: $0) }
+            let notes: [String?] = switch phase {
+            case .started: [trigger]
+            case .compacted: [trigger, time]
+            case .failed: ["failed", time]
+            // It claims no success and no time, only that it is over.
+            case .ended: [trigger, "ended"]
             }
-            let note: String?
-            switch phase {
-            case .started: note = ["auto", "manual"].contains(trigger) ? trigger : nil
-            case .compacted, .failed: note = durationMS.map { WorkerCompactPhase.durationText(milliseconds: $0) }
-            case .ended: note = nil
-            }
-            let line = [
-                WorkerChatSegment(verb, .muted),
-                WorkerChatSegment("[Compacting]", phase == .failed ? .blocked : .compacting),
-            ]
-            return note.map { line + [WorkerChatSegment(" (\($0))", .muted)] } ?? line
+            let joined = notes.compactMap { $0 }.joined(separator: ", ")
+            return [tag("Compacting", phase == .failed ? .blocked : .compacting)] + note(joined.isEmpty ? nil : joined)
         case .say, .message, .action:
-            return [WorkerChatSegment(" " + text, .normal)]
+            return speech(text)
         case .thinking:
-            // Speech, so no verb or tag; dim and italic, so it reads behind what the worker says.
+            // Speech, so no tag; dim and italic, so it reads behind what the worker says.
             return [WorkerChatSegment(" " + text, .thinking)]
         }
     }
 
-    /// A muted verb and a bracketed tag. Report and instruction entries show a fixed item name (a report's text follows
-    /// it, an instruction's is never drawn); summon and dismiss entries show the familiar's name.
-    private static func itemSegments(verb: String, item: String, rarity: WorkerChatRarity) -> [WorkerChatSegment] {
-        [
-            WorkerChatSegment(" \(verb) ", .muted),
-            WorkerChatSegment("[\(item)]", .rarity(rarity)),
-        ]
+    private static func tag(_ name: String, _ style: WorkerChatSegment.Style) -> WorkerChatSegment {
+        WorkerChatSegment(" [\(name)]", style)
+    }
+
+    /// Text in the speech style; nothing for none.
+    private static func speech(_ text: String) -> [WorkerChatSegment] {
+        text.isEmpty ? [] : [WorkerChatSegment(" " + text, .normal)]
+    }
+
+    private static func note(_ text: String?) -> [WorkerChatSegment] {
+        text.map { [WorkerChatSegment(" " + $0, .muted)] } ?? []
+    }
+
+    /// The text without the Markdown heading marks its first line starts with ("## Title" reads "Title"). A `#` with no space
+    /// after it (an issue number) stays.
+    private static func droppingHeadingMarks(_ text: String) -> String {
+        let marked = text.drop { $0 == "#" }
+        guard marked.startIndex != text.startIndex, marked.first == " " else {
+            return text
+        }
+        return marked.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

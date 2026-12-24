@@ -220,17 +220,17 @@ extension RenderPreview {
         // The expanded design's four lines under each worker.
         func designLines(_ worker: String) -> [WorkerChatLine] {
             [
-                line("\(worker)-1", worker, .uncut, [WorkerChatSegment("Received status ", .muted), WorkerChatSegment("[Working]", .working)]),
+                line("\(worker)-1", worker, .uncut, [WorkerChatSegment("[Working]", .working)]),
                 line("\(worker)-2", worker, .speech, [WorkerChatSegment(String(lorem.prefix(200)), .normal)]),
-                line("\(worker)-3", worker, .uncut, [WorkerChatSegment("Cast ", .muted), WorkerChatSegment("[Bash](x2) [Edit](x4)", .normal)]),
-                line("\(worker)-4", worker, .uncut, [WorkerChatSegment("Received item ", .muted), WorkerChatSegment("[Scroll of Orders]", .rarity(.epic))]),
+                line("\(worker)-3", worker, .cast, [WorkerChatSegment("[Bash](x2) [Edit](x4)", .rarity(.common)), WorkerChatSegment(" swift test --package-path app", .normal)]),
+                line("\(worker)-4", worker, .orders, [WorkerChatSegment("[\(WorkerChatLineBuilder.ordersItem)] ", .rarity(.epic)), WorkerChatSegment(String(lorem.prefix(80)), .normal)]),
             ]
         }
         func row(_ session: TrackerSession, _ kind: DashboardRowKind, pullRequests: [PullRequestDisplayRow] = [], artifacts: [DashboardPaneArtifact] = []) -> DashboardRow {
             DashboardRow(
                 session: session, kind: kind,
                 lines: kind == .master ? [] : expandedDesign ? designLines(session.id) : [
-                    line("\(session.id)-1", session.id, .uncut, [WorkerChatSegment("Received status ", .muted), WorkerChatSegment("[Working]", .working)]),
+                    line("\(session.id)-1", session.id, .uncut, [WorkerChatSegment("[Working]", .working)]),
                     line("\(session.id)-2", session.id, .speech, [WorkerChatSegment(String(lorem.prefix(150)), .normal)]),
                 ],
                 message: kind == .master ? message ?? lorem : "", messageIsFinal: true,

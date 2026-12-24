@@ -569,7 +569,7 @@ enum RenderPreview {
         renderView(workerLogDockView(menuOpen: true, cursor: WorkerLogAction.allCases.count - 1), size: shortDock, to: "\(outputDir)/worker-log-filter-scroll.png")
         renderView(workerLogDockView(menuOpen: true, cursor: 0), size: shortDock, to: "\(outputDir)/worker-log-filter-scroll-top.png")
         render(workerLogPanelDesignView(), size: CGSize(width: 172, height: 250), to: "\(outputDir)/worker-log-filter-panel.png")
-        // The pointer over "Summon" (row 2) while the cursor is on the first row, on the dock's own fill.
+        // The pointer over "Status" (row 2) while the cursor is on the first row, on the dock's own fill.
         render(workerLogPanelDesignView(hovering: 2).background(AppPalette.panel.swiftUI), size: CGSize(width: 172, height: 250), to: "\(outputDir)/worker-log-filter-hover.png")
         render(workerLogChipsDesignView(), size: CGSize(width: 420, height: 72), to: "\(outputDir)/worker-log-filter-chips.png")
         // The Worker Log's bottom block with familiars (wizards in different states): All with four workers, with
@@ -1784,7 +1784,7 @@ enum RenderPreview {
     }
 
     /// The worker log as `Worker Chat.png` draws it: four workers under one master, the Action filter on Message,
-    /// Status and Summon, and the All tab selected. With more `workers` the extra ones are named "Worker 06" on.
+    /// Status and Cast, and the All tab selected. With more `workers` the extra ones are named "Worker 06" on.
     @MainActor
     private static func workerLogStore(workers: Int = 4, filtered: Bool = true, familiars: Bool = false, health: Double? = nil, tui: Bool = false, classID: String = "wizard") -> WorkerChatStore {
         let store = WorkerChatStore()
@@ -1828,9 +1828,9 @@ enum RenderPreview {
             entry(26, 30, "w4", "say", "The regression suite passes. Both the UI fix and the previous patch are covered."),
         ]
         _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
-        // The design's ticks: Message, Status and Summon, by their dropdown rows.
+        // The design's ticks: Message, Status and Cast, by their dropdown rows.
         if filtered {
-            tick([.message, .status, .summon], in: store)
+            tick([.message, .status, .cast], in: store)
         }
         return store
     }
@@ -2027,7 +2027,7 @@ enum RenderPreview {
         .background(AppPalette.panel.swiftUI)
     }
 
-    /// The Worker Log as `Worker Chat (Worker Focus).png` draws it: the Action chip on Message, Status and Summon, then
+    /// The Worker Log as `Worker Chat (Worker Focus).png` draws it: the Action chip on Message, Status and Cast, then
     /// the tag of the selected worker's tab, its lines under it and the tabs at the bottom.
     @MainActor
     private static func workerLogFocusView(compacting: Bool = false) -> DockShellView {
@@ -2058,8 +2058,8 @@ enum RenderPreview {
             ] : [])
             _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
         }
-        // The design's ticks: Message, Status and Summon, by their dropdown rows.
-        tick([.message, .status, .summon], in: store)
+        // The design's ticks: Message, Status and Cast, by their dropdown rows.
+        tick([.message, .status, .cast], in: store)
         store.selectWorker("w1")
         let model = DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
         return DockShellView(body: NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true)), model: model)
@@ -2098,7 +2098,7 @@ enum RenderPreview {
             ]
             _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
         }
-        tick([.message, .status, .summon], in: store)
+        tick([.message, .status, .cast], in: store)
         if selectsWorker {
             store.selectWorker(ids[0])
         }
@@ -2111,7 +2111,7 @@ enum RenderPreview {
     @MainActor
     private static func workerLogPanelDesignView(hovering: Int? = nil) -> some View {
         var filter = WorkerLogFilter()
-        [WorkerLogAction.status, .summon, .message, .possession].forEach { filter.toggle($0) }
+        [WorkerLogAction.status, .message].forEach { filter.toggle($0) }
         return WorkerLogFilterPanel(filter: filter, cursor: 0, previewHoveredRow: hovering, onToggle: { _ in })
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(AppPalette.window.swiftUI)
@@ -2124,7 +2124,7 @@ enum RenderPreview {
         var one = WorkerLogFilter()
         one.toggle(.status)
         var four = WorkerLogFilter()
-        [WorkerLogAction.cast, .status, .summon, .message].forEach { four.toggle($0) }
+        [WorkerLogAction.cast, .status, .thinking, .message].forEach { four.toggle($0) }
         return VStack(alignment: .leading, spacing: 0) {
             ForEach([one, four].compactMap(\.actionSummary), id: \.self) { summary in
                 WorkerLogChipRow(summary: summary, onClear: {})
@@ -2201,25 +2201,22 @@ enum RenderPreview {
             WorkerChatLine(id: "plain", time: "", agent: "", segments: plain),
             WorkerChatLine(id: "status", time: "", agent: "", segments: [
                 WorkerChatSegment("Worker Name:", .name),
-                WorkerChatSegment(" Started ", .muted),
-                WorkerChatSegment("[Working]", .working),
+                WorkerChatSegment(" [Working]", .working),
             ]),
             WorkerChatLine(id: "cast", time: "", agent: "", segments: [
                 WorkerChatSegment("Worker Name:", .name),
-                WorkerChatSegment(" Cast ", .muted),
-                WorkerChatSegment("[Bash](x2) [Edit](x4)", .rarity(.common)),
+                WorkerChatSegment(" [Bash](x2) [Edit](x4)", .rarity(.common)),
+                WorkerChatSegment(" swift test", .normal),
             ]),
             WorkerChatLine(id: "used", time: "", agent: "", segments: [
                 WorkerChatSegment("Worker Name:", .name),
-                WorkerChatSegment(" Used ", .muted),
-                WorkerChatSegment("[Debriefing Stone]", .rarity(.rare)),
-                WorkerChatSegment(":", .muted),
+                WorkerChatSegment(" [\(WorkerChatLineBuilder.reportItem)]", .rarity(.rare)),
                 WorkerChatSegment(" The fix is in.", .normal),
             ]),
             WorkerChatLine(id: "received", time: "", agent: "", segments: [
                 WorkerChatSegment("Worker Name:", .name),
-                WorkerChatSegment(" Received ", .muted),
-                WorkerChatSegment("[Scroll of Orders]", .rarity(.epic)),
+                WorkerChatSegment(" [\(WorkerChatLineBuilder.ordersItem)]", .rarity(.epic)),
+                WorkerChatSegment(" Fix the failing test.", .normal),
             ]),
         ])
         .padding(WorkerChatMetrics.inset)

@@ -204,7 +204,7 @@ struct DashboardTests {
             entry(4, "w1", "thinking", "hmm"),
         ]), for: request)
         let mine = store.recentLines(forWorker: "w1", limit: 5)
-        expect(mine.map { $0.segments.map(\.text).joined() } == ["Cast [Bash] [Edit]", "thinking about it", "hmm"], "w1's own run folds and no line names it, got \(mine.map { $0.segments.map(\.text).joined() })")
+        expect(mine.map { $0.segments.map(\.text).joined() } == ["[Bash] [Edit]", "thinking about it", "hmm"], "w1's own run folds and no line names it, got \(mine.map { $0.segments.map(\.text).joined() })")
         let withoutThinking = store.recentLines(forWorker: "w1", limit: 5, excluding: [.thinking])
         expect(withoutThinking.count == 2, "an excluded action leaves the fold, got \(withoutThinking.count)")
         expect(store.recentLines(forWorker: "w1", limit: 1).count == 1 && store.recentLines(forWorker: "w1", limit: 0).isEmpty, "the limit takes the newest lines")
@@ -243,7 +243,7 @@ struct DashboardTests {
         store.flushPendingRebuild()
         let workers = try store.page.groups.at(0).workers
         expect(try workers.at(0).lines.map(\.time) == ["09:00", "09:00", "09:00"], try "w1 shows its status, its message and its thinking, got \(workers.at(0).lines.map(\.time))")
-        expect(try workers.at(0).lines.map { $0.segments.map(\.text).joined() } == ["Started [Working]", "on it", "hidden"], try "with nothing ticked thinking shows as in the Worker Log, and no line names the worker, got \(workers.at(0).lines.map { $0.segments.map(\.text).joined() })")
+        expect(try workers.at(0).lines.map { $0.segments.map(\.text).joined() } == ["[Working]", "on it", "hidden"], try "with nothing ticked thinking shows as in the Worker Log, and no line names the worker, got \(workers.at(0).lines.map { $0.segments.map(\.text).joined() })")
         expect(try workers.at(1).lines.count == 1, "w2 shows its cast")
         expect(try store.page.groups.at(0).master.lines.isEmpty, "the feed never gives a master text")
     }

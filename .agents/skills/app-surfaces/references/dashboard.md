@@ -276,7 +276,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
     Requests* (every pull request of the master and its workers, each labelled with its session's title the way the Watcher does, `PullRequestWatcherTag`, in the Dashboard style, 37 apart, 12pt since 2026-12-15; the count is the total; `DashboardGroup.allPullRequests`), then *Artifacts* (below), then *Log*, its chat with the user (`DashboardChatView`; below), else, while its conversation is not there,
     *Latest Message* in the Log's place (its time at the right; the whole message as plain paragraphs, no space before a paragraph,
     `DashboardPlainText.paragraphs`; upright or italic and dim by the same rule as the row's snippet, `DashboardPaneMessage.isFinal`; since v6 it is the Log's scrolling body, and no longer a section at its natural height, so one taller than the Log's room scrolls in it);
-  - a worker: *Pull Requests*, *Artifacts*, then *Log* (its recent feed lines, up to `DashboardPane.workerLineLimit`, in the Worker Log's vocabulary and following
+  - a worker: *Pull Requests*, *Artifacts*, then *Log* (its recent feed lines, up to `DashboardPane.workerLineLimit`, in the Worker Log's vocabulary (`worker-log.md`: "[Tag] note text", no verbs) and following
     the Action ticks; `WorkerChatLineView` at the Dashboard's 11pt `WorkerChatLineStyle.dashboard`, every line in full, wrapping).
   **Artifacts** (v6 design, 2026-12-11; Core `DashboardPaneArtifacts`, tested; `DashboardArtifactRow`): the artifacts registered to the sessions the pane speaks for
   (`TrackerSession.artifacts`, which the snapshot already carries per session: a master's pane the master's and its workers', a worker's its own; one registered to two of them counts once), newest first by `addedAt`
@@ -366,7 +366,8 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
 - **Data.** `DashboardStore` (Core) keeps one `WorkerChatStore` and one `PullRequestStore` per master, so cursors, the hidden-worker
   budget, revisions and retries are the Worker Log's and the Watcher's own. Nothing is read, and the page is not rebuilt, while it is
   hidden; showing it reads what moved since. `DashboardController` (App) only runs the requests. A worker's lines come from its own
-  last `WorkerChatStore.recentRecordLimit` records, so a busy sibling cannot fold into them. The per-master feed stores are `recordsOnly` (they keep
+  last `WorkerChatStore.recentRecordLimit` records, so a busy sibling cannot fold into them; the Done, compaction and
+  sub-agent pairs are folded over all its held records first, so a turn longer than that keeps its time. The per-master feed stores are `recordsOnly` (they keep
   the capped records and build none of the Worker Log's line history). Each rebuild keeps a worker's lines until its master's records or names
   (`WorkerChatStore.recordsRevision`), the Action ticks or the calendar day change, and a master's plain message until its source text does
   (`DashboardRebuildCaches`). A feed or pull-request reply that changed nothing marks nothing; replies that did share one rebuild per run-loop turn
@@ -397,7 +398,7 @@ left, a list of groups beside it and a detail pane at the right. Not a region: t
   Worker Log's app-wide ones: `DashboardStore` holds the app's `WorkerChatStore` (`appLog`) and ticks through
   `WorkerChatStore.toggleAction(_:)` (no master need be attached), so a tick here shows in the Worker Log and the other way round. The
   dropdown's open state and cursor are the page's own (`DashboardStore.filterMenu`), and its keys while open are the Worker Log's (above). A worker's lines
-  follow the ticks (`DashboardModel.excludedActions`): ticks narrow them to the actions they name, cut before the fold as the Worker Log
+  follow the ticks (`DashboardModel.excludedActions`): ticks narrow them to the actions they name, cut where the Worker Log
   cuts them. With none ticked everything shows, thinking included, in the rows and the pane's Log alike: the same rule as the Worker Log, with no
   special case. Thinking needs no extra read: every feed pull already asks for it (`include_thinking`).
 - **The whole message** (`DashboardMessageCache` in `DashboardStore`; `DashboardController` runs it). Rows carry a 1000-rune preview of a master's latest
