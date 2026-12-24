@@ -23,8 +23,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"reflect"
 	"regexp"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -133,14 +135,19 @@ const (
 	ModeTUI      = "tui"
 )
 
-// knownManifestKeys is the set of JSON keys mapped to typed Manifest fields.
-// Every other key in a manifest object is preserved verbatim in Extra. Kept in
-// sync with the struct tags above.
-var knownManifestKeys = map[string]struct{}{
-	"session_id": {}, "tmux_server": {}, "created_at": {}, "updated_at": {}, "title": {},
-	"cwd": {}, "window_name": {}, "agents": {}, "agent_path": {}, "agent_launch_id": {},
-	"session_type": {}, "workers": {}, "display": {}, "runtime_dir": {},
-}
+// knownManifestKeys is the set of JSON keys mapped to typed Manifest fields,
+// read from the struct tags. Every other key in a manifest object is preserved
+// verbatim in Extra.
+var knownManifestKeys = func() map[string]struct{} {
+	t := reflect.TypeOf(Manifest{})
+	keys := make(map[string]struct{}, t.NumField())
+	for i := range t.NumField() {
+		if name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ","); name != "-" {
+			keys[name] = struct{}{}
+		}
+	}
+	return keys
+}()
 
 // UnmarshalJSON preserves unknown fields in Extra. It decodes the typed fields
 // in one pass (encoding/json's optimized struct path) and captures unknown keys
