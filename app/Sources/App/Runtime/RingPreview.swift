@@ -17,10 +17,6 @@ enum RingPreview {
         guard let flagIndex = CommandLine.arguments.firstIndex(of: "--render-ring-preview") else { return false }
         let dir = CommandLine.arguments.count > flagIndex + 1 ? CommandLine.arguments[flagIndex + 1] : NSTemporaryDirectory()
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        if ProcessInfo.processInfo.environment["RING_ONLY"] == "portrait" {
-            PortraitRingPreview.run(to: dir)
-            exit(0)
-        }
         for scale: CGFloat in [1, 4] {
             still(scale: scale, to: "\(dir)/ring-spinning-\(Int(scale))x.png")
         }
