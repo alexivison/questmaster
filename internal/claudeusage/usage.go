@@ -103,7 +103,7 @@ func Fetch(ctx context.Context, opts Options) (state.UsageReading, error) {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		return reading, fmt.Errorf("claude did not answer in %s", limit)
 	case cmd.Process == nil:
-		return reading, fmt.Errorf("claude could not be started: %w", err)
+		return reading, errors.New("claude could not be started")
 	default:
 		return reading, errors.New("claude exited without answering; it may need an update")
 	}
@@ -166,7 +166,7 @@ func parseUsage(data []byte) (state.UsageReading, error) {
 		return state.UsageReading{}, errors.New("claude's usage reply could not be read")
 	}
 	if usage.Available != nil && !*usage.Available {
-		return state.UsageReading{}, errors.New("claude has no plan usage to report; is it signed in to a plan?")
+		return state.UsageReading{}, errors.New("claude reports no plan usage; is it signed in?")
 	}
 	var reading state.UsageReading
 	if usage.RateLimits != nil {

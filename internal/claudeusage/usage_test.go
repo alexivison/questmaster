@@ -140,7 +140,7 @@ func TestFetchReadsTheReply(t *testing.T) {
 	}{
 		{mode: "windows", want: both},
 		{mode: "weekly only", want: fmt.Sprintf("wk 7 %d", unix("2030-01-11T09:00:00Z"))},
-		{mode: "signed out", wantErr: "claude has no plan usage to report; is it signed in to a plan?"},
+		{mode: "signed out", wantErr: "claude reports no plan usage; is it signed in?"},
 		{mode: "no windows", wantErr: "claude reported no usage figures"},
 		{mode: "another shape", wantErr: "claude's usage reply could not be read"},
 		{mode: "unsupported", wantErr: "this claude cannot report usage; it may need an update"},
@@ -231,7 +231,7 @@ func TestFetchKillsAndReapsAChildThatStays(t *testing.T) {
 func TestFetchReportsAClaudeThatCannotStart(t *testing.T) {
 	t.Parallel()
 	_, err := Fetch(context.Background(), Options{Binary: t.TempDir() + "/claude", Dir: t.TempDir()})
-	if err == nil || !strings.HasPrefix(err.Error(), "claude could not be started: ") {
+	if errorText(err) != "claude could not be started" {
 		t.Fatalf("error = %v", err)
 	}
 }
