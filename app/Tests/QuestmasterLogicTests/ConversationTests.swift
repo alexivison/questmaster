@@ -9,11 +9,10 @@ struct ConversationTests {
         TrackerSession(id: id, title: "Master", repoName: "Repo", role: role, conversationAt: at)
     }
 
-    private static func payload(_ id: String, _ count: Int, truncated: Bool = false) -> ConversationPayload {
+    private static func payload(_ id: String, _ count: Int) -> ConversationPayload {
         ConversationPayload(
             sessionID: id,
-            entries: (0..<count).map { ConversationEntry(role: $0 % 2 == 0 ? .user : .agent, text: "m\($0)", at: t0.addingTimeInterval(Double($0))) },
-            truncated: truncated
+            entries: (0..<count).map { ConversationEntry(role: $0 % 2 == 0 ? .user : .agent, text: "m\($0)", at: t0.addingTimeInterval(Double($0))) }
         )
     }
 
@@ -71,9 +70,8 @@ struct ConversationTests {
         }
         expect(cache.next(for: session) == nil, "a read that is out is not asked for again")
         expect(!cache.isCurrent(session) && cache.entries(for: session).isEmpty, "nothing is held before the reply")
-        cache.receive(payload("m1", 3, truncated: true), for: request)
+        cache.receive(payload("m1", 3), for: request)
         expect(cache.isCurrent(session) && cache.entries(for: session).map(\.text) == ["m0", "m1", "m2"], "the reply is held for the row it was read for")
-        expect(cache.isTruncated(for: session), "truncated is held")
         expect(cache.next(for: session) == nil, "a current conversation is not read again")
     }
 

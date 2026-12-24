@@ -225,28 +225,6 @@ public struct TrackerAvatarBreathing: Equatable, Sendable {
         }
         return Array(frames[start...]) + Array(frames[..<start])
     }
-
-    /// The frame and time until its next change, for elapsed active-idle time.
-    public func frame(at elapsed: TimeInterval) -> (frame: TrackerAvatarBreathingFrame, untilNext: TimeInterval)? {
-        let playback = framesFromResume
-        guard !playback.isEmpty else {
-            return nil
-        }
-        let period = self.period
-        var cycleTime = max(0, elapsed).truncatingRemainder(dividingBy: period)
-        if period - cycleTime <= max(1e-12, period * 1e-12) {
-            cycleTime = 0
-        }
-        var start: TimeInterval = 0
-        for frame in playback {
-            let end = start + frame.seconds
-            if cycleTime < end {
-                return (frame, end - cycleTime)
-            }
-            start = end
-        }
-        return (playback[0], playback[0].seconds)
-    }
 }
 
 /// Idle's still frame, optional authored breathing images and blink settings. No pose pixels are moved in code. An idle may also play

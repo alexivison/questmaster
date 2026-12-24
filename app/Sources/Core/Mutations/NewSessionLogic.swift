@@ -229,10 +229,6 @@ public struct NewSessionFormModel: Equatable {
         clean(value(at: selectedColorIndex, in: colors)) ?? Self.noColor
     }
 
-    public var selectedColorLabel: String {
-        selectedColor.isEmpty ? Self.noColorLabel : selectedColor
-    }
-
     /// The model id this launch passes on: the field's text, trimmed. Empty means no override.
     public var selectedModel: String {
         clean(modelText) ?? ""
@@ -306,10 +302,6 @@ public struct NewSessionFormModel: Equatable {
             modelTextEdited = modelTextEditedBeforeSearch
         }
         modelMode = .select
-        modelSuggestionsDismissed = true
-    }
-
-    public mutating func dismissModelSuggestions() {
         modelSuggestionsDismissed = true
     }
 

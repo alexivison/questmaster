@@ -63,7 +63,6 @@ public struct SurfaceLevel: Equatable, Comparable, Sendable {
 
     public static let onWindow = SurfaceLevel(rungs: 0)
     public static let onPanel = SurfaceLevel(rungs: SurfaceRung.panel.rawValue)
-    public static let onItem = SurfaceLevel(rungs: SurfaceRung.item.rawValue)
 
     public static func < (lhs: Self, rhs: Self) -> Bool {
         lhs.rungs < rhs.rungs

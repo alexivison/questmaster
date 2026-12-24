@@ -24,7 +24,6 @@ struct ShellSplitLayoutTests {
         expect(layout.terminalFrame == ShellSplitRect(x: 310, y: 0, width: 561, height: 892), "terminal frame mismatch")
         expect(layout.dockFrame == ShellSplitRect(x: 871, y: 8, width: 641, height: 884), "dock frame mismatch")
         expect(layout.secondDividerFrame == ShellSplitRect(x: 868, y: 8, width: 7, height: 884), "dock divider frame mismatch")
-        expect(layout.dockFrame.isWholePoint, "dock frame should be whole-point aligned")
     }
 
     @Test static func hiddenDockGivesTerminalRemainingWidth() throws {

@@ -117,7 +117,7 @@ struct ProjectMutationRequestTests {
             expect(request.method == "project.reorder", "project reorder method mismatch: \(request.method)")
             expect(data?["project_ids"] as? [String] == ["repo-b", "repo-a"], "project ids should be sent as an ordered array")
 
-            let encoded = try request.jsonData(id: "project-reorder")
+            let encoded = try JSONSerialization.data(withJSONObject: request.jsonObject(id: "project-reorder"))
             let decoded = try JSONSerialization.jsonObject(with: encoded) as? [String: Any]
             let decodedData = decoded?["data"] as? [String: Any]
             expect(

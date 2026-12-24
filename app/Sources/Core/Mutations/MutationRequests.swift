@@ -74,10 +74,6 @@ public struct ServeMutationRequest: Equatable {
         }
         return object
     }
-
-    public func jsonData(id: String) throws -> Data {
-        try JSONSerialization.data(withJSONObject: jsonObject(id: id), options: [])
-    }
 }
 
 public enum ServeMutationRequestError: Error, Equatable, LocalizedError {

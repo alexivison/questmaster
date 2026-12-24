@@ -176,40 +176,11 @@ public enum TrackerSelection {
         )
     }
 
-    public static func nextNeedsInputID(
-        currentID: String?,
-        sessions: [TrackerSession]
-    ) -> String? {
-        guard !sessions.isEmpty else {
-            return nil
-        }
-        let currentIndex = currentID.flatMap { id in sessions.firstIndex { $0.id == id } } ?? -1
-        for offset in 1...sessions.count {
-            let index = RepoListSelection.wrapped(currentIndex + offset, count: sessions.count)
-            if TrackerStatusClassifier.classify(sessions[index]).kind == .needsInput {
-                return sessions[index].id
-            }
-        }
-        return nil
-    }
-
     public static func nextActiveAfterDeleteID(
         deleted: TrackerSession,
         sessions: [TrackerSession]
     ) -> String? {
         nextAfterDeleteTarget(deleted: deleted, sessions: sessions)?.sessionID
-    }
-
-    public static func switchBeforeDeleteID(
-        deleted: TrackerSession,
-        sessions: [TrackerSession],
-        currentTerminalSessionID: String?
-    ) -> String? {
-        switchBeforeDeleteTarget(
-            deleted: deleted,
-            sessions: sessions,
-            currentTerminalSessionID: currentTerminalSessionID
-        )?.sessionID
     }
 
     public static func switchBeforeDeleteTarget(

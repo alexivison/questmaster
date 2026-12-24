@@ -470,9 +470,6 @@ struct TrackerAvatarAnimationTests {
                "the resume frame should lead the next cycle")
         expect(try breathing.frames.at(1).lidPixels == [TrackerAvatarPixel(x: 3, y: 8), TrackerAvatarPixel(x: 4, y: 8), TrackerAvatarPixel(x: 4, y: 9)],
                "lid_pixels should override the one-row landmarks and preserve multi-row eyes")
-        expect(breathing.frame(at: 0)?.frame.file == "01-idle-breath-f3.png", "the resume frame should show at elapsed zero")
-        expect(breathing.frame(at: 0.4)?.frame.file == "01-idle-breath-f1.png", "the next frame should follow its authored duration")
-        expect(breathing.frame(at: 0.6)?.frame.file == "01-idle-breath-f3.png", "the ordered list should wrap after its full duration")
     }
 
     @Test static func aBreathingTrackRejectsMalformedData() throws {

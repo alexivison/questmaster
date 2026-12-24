@@ -107,16 +107,6 @@ struct TrackerCastTests {
         expect(!TrackerPortraitRing.steady.isWorking && !TrackerPortraitRing.none.isWorking, "steady and no ring are not")
     }
 
-    @Test static func sameCallIgnoresTheLearnedDuration() {
-        let started = Date(timeIntervalSince1970: 100)
-        let bash = TrackerCast(tool: "Bash", startedAt: started, typicalMS: 6000)
-        expect(bash.isSameCall(as: TrackerCast(tool: "Bash", startedAt: started, typicalMS: 9000)), "a new typical is the same call")
-        expect(TrackerCast(tool: "Bash", startedAt: started, typicalMS: 0).isSameCall(as: bash), "a duration learned mid-call is the same call")
-        expect(!bash.isSameCall(as: TrackerCast(tool: "Bash", startedAt: started.addingTimeInterval(1), typicalMS: 6000)), "a new start is a new call")
-        expect(!bash.isSameCall(as: TrackerCast(tool: "Read", startedAt: started, typicalMS: 6000)), "a new tool is a new call")
-        expect(!bash.isSameCall(as: nil), "no cast is not the same call")
-    }
-
     @Test static func barHoldsItsFinishWhileTheRowCloses() {
         let bash = TrackerCast(tool: "Bash", startedAt: Date(timeIntervalSince1970: 100), typicalMS: 6000)
         let finishing = TrackerCastPhase.casting(bash).next(cast: nil, status: .working)

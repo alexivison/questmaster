@@ -2,6 +2,10 @@ import Foundation
 import QuestmasterCore
 import Testing
 
+private extension SurfaceLevel {
+    static let onItem = SurfaceLevel(rungs: SurfaceRung.item.rawValue)
+}
+
 struct SurfaceLevelTests {
     @Test static func theLadderRisesFromTheWindowToTheTopBorder() {
         let hexes = SurfaceRung.allCases.map(\.hex)

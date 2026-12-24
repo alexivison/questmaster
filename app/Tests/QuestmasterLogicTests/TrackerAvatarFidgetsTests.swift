@@ -34,7 +34,7 @@ struct TrackerAvatarFidgetsTests {
             guard let next = frame.nextChange else {
                 break
             }
-            if let artFrame = frame.artFrame {
+            if let artFrame = frame.art?.frame {
                 current.append(Shown(frame: artFrame, centiseconds: Int(((next - now) * 100).rounded())))
             } else if !current.isEmpty {
                 played.append(current)
@@ -52,7 +52,7 @@ struct TrackerAvatarFidgetsTests {
         for seed: UInt64 in 1...20 {
             var fidgets = try TrackerAvatarFidgets(available: bardFidgets(), reducesMotion: false, random: SeededGenerator(state: seed))
             let first = fidgets.frame(pose: .idle, at: 0)
-            expect(first.artFrame == nil, "he should breathe at rest before his first fidget")
+            expect(first.art?.frame == nil, "he should breathe at rest before his first fidget")
             guard let due = first.nextChange else {
                 return fail("the first fidget should be due")
             }
@@ -142,11 +142,11 @@ struct TrackerAvatarFidgetsTests {
         var fidgets = try TrackerAvatarFidgets(available: bardFidgets(), reducesMotion: false, random: SeededGenerator(state: 2))
         let due = fidgets.frame(pose: .idle, at: 0).nextChange ?? 0
         let playing = fidgets.frame(pose: .idle, at: due)
-        expect(playing.artFrame != nil, "a fidget should be playing when it is due")
+        expect(playing.art?.frame != nil, "a fidget should be playing when it is due")
         let interrupted = fidgets.frame(pose: .callingOut, at: due + 0.05)
-        expect(interrupted.artFrame == nil && interrupted.nextChange == nil, "calling out should stop the fidget at once, got \(interrupted)")
+        expect(interrupted.art?.frame == nil && interrupted.nextChange == nil, "calling out should stop the fidget at once, got \(interrupted)")
         let idle = fidgets.frame(pose: .idle, at: due + 1)
-        expect(idle.artFrame == nil, "he should breathe again once calling out ends")
+        expect(idle.art?.frame == nil, "he should breathe again once calling out ends")
         expect(TrackerAvatarFidgetTiming.gapSeconds.contains((idle.nextChange ?? 0) - (due + 1)), "his idle gap should start again, got \(String(describing: idle.nextChange))")
     }
 

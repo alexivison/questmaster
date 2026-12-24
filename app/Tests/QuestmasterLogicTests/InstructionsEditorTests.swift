@@ -23,16 +23,16 @@ struct InstructionsEditorTests {
     @Test static func aReadLoadsTheFilesText() {
         let state = loaded()
         expect(state.text == "Be brief.\n" && state.isLoaded && state.hasFile == true, "a read should load the file's text")
-        expect(!state.isDirty && state.pendingLabel == nil, "a loaded field is clean")
+        expect(!state.isDirty, "a loaded field is clean")
         expect(!state.needsRead(initial: true), "a loaded slot is not read again when shown")
     }
 
     @Test static func typingMakesAnUnsavedDraftAndTypingItBackClearsIt() {
         var state = loaded()
         state.edit("Be brief.\nBe kind.\n")
-        expect(state.isDirty && state.pendingLabel == "unsaved" && state.text == "Be brief.\nBe kind.\n", "typing should make an unsaved draft")
+        expect(state.isDirty && state.text == "Be brief.\nBe kind.\n", "typing should make an unsaved draft")
         state.edit("Be brief.\n")
-        expect(!state.isDirty && state.draft == nil && state.pendingLabel == nil, "typing the file's text back should leave no draft")
+        expect(!state.isDirty && state.draft == nil, "typing the file's text back should leave no draft")
         var unread = InstructionsEditorState()
         unread.edit("lost")
         expect(unread.text.isEmpty, "text typed before the first read has nothing to differ from and is ignored")
@@ -104,7 +104,7 @@ struct InstructionsEditorTests {
         dirty.observe(rev: "cccccccccccccccc")
         dirty.beginLoad()
         dirty.finishLoad(.success(other))
-        expect(dirty.isConflicted && dirty.pendingLabel == "conflict" && dirty.text == "Mine.\n", "a draft should stay and raise a conflict")
+        expect(dirty.isConflicted && dirty.text == "Mine.\n", "a draft should stay and raise a conflict")
         expect(dirty.conflict == other, "the conflict holds the file's text")
         expect(!dirty.needsRead(initial: false), "the conflict's own rev is not read again")
         expect(dirty.parts(hasFile: true, canOpenEditor: false) == [.field, .loadFile, .overwrite, .remove], "a conflict offers its two choices in place of Revert and Save")

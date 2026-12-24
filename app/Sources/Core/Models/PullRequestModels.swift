@@ -1,9 +1,5 @@
 import Foundation
 
-public struct PullRequestsResponse: Decodable {
-    public let data: [PullRequestRow]
-}
-
 public struct PullRequestRow: Decodable, Equatable {
     public struct Watcher: Decodable, Equatable {
         public let sessionID: String

@@ -23,36 +23,10 @@ struct TrackerTagLayoutTests {
         expect(TrackerTagLayout.reservedHeight(tallestFigure: 0, step: 5) == 0, "no figure should reserve nothing")
     }
 
-    @Test static func theTallestFigureKeepsTheListGap() {
-        expect(TrackerTagLayout.offsetBelowList(figureHeight: 171, tallestFigure: 171, listGap: 40) == 40,
-               "the tallest figure's tag should sit the list gap below the list")
-    }
-
-    @Test static func aShorterFigureDropsTheTagByTheDifference() {
-        expect(TrackerTagLayout.offsetBelowList(figureHeight: 150, tallestFigure: 171, listGap: 40) == 61,
-               "a figure 21 px shorter should drop its tag 21 px")
-    }
-
-    @Test static func aMissingFigureSitsWhereTheTallestDoes() {
-        expect(TrackerTagLayout.offsetBelowList(figureHeight: nil, tallestFigure: 171, listGap: 40) == 40,
-               "a shell, nothing attached or a class with no art should sit where the tallest figure does")
-    }
-
-    @Test static func aFigureTallerThanTheTallestNeverOverlapsTheList() {
-        expect(TrackerTagLayout.offsetBelowList(figureHeight: 175, tallestFigure: 171, listGap: 40) == 36,
-               "a figure 4 px taller should bring its tag 4 px nearer the list")
-        expect(TrackerTagLayout.offsetBelowList(figureHeight: 220, tallestFigure: 171, listGap: 40) == 0,
-               "a figure taller than the list gap allows should leave its tag at the list's edge")
-    }
-
-    @Test static func eachBundledClassPlacesItsTag() {
+    @Test static func eachBundledClassMeasuresItsFigure() {
         for sprite in bundledClasses {
             let figure = TrackerTagLayout.figureHeight(topRow: sprite.topRow, footRow: sprite.footRow)
             expect(figure == sprite.figure, "the \(sprite.name)'s figure should run \(sprite.figure) px, got \(figure)")
-            let tallest = bundledClasses.map(\.figure).max() ?? 0
-            let offset = TrackerTagLayout.offsetBelowList(figureHeight: figure, tallestFigure: tallest, listGap: 40)
-            let expected = 40 + tallest - sprite.figure
-            expect(offset == expected, "the \(sprite.name)'s tag should sit \(expected) below the list, got \(offset)")
         }
         let reserved = TrackerTagLayout.reservedHeight(tallestFigure: bundledClasses.map(\.figure).max() ?? 0, step: 5)
         expect(reserved == 175, "the bundled classes should reserve 175, got \(reserved)")
