@@ -341,7 +341,7 @@ struct CommandTextField: NSViewRepresentable {
                 if editor.string == text {
                     return
                 }
-                editor.string = text
+                (editor as? NSTextView)?.replaceTextFromOutside(text)
                 stringValue = text
                 moveCaretToEnd()
                 return

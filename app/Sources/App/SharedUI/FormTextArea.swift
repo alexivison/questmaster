@@ -34,6 +34,9 @@ struct FormTextArea: View {
     /// The text area starts this far in from the box's left edge, beyond the text's own inset: what the owner lays over the box's left (a send
     /// field's figure) stands in it. The box's chrome still spans the whole width.
     var leadingInset: CGFloat = 0
+    /// What the text belongs to, when one field serves several (each session's draft): a change forgets the undo history, even when the
+    /// two texts are equal.
+    var undoScope: String = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -43,6 +46,7 @@ struct FormTextArea: View {
                 focusNonce: focusNonce,
                 isEditable: isEditable && !isDisabled,
                 isDisabled: isDisabled,
+                undoScope: undoScope,
                 onFocusChanged: onFocusChanged,
                 onKeyDown: onKeyDown
             )
@@ -61,11 +65,12 @@ private struct FormTextAreaRepresentable: NSViewRepresentable {
     let focusNonce: Int
     let isEditable: Bool
     let isDisabled: Bool
+    let undoScope: String
     let onFocusChanged: (Bool) -> Void
     let onKeyDown: ((NSEvent) -> Bool)?
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(text: $text, onFocusChanged: onFocusChanged)
+        Coordinator(text: $text, undoScope: undoScope, onFocusChanged: onFocusChanged)
     }
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -83,6 +88,7 @@ private struct FormTextAreaRepresentable: NSViewRepresentable {
             coordinator?.focusChanged(focused)
         }
         textView.isRichText = false
+        textView.allowsUndo = true
         textView.importsGraphics = false
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.isAutomaticDashSubstitutionEnabled = false
@@ -116,9 +122,13 @@ private struct FormTextAreaRepresentable: NSViewRepresentable {
         textView.onKeyDown = onKeyDown
         textView.insertionPointColor = AppPalette.accent
         if textView.string != text {
-            textView.string = text
+            textView.replaceTextFromOutside(text)
             // New text from outside (another session's draft, a clear) reads from its start, not from wherever the last text was scrolled.
             scrollView.readsFromStart = true
+        }
+        if coordinator.undoScope != undoScope {
+            coordinator.undoScope = undoScope
+            textView.forgetUndoHistory()
         }
         guard coordinator.consumeFocusNonce(focusNonce) else {
             return
@@ -139,10 +149,14 @@ private struct FormTextAreaRepresentable: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         var text: Binding<String>
         var onFocusChanged: (Bool) -> Void
+        var undoScope: String
         private var lastFocusNonce: Int?
+        /// The field's own history: the window's would mix the edits of every field in it.
+        private let undoManager = UndoManager()
 
-        init(text: Binding<String>, onFocusChanged: @escaping (Bool) -> Void) {
+        init(text: Binding<String>, undoScope: String, onFocusChanged: @escaping (Bool) -> Void) {
             self.text = text
+            self.undoScope = undoScope
             self.onFocusChanged = onFocusChanged
         }
 
@@ -153,6 +167,10 @@ private struct FormTextAreaRepresentable: NSViewRepresentable {
                 return false
             }
             return lastFocusNonce != nonce
+        }
+
+        func undoManager(for view: NSTextView) -> UndoManager? {
+            undoManager
         }
 
         func textDidChange(_ notification: Notification) {

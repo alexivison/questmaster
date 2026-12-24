@@ -770,7 +770,8 @@ struct DashboardComposeView: View {
                         }
                     },
                     toolbarHeight: DashboardLayout.composeToolbarHeight,
-                    leadingInset: leading
+                    leadingInset: leading,
+                    undoScope: sessionID
                 )
                 if let figure, slot.width > 0 {
                     // The box's left, where the figure stands: a click here is a click in the field.

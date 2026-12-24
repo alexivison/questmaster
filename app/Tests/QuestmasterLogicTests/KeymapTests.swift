@@ -356,6 +356,8 @@ struct KeymapTests {
             Keymap.Command.focusRegionRight,
             Keymap.Command.focusDockTop,
             Keymap.Command.focusDockBottom,
+            Keymap.Command.undo,
+            Keymap.Command.redo,
             Keymap.Command.copy,
             Keymap.Command.paste,
             Keymap.Command.selectAll,
