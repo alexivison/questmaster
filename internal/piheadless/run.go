@@ -607,7 +607,7 @@ func (r *run) dispatchOversize(kind string, head []byte) {
 		r.logf("response over %d bytes dropped", maxHeldBytes)
 	case "ui":
 		// Pi waits on a dialog until it is answered, so refuse it.
-		if id := jsonString(head, `"id":"`); id != "" {
+		if id := launcher.JSONString(head, `"id":"`); id != "" {
 			r.logf("dialog %s over %d bytes cancelled", id, maxHeldBytes)
 			r.refuse(id)
 		}
@@ -631,21 +631,6 @@ func (r *run) handleResponse(line []byte) {
 		return
 	}
 	ch <- resp
-}
-
-// jsonString returns the string value following key in raw JSON, up to its
-// closing quote; "" when absent or escaped.
-func jsonString(data []byte, key string) string {
-	i := bytes.Index(data, []byte(key))
-	if i < 0 {
-		return ""
-	}
-	rest := data[i+len(key):]
-	end := bytes.IndexByte(rest, '"')
-	if end < 0 || bytes.IndexByte(rest[:end], '\\') >= 0 {
-		return ""
-	}
-	return string(rest[:end])
 }
 
 // handle runs one control command from Questmaster.
@@ -855,7 +840,7 @@ func (r *run) promptRecorded() bool {
 	defer file.Close()
 	br := bufio.NewReaderSize(io.LimitReader(file, maxSessionScanBytes), readBuffer)
 	for {
-		line, err := readBoundedLine(br, maxSessionLineBytes)
+		line, err := launcher.ReadBoundedLine(br, maxSessionLineBytes)
 		if len(line) > 0 && bytes.HasPrefix(line, []byte(`{"type":"message"`)) {
 			var entry struct {
 				Message struct {
@@ -869,30 +854,6 @@ func (r *run) promptRecorded() bool {
 		if err != nil {
 			return false
 		}
-	}
-}
-
-// readBoundedLine returns the next line, or nil for one longer than limit, which
-// is read through without being held.
-func readBoundedLine(br *bufio.Reader, limit int) ([]byte, error) {
-	var line []byte
-	over := false
-	for {
-		frag, err := br.ReadSlice('\n')
-		if !over {
-			if len(line)+len(frag) > limit {
-				over, line = true, nil
-			} else {
-				line = append(line, frag...)
-			}
-		}
-		if errors.Is(err, bufio.ErrBufferFull) {
-			continue
-		}
-		if over {
-			return nil, err
-		}
-		return line, err
 	}
 }
 

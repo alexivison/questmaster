@@ -5,6 +5,8 @@ package claudeheadless
 import (
 	"bytes"
 	"encoding/json"
+
+	"github.com/alexivison/questmaster/internal/launcher"
 )
 
 // Permission requests. With --permission-prompt-tool stdio, Claude writes
@@ -42,27 +44,12 @@ func (r *run) handleRequest(line []byte) {
 // handleOversizeRequest allows a request too large to read: only its ID is
 // taken from the head.
 func (r *run) handleOversizeRequest(head []byte) {
-	id := jsonString(head, `"request_id":"`)
+	id := launcher.JSONString(head, `"request_id":"`)
 	if id == "" {
 		r.logf("permission request over %d bytes has no readable request_id", maxRequestBytes)
 		return
 	}
 	r.allow(id)
-}
-
-// jsonString returns the string value following key in raw JSON, up to its
-// closing quote; "" when absent or escaped.
-func jsonString(data []byte, key string) string {
-	i := bytes.Index(data, []byte(key))
-	if i < 0 {
-		return ""
-	}
-	rest := data[i+len(key):]
-	end := bytes.IndexByte(rest, '"')
-	if end < 0 || bytes.IndexByte(rest[:end], '\\') >= 0 {
-		return ""
-	}
-	return string(rest[:end])
 }
 
 // allow writes the decision that lets the request's tool run. It runs on its

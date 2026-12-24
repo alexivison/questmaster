@@ -72,7 +72,7 @@ func (r *run) handleUIRequest(line []byte) {
 	var req uiRequest
 	if err := json.Unmarshal(bytes.TrimSpace(line), &req); err != nil {
 		// Whatever it was, Pi may be waiting on it.
-		if id := jsonString(line, `"id":"`); id != "" {
+		if id := launcher.JSONString(line, `"id":"`); id != "" {
 			r.logf("undecodable dialog %s cancelled: %v", id, err)
 			r.refuse(id)
 		}

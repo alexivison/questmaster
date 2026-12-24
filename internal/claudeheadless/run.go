@@ -537,7 +537,7 @@ func classify(head []byte) string {
 		case bytes.Contains(head, []byte(`"subtype":"init"`)):
 			return kindInit
 		case bytes.Contains(head, []byte(`"subtype":"session_state_changed"`)):
-			if jsonString(head, `"state":"`) == "idle" {
+			if launcher.JSONString(head, `"state":"`) == "idle" {
 				return kindIdle
 			}
 			return kindRunning

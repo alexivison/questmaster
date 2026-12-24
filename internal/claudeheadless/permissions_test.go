@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/alexivison/questmaster/internal/launcher"
 )
 
 // startRun runs the launcher in the background and stops it with the test.
@@ -97,10 +99,10 @@ func TestClaudeIsStartedWithAskUserQuestionDisallowed(t *testing.T) {
 
 func TestJSONString(t *testing.T) {
 	t.Parallel()
-	if got := jsonString([]byte(`{"type":"control_request","request_id":"abc-1"}`), `"request_id":"`); got != "abc-1" {
+	if got := launcher.JSONString([]byte(`{"type":"control_request","request_id":"abc-1"}`), `"request_id":"`); got != "abc-1" {
 		t.Errorf("jsonString = %q", got)
 	}
-	if got := jsonString([]byte(`{"request_id":"a\"b"}`), `"request_id":"`); got != "" {
+	if got := launcher.JSONString([]byte(`{"request_id":"a\"b"}`), `"request_id":"`); got != "" {
 		t.Errorf("escaped value = %q, want none", got)
 	}
 }
