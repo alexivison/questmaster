@@ -54,7 +54,7 @@ func TestContinueCodexMigratesOnlyWhenRespawning(t *testing.T) {
 			svc.Now = uniqueSessionClock()
 			registry, err := agent.NewRegistry(&agent.Config{
 				Agents: map[string]agent.AgentConfig{"codex": {CLI: "/bin/sh"}},
-				Roles:  agent.RolesConfig{Agent: &agent.RoleConfig{Agent: "codex"}},
+				Agent:  "codex",
 			})
 			if err != nil {
 				t.Fatal(err)

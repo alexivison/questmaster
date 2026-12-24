@@ -166,7 +166,7 @@ func TestIntegrationHeadlessCodexWorkerLifecycle(t *testing.T) {
 	t.Setenv("QUESTMASTER_BIN", qm)
 	registry, err := agent.NewRegistry(&agent.Config{
 		Agents: map[string]agent.AgentConfig{"codex": {CLI: fakeCodex}},
-		Roles:  agent.RolesConfig{Agent: &agent.RoleConfig{Agent: "codex", Window: -1}},
+		Agent:  "codex",
 	})
 	if err != nil {
 		t.Fatal(err)

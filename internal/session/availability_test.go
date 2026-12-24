@@ -89,7 +89,7 @@ func TestSpawnRejectsDisabledInheritedAndExplicitAgentsBeforeTmuxWork(t *testing
 				var err error
 				registry, err = agent.NewRegistry(&agent.Config{
 					Agents: map[string]agent.AgentConfig{tc.explicit: {CLI: "/bin/sh"}},
-					Roles:  agent.RolesConfig{Agent: &agent.RoleConfig{Agent: tc.explicit, Window: -1}},
+					Agent:  tc.explicit,
 				})
 				if err != nil {
 					t.Fatalf("create worker registry: %v", err)

@@ -34,7 +34,7 @@ func setPiTestAgent(t *testing.T, svc *Service) {
 	}
 	registry, err := agent.NewRegistry(&agent.Config{
 		Agents: map[string]agent.AgentConfig{"pi": {CLI: piCLI}},
-		Roles:  agent.RolesConfig{Agent: &agent.RoleConfig{Agent: "pi", Window: 0}},
+		Agent:  "pi",
 	})
 	if err != nil {
 		t.Fatalf("create Pi registry: %v", err)

@@ -69,7 +69,7 @@ func headlessInstructionsService(t *testing.T, harness string) (*Service, *mockR
 		Agents: map[string]agent.AgentConfig{
 			"claude": {CLI: "/bin/sh"}, "codex": {CLI: "/bin/sh"}, "pi": {CLI: "/bin/sh"},
 		},
-		Roles: agent.RolesConfig{Agent: &agent.RoleConfig{Agent: harness, Window: -1}},
+		Agent: harness,
 	})
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)

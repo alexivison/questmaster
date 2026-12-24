@@ -44,7 +44,7 @@ func useAgentRegistry(t *testing.T, svc *Service, name, cli string) {
 	t.Helper()
 	registry, err := agent.NewRegistry(&agent.Config{
 		Agents: map[string]agent.AgentConfig{name: {CLI: cli}},
-		Roles:  agent.RolesConfig{Agent: &agent.RoleConfig{Agent: name, Window: -1}},
+		Agent:  name,
 	})
 	if err != nil {
 		t.Fatal(err)

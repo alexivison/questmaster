@@ -61,7 +61,7 @@ func TestNewRegistry_CodexAgentFromOverride(t *testing.T) {
 
 func TestLoadConfig_Overrides(t *testing.T) {
 	cfg := LoadConfig(&ConfigOverrides{Agent: "codex"})
-	if got := cfg.Roles.Agent.Agent; got != "codex" {
+	if got := cfg.Agent; got != "codex" {
 		t.Fatalf("agent override: got %q, want codex", got)
 	}
 }

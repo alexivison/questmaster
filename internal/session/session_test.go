@@ -428,9 +428,7 @@ func setupService(t *testing.T) (*Service, *mockRunner) {
 			"claude": {CLI: "/bin/sh"},
 			"codex":  {CLI: "/bin/sh"},
 		},
-		Roles: agent.RolesConfig{
-			Agent: &agent.RoleConfig{Agent: "claude", Window: -1},
-		},
+		Agent: "claude",
 	})
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
@@ -896,7 +894,7 @@ func TestStart_CodexReasoningEffortValidatesAgainstPersistedModel(t *testing.T) 
 
 	registry, err := agent.NewRegistry(&agent.Config{
 		Agents: map[string]agent.AgentConfig{"codex": {CLI: "/bin/sh"}},
-		Roles:  agent.RolesConfig{Agent: &agent.RoleConfig{Agent: "codex", Window: 0}},
+		Agent:  "codex",
 	})
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
@@ -937,7 +935,7 @@ func TestStartSkipsHelpOnlyEffortValidation(t *testing.T) {
 			svc, _ := setupService(t)
 			registry, err := agent.NewRegistry(&agent.Config{
 				Agents: map[string]agent.AgentConfig{agentName: {CLI: "/bin/sh"}},
-				Roles:  agent.RolesConfig{Agent: &agent.RoleConfig{Agent: agentName, Window: 0}},
+				Agent:  agentName,
 			})
 			if err != nil {
 				t.Fatalf("NewRegistry: %v", err)
@@ -968,7 +966,7 @@ func TestStartSkipsDefaultModelEffortValidationWhenModelIsEmpty(t *testing.T) {
 	svc, runner := setupService(t)
 	registry, err := agent.NewRegistry(&agent.Config{
 		Agents: map[string]agent.AgentConfig{"codex": {CLI: "/bin/sh"}},
-		Roles:  agent.RolesConfig{Agent: &agent.RoleConfig{Agent: "codex", Window: 0}},
+		Agent:  "codex",
 	})
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
@@ -2621,9 +2619,7 @@ func TestStart_PiAgentInstallsExtensionAndIdentity(t *testing.T) {
 		Agents: map[string]agent.AgentConfig{
 			"pi": {CLI: piCLI},
 		},
-		Roles: agent.RolesConfig{
-			Agent: &agent.RoleConfig{Agent: "pi", Window: 0},
-		},
+		Agent: "pi",
 	})
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
@@ -2692,9 +2688,7 @@ func TestStart_CodexAgentRegistry(t *testing.T) {
 			"claude": {CLI: claudeCLI},
 			"codex":  {CLI: codexCLI},
 		},
-		Roles: agent.RolesConfig{
-			Agent: &agent.RoleConfig{Agent: "codex", Window: 0},
-		},
+		Agent: "codex",
 	})
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
@@ -2746,9 +2740,7 @@ func TestStart_CodexAgentMasterUsesDeveloperInstructions(t *testing.T) {
 		Agents: map[string]agent.AgentConfig{
 			"codex": {CLI: codexCLI},
 		},
-		Roles: agent.RolesConfig{
-			Agent: &agent.RoleConfig{Agent: "codex", Window: 0},
-		},
+		Agent: "codex",
 	})
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
@@ -2904,9 +2896,7 @@ func TestStart_WorkerPromptStaysFirstTurn_CodexAgent(t *testing.T) {
 		Agents: map[string]agent.AgentConfig{
 			"codex": {CLI: codexCLI},
 		},
-		Roles: agent.RolesConfig{
-			Agent: &agent.RoleConfig{Agent: "codex", Window: 0},
-		},
+		Agent: "codex",
 	})
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
@@ -2961,9 +2951,7 @@ func TestStart_CodexReasoningEffortUsesEffectiveModel(t *testing.T) {
 		Agents: map[string]agent.AgentConfig{
 			"codex": {CLI: "/bin/sh"},
 		},
-		Roles: agent.RolesConfig{
-			Agent: &agent.RoleConfig{Agent: "codex", Window: 0},
-		},
+		Agent: "codex",
 	})
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
@@ -3051,9 +3039,7 @@ func TestStart_AgentOnlyRegistry(t *testing.T) {
 		Agents: map[string]agent.AgentConfig{
 			"claude": {CLI: claudeCLI},
 		},
-		Roles: agent.RolesConfig{
-			Agent: &agent.RoleConfig{Agent: "claude", Window: 0},
-		},
+		Agent: "claude",
 	})
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
@@ -3226,9 +3212,7 @@ func TestContinue_UsesManifestAgentsNotCurrentRegistry(t *testing.T) {
 			"claude": {CLI: claudeCLI},
 			"codex":  {CLI: codexCLI},
 		},
-		Roles: agent.RolesConfig{
-			Agent: &agent.RoleConfig{Agent: "claude", Window: -1},
-		},
+		Agent: "claude",
 	})
 	if err != nil {
 		t.Fatalf("NewRegistry(swapped): %v", err)

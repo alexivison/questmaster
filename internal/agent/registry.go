@@ -41,23 +41,20 @@ func NewRegistry(cfg *Config) (*Registry, error) {
 		r.agents[name] = constructor(agentCfg)
 	}
 
-	if cfg.Roles.Agent == nil || cfg.Roles.Agent.Agent == "" {
+	if cfg.Agent == "" {
 		return nil, fmt.Errorf("agent role is not configured")
 	}
-	if err := r.bindRole(RoleAgent, cfg.Roles.Agent); err != nil {
+	if err := r.bindRole(RoleAgent, cfg.Agent); err != nil {
 		return nil, err
 	}
 
 	return r, nil
 }
 
-func (r *Registry) bindRole(role Role, cfg *RoleConfig) error {
-	if cfg == nil || cfg.Agent == "" {
-		return nil
-	}
-	agent, ok := r.agents[cfg.Agent]
+func (r *Registry) bindRole(role Role, name string) error {
+	agent, ok := r.agents[name]
 	if !ok {
-		return fmt.Errorf("role %s references unknown agent %q", role, cfg.Agent)
+		return fmt.Errorf("role %s references unknown agent %q", role, name)
 	}
 	r.bindings[role] = &RoleBinding{
 		Role:  role,
