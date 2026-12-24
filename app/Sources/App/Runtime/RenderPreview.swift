@@ -251,15 +251,9 @@ enum RenderPreview {
         render(dashboardPreviewView(cursorRowID: "qm-22345678", designChat: true, designRows: true, v10: true, paneLogPhase: .awaitingConversation, part: .pane), size: settleSize, to: "\(outputDir)/dashboard-pane-settle-master-awaiting.png")
         render(dashboardPreviewView(pageWidth: 1500), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard.png")
         render(dashboardPreviewView(pageWidth: 1500, cursorRowID: "qm-22345678"), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-master.png")
-        // The v8 design frames (scale 1): the pane alone, 480 wide and as tall as the master (1155) and worker (970) frames, and the list's rows alone.
+        // The pane alone, 480 wide and as tall as the v8 design's master (1155) and worker (970) frames.
         let paneSize = CGSize(width: DashboardLayout.paneWidth, height: 1155)
         let workerPaneSize = CGSize(width: DashboardLayout.paneWidth, height: 970)
-        render(dashboardPreviewView(cursorRowID: "qm-22345678", pendingSends: [.sending], designChat: true, part: .pane), size: paneSize, to: "\(outputDir)/dashboard-v8-master.png")
-        render(dashboardPreviewView(cursorRowID: "qm-22345678", receipts: true, pendingSends: [.sent, .sending, .held("a dialog is open")], part: .pane), size: paneSize, to: "\(outputDir)/dashboard-v8-master-overflow.png")
-        render(dashboardPreviewView(cursorRowID: "qm-22345678", designChat: true, part: .pane), size: CGSize(width: DashboardLayout.paneWidth, height: 1305), to: "\(outputDir)/dashboard-v8-master-plain.png")
-        render(dashboardPreviewView(cursorRowID: "qm-22345678-w3", part: .pane), size: workerPaneSize, to: "\(outputDir)/dashboard-v8-worker.png")
-        render(dashboardPreviewView(cursorRowID: "qm-22345678-w3", workerFeedRepeats: 3, part: .pane), size: workerPaneSize, to: "\(outputDir)/dashboard-v8-worker-overflow.png")
-        render(dashboardPreviewView(cursorRowID: "qm-22345678", part: .rows), size: CGSize(width: 1547, height: 800), to: "\(outputDir)/dashboard-v8-rows.png")
         // A master mid-turn (its latest message is the chat's italic, dimmer live entry; the list row's snippet is the same) and after the turn (the reply upright in both).
         render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .running), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-turn-running.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .ended), size: CGSize(width: 1962, height: 1000), to: "\(outputDir)/dashboard-turn-ended.png")
@@ -276,8 +270,6 @@ enum RenderPreview {
         }
         dashboardClassOverrides = [:]
         render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .ended, part: .pane), size: paneSize, to: "\(outputDir)/dashboard-pane-turn-ended.png")
-        // The master Log made readable: a table, user bubbles, replies and the live thinking entry (the before/after fixture).
-        render(dashboardPreviewView(cursorRowID: "qm-22345678", readableChat: true, turn: .running, part: .pane), size: CGSize(width: DashboardLayout.paneWidth, height: 1800), to: "\(outputDir)/dashboard-log-readable.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .running, part: .rows), size: CGSize(width: 1547, height: 1300), to: "\(outputDir)/dashboard-rows-turn-running.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: .ended, part: .rows), size: CGSize(width: 1547, height: 1300), to: "\(outputDir)/dashboard-rows-turn-ended.png")
         render(dashboardPreviewView(pageWidth: 1500, cursorRowID: "qm-22345678"), size: CGSize(width: 1500, height: 800), to: "\(outputDir)/dashboard-master-short.png")
@@ -626,10 +618,6 @@ enum RenderPreview {
         render(familiarSlotsView(), size: CGSize(width: 1290, height: 1925), to: "\(outputDir)/familiar-slots.png")
         render(elementalEffectsView(), size: CGSize(width: 1300, height: 1), autoHeight: true, to: "\(outputDir)/elemental-effects.png")
         render(portraitNumbersView(), size: CGSize(width: 140, height: 60), to: "\(outputDir)/portrait-numbers.png")
-        render(plateBandsView(), size: CGSize(width: 320, height: 800), to: "\(outputDir)/plate-bands.png")
-        render(trackerCursorView(), size: CGSize(width: 320, height: 260), to: "\(outputDir)/tracker-cursor.png")
-        render(hoverLooksView(), size: CGSize(width: 420, height: 230), to: "\(outputDir)/hover-looks.png")
-        render(trackerColorGalleryView(), size: CGSize(width: 520, height: 740), to: "\(outputDir)/tracker-color-gallery.png")
         render(dockTopBarView(route: .list), size: CGSize(width: 344, height: 40), to: "\(outputDir)/dock-top-bar-list.png")
         render(dockTopBarView(route: .viewer), size: CGSize(width: 344, height: 40), to: "\(outputDir)/dock-top-bar-viewer.png")
         render(artifactViewerView(lightDocument: false), size: CGSize(width: 344, height: 470), to: "\(outputDir)/artifact-viewer-dark.png")
@@ -2385,111 +2373,6 @@ enum RenderPreview {
         .background(AppPalette.window.swiftUI)
     }
 
-    /// One master plate per state, 80 points apart from y 20: idle, the cursor (the tracker focused, or the plate under the
-    /// pointer), the cursor in an unfocused tracker away from the pointer (no band), the cursor on a working plate,
-    /// working, blocked. The plates are drawn directly, with their logos.
-    @MainActor
-    private static func plateBandsView() -> some View {
-        func status(_ state: String) -> NSColor {
-            TrackerRenderer.status(for: TrackerSession(id: "s", title: "", repoName: "", agent: "codex", role: "master", state: state)).color
-        }
-        let states: [(highlighted: Bool, focused: Bool, status: NSColor?)] = [
-            (false, true, nil), (true, true, nil), (true, false, nil),
-            (true, true, status("working")), (false, true, status("working")),
-            (false, true, status("blocked")),
-        ]
-        let rowYs = states.indices.map { 20 + CGFloat($0) * 80 }
-        return ZStack(alignment: .topLeading) {
-            ForEach(Array(states.enumerated()), id: \.offset) { index, state in
-                ZStack(alignment: .topLeading) {
-                    TrackerNameplateBackground(
-                        artwork: TrackerMasterPlate.artwork,
-                        rowHeight: TrackerMasterPlate.canvasSize.height,
-                        color: AppPalette.displayColor("lime") ?? AppPalette.accent,
-                        showsCursor: PlateBand.showsCursor(highlighted: state.highlighted, areaFocused: state.focused),
-                        statusColor: state.status,
-                        ring: state.status == nil ? .none : (state.status == status("blocked") ? .steady : .spinning),
-                        text: EmptyView()
-                    )
-                    TrackerAgentMark(agent: "codex", shortcutNumber: nil, diameter: TrackerMasterPlate.portraitDiameter, logoSide: TrackerMasterPlate.logoSide)
-                        .offset(x: TrackerMasterPlate.portraitOrigin.x, y: TrackerMasterPlate.portraitOrigin.y)
-                }
-                .offset(x: 20, y: rowYs[index])
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(AppPalette.window.swiftUI)
-    }
-
-    /// The pointer's hover look beside the keys' looks: a dropdown (shared chrome) with a resting row, the row under
-    /// the pointer and the keyboard row; Quest Log rows at rest, under the pointer and selected. Drawn from the looks,
-    /// as `stateRow` does.
-    @MainActor
-    private static func hoverLooksView() -> some View {
-        func row(_ title: String, _ look: RowLook, radius: CGFloat) -> some View {
-            BaselineText(title, font: look.bold ? AppFonts.questLogRowSelected : AppFonts.questLogBody, color: look.text.color, baseline: 20)
-                .padding(.horizontal, 10)
-                .frame(width: 180, height: 30, alignment: .topLeading)
-                .background {
-                    if let fill = look.fill {
-                        RoundedRectangle(cornerRadius: radius).fill(fill.color.swiftUI)
-                    }
-                    if let outline = look.outline {
-                        RoundedRectangle(cornerRadius: radius).strokeBorder(outline.color.swiftUI, lineWidth: Token.Size.divider)
-                    }
-                }
-        }
-        return HStack(alignment: .top, spacing: 20) {
-            VStack(spacing: 0) {
-                row("@project: rest", .rest, radius: 0)
-                row("@project: pointer", RowLook.rest.underPointer(true), radius: 0)
-                row("@project: keys", .highlighted, radius: 0)
-                row("@project: rest", .rest, radius: 0)
-            }
-            .padding(Token.Size.divider)
-            .background(AppPalette.window.swiftUI)
-            .clipShape(RoundedRectangle(cornerRadius: FormFieldMetrics.cornerRadius))
-            .overlay(RoundedRectangle(cornerRadius: FormFieldMetrics.cornerRadius).strokeBorder(AppPalette.controlBorder.swiftUI, lineWidth: Token.Size.divider))
-            VStack(spacing: 5) {
-                row("Quest rest", .rest, radius: 3)
-                row("Quest pointer", RowLook.rest.underPointer(true), radius: 3)
-                row("Quest selected", .selected, radius: 3)
-            }
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(AppPalette.window.swiftUI)
-    }
-
-    /// The cursor's plate three ways, 80 apart: the tracker focused; the tracker unfocused (no band); the tracker
-    /// unfocused with the pointer on the plate (the hover band, one step below the cursor's).
-    @MainActor
-    private static func trackerCursorView() -> some View {
-        let cases = [(focused: true, pointerOver: false), (focused: false, pointerOver: false), (focused: false, pointerOver: true)]
-        return ZStack(alignment: .topLeading) {
-            ForEach(Array(cases.enumerated()), id: \.offset) { index, state in
-                let showsCursor = PlateBand.showsCursor(highlighted: true, areaFocused: state.focused)
-                ZStack(alignment: .topLeading) {
-                    TrackerNameplateBackground(
-                        artwork: TrackerMasterPlate.artwork,
-                        rowHeight: TrackerMasterPlate.canvasSize.height,
-                        color: AppPalette.displayColor("lime") ?? AppPalette.accent,
-                        showsCursor: showsCursor,
-                        pointerOver: state.pointerOver,
-                        statusColor: nil,
-                        ring: .none,
-                        text: EmptyView()
-                    )
-                    TrackerAgentMark(agent: "codex", shortcutNumber: nil, diameter: TrackerMasterPlate.portraitDiameter, logoSide: TrackerMasterPlate.logoSide)
-                        .offset(x: TrackerMasterPlate.portraitOrigin.x, y: TrackerMasterPlate.portraitOrigin.y)
-                }
-                .offset(x: 20, y: 20 + CGFloat(index) * 80)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(AppPalette.window.swiftUI)
-    }
-
     /// Each elemental's five poses in the worker slot. Named by RENDER_ONLY=elemental-effects.
     @MainActor
     private static func elementalEffectsView() -> some View {
@@ -3124,29 +3007,6 @@ enum RenderPreview {
         ]
         store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: repos)))
         return store
-    }
-
-    private static func trackerColorGalleryView() -> some View {
-        let displayColors = AppPalette.displayColorNames.keys.sorted().compactMap { name in
-            AppPalette.displayColorNames[name].map { (name, $0) }
-        }
-        return VStack(alignment: .leading, spacing: 3) {
-            ForEach(displayColors + [("none", AppPalette.muted)], id: \.0) { name, color in
-                HStack(spacing: 8) {
-                    Text(name)
-                        .font(AppFonts.monoSmall.swiftUI)
-                        .foregroundStyle(AppPalette.muted.swiftUI)
-                        .frame(width: 108, alignment: .leading)
-                    Rectangle()
-                        .fill(TrackerNameplateColor.barLightness(color).swiftUI)
-                        .frame(width: 241, height: 8)
-                }
-                .frame(height: 13)
-            }
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(AppPalette.window.swiftUI)
     }
 
     private static func dockTopBarView(route: ArtifactDockRoute) -> some View {

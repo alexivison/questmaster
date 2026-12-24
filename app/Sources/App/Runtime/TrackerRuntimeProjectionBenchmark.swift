@@ -2,8 +2,7 @@
 import Foundation
 import QuestmasterCore
 
-/// What a tracker update costs the store's observer, with and without the cached render projection, over synthetic trackers of
-/// several sizes.
+/// What a tracker update costs the store's observer, over synthetic trackers of several sizes.
 /// Run: `QUESTMASTER_TRACKER_UPDATE_BENCHMARK=1 swift run -c release -Xswiftc -DDEBUG --package-path app Questmaster --run-benchmarks`
 @MainActor
 enum TrackerRuntimeProjectionBenchmark {
@@ -29,24 +28,18 @@ enum TrackerRuntimeProjectionBenchmark {
     static func run() throws {
         for sessionCount in [24, 120, 480] {
             let updates = try makeUpdates(sessionCount: sessionCount)
-            let baseline = try measureLegacyPipeline(updates)
             let cached = try measureCachedPipeline(updates)
             let decode = updates.map(\.decodeMilliseconds)
 
             print(String(format:
-                "TRACKER_BENCH sessions=%d updates=%d quests_per_snapshot=%d projections_total=%d/%d quest=%d/%d session=%d/%d quest_apply_p50_p95_ms=%.3f/%.3f->%.3f/%.3f session_apply_p50_p95_ms=%.3f/%.3f->%.3f/%.3f full_decode_p50_p95_ms=%.3f/%.3f",
+                "TRACKER_BENCH sessions=%d updates=%d quests_per_snapshot=%d projections_total=%d quest=%d session=%d quest_apply_p50_p95_ms=%.3f/%.3f session_apply_p50_p95_ms=%.3f/%.3f full_decode_p50_p95_ms=%.3f/%.3f",
                 sessionCount,
                 questUpdateCount + sessionUpdateCount,
                 questCount,
-                baseline.trackerProjections,
                 cached.trackerProjections,
-                baseline.questTrackerProjections,
                 cached.questTrackerProjections,
-                baseline.sessionTrackerProjections,
                 cached.sessionTrackerProjections,
-                percentile(baseline.questApplyMilliseconds, 0.50), percentile(baseline.questApplyMilliseconds, 0.95),
                 percentile(cached.questApplyMilliseconds, 0.50), percentile(cached.questApplyMilliseconds, 0.95),
-                percentile(baseline.sessionApplyMilliseconds, 0.50), percentile(baseline.sessionApplyMilliseconds, 0.95),
                 percentile(cached.sessionApplyMilliseconds, 0.50), percentile(cached.sessionApplyMilliseconds, 0.95),
                 percentile(decode, 0.50), percentile(decode, 0.95)
             ))
@@ -156,55 +149,6 @@ enum TrackerRuntimeProjectionBenchmark {
         ])
     }
 
-    private static func measureLegacyPipeline(_ updates: [UpdateSample]) throws -> PipelineSample {
-        let store = RuntimeStore(sourceLabel: "synthetic-benchmark", currentTerminalSessionID: "qm-m0")
-        guard let initial = updates.first?.update else {
-            throw ProjectionFailure("benchmark has no initial update")
-        }
-        store.apply(initial)
-        var snapshot = store.snapshot
-        var commandState = TrackerCommandState()
-        let avatar = TrackerAvatarStage()
-        var currentIsSessionUpdate = false
-        var questProjectionCount = 0
-        var sessionProjectionCount = 0
-        let observation = store.observe {
-            let previousRows = selectableRows(from: TrackerRenderer.tracker(snapshot))
-            snapshot = store.snapshot
-            let sessions = TrackerRenderer.flatSessions(in: TrackerRenderer.tracker(snapshot))
-            TrackerAvatarLibrary.prefetch(for: sessions)
-            let attachedID = cleanSessionID(store.followedSessionID)
-            avatar.observe(sessions: sessions, attachedID: attachedID)
-            let rows = selectableRows(from: TrackerRenderer.tracker(snapshot))
-            commandState.recoverStaleSelection(previousRows: previousRows, rows: rows, currentTerminalSessionID: store.currentTerminalSessionID)
-            if currentIsSessionUpdate {
-                sessionProjectionCount += 3
-            } else {
-                questProjectionCount += 3
-            }
-        }
-        defer { observation.cancel() }
-        var questSamples: [Double] = []
-        var sessionSamples: [Double] = []
-        for sample in updates.dropFirst() {
-            currentIsSessionUpdate = sample.isSessionUpdate
-            let started = DispatchTime.now().uptimeNanoseconds
-            store.apply(sample.update)
-            let elapsed = Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000
-            if sample.isSessionUpdate {
-                sessionSamples.append(elapsed)
-            } else {
-                questSamples.append(elapsed)
-            }
-        }
-        return PipelineSample(
-            questApplyMilliseconds: questSamples,
-            sessionApplyMilliseconds: sessionSamples,
-            questTrackerProjections: questProjectionCount,
-            sessionTrackerProjections: sessionProjectionCount
-        )
-    }
-
     private static func measureCachedPipeline(_ updates: [UpdateSample]) throws -> PipelineSample {
         let store = RuntimeStore(sourceLabel: "synthetic-benchmark", currentTerminalSessionID: "qm-m0")
         guard let initial = updates.first?.update else {
@@ -256,10 +200,6 @@ enum TrackerRuntimeProjectionBenchmark {
             questTrackerProjections: questProjectionCount,
             sessionTrackerProjections: sessionProjectionCount
         )
-    }
-
-    private static func selectableRows(from tracker: TrackerRenderedTracker) -> [TrackerSession] {
-        TrackerSessionShortcuts.selectableSessions(TrackerRenderer.flatSessions(in: tracker))
     }
 
     private static func percentile(_ values: [Double], _ percentile: Double) -> Double {
