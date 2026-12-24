@@ -48,19 +48,12 @@ public struct RuntimeSnapshot {
     }
 }
 
-public struct RuntimeUpdate: Decodable {
+public struct RuntimeUpdate {
     public var tracker: TrackerSnapshot?
     public var tmuxHooks: TmuxHookUpdate?
     public var observedLabel: String?
-    /// Set by the serve client, never decoded: the wire carries no connection state.
+    /// Set by the serve client: the wire carries no connection state.
     public var connection: ConnectionState?
-
-    private enum CodingKeys: String, CodingKey {
-        case type
-        case data
-        case tracker
-        case observed_at
-    }
 
     public init(
         tracker: TrackerSnapshot? = nil,
@@ -72,27 +65,5 @@ public struct RuntimeUpdate: Decodable {
         self.tmuxHooks = tmuxHooks
         self.observedLabel = observedLabel
         self.connection = connection
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        let type = try container.decodeIfPresent(String.self, forKey: .type)
-
-        tracker = try container.decodeIfPresent(TrackerSnapshot.self, forKey: .tracker)
-        observedLabel = try container.decodeIfPresent(String.self, forKey: .observed_at)
-
-        guard container.contains(.data) else {
-            return
-        }
-
-        switch type {
-        case "tracker":
-            tracker = try container.decodeIfPresent(TrackerSnapshot.self, forKey: .data) ?? tracker
-        default:
-            if let nested = try container.decodeIfPresent(RuntimeUpdate.self, forKey: .data) {
-                tracker = tracker ?? nested.tracker
-                observedLabel = observedLabel ?? nested.observedLabel
-            }
-        }
     }
 }

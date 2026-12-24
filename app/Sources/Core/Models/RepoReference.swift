@@ -21,11 +21,6 @@ public struct RepoReference: Decodable {
     }
 
     public init(from decoder: Decoder) throws {
-        if let container = try? decoder.singleValueContainer(),
-           let repoName = try? container.decode(String.self) {
-            self.init(identity: repoName, name: repoName)
-            return
-        }
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let identity = try container.decodeIfPresent(String.self, forKey: .identity)
             ?? container.decodeIfPresent(String.self, forKey: .name)

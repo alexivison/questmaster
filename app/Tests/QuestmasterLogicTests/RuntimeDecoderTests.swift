@@ -17,20 +17,6 @@ struct RuntimeDecoderTests {
         }
     }
 
-    @Test static func runtimeUpdateDecodesNestedPayload() {
-        let raw = """
-        {"type":"event","data":{"observed_at":"nested-observed","tracker":{"sessions":[]}}}
-        """
-
-        do {
-            let update = try decode(RuntimeUpdate.self, raw)
-            expect(update.observedLabel == "nested-observed", "nested observed_at did not decode")
-            expect(update.tracker?.repos.isEmpty == true, "nested tracker did not decode")
-        } catch {
-            fail("nested RuntimeUpdate decode threw \(error)")
-        }
-    }
-
     @Test static func trackerSessionDecodesCanonicalKeysAndDurations() {
         let raw = """
         {"id":"s-canonical","title":"Canonical row","repo":{"identity":"repo-id","name":"Repo Name","path":"/repo","color":"repo-blue"},"display_color":"session-pink","worktree_path":"/worktree","agent":"codex","session_type":"worker","status":"stopped","latest_activity":"Waiting","last_kind":"waiting_for_user","parent_id":"parent-1","worker_count":3,"elapsed_ms":125000,"elapsed_since":"2026-06-19T04:20:00Z","last_chat_at":"2026-06-19T04:21:00Z","is_current":true}
