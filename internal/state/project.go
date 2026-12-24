@@ -86,15 +86,7 @@ func (s *ProjectStore) write(reg ProjectRegistry) error {
 	}
 	data = append(data, '\n')
 
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return fmt.Errorf("write temp projects: %w", err)
-	}
-	if err := os.Rename(tmp, s.path); err != nil {
-		os.Remove(tmp) //nolint:errcheck
-		return fmt.Errorf("rename projects: %w", err)
-	}
-	return nil
+	return replaceFile(s.path, data, 0o644, "write temp projects", "rename projects")
 }
 
 // SetName stores a display-name override for id. An empty name removes it, so

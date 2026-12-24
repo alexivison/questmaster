@@ -71,10 +71,10 @@ func (s *RepoColorStore) Set(identity, color string) error {
 	if identity == "" {
 		return nil
 	}
-	return s.withLock(func() error {
+	return withStoreLock(s.path, 0o644, "repo colors", func() error {
 		m, err := s.loadFrom()
 		if err != nil {
-			if !isRepoColorCorruptError(err) {
+			if !isJSONDecodeError(err) {
 				return err
 			}
 			m = map[string]RepoColor{}
@@ -94,39 +94,12 @@ func (s *RepoColorStore) writeLocked(m map[string]RepoColor) error {
 		return fmt.Errorf("marshal repo colors: %w", err)
 	}
 	data = append(data, '\n')
-
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return fmt.Errorf("write temp repo colors: %w", err)
-	}
-	if err := os.Rename(tmp, s.path); err != nil {
-		os.Remove(tmp) //nolint:errcheck
-		return fmt.Errorf("rename repo colors: %w", err)
-	}
-	return nil
+	return replaceFile(s.path, data, 0o644, "write temp repo colors", "rename repo colors")
 }
 
-// withLock runs fn while holding an exclusive flock on a sibling lock file,
-// creating the state root on first write.
-func (s *RepoColorStore) withLock(fn func() error) error {
-	if err := EnsurePrivateStateRoot(filepath.Dir(s.path)); err != nil {
-		return fmt.Errorf("create state root: %w", err)
-	}
-	f, err := os.OpenFile(s.path+".lock", os.O_CREATE|os.O_RDWR, 0o644)
-	if err != nil {
-		return fmt.Errorf("open repo colors lock: %w", err)
-	}
-	defer f.Close()
-
-	if err := acquireFlock(f); err != nil {
-		return fmt.Errorf("acquire repo colors lock: %w", err)
-	}
-	defer releaseFlock(f)
-
-	return fn()
-}
-
-func isRepoColorCorruptError(err error) bool {
+// isJSONDecodeError reports whether a stored file failed to decode, which a
+// store's Set answers by starting over.
+func isJSONDecodeError(err error) bool {
 	var syntaxErr *json.SyntaxError
 	var typeErr *json.UnmarshalTypeError
 	return errors.As(err, &syntaxErr) || errors.As(err, &typeErr)

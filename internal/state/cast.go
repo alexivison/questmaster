@@ -279,16 +279,7 @@ func writeToolDurationFileLocked(root string, file toolDurationFile) error {
 		return fmt.Errorf("marshal tool durations: %w", err)
 	}
 	data = append(data, '\n')
-	path := toolDurationsPath(root)
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return fmt.Errorf("write tool durations temp file: %w", err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("rename tool durations: %w", err)
-	}
-	return nil
+	return replaceFile(toolDurationsPath(root), data, 0o600, "write tool durations temp file", "rename tool durations")
 }
 
 func findToolDurationEntry(entries []toolDurationEntry, key ToolDurationKey) int {

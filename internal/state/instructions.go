@@ -391,16 +391,30 @@ func (s *InstructionsStore) reset(audience, projectID string, baseRev *string) e
 	})
 }
 
-// writeFileAtomically replaces path with data through a sibling temporary file, as
-// the other stores do. Callers hold the directory lock.
+// writeFileAtomically replaces path with data through replaceFile, private to
+// the user and with errors that name the file.
 func writeFileAtomically(path string, data []byte) error {
+	name := filepath.Base(path)
+	return replaceFile(path, data, 0o600, "write temp "+name, "rename "+name)
+}
+
+// replaceFile replaces path with data through path+".tmp", without an fsync. The
+// temporary name is fixed, so callers hold the file's lock. writing and renaming
+// prefix the error of the step that failed; an empty one leaves the error bare.
+func replaceFile(path string, data []byte, perm os.FileMode, writing, renaming string) error {
+	step := func(prefix string, err error) error {
+		if prefix == "" {
+			return err
+		}
+		return fmt.Errorf("%s: %w", prefix, err)
+	}
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return fmt.Errorf("write temp %s: %w", filepath.Base(path), err)
+	if err := os.WriteFile(tmp, data, perm); err != nil {
+		return step(writing, err)
 	}
 	if err := os.Rename(tmp, path); err != nil {
 		os.Remove(tmp) //nolint:errcheck
-		return fmt.Errorf("rename %s: %w", filepath.Base(path), err)
+		return step(renaming, err)
 	}
 	return nil
 }

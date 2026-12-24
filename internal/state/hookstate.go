@@ -886,16 +886,7 @@ func writeArtifactsRegistryLocked(root string, artifacts []Artifact) error {
 		return fmt.Errorf("marshal artifacts registry: %w", err)
 	}
 	data = append(data, '\n')
-	path := ArtifactsRegistryPath(root)
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return fmt.Errorf("write tmp artifacts registry: %w", err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
-		return fmt.Errorf("rename artifacts registry: %w", err)
-	}
-	return nil
+	return replaceFile(ArtifactsRegistryPath(root), data, 0o644, "write tmp artifacts registry", "rename artifacts registry")
 }
 
 func dedupeArtifactsByPath(artifacts []Artifact) []Artifact {
@@ -1145,16 +1136,7 @@ func writeSessionStateLocked(root, id string, ss *SessionState) error {
 		return fmt.Errorf("marshal session state: %w", err)
 	}
 	data = append(data, '\n')
-	path := SessionStatePath(root, id)
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return fmt.Errorf("write tmp state: %w", err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
-		return fmt.Errorf("rename state.json: %w", err)
-	}
-	return nil
+	return replaceFile(SessionStatePath(root, id), data, 0o600, "write tmp state", "rename state.json")
 }
 
 // InitStartingState seeds state.json with State="starting" / Activity="started"

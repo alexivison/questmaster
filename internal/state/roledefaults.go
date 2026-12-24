@@ -4,7 +4,6 @@ package state
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -90,10 +89,10 @@ func (s *RoleDefaultsStore) Set(agent, role string, def RoleDefault) error {
 	if def.isEmpty() {
 		return fmt.Errorf("role default requires a model or reasoning effort")
 	}
-	return s.withLock(func() error {
+	return withStoreLock(s.path, 0o644, "role defaults", func() error {
 		m, err := s.loadFrom()
 		if err != nil {
-			if !isRoleDefaultsCorruptError(err) {
+			if !isJSONDecodeError(err) {
 				return err
 			}
 			m = map[string]RoleDefault{}
@@ -116,40 +115,5 @@ func (s *RoleDefaultsStore) writeLocked(m map[string]RoleDefault) error {
 		return fmt.Errorf("marshal role defaults: %w", err)
 	}
 	data = append(data, '\n')
-
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return fmt.Errorf("write temp role defaults: %w", err)
-	}
-	if err := os.Rename(tmp, s.path); err != nil {
-		os.Remove(tmp) //nolint:errcheck
-		return fmt.Errorf("rename role defaults: %w", err)
-	}
-	return nil
-}
-
-// withLock runs fn while holding an exclusive flock on a sibling lock file,
-// creating the state root on first write.
-func (s *RoleDefaultsStore) withLock(fn func() error) error {
-	if err := EnsurePrivateStateRoot(filepath.Dir(s.path)); err != nil {
-		return fmt.Errorf("create state root: %w", err)
-	}
-	f, err := os.OpenFile(s.path+".lock", os.O_CREATE|os.O_RDWR, 0o644)
-	if err != nil {
-		return fmt.Errorf("open role defaults lock: %w", err)
-	}
-	defer f.Close()
-
-	if err := acquireFlock(f); err != nil {
-		return fmt.Errorf("acquire role defaults lock: %w", err)
-	}
-	defer releaseFlock(f)
-
-	return fn()
-}
-
-func isRoleDefaultsCorruptError(err error) bool {
-	var syntaxErr *json.SyntaxError
-	var typeErr *json.UnmarshalTypeError
-	return errors.As(err, &syntaxErr) || errors.As(err, &typeErr)
+	return replaceFile(s.path, data, 0o644, "write temp role defaults", "rename role defaults")
 }

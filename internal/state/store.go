@@ -383,6 +383,24 @@ func (s *Store) withLock(sessionID string, fn func() error) error {
 	return fn()
 }
 
+// withStoreLock runs fn holding an exclusive flock on path+".lock", creating the
+// state root first. perm is the lock file's mode and name the store in errors.
+func withStoreLock(path string, perm os.FileMode, name string, fn func() error) error {
+	if err := EnsurePrivateStateRoot(filepath.Dir(path)); err != nil {
+		return fmt.Errorf("create state root: %w", err)
+	}
+	f, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, perm)
+	if err != nil {
+		return fmt.Errorf("open %s lock: %w", name, err)
+	}
+	defer f.Close()
+	if err := acquireFlock(f); err != nil {
+		return fmt.Errorf("acquire %s lock: %w", name, err)
+	}
+	defer releaseFlock(f)
+	return fn()
+}
+
 // acquireFlock acquires an exclusive flock.
 func acquireFlock(f *os.File) error {
 	return syscall.Flock(int(f.Fd()), syscall.LOCK_EX)

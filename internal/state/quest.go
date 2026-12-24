@@ -423,16 +423,7 @@ func writeQuestsLocked(root string, quests []Quest) error {
 		return fmt.Errorf("marshal quests registry: %w", err)
 	}
 	data = append(data, '\n')
-	path := QuestsRegistryPath(root)
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return fmt.Errorf("write tmp quests registry: %w", err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
-		return fmt.Errorf("rename quests registry: %w", err)
-	}
-	return nil
+	return replaceFile(QuestsRegistryPath(root), data, 0o644, "write tmp quests registry", "rename quests registry")
 }
 
 func withQuestsRegistryLock(root string, fn func() error) error {
