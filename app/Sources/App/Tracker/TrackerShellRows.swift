@@ -140,8 +140,6 @@ struct TrackerShellRows: View {
     let areaFocused: Bool
     let shortcutNumbers: [String: Int]
     let commandLongPressIsActive: Bool
-    /// Rows drawn under the pointer, for the renders.
-    var previewHoveredIDs: Set<String> = []
     var onSelect: (String) -> Void
     var onActivate: (TrackerSession) -> Void
     var onMenu: (SessionMenuAction, TrackerSession) -> Void
@@ -189,7 +187,6 @@ struct TrackerShellRows: View {
                     areaFocused: areaFocused,
                     shortcutNumber: shortcutNumbers[session.id],
                     commandLongPressIsActive: commandLongPressIsActive,
-                    previewHovered: previewHoveredIDs.contains(session.id),
                     onHighlight: {
                         // Hover moves the tracker's cursor only while the tracker has the keys.
                         guard areaFocused else {

@@ -1100,13 +1100,7 @@ private struct TrackerPlateArt: View, Equatable {
         Canvas { context, _ in
             context.translateBy(x: TrackerPlateDesign.silhouetteMargin, y: TrackerPlateDesign.silhouetteMargin)
             if let tab = artwork.tab {
-                if let interior = artwork.tabInterior {
-                    // The border is the tab in the body's border colour with its interior over it; the body draws the bottom edge.
-                    context.fill(tab, with: .color(AppPalette.lineSoftSubtle.swiftUI))
-                    context.fill(interior, with: .color(AppPalette.panel.swiftUI))
-                } else {
-                    context.fill(tab, with: .color(AppPalette.panel.swiftUI))
-                }
+                context.fill(tab, with: .color(AppPalette.panel.swiftUI))
             }
             context.fillDropShadow(artwork.body, .raised)
             context.fill(artwork.body, with: .color(AppPalette.lineSoftSubtle.swiftUI))
@@ -1189,19 +1183,13 @@ struct TrackerPortraitDisc: View, Equatable {
         Canvas { context, _ in
             context.translateBy(x: TrackerPlateDesign.silhouetteMargin, y: TrackerPlateDesign.silhouetteMargin)
             context.fillDropShadow(artwork.discEdge, .raised)
-            Self.drawDisc(&context, artwork: artwork, portrait: portrait, fill: fill)
+            context.fill(artwork.discEdge, with: .color(fill.swiftUI))
+            if let portrait {
+                context.drawPortrait(portrait, in: artwork.discEdge, strength: TrackerPlateDesign.portraitStrength)
+            }
+            context.fillInnerShadow(artwork.discEdge, .discInner)
         }
         .silhouetteFrame(artwork.size)
-    }
-
-    /// The disc itself, in the artwork's coordinates: its fill, the picture washed to the plates' strength, and the inner shadow. The page flight draws
-    /// its portraits through this too, so what flies is what the page draws.
-    static func drawDisc(_ context: inout GraphicsContext, artwork: TrackerPlateArtwork, portrait: SessionPortrait?, fill: NSColor = TrackerPlateDesign.discFill) {
-        context.fill(artwork.discEdge, with: .color(fill.swiftUI))
-        if let portrait {
-            context.drawPortrait(portrait, in: artwork.discEdge, strength: TrackerPlateDesign.portraitStrength)
-        }
-        context.fillInnerShadow(artwork.discEdge, .discInner)
     }
 }
 
@@ -1302,8 +1290,6 @@ struct TrackerPortraitOnly: View {
     let barColor: NSColor
     /// The disc's outer diameter: the plate's own, or larger where the row wants a bigger portrait (the art scales whole, the badge does not).
     var diameter: CGFloat?
-    /// Whether the agent's badge hangs on the disc (a worker's plate in the Battle Report's Workers section has none).
-    var showsBadge = true
     /// The surface the portrait is on, handed to the `Equatable` pieces below so they redraw when it changes.
     @Environment(\.surfaceLevel) private var surface
 
@@ -1332,7 +1318,7 @@ struct TrackerPortraitOnly: View {
             .offset(x: -discFrame.minX * scale, y: -discFrame.minY * scale)
             if portrait == nil {
                 TrackerAgentMark(agent: agent, shortcutNumber: nil, diameter: side, logoSide: side * TrackerPlateDesign.logoShare)
-            } else if showsBadge {
+            } else {
                 // Its left edge and bottom edge hang `badgeOverhang` outside the disc's.
                 TrackerAgentBadge(agent: agent, diameter: badgeDiameter)
                     .offset(x: -TrackerPlateDesign.badgeOverhang, y: side + TrackerPlateDesign.badgeOverhang - badgeDiameter)
@@ -1499,34 +1485,17 @@ private struct TrackerLiveElapsedTime<Content: View>: View {
 }
 
 /// The master plate's text, drawn in the background over the portrait: the project name in its tab, the title and
-/// the elapsed time on the title strip, and the snippet on the band below, as the SVG sets them. The Dashboard's plate leaves
-/// the snippet and the time out (its row shows both beside the plate) and puts the session id in the tab, right-aligned.
+/// the elapsed time on the title strip, and the snippet on the band below, as the SVG sets them.
 struct TrackerPlateText: View {
     let rendered: TrackerRenderedSession
     let projectName: String
     let look: RowLook
     let showSessionID: Bool
-    var showsSnippet = true
-    var showsTime = true
-    var showsIDInTab = false
-    /// The project name's and id's baseline in the tab.
-    var projectBaseline = TrackerMasterPlate.projectBaseline
-    /// The plate's right edge from its left, where the Dashboard's pane stretches it; the tracker's is the design's.
-    var plateWidth = TrackerPlateDesign.plateWidth
 
     private var session: TrackerSession { rendered.session }
     private var title: String { showSessionID ? session.id : (session.title.isEmpty ? session.id : session.title) }
     private var snippet: String { TrackerRenderer.snippet(for: session) }
     private var titleColor: NSColor { look.text.color }
-    private var textRightEdge: CGFloat { plateWidth - Space.item }
-    private var textLayout: TrackerPlateTextLayout {
-        TrackerPlateTextLayout(
-            titleX: TrackerMasterPlate.textX,
-            rightEdge: textRightEdge,
-            titleBaseline: TrackerPlateDesign.topLevelTitleBaseline,
-            timeBaseline: TrackerPlateDesign.topLevelTimeBaseline
-        )
-    }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -1535,30 +1504,19 @@ struct TrackerPlateText: View {
                 font: AppFonts.monoSmall,
                 color: TrackerNameplateColor.barLightness(rendered.groupColor),
                 x: TrackerMasterPlate.textX,
-                width: textRightEdge - TrackerMasterPlate.textX,
-                baseline: projectBaseline
+                width: TrackerMasterPlate.textRightEdge - TrackerMasterPlate.textX,
+                baseline: TrackerMasterPlate.projectBaseline
             )
-            if showsIDInTab {
-                TrackerPlateLine(
-                    text: session.id,
-                    font: AppFonts.monoSmall,
-                    color: AppPalette.textMeta,
-                    x: TrackerMasterPlate.textX,
-                    width: textRightEdge - TrackerMasterPlate.textX,
-                    baseline: projectBaseline,
-                    alignment: .trailing
-                )
-            }
             TrackerElapsedTime(session: session) { time in
-                TrackerPlateTitleRow(title: title, time: showsTime ? time : "", layout: textLayout, color: titleColor)
+                TrackerPlateTitleRow(title: title, time: time, layout: TrackerMasterPlate.textLayout, color: titleColor)
             }
-            if showsSnippet, !snippet.isEmpty {
+            if !snippet.isEmpty {
                 TrackerPlateLine(
                     text: snippet,
                     font: AppFonts.trackerSummary,
                     color: AppPalette.textMeta,
                     x: TrackerMasterPlate.textX,
-                    width: textRightEdge - TrackerMasterPlate.textX,
+                    width: TrackerMasterPlate.textRightEdge - TrackerMasterPlate.textX,
                     baseline: TrackerMasterPlate.snippetBaseline,
                     castsShadow: true
                 )

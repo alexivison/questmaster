@@ -154,7 +154,6 @@ struct WorkerLogTabRow: View {
                     title: title,
                     selected: selected,
                     areaFocused: areaFocused,
-                    previewHovered: false,
                     width: width,
                     onSelect: {
                         if !(entry?.isLeaving ?? false) {

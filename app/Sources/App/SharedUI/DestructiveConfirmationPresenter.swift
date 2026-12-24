@@ -41,8 +41,7 @@ struct DestructiveConfirmationSheetView: View {
             cancelLabel: spec.cancelLabel,
             onCancel: { onDecision(false) },
             primaryLabel: spec.confirmLabel,
-            onPrimary: { onDecision(true) },
-            destructivePrimary: true
+            onPrimary: { onDecision(true) }
         ) {
             // The header leaves 10 above the message; 10 more under it and the footer's own 10 make the 20 between
             // blocks.

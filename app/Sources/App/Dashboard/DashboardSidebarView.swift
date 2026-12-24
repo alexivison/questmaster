@@ -10,12 +10,10 @@ struct DashboardProjectRowView: View, Equatable {
     let isActive: Bool
     let isCursor: Bool
     let areaFocused: Bool
-    var previewHovered = false
     let onClick: () -> Void
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.row == rhs.row && lhs.isActive == rhs.isActive && lhs.isCursor == rhs.isCursor && lhs.areaFocused == rhs.areaFocused
-            && lhs.previewHovered == rhs.previewHovered
     }
 
     private var barColor: Color {
@@ -45,7 +43,7 @@ struct DashboardProjectRowView: View, Equatable {
         .frame(height: DashboardLayout.projectRowHeight)
         .frame(maxWidth: .infinity)
         .background {
-            DashboardSidebarRowSurface(look: look, previewHovered: previewHovered)
+            DashboardSidebarRowSurface(look: look)
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onClick)
@@ -64,12 +62,10 @@ struct DashboardStatusRowView: View, Equatable {
     let isActive: Bool
     let isCursor: Bool
     let areaFocused: Bool
-    var previewHovered = false
     let onClick: () -> Void
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.row == rhs.row && lhs.isActive == rhs.isActive && lhs.isCursor == rhs.isCursor && lhs.areaFocused == rhs.areaFocused
-            && lhs.previewHovered == rhs.previewHovered
     }
 
     private var look: RowLook { DashboardLook.sidebarRow(isActive: isActive, isCursor: isCursor, areaFocused: areaFocused) }
@@ -90,7 +86,7 @@ struct DashboardStatusRowView: View, Equatable {
         .frame(height: DashboardLayout.projectRowHeight)
         .frame(maxWidth: .infinity)
         .background {
-            DashboardSidebarRowSurface(look: look, previewHovered: previewHovered)
+            DashboardSidebarRowSurface(look: look)
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onClick)
@@ -108,12 +104,11 @@ struct DashboardAttentionRowView: View, Equatable {
     let row: DashboardAttentionRow
     let isCursor: Bool
     let areaFocused: Bool
-    var previewHovered = false
     /// A click with its count (1, or 2 on the second click of a double click).
     let onClick: (Int) -> Void
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.row == rhs.row && lhs.isCursor == rhs.isCursor && lhs.areaFocused == rhs.areaFocused && lhs.previewHovered == rhs.previewHovered
+        lhs.row == rhs.row && lhs.isCursor == rhs.isCursor && lhs.areaFocused == rhs.areaFocused
     }
 
     var body: some View {
@@ -134,7 +129,7 @@ struct DashboardAttentionRowView: View, Equatable {
         .frame(height: DashboardLayout.attentionRowHeight)
         .frame(maxWidth: .infinity)
         .background {
-            DashboardSidebarRowSurface(look: DashboardLook.sidebarRow(isActive: false, isCursor: isCursor, areaFocused: areaFocused), previewHovered: previewHovered)
+            DashboardSidebarRowSurface(look: DashboardLook.sidebarRow(isActive: false, isCursor: isCursor, areaFocused: areaFocused))
         }
         .contentShape(Rectangle())
         .onTapGesture { onClick(1) }
@@ -162,11 +157,10 @@ struct DashboardQuestRowView: View, Equatable {
     let row: DashboardQuestRow
     let isCursor: Bool
     let areaFocused: Bool
-    var previewHovered = false
     let onClick: () -> Void
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.row == rhs.row && lhs.isCursor == rhs.isCursor && lhs.areaFocused == rhs.areaFocused && lhs.previewHovered == rhs.previewHovered
+        lhs.row == rhs.row && lhs.isCursor == rhs.isCursor && lhs.areaFocused == rhs.areaFocused
     }
 
     /// The project's colour as its bar draws it; a quest with no listed project keeps the body text's.
@@ -198,9 +192,7 @@ struct DashboardQuestRowView: View, Equatable {
         .frame(height: DashboardLayout.projectRowHeight)
         .frame(maxWidth: .infinity)
         .background {
-            DashboardSidebarRowSurface(
-                look: DashboardLook.sidebarRow(isActive: false, isCursor: isCursor, areaFocused: areaFocused), previewHovered: previewHovered
-            )
+            DashboardSidebarRowSurface(look: DashboardLook.sidebarRow(isActive: false, isCursor: isCursor, areaFocused: areaFocused))
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onClick)
@@ -215,7 +207,7 @@ struct DashboardQuestRowView: View, Equatable {
 /// has the keys (an outline), a project filter's selection (the fill and bold), and the hover outline under the pointer.
 struct DashboardSidebarRowSurface: View {
     let look: RowLook
-    let previewHovered: Bool
+    var previewHovered = false
     /// Dims the fill alone (a stale Limits row), never the outline.
     var fillOpacity = 1.0
 
