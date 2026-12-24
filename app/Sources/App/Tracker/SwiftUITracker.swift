@@ -1660,7 +1660,6 @@ private struct TrackerSessionRow: View, Equatable {
     var body: some View {
         ListRow(
             selected: isSelected,
-            leadingInset: 0,
             hitOutset: Plate.hitOutset,
             hitOverhang: portrait == nil ? Path() : Plate.badgeHitShape,
             onTap: {
@@ -1675,7 +1674,6 @@ private struct TrackerSessionRow: View, Equatable {
                 PointerHighlight.cursor.pointerMoved(to: session.id)
                 onSelect(session.id)
             },
-            leadingDecoration: { EmptyView() },
             background: { selected, pointerOver in
                 let showsCursor = PlateBand.showsCursor(highlighted: selected, areaFocused: areaFocused)
                 TrackerNameplateBackground(
