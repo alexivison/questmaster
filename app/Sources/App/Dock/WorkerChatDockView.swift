@@ -576,13 +576,6 @@ final class WorkerChatBottomFollowerView: NSView {
     }
 }
 
-extension WorkerChatLineView {
-    /// A line at `style`'s sizes.
-    init(line: WorkerChatLine, style: WorkerChatLineStyle, lineLimit: Int? = nil) {
-        self.init(line: line, chatFont: style.chatFont, nameFont: style.nameFont, lineHeight: style.lineHeight, timeAdvance: style.timeAdvance, hangsWrap: style.hangsWrap, pitchesExactly: style.pitchesExactly, timeColor: style.timeColor, lineLimit: lineLimit)
-    }
-}
-
 /// What differs between the Worker Log dock's lines and the Battle Report's: the text's size (12 in the dock; the Battle Report's
 /// 11, as its design sets it), so the line it stands on, the time column in front of the text and the slack that tops a line up to
 /// its pitch. The dock's is the default.
@@ -672,13 +665,7 @@ extension WorkerChatLineView {
     init(line: WorkerChatLine, style: WorkerChatLineStyle, fullTranscript: Bool = true, isOpened: Bool = false, onToggle: @escaping () -> Void = {}) {
         self.init(
             line: line,
-            chatFont: style.chatFont,
-            nameFont: style.nameFont,
-            lineHeight: style.lineHeight,
-            timeAdvance: style.timeAdvance,
-            hangsWrap: style.hangsWrap,
-            pitchesExactly: style.pitchesExactly,
-            timeColor: style.timeColor,
+            style: style,
             lineLimit: line.visibleLineLimit(fullTranscript: fullTranscript, isOpened: isOpened),
             opensOnClick: line.opensOnClick(fullTranscript: fullTranscript),
             onToggle: onToggle
@@ -690,19 +677,11 @@ extension WorkerChatLineView {
 /// its own line, not the history above it.
 struct WorkerChatLineView: View, Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.line == rhs.line && lhs.lineLimit == rhs.lineLimit && lhs.opensOnClick == rhs.opensOnClick
-            && lhs.chatFont == rhs.chatFont && lhs.nameFont == rhs.nameFont && lhs.lineHeight == rhs.lineHeight && lhs.timeAdvance == rhs.timeAdvance
-            && lhs.hangsWrap == rhs.hangsWrap && lhs.pitchesExactly == rhs.pitchesExactly && lhs.timeColor == rhs.timeColor
+        lhs.line == rhs.line && lhs.lineLimit == rhs.lineLimit && lhs.opensOnClick == rhs.opensOnClick && lhs.style == rhs.style
     }
 
     let line: WorkerChatLine
-    var chatFont = AppFonts.chat
-    var nameFont = AppFonts.chatName
-    var lineHeight = WorkerChatMetrics.lineHeight
-    var timeAdvance = WorkerChatMetrics.timeAdvance
-    var hangsWrap = false
-    var pitchesExactly = false
-    var timeColor = WorkerChatMetrics.Color.time
+    let style: WorkerChatLineStyle
     /// The most lines the text takes, nil for all of them (`WorkerChatLine.visibleLineLimit`). A cut line ends in a tail ellipsis.
     var lineLimit: Int?
     /// Whether a click calls `onToggle`, which opens or closes the line (`WorkerChatLine.opensOnClick`).
@@ -715,7 +694,7 @@ struct WorkerChatLineView: View, Equatable {
             .truncationMode(.tail)
             .lineSpacing(style.lineSlack)
             .padding(.bottom, style.lineSlack)
-            .padding(.leading, hangsWrap ? textColumn : WorkerChatMetrics.wrapIndent)
+            .padding(.leading, style.hangsWrap ? textColumn : WorkerChatMetrics.wrapIndent)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .topLeading) { time }
             .overlay(alignment: .topLeading) {
@@ -731,11 +710,6 @@ struct WorkerChatLineView: View, Equatable {
             }
     }
 
-    /// The sizes this line is drawn at, as a style: the dock's by default.
-    private var style: WorkerChatLineStyle {
-        WorkerChatLineStyle(chatFont: chatFont, nameFont: nameFont, lineHeight: lineHeight, timeAdvance: timeAdvance, hangsWrap: hangsWrap, pitchesExactly: pitchesExactly, timeColor: timeColor)
-    }
-
     /// Where the text starts, from the line's left edge, when wrapped lines hang under it: after the time, and after the logo when there is a name.
     private var textColumn: CGFloat {
         (line.showsName ? style.nameLead : style.textLead) + WorkerChatMetrics.wrapIndent
@@ -743,8 +717,8 @@ struct WorkerChatLineView: View, Equatable {
 
     private var time: some View {
         Text(line.time)
-            .font(chatFont.swiftUI)
-            .foregroundStyle(timeColor.swiftUI)
+            .font(style.chatFont.swiftUI)
+            .foregroundStyle(style.timeColor.swiftUI)
     }
 
     /// A space kerned out to the name (or, with no name, to the text's column) leads the first line. It sits on the first line only, so
@@ -753,7 +727,7 @@ struct WorkerChatLineView: View, Equatable {
         let lead = line.showsName ? style.nameLead : style.textLead
         // Hanging, the whole line is already indented to the text, so no space leads the first line.
         return line.segments.reduce(
-            hangsWrap ? Text("") : Text(" ").font(chatFont.swiftUI).kerning(lead - spaceAdvance)
+            style.hangsWrap ? Text("") : Text(" ").font(style.chatFont.swiftUI).kerning(lead - spaceAdvance)
         ) { text, segment in
             text + Text(segment.text)
                 .font(font(for: segment.style).swiftUI)
@@ -762,11 +736,11 @@ struct WorkerChatLineView: View, Equatable {
     }
 
     private var spaceAdvance: CGFloat {
-        (" " as NSString).size(withAttributes: [.font: chatFont]).width
+        (" " as NSString).size(withAttributes: [.font: style.chatFont]).width
     }
 
-    private func font(for style: WorkerChatSegment.Style) -> NSFont {
-        WorkerChatMetrics.font(for: style, chat: chatFont, name: nameFont)
+    private func font(for segment: WorkerChatSegment.Style) -> NSFont {
+        WorkerChatMetrics.font(for: segment, chat: style.chatFont, name: style.nameFont)
     }
 
     @ViewBuilder
