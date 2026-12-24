@@ -144,10 +144,7 @@ func handlePostCompact(r *HookRunner, sessionID string, opts hookOptions, stderr
 		compacted: true, automatic: payload.Trigger == "auto", transcript: payload.TranscriptPath,
 	}
 	event := &state.StateEvent{Ts: now, Agent: opts.agent, Role: "agent", Action: opts.action, Kind: "PostCompact"}
-	appendErr, updateErr := r.updateAndLog(opts.ctx, sessionID, event, observation.apply)
-	if appendErr != nil {
-		fmt.Fprintf(stderr, "questmaster hook %s: append PostCompact: %v\n", opts.agent, appendErr)
-	}
+	updateErr := r.updateAndLog(opts.ctx, sessionID, event, observation.apply)
 	if updateErr != nil {
 		fmt.Fprintf(stderr, "questmaster hook %s: record PostCompact: %v\n", opts.agent, updateErr)
 	}

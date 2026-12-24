@@ -145,10 +145,7 @@ func handlePreCompact(r *HookRunner, sessionID string, opts hookOptions, stderr 
 		return
 	}
 	ev := &state.StateEvent{Ts: r.Now().UTC(), Agent: opts.agent, Role: "agent", Action: opts.action, Kind: "PreCompact"}
-	appendErr, updateErr := r.updateAndLog(opts.ctx, sessionID, ev, compactingMutate(ev, opts.agent, payload.Trigger))
-	if appendErr != nil {
-		fmt.Fprintf(stderr, "questmaster hook %s: append PreCompact: %v\n", opts.agent, appendErr)
-	}
+	updateErr := r.updateAndLog(opts.ctx, sessionID, ev, compactingMutate(ev, opts.agent, payload.Trigger))
 	if updateErr != nil {
 		fmt.Fprintf(stderr, "questmaster hook %s: record PreCompact: %v\n", opts.agent, updateErr)
 	}

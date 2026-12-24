@@ -182,15 +182,12 @@ func toolCommandFromInput(input interface{}) string {
 // updateAndLog records one hook event through UpdateAndLog, which appends it
 // (split into several lines when its chat entries make it long) and writes
 // state.json when mutate returns true, under one lock.
-//
-// It returns an append error and an update error so callers can keep their
-// agent-specific stderr messages.
-func (r *HookRunner) updateAndLog(ctx context.Context, sessionID string, ev *state.StateEvent, mutate func(*state.SessionState) bool) (appendErr, updateErr error) {
+func (r *HookRunner) updateAndLog(ctx context.Context, sessionID string, ev *state.StateEvent, mutate func(*state.SessionState) bool) error {
 	mutate = trackCompaction(ev, trackWorkerAttention(ev, mutate))
 	if r.UpdateAndLog == nil {
-		return nil, nil
+		return nil
 	}
-	return nil, r.UpdateAndLog(ctx, sessionID, ev, mutate, splitChatEvent)
+	return r.UpdateAndLog(ctx, sessionID, ev, mutate, splitChatEvent)
 }
 
 // trackWorkerAttention maintains the alert tokens under the same lock as the hook.
@@ -891,7 +888,7 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 			convoEntry, convoOK = agentReplyEntry(r, sessionID, finalMessage, now)
 		}
 	}
-	appendErr, mutateErr := r.updateAndLog(opts.ctx, sessionID, &ev, health.with(func(ss *state.SessionState) bool {
+	mutateErr := r.updateAndLog(opts.ctx, sessionID, &ev, health.with(func(ss *state.SessionState) bool {
 		role := "agent"
 		pane, exists := ss.Panes[role]
 		isOvertaken := overtaken(now, pane.LastEvent)
@@ -1202,9 +1199,6 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 		}
 		return true
 	}))
-	if appendErr != nil {
-		fmt.Fprintf(stderr, "questmaster hook claude: append event: %v\n", appendErr)
-	}
 	if mutateErr != nil {
 		fmt.Fprintf(stderr, "questmaster hook claude: update state: %v\n", mutateErr)
 	}
@@ -2280,7 +2274,7 @@ func retryCodexRollout(ctx context.Context, r *HookRunner, sessionID, transcript
 		ev := state.StateEvent{Ts: now, Agent: "codex", Role: "agent", Action: "rollout"}
 		conflict := false
 		committed := false
-		_, err = r.updateAndLog(ctx, sessionID, &ev, func(ss *state.SessionState) bool {
+		err = r.updateAndLog(ctx, sessionID, &ev, func(ss *state.SessionState) bool {
 			pane, ok := ss.Panes["agent"]
 			if !ok {
 				pane = state.PaneState{Role: "agent", Agent: "codex"}
@@ -2307,7 +2301,7 @@ func retryCodexRollout(ctx context.Context, r *HookRunner, sessionID, transcript
 func catchUpCodexRolloutUnderLock(ctx context.Context, r *HookRunner, sessionID, transcriptPath string, now time.Time, stderr io.Writer) {
 	ev := state.StateEvent{Ts: now, Agent: "codex", Role: "agent", Action: "rollout"}
 	var readErr error
-	_, updateErr := r.updateAndLog(ctx, sessionID, &ev, func(ss *state.SessionState) bool {
+	updateErr := r.updateAndLog(ctx, sessionID, &ev, func(ss *state.SessionState) bool {
 		pane, ok := ss.Panes["agent"]
 		if !ok {
 			pane = state.PaneState{Role: "agent", Agent: "codex"}
@@ -2479,7 +2473,7 @@ func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Wr
 			convoEntry, convoOK = agentReplyEntry(r, sessionID, finalMessage, now)
 		}
 	}
-	appendErr, mutateErr := r.updateAndLog(opts.ctx, sessionID, &ev, health.with(func(ss *state.SessionState) bool {
+	mutateErr := r.updateAndLog(opts.ctx, sessionID, &ev, health.with(func(ss *state.SessionState) bool {
 		role := "agent"
 		pane, exists := ss.Panes[role]
 		isOvertaken := overtaken(now, pane.LastEvent)
@@ -2656,9 +2650,6 @@ func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Wr
 		}
 		return true
 	}))
-	if appendErr != nil {
-		fmt.Fprintf(stderr, "questmaster hook codex: append event: %v\n", appendErr)
-	}
 	if mutateErr != nil {
 		fmt.Fprintf(stderr, "questmaster hook codex: update state: %v\n", mutateErr)
 	}
@@ -3155,10 +3146,7 @@ func handlePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 	if !ok {
 		return
 	}
-	appendErr, updateErr := r.updateAndLog(opts.ctx, sessionID, prepared.event, prepared.mutate)
-	if appendErr != nil {
-		fmt.Fprintf(stderr, "questmaster hook %s: append event: %v\n", agentName, appendErr)
-	}
+	updateErr := r.updateAndLog(opts.ctx, sessionID, prepared.event, prepared.mutate)
 	if updateErr != nil {
 		fmt.Fprintf(stderr, "questmaster hook %s: update state: %v\n", agentName, updateErr)
 	}
