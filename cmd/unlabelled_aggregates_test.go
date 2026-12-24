@@ -98,7 +98,7 @@ func TestUnlabelledManifestDoesNotBreakAggregates(t *testing.T) {
 	}
 }
 
-func TestUnlabelledActionsRequireBackfill(t *testing.T) {
+func TestUnlabelledActionsAreRefused(t *testing.T) {
 	for _, label := range []state.TmuxServer{"", "default"} {
 		for _, action := range []string{"continue", "status", "delete"} {
 			t.Run(string(label)+"/"+action, func(t *testing.T) {
@@ -115,7 +115,7 @@ func TestUnlabelledActionsRequireBackfill(t *testing.T) {
 				router := tmuxroute.New(store, map[string]*tmux.Client{"questmaster": client}, func() string { return "questmaster" }, nil)
 				cmd := NewRootCmd(WithDeps(store, client), WithTmuxRouter(router))
 				cmd.SetArgs([]string{"session", action, "qm-old"})
-				if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "qm tmux audit --backfill") {
+				if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "questmaster session prune") {
 					t.Fatalf("%s error=%v", action, err)
 				}
 				if _, err := store.Read("qm-labelled"); err != nil {

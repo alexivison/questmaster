@@ -79,13 +79,13 @@ type Manifest struct {
 }
 
 // NeedsTmuxBackfill marks historical ownership that cannot name a route.
-// Aggregates treat these manifests as stopped; targeted actions require backfill.
+// Aggregates treat these manifests as stopped; targeted actions refuse them.
 func (m Manifest) NeedsTmuxBackfill() bool {
 	return m.TmuxServer == "" || m.TmuxServer == "default"
 }
 
 // TmuxServer records the tmux socket label used when the session was created.
-// Routing requires a nonempty dedicated label; audit --backfill upgrades stopped manifests.
+// Routing requires a nonempty dedicated label.
 type TmuxServer string
 
 // AgentManifest stores per-agent runtime state in the manifest.

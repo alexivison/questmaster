@@ -101,7 +101,6 @@ type Audit struct {
 	InventoryError    string            `json:"inventory_error,omitempty"`
 	Servers           []ServerInventory `json:"servers"`
 	LiveSessions      []Row             `json:"live_sessions"`
-	Backfill          *BackfillResult   `json:"backfill,omitempty"`
 	LiveLegacyManaged []string          `json:"live_legacy_managed"`
 	Orphans           []Row             `json:"orphans"`
 	Duplicates        []string          `json:"duplicates"`
