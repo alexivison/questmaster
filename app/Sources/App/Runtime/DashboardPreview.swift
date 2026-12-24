@@ -16,18 +16,10 @@ extension RenderPreview {
         let longMessage = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare sollicitudin. Aenean vehicula metus sem, sit amet vulputate ex laoreet id. Praesent mollis porta mauris non congue. Vestibulum luctus orci sit amet arcu blandit, vel consequat libero sollicitudin. Duis ultricies massa quam, vel posuere massa mollis id. In nunc ex, vestibulum ac nisl in, egestas consequat arcu.\n\nPellentesque a velit tempus, dignissim urna ut, malesuada sapien. **Done**: the `build` is green."
         let lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed in purus vel risus tincidunt tincidunt. Nunc eu justo id ex ornare vehicula metus sem, sit amet vulputate ex laoreet id. Praesent mollis porta mauris non congue."
         func pull(_ number: Int, review: String = "approved", ci: String = "success", author: String? = nil, state: String = "open", draft: Bool = false, conflicts: Bool = false) -> PullRequestDisplayRow {
-            var status: [String: Any] = [
-                "state": state, "draft": draft, "conflicts": conflicts, "additions": 1250, "deletions": 540, "stale": false,
-                "title": "fix(agent-f): Support independent Editing of long titles", "updated_at": "2026-12-01T00:00:00Z",
-                "review": review, "ci": ci, "url": "https://example.com/owner/repo/pull/\(number)",
-            ]
-            if let author { status["author"] = author }
-            let object: [String: Any] = [
-                "key": "example.com/owner/repo#\(number)", "host": "example.com", "owner": "owner", "repo": "repo", "number": number,
-                "watchers": [], "status": status,
-            ]
-            let row = try! JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
-            return PullRequestDisplayRow.make(from: [row], selectedSessionID: nil, sessions: [])[0]
+            PreviewSamples.examplePullRequest(
+                number, title: "fix(agent-f): Support independent Editing of long titles", additions: 1250, deletions: 540,
+                review: review, ci: ci, author: author, state: state, draft: draft, conflicts: conflicts
+            )
         }
         // The v10 design's health bars: A half, B four fifths, C full, D a tenth, every worker full.
         let v10Health: [String: Double] = v10 ? [

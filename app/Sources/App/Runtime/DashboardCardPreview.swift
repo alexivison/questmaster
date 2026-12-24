@@ -136,17 +136,12 @@ extension RenderPreview {
         )
     }
 
+    @MainActor
     private static func previewPullRequest(_ number: Int, draft: Bool = false, review: String = "approved", ci: String = "success") -> PullRequestDisplayRow {
-        let object: [String: Any] = [
-            "key": "example.com/owner/repo#\(number)", "host": "example.com", "owner": "owner", "repo": "repo", "number": number, "watchers": [],
-            "status": [
-                "state": "open", "draft": draft, "conflicts": false, "additions": 10, "deletions": 5, "stale": false,
-                "title": "fix(agent-f): Support independent Edition suggestion field decisions", "updated_at": "2026-12-01T00:00:00Z",
-                "review": review, "ci": ci, "url": "https://example.com/owner/repo/pull/\(number)",
-            ] as [String: Any],
-        ]
-        let row = try! JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
-        return PullRequestDisplayRow.make(from: [row], selectedSessionID: nil, sessions: [])[0]
+        PreviewSamples.examplePullRequest(
+            number, title: "fix(agent-f): Support independent Edition suggestion field decisions", additions: 10, deletions: 5,
+            review: review, ci: ci, draft: draft
+        )
     }
 
     /// The list of the v2 page (`Dashboard View (Collapsed v2)`): four groups (a master with 2 pull requests and no workers; 3 workers and 5, lit as the shown one; 1 and 3;
@@ -314,17 +309,9 @@ extension RenderPreview {
                 pump(delay)
             }
             let measured = Int(Date().timeIntervalSince(start) * 1000)
-            if let layer = hosting.layer,
-               let context = CGContext(
-                data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
-                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-               ) {
-                context.translateBy(x: 0, y: size.height)
-                context.scaleBy(x: 1, y: -1)
-                (layer.presentation() ?? layer).render(in: context)
-                if let image = context.makeImage(), let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
-                    try? data.write(to: URL(fileURLWithPath: String(format: "%@/dashboard-motion-%02d.png", outputDir, index)))
-                }
+            if let layer = hosting.layer, let image = PreviewCapture.image(of: layer, size: size, flipped: true),
+               let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+                try? data.write(to: URL(fileURLWithPath: String(format: "%@/dashboard-motion-%02d.png", outputDir, index)))
             }
             times.append(delay < 0 ? -1 : measured)
             window.contentView = nil

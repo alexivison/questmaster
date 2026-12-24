@@ -20,25 +20,25 @@ enum RenderPreview {
         TrackerAvatarSprites.decodesOnDemandForTesting = true
 
         // RENDER_ONLY=dashboard-limits-normal,... (each file stem), RENDER_SCALE=2: the sidebar's Limits section in each of its states.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-limits") == true {
+        if PreviewSamples.renderOnlyMentions("dashboard-limits") {
             renderDashboardLimits(to: outputDir) { render($0, size: $1, to: $2) }
             return true
         }
         // RENDER_ONLY=dashboard-motion: one height change of the list, frame by frame (dashboard-motion-NN.png), the times on stdout.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-motion") == true {
+        if PreviewSamples.renderOnlyMentions("dashboard-motion") {
             print("dashboard-motion frames at ms: \(recordDashboardHeightChange(to: outputDir))")
             return true
         }
 
         // RENDER_ONLY=display-colors, RENDER_SCALE=2: every display colour (base, bright, dark) on the window background.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("display-colors") == true {
+        if PreviewSamples.renderOnlyMentions("display-colors") {
             render(displayColorSheetView(), size: displayColorSheetSize, to: "\(outputDir)/display-colors.png")
             return true
         }
 
         // The collapsed Battle Report card (`DashboardCardForm.collapsed`) with the v2 design's content, at the design's 1200, with the marks asked for; the same card expanded;
         // and the v2 page's list. RENDER_SCALE=1 (the design's PNGs are 1x); RENDER_ONLY takes each file stem, `collapsed-card` among them.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("collapsed-") == true {
+        if PreviewSamples.renderOnlyMentions("collapsed-") {
             let size = CGSize(width: 1200, height: 1)
             render(collapsedDesignCardView(), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card.png")
             render(collapsedDesignCardView(form: .expanded), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-expanded.png")
@@ -73,7 +73,7 @@ enum RenderPreview {
         }
         // The expanded v2 card (`Property 1=List Item`, `Dashboard View`) and its worker row (`Type=Worker v2`), at the designs' widths, a short message's
         // bubble and a done worker (no run time). RENDER_ONLY=v2-card,... (each file stem), RENDER_SCALE=1.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("v2-") == true {
+        if PreviewSamples.renderOnlyMentions("v2-") {
             func card(_ name: String, _ view: some View, width: CGFloat) {
                 render(view, size: CGSize(width: width, height: 1), autoHeight: true, to: "\(outputDir)/\(name).png")
             }
@@ -92,7 +92,7 @@ enum RenderPreview {
         }
         // The group card in each of the design `List Item`'s states, a narrow list, and the master's and a worker's marks.
         // RENDER_ONLY=dashboard-card-nothing,... (each file stem), RENDER_SCALE=2.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-card") == true {
+        if PreviewSamples.renderOnlyMentions("dashboard-card") {
             for state in DashboardCardState.allCases {
                 render(dashboardCardView(state), size: CGSize(width: 1122, height: 1), autoHeight: true, to: "\(outputDir)/dashboard-card-\(state.fileStem).png")
             }
@@ -110,7 +110,7 @@ enum RenderPreview {
         }
         // The right column's one x across cards with and without workers or anything to list, and the workers' rows stopping before it.
         // RENDER_ONLY=dashboard-colalign, RENDER_SCALE=2.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-colalign") == true {
+        if PreviewSamples.renderOnlyMentions("dashboard-colalign") {
             // (stem, workers, pull requests, artifacts, list width)
             for (name, workers, pulls, artifacts, width) in [
                 ("w1-nocol", 1, 0, 0, 1122), ("w1-col", 1, 3, 0, 1122), ("w1-nocol-w1002", 1, 0, 0, 1002), ("w1-col-w1002", 1, 3, 0, 1002),
@@ -128,7 +128,7 @@ enum RenderPreview {
         }
         // The column's artifact lines and their cap: cards with and without workers and pull requests, a hovered `+N`, and several list widths.
         // 1122 and 1002 lists. RENDER_ONLY=dashboard-artcap, RENDER_SCALE=2. Each stem is `<workers>-<artifacts>[-nopr][-more]-w<list width>`.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-artcap") == true {
+        if PreviewSamples.renderOnlyMentions("dashboard-artcap") {
             // (name, workers, pull requests, artifacts, hovered +N, list width)
             let cases: [(String, Int, Int, Int, Bool, Int)] = [
                 ("none-3", 0, 3, 3, false, 1122), ("none-3-nopr", 0, 0, 3, false, 1122),
@@ -154,7 +154,7 @@ enum RenderPreview {
             return true
         }
         // The pane's chat live entry: a thinking text with Pondering..., the same text with Scrying..., and Scrying... alone. RENDER_ONLY=dashboard-live-pondering,dashboard-live-scrying,dashboard-live-scrying-silent (each file stem), RENDER_SCALE=2.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-live") == true {
+        if PreviewSamples.renderOnlyMentions("dashboard-live") {
             let paneSize = CGSize(width: DashboardLayout.paneWidth, height: 1800)
             for (name, turn) in [("pondering", DashboardPreviewTurn.running), ("scrying", .scrying), ("scrying-silent", .silentScrying)] {
                 render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: turn, part: .pane), size: paneSize, to: "\(outputDir)/dashboard-live-\(name).png")
@@ -163,7 +163,7 @@ enum RenderPreview {
         }
         // The pane's keyboard cursor on a pull request, the +N, an artifact and the message field; and the page with an artifact open (the wide column) beside
         // the same page with none. RENDER_ONLY=dashboard-dock-keys, RENDER_SCALE=2.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-dock-keys") == true {
+        if PreviewSamples.renderOnlyMentions("dashboard-dock-keys") {
             let paneSize = CGSize(width: DashboardLayout.paneWidth, height: 1155)
             let stops: [(String, DashboardPaneStop)] = [
                 ("pull-request", .pullRequest("example.com/owner/repo#97621")), ("more", .moreArtifacts), ("artifact", .artifact("/tmp/Pane layout comparison.html")),
@@ -183,7 +183,7 @@ enum RenderPreview {
             return true
         }
         // The two marks on the list: the pane's session (lit group panel, `item` fill) and the keyboard cursor (the `line` outline).
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains(where: { $0.hasPrefix("dashboard-marks") }) == true {
+        if PreviewSamples.renderOnly?.contains(where: { $0.hasPrefix("dashboard-marks") }) == true {
             let size = CGSize(width: 1547, height: 1500)
             func marks(_ name: String, cursor: String, shown: String, keysAway: Bool = false) {
                 render(dashboardPreviewView(cursorRowID: cursor, shownRowID: shown, keysInMessageField: keysAway, projectFilter: "/p/questmaster", designRows: true, v10: true, part: .rows), size: size, to: "\(outputDir)/dashboard-marks-\(name).png")
@@ -198,7 +198,7 @@ enum RenderPreview {
         }
         // The Project and Status filters together (the chips above the list), one of each, and neither (only the funnel).
         // RENDER_ONLY=dashboard-status-filters,dashboard-status-filter-done,dashboard-no-filters renders just these (each file stem), RENDER_SCALE=2.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains("dashboard-status-filters") == true {
+        if PreviewSamples.renderOnlyLists("dashboard-status-filters") {
             let size = CGSize(width: 1962, height: 1075)
             render(dashboardPreviewView(pageWidth: 1962, pageHeight: 1075, cursorRowID: "qm-32345678", projectFilters: ["/p/dotfiles", "/p/questmaster"], statusFilter: [.working, .idle, .blocked, .done]), size: size, to: "\(outputDir)/dashboard-status-filters.png")
             render(dashboardPreviewView(pageWidth: 1962, pageHeight: 1075, cursorRowID: "qm-32345678", projectFilters: ["/p/questmaster"], statusFilter: [.done]), size: size, to: "\(outputDir)/dashboard-status-filter-done.png")
@@ -207,7 +207,7 @@ enum RenderPreview {
         }
         // The Log's chat bubbles: the pane mid-turn (a user and an agent bubble with code and a table, the live entry and Pondering), its receipt
         // outlines and its skeleton. RENDER_ONLY=dashboard-chat-bubbles-pane,dashboard-chat-bubbles-receipts,dashboard-chat-bubbles-skeleton (each file stem it renders), RENDER_SCALE=2.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-chat-bubbles") == true {
+        if PreviewSamples.renderOnlyMentions("dashboard-chat-bubbles") {
             let size = CGSize(width: DashboardLayout.paneWidth, height: 1900)
             render(dashboardPreviewView(cursorRowID: "qm-22345678", bubbleChat: true, designRows: true, v10: true, turn: .running, part: .pane), size: size, to: "\(outputDir)/dashboard-chat-bubbles-pane.png")
             render(dashboardPreviewView(cursorRowID: "qm-22345678", receipts: true, pendingSends: [.sending, .failed("not sent")], bubbleChat: true, designRows: true, v10: true, part: .pane), size: size, to: "\(outputDir)/dashboard-chat-bubbles-receipts.png")
@@ -775,7 +775,7 @@ enum RenderPreview {
     /// RENDER_ONLY=master-scale-sheet; writes `master-scale-sheet.png` and one PNG per shot.
     @MainActor
     private static func masterScaleSheet(_ outputDir: String) {
-        guard ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains("master-scale-sheet") == true else {
+        guard PreviewSamples.renderOnlyLists("master-scale-sheet") else {
             return
         }
         warmUpFirstWindow()
@@ -898,17 +898,7 @@ enum RenderPreview {
         guard let layer = split.layer else {
             return nil
         }
-        let scale: CGFloat = 2
-        guard let context = CGContext(
-            data: nil, width: Int(split.bounds.width * scale), height: Int(split.bounds.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else {
-            return nil
-        }
-        context.interpolationQuality = .none
-        context.scaleBy(x: scale, y: scale)
-        (layer.presentation() ?? layer).render(in: context)
-        return context.makeImage()
+        return PreviewCapture.image(of: layer, size: split.bounds.size, scale: 2) { $0.interpolationQuality = .none }
     }
 
     /// The shot cropped to the avatar's column and its edge into the terminal: from the window's left edge to 90 pt past the column's right
@@ -1088,16 +1078,11 @@ enum RenderPreview {
             let model = DockChromeModel(topBar: .make(mode: .artifacts, artifactRoute: .viewer, artifactTitle: "Quest log mock", logAttached: false))
             return DockShellView(body: NSHostingView(rootView: artifactViewerView(lightDocument: false)), model: model)
         case .workerChat:
-            let model = DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
-            return DockShellView(body: NSHostingView(rootView: workerChatView()), model: model)
+            return PreviewSamples.workerLogDock(body: workerChatView())
         case .workerChatEmpty:
             // A master whose workers' logs were read and had nothing in them.
-            let store = WorkerChatStore()
-            if let request = store.sync(selectedSessionID: "m", sessions: [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")], isVisible: true) {
-                _ = store.receive(WorkerFeedPayload(), for: request)
-            }
-            let model = DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
-            return DockShellView(body: NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true).background(AppPalette.panel.swiftUI)), model: model)
+            let store = PreviewSamples.attachedLogStore([], entries: [])
+            return PreviewSamples.workerLogDock(body: WorkerChatDockView(store: store, areaFocused: true).background(AppPalette.panel.swiftUI))
         }
     }
 
@@ -1195,12 +1180,12 @@ enum RenderPreview {
     private static func watcherRows(_ fixtures: [WatcherFixture]) -> [PullRequestDisplayRow] {
         let sessions = [
             TrackerSession(id: "m", title: "Ship watcher", repoName: "Repo", agent: "claude", role: "master"),
-            TrackerSession(id: "w1", title: "Implement ABC-123", repoName: "Repo", agent: "codex", role: "worker", parentID: "m"),
-            TrackerSession(id: "w2", title: "Fix UI Bug", repoName: "Repo", agent: "claude", role: "worker", parentID: "m"),
-            TrackerSession(id: "w3", title: "Review API", repoName: "Repo", agent: "codex", role: "worker", parentID: "m"),
-            TrackerSession(id: "w4", title: "Update Docs", repoName: "Repo", agent: "codex", role: "worker", parentID: "m"),
-            TrackerSession(id: "w5", title: "Refactor logs", repoName: "Repo", agent: "claude", role: "worker", parentID: "m"),
-            TrackerSession(id: "w6", title: "Write tests", repoName: "Repo", agent: "claude", role: "worker", parentID: "m"),
+            PreviewSamples.logWorker("w1", "Implement ABC-123", agent: "codex"),
+            PreviewSamples.logWorker("w2", "Fix UI Bug", agent: "claude"),
+            PreviewSamples.logWorker("w3", "Review API", agent: "codex"),
+            PreviewSamples.logWorker("w4", "Update Docs", agent: "codex"),
+            PreviewSamples.logWorker("w5", "Refactor logs", agent: "claude"),
+            PreviewSamples.logWorker("w6", "Write tests", agent: "claude"),
         ]
         return fixtures.map { fixture -> PullRequestDisplayRow in
             var status: [String: Any] = [
@@ -1208,13 +1193,12 @@ enum RenderPreview {
                 "review": fixture.review, "ci": fixture.ci, "additions": fixture.additions, "deletions": fixture.deletions, "stale": fixture.stale, "conflicts": fixture.conflicts,
             ]
             status["author"] = fixture.author
-            var object: [String: Any] = [
-                "key": "github.com/owner/repo#\(fixture.number)-\(fixture.state)-\(fixture.draft)", "host": "github.com", "owner": "Owner", "repo": "Repo", "number": fixture.number,
-                "watchers": fixture.watchers.map { ["session_id": $0, "added_at": "2026-10-20T00:00:00Z"] },
-            ]
-            if !fixture.loading { object["status"] = status }
-            let row = try! JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
-            return PullRequestDisplayRow.make(from: [row], selectedSessionID: "m", sessions: sessions)[0]
+            let row = PreviewSamples.pullRequest(
+                fixture.number, host: "github.com", key: "github.com/owner/repo#\(fixture.number)-\(fixture.state)-\(fixture.draft)",
+                owner: "Owner", repo: "Repo", watchers: fixture.watchers.map { ["session_id": $0, "added_at": "2026-10-20T00:00:00Z"] },
+                status: fixture.loading ? nil : status
+            )
+            return PreviewSamples.displayRow(row, selectedSessionID: "m", sessions: sessions)
         }
     }
 
@@ -1239,19 +1223,17 @@ enum RenderPreview {
     @MainActor
     private static func pullRequestItemView() -> some View {
         let sessions = [
-            TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master"),
-            TrackerSession(id: "w", title: "worker-name", repoName: "Repo", agent: "codex", role: "worker", parentID: "m"),
+            PreviewSamples.logMaster,
+            PreviewSamples.logWorker("w", "worker-name", agent: "codex"),
         ]
-        let object: [String: Any] = [
-            "key": "github.com/owner/repo#97612", "host": "github.com", "owner": "Owner", "repo": "Repo", "number": 97612,
-            "watchers": [["session_id": "w", "added_at": "2026-10-20T00:00:00Z"]],
-            "status": [
+        let row = PreviewSamples.pullRequest(
+            97612, host: "github.com", owner: "Owner", repo: "Repo", watchers: [["session_id": "w", "added_at": "2026-10-20T00:00:00Z"]],
+            status: [
                 "title": "fix(agent-f): Support independent Edition suggestion field decisions - #97612", "url": "https://github.com/owner/repo/pull/97612",
                 "state": "open", "draft": false, "review": "approved", "ci": "none", "additions": 1250, "deletions": 540, "comments": 20, "stale": false,
-            ] as [String: Any],
-        ]
-        let row = try! JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
-        let display = PullRequestDisplayRow.make(from: [row], selectedSessionID: "m", sessions: sessions)[0]
+            ]
+        )
+        let display = PreviewSamples.displayRow(row, selectedSessionID: "m", sessions: sessions)
         func item(highlighted: Bool) -> some View {
             WatcherRow(row: display, look: display.look(isCursor: highlighted, areaFocused: true), action: {})
                 .frame(width: 642 + 2 * Space.section)
@@ -1315,10 +1297,7 @@ enum RenderPreview {
         let bottomShell: DockShellView
         switch bottom {
         case .workerChat:
-            bottomShell = DockShellView(
-                body: NSHostingView(rootView: workerChatView()),
-                model: DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
-            )
+            bottomShell = PreviewSamples.workerLogDock(body: workerChatView())
         case .workerLog(let menuOpen, let workers, let cursor):
             bottomShell = workerLogDockView(menuOpen: menuOpen, workers: workers, cursor: cursor)
         case .artifacts, nil:
@@ -1345,7 +1324,7 @@ enum RenderPreview {
     @MainActor
     private static func recordRefreshSpinner(to dir: String) {
         let environment = ProcessInfo.processInfo.environment
-        guard environment["RENDER_ONLY"]?.split(separator: ",").contains("watcher-refresh-spinner") == true else {
+        guard PreviewSamples.renderOnlyLists("watcher-refresh-spinner") else {
             return
         }
         let scale = CGFloat(Int(environment["RENDER_SCALE"] ?? "") ?? 4)
@@ -1396,18 +1375,13 @@ enum RenderPreview {
     @MainActor
     private static func captureLayers(of root: NSView, scale: CGFloat, rect: CGRect? = nil) -> CGImage? {
         let rect = rect ?? root.bounds
-        guard let layer = root.layer,
-              let context = CGContext(
-                data: nil, width: Int(rect.width * scale), height: Int(rect.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
-                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-              ) else {
+        guard let layer = root.layer else {
             return nil
         }
         // The layer and the bitmap both run y up, so only the crop's origin flips.
-        context.scaleBy(x: scale, y: scale)
-        context.translateBy(x: -rect.minX, y: -(root.bounds.height - rect.maxY))
-        (layer.presentation() ?? layer).render(in: context)
-        return context.makeImage()
+        return PreviewCapture.image(of: layer, size: rect.size, scale: scale) {
+            $0.translateBy(x: -rect.minX, y: -(root.bounds.height - rect.maxY))
+        }
     }
 
     /// `frames` in a grid, a few pixels apart on `background`.
@@ -1566,7 +1540,7 @@ enum RenderPreview {
     @MainActor
     private static func recordWorkerReturnMotion(to outputDir: String) {
         let name = "worker-return-motion"
-        guard ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains(Substring(name)) == true else {
+        guard PreviewSamples.renderOnlyLists(name) else {
             return
         }
         let root = workerReturnHeaderView()
@@ -1584,15 +1558,12 @@ enum RenderPreview {
     }
 
     @MainActor
-    private static func workerChatStore(rounds: Int = 0, entryLimit: Int? = nil) -> (WorkerChatStore, WorkerFeedRequest?) {
-        let store = WorkerChatStore()
-        let tracker = [
-            TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master"),
-            TrackerSession(id: "w1", title: "Implement ABC-123", repoName: "Repo", agent: "codex", role: "worker", parentID: "m"),
-            TrackerSession(id: "w2", title: "Fix UI Bug", repoName: "Repo", agent: "claude", role: "worker", parentID: "m"),
-            TrackerSession(id: "w3", title: "A worker title that is far too long", repoName: "Repo", agent: "pi", role: "worker", parentID: "m"),
+    private static func workerChatStore(rounds: Int = 0, entryLimit: Int? = nil) -> WorkerChatStore {
+        let workers = [
+            PreviewSamples.logWorker("w1", "Implement ABC-123", agent: "codex"),
+            PreviewSamples.logWorker("w2", "Fix UI Bug", agent: "claude"),
+            PreviewSamples.logWorker("w3", "A worker title that is far too long", agent: "pi"),
         ]
-        let request = store.sync(selectedSessionID: "m", sessions: tracker, isVisible: true)
         var entries = [
             entry(20, 0, "w1", "status", "working"),
             entry(20, 5, "w1", "say", "Understood. I will start by looking at the ticket and the related files."),
@@ -1612,10 +1583,7 @@ enum RenderPreview {
         if let entryLimit {
             entries = Array(entries.prefix(entryLimit))
         }
-        if let request {
-            _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
-        }
-        return (store, request)
+        return PreviewSamples.attachedLogStore(workers, entries: entries)
     }
 
     /// Ticks `actions` by their dropdown rows, so a fixture keeps its ticks when a box is added.
@@ -1632,22 +1600,17 @@ enum RenderPreview {
     /// Status and Cast, and the All tab selected. With more `workers` the extra ones are named "Worker 06" on.
     @MainActor
     private static func workerLogStore(workers: Int = 4, filtered: Bool = true, familiars: Bool = false, health: Double? = nil, tui: Bool = false, classID: String = "wizard") -> WorkerChatStore {
-        let store = WorkerChatStore()
         let named = [("Fix UI Bug", "claude"), ("Implement-ABC-123", "codex"), ("Review API", "codex"), ("Add Tests", "claude"), ("Update Docs", "codex")]
-        let tracker = [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")]
-            + (1...workers).map { index in
-                let (title, agent) = index <= named.count ? named[index - 1] : (String(format: "Worker %02d", index), index.isMultiple(of: 2) ? "claude" : "codex")
-                // With familiars the workers are wizards in different states, so the sprites play their poses.
-                let states = ["working", "idle", "done", "blocked", "working"]
-                return TrackerSession(
-                    id: "w\(index)", title: title, repoName: "Repo", sessionClass: familiars ? classID : "", agent: agent, role: "worker",
-                    state: familiars ? states[(index - 1) % states.count] : "idle", parentID: "m",
-                    elapsedSince: familiars ? Date().addingTimeInterval(-776) : nil, healthScore: health,
-                    mode: tui && index == 1 ? "tui" : "", model: familiars ? "claude-haiku-5-5" : "", reasoningEffort: familiars ? "max" : ""
-                )
-            }
-        guard let request = store.sync(selectedSessionID: "m", sessions: tracker, isVisible: true) else {
-            return store
+        let rows = (1...workers).map { index in
+            let (title, agent) = index <= named.count ? named[index - 1] : (String(format: "Worker %02d", index), index.isMultiple(of: 2) ? "claude" : "codex")
+            // With familiars the workers are wizards in different states, so the sprites play their poses.
+            let states = ["working", "idle", "done", "blocked", "working"]
+            return TrackerSession(
+                id: "w\(index)", title: title, repoName: "Repo", sessionClass: familiars ? classID : "", agent: agent, role: "worker",
+                state: familiars ? states[(index - 1) % states.count] : "idle", parentID: "m",
+                elapsedSince: familiars ? Date().addingTimeInterval(-776) : nil, healthScore: health,
+                mode: tui && index == 1 ? "tui" : "", model: familiars ? "claude-haiku-5-5" : "", reasoningEffort: familiars ? "max" : ""
+            )
         }
         let entries = [
             entry(20, 0, "w2", "status", "working"),
@@ -1672,7 +1635,7 @@ enum RenderPreview {
             entry(26, 20, "w1", "mode", "headless", reason: "idle"),
             entry(26, 30, "w4", "say", "The regression suite passes. Both the UI fix and the previous patch are covered."),
         ]
-        _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
+        let store = PreviewSamples.attachedLogStore(rows, entries: entries)
         // The design's ticks: Message, Status and Cast, by their dropdown rows.
         if filtered {
             tick([.message, .status, .cast], in: store)
@@ -1693,11 +1656,7 @@ enum RenderPreview {
             store.toggleMenu()
             (0..<cursor).forEach { _ in _ = store.handle(.moveDown) }
         }
-        let model = DockChromeModel(
-            topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true),
-            isFullTranscript: { [store] in store.isFullTranscript }
-        )
-        return DockShellView(body: NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true, stage: stage)), model: model)
+        return PreviewSamples.workerLogDock(store, stage: stage)
     }
 
     /// The All tab with a familiar of `classID` `ticks` entrance ticks into the entrance it plays on its landed pill: the first three workers
@@ -1746,13 +1705,10 @@ enum RenderPreview {
     /// under the top bar.
     @MainActor
     private static func workerLogPendingView() -> DockShellView {
-        let store = WorkerChatStore()
-        let sessions = [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")]
-            + (1...2).map { TrackerSession(id: "w\($0)", title: "Worker \($0)", repoName: "Repo", agent: "codex", role: "worker", parentID: "m") }
-        _ = store.sync(selectedSessionID: "m", sessions: sessions, isVisible: true)
+        let workers = (1...2).map { PreviewSamples.logWorker("w\($0)", "Worker \($0)", agent: "codex") }
+        let store = PreviewSamples.attachedLogStore(workers, entries: nil)
         tick([.message, .status], in: store)
-        let model = DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
-        return DockShellView(body: NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true)), model: model)
+        return PreviewSamples.workerLogDock(store)
     }
 
     /// Scrolls the first scroll view under `root` to its top, as a user who scrolled all the way up leaves it.
@@ -1781,8 +1737,7 @@ enum RenderPreview {
         store.clearActions()
         store.toggleAction(at: 0)
         store.selectWorker("w5")
-        let model = DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
-        return DockShellView(body: NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true)), model: model)
+        return PreviewSamples.workerLogDock(store)
     }
 
     /// A worker row as the tag draws it: working for 12m56s on a model and effort the harness reported, the familiar of a
@@ -1876,79 +1831,69 @@ enum RenderPreview {
     /// the tag of the selected worker's tab, its lines under it and the tabs at the bottom.
     @MainActor
     private static func workerLogFocusView(compacting: Bool = false) -> DockShellView {
-        let store = WorkerChatStore()
         let titles = ["Implement ABC-123", "Fix UI Bug", "Review API", "Add Tests", "Update Docs"]
-        let tracker = [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")]
-            + titles.enumerated().map { index, title in
-                index == 0
-                    ? workerTagRow(title: title, state: compacting ? "idle" : "working", compacting: compacting)
-                    : TrackerSession(id: "w\(index + 1)", title: title, repoName: "Repo", sessionClass: "wizard", agent: "claude", role: "worker", parentID: "m")
-            }
-        if let request = store.sync(selectedSessionID: "m", sessions: tracker, isVisible: true) {
-            let entries = [
-                entry(20, 0, "w1", "status", "working"),
-                entry(20, 5, "w1", "say", "Understood. I will start by looking at the ticket and the related files."),
-                entry(20, 28, "w1", "message", "Found a contradiction in the referenced files, I should confirm this with the master."),
-                entry(20, 40, "w1", "report", "Found a contradiction in the referenced files. Waiting for the master to confirm."),
-                entry(20, 52, "w1", "say", "Sent a message to the master. Awaiting response."),
-                entry(20, 59, "w1", "status", "done"),
-            ] + (compacting ? [
-                entry(21, 5, "w1", "compact", "compacting", reason: "auto"),
-                WorkerFeedEntry(timestamp: "2026-10-07T08:21:46Z", workerID: "w1", kind: "compact", text: "compacted", reason: "auto", durationMS: 41_000),
-                entry(22, 10, "w1", "compact", "compacting", reason: "manual"),
-                WorkerFeedEntry(timestamp: "2026-10-07T08:22:13Z", workerID: "w1", kind: "compact", text: "failed", reason: "manual", durationMS: 3_000),
-                entry(23, 0, "w1", "compact", "compacting", reason: "auto"),
-                entry(23, 30, "w1", "compact", "ended", reason: "auto"),
-                entry(24, 0, "w1", "compact", "compacting", reason: "manual"),
-            ] : [])
-            _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
+        let workers = titles.enumerated().map { index, title in
+            index == 0
+                ? workerTagRow(title: title, state: compacting ? "idle" : "working", compacting: compacting)
+                : TrackerSession(id: "w\(index + 1)", title: title, repoName: "Repo", sessionClass: "wizard", agent: "claude", role: "worker", parentID: "m")
         }
+        let entries = [
+            entry(20, 0, "w1", "status", "working"),
+            entry(20, 5, "w1", "say", "Understood. I will start by looking at the ticket and the related files."),
+            entry(20, 28, "w1", "message", "Found a contradiction in the referenced files, I should confirm this with the master."),
+            entry(20, 40, "w1", "report", "Found a contradiction in the referenced files. Waiting for the master to confirm."),
+            entry(20, 52, "w1", "say", "Sent a message to the master. Awaiting response."),
+            entry(20, 59, "w1", "status", "done"),
+        ] + (compacting ? [
+            entry(21, 5, "w1", "compact", "compacting", reason: "auto"),
+            WorkerFeedEntry(timestamp: "2026-10-07T08:21:46Z", workerID: "w1", kind: "compact", text: "compacted", reason: "auto", durationMS: 41_000),
+            entry(22, 10, "w1", "compact", "compacting", reason: "manual"),
+            WorkerFeedEntry(timestamp: "2026-10-07T08:22:13Z", workerID: "w1", kind: "compact", text: "failed", reason: "manual", durationMS: 3_000),
+            entry(23, 0, "w1", "compact", "compacting", reason: "auto"),
+            entry(23, 30, "w1", "compact", "ended", reason: "auto"),
+            entry(24, 0, "w1", "compact", "compacting", reason: "manual"),
+        ] : [])
+        let store = PreviewSamples.attachedLogStore(workers, entries: entries)
         // The design's ticks: Message, Status and Cast, by their dropdown rows.
         tick([.message, .status, .cast], in: store)
         store.selectWorker("w1")
-        let model = DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
-        return DockShellView(body: NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true)), model: model)
+        return PreviewSamples.workerLogDock(store)
     }
 
     /// The Worker Log as the v3 design draws it: five workers of a Sorcerer's company on three agents (two Claude, two Codex, one Pi), the first
     /// on Claude Sonnet at xhigh with a health score, their lines under the Action chip, and either the All tab or the first worker's.
     @MainActor
     private static func workerLogV3View(selectsWorker: Bool) -> DockShellView {
-        let store = WorkerChatStore()
         let named = [("Implement ABC-123", "codex"), ("Fix UI Bug", "claude"), ("Review API", "codex"), ("Add Tests", "claude"), ("Update Docs", "pi")]
         let ids = (1...named.count).map { "qm-12345678\(90 + $0)" }
-        let tracker = [TrackerSession(id: "m", title: "Master", repoName: "Repo", role: "master")]
-            + named.enumerated().map { index, worker in
-                TrackerSession(
-                    id: ids[index], title: worker.0, repoName: "Repo", sessionClass: "sorcerer", agent: worker.1, role: "worker",
-                    state: index == 0 ? "working" : "idle", parentID: "m", elapsedSince: Date().addingTimeInterval(-80),
-                    healthScore: index == 0 ? 0.55 : nil, mode: "headless", model: index == 0 ? "claude-sonnet-5-5" : "", reasoningEffort: index == 0 ? "xhigh" : ""
-                )
-            }
-        if let request = store.sync(selectedSessionID: "m", sessions: tracker, isVisible: true) {
-            let entries = [
-                entry(20, 0, ids[0], "status", "working"),
-                entry(20, 5, ids[0], "say", "Understood. I will start by looking at the ticket and the related files."),
-                entry(20, 10, ids[1], "say", "Hmm, it seems the changes would revert the previous fix from yesterday. I will confirm with the master."),
-                entry(20, 20, ids[0], "message", "Found a contradiction in the referenced files, I should confirm this with the master."),
-                entry(20, 30, ids[2], "say", "I will check ABC-123 against the API contract and flag any breaking changes."),
-                entry(20, 40, ids[4], "say", "I will document the new behavior and update the migration notes for ABC-123."),
-                entry(20, 45, ids[0], "report", "Found a contradiction in the referenced files."),
-                entry(20, 52, ids[3], "status", "working"),
-                entry(20, 55, ids[0], "say", "Sent a message to the master. Awaiting response."),
-                entry(20, 59, ids[0], "status", "done"),
-                entry(21, 5, ids[1], "action", "Bash"),
-                entry(21, 9, ids[1], "action", "Read"),
-                entry(21, 30, ids[4], "status", "done"),
-            ]
-            _ = store.receive(WorkerFeedPayload(entries: entries), for: request)
+        let workers = named.enumerated().map { index, worker in
+            TrackerSession(
+                id: ids[index], title: worker.0, repoName: "Repo", sessionClass: "sorcerer", agent: worker.1, role: "worker",
+                state: index == 0 ? "working" : "idle", parentID: "m", elapsedSince: Date().addingTimeInterval(-80),
+                healthScore: index == 0 ? 0.55 : nil, mode: "headless", model: index == 0 ? "claude-sonnet-5-5" : "", reasoningEffort: index == 0 ? "xhigh" : ""
+            )
         }
+        let entries = [
+            entry(20, 0, ids[0], "status", "working"),
+            entry(20, 5, ids[0], "say", "Understood. I will start by looking at the ticket and the related files."),
+            entry(20, 10, ids[1], "say", "Hmm, it seems the changes would revert the previous fix from yesterday. I will confirm with the master."),
+            entry(20, 20, ids[0], "message", "Found a contradiction in the referenced files, I should confirm this with the master."),
+            entry(20, 30, ids[2], "say", "I will check ABC-123 against the API contract and flag any breaking changes."),
+            entry(20, 40, ids[4], "say", "I will document the new behavior and update the migration notes for ABC-123."),
+            entry(20, 45, ids[0], "report", "Found a contradiction in the referenced files."),
+            entry(20, 52, ids[3], "status", "working"),
+            entry(20, 55, ids[0], "say", "Sent a message to the master. Awaiting response."),
+            entry(20, 59, ids[0], "status", "done"),
+            entry(21, 5, ids[1], "action", "Bash"),
+            entry(21, 9, ids[1], "action", "Read"),
+            entry(21, 30, ids[4], "status", "done"),
+        ]
+        let store = PreviewSamples.attachedLogStore(workers, entries: entries)
         tick([.message, .status, .cast], in: store)
         if selectsWorker {
             store.selectWorker(ids[0])
         }
-        let model = DockChromeModel(topBar: .make(mode: .workerChat, artifactRoute: .list, artifactTitle: nil, logAttached: true))
-        return DockShellView(body: NSHostingView(rootView: WorkerChatDockView(store: store, areaFocused: true)), model: model)
+        return PreviewSamples.workerLogDock(store)
     }
 
     /// The dropdown of `Chat Filter.svg` without its worker section: the keyboard cursor on the first row, every Action
@@ -2006,7 +1951,7 @@ enum RenderPreview {
     /// The chat feed's rows (static, so the off-screen renderer sees them all) over the dock's panel fill.
     @MainActor
     private static func workerChatView() -> some View {
-        let (store, _) = workerChatStore()
+        let store = workerChatStore()
         return VStack(alignment: .leading, spacing: 0) { WorkerChatRows(lines: store.lines) }
             .padding(WorkerChatMetrics.inset)
             .frame(maxHeight: .infinity, alignment: .top)
@@ -2017,7 +1962,7 @@ enum RenderPreview {
     /// The real scrolling feed at the dock's width, for checking the bottom anchor.
     @MainActor
     private static func workerChatFeedView(rounds: Int, entryLimit: Int? = nil) -> some View {
-        let (store, _) = workerChatStore(rounds: rounds, entryLimit: entryLimit)
+        let store = workerChatStore(rounds: rounds, entryLimit: entryLimit)
         return WorkerChatFeedView(lines: store.lines, revision: store.revision, trimCount: store.trimCount, appended: store.lastUpdateAppended)
             .frame(width: DockWidthPreference.panelWidth)
             .background(AppPalette.panel.swiftUI)
@@ -2091,7 +2036,7 @@ enum RenderPreview {
             TrackerSession(id: id, title: title, repoName: repo, displayColor: color, agent: agent, role: role, state: state, snippet: snippet, parentID: parentID, workerCount: workers, elapsedSeedMS: 5_420_000)
         }
         let cursor = session("c", title: "Refine shell aliases for faster navigation", repo: "Dotfiles", color: "lime", snippet: "Implement request routing and recovery")
-        let shell = TrackerSession(id: "s", title: "Local shell", repoName: "Dotfiles", displayColor: "lime", agent: "shell", role: "shell", state: "active", snippet: "")
+        let shell = PreviewSamples.shell("s", title: "Local shell", repo: "Dotfiles", color: "lime", state: "active")
         let master = session("m", title: "Design quest progression data model", repo: "Questmaster", color: "yellow", role: "master", snippet: "Update onboarding docs and reference", workers: 2)
         let workerA = session("m1", title: "Add worker grouping to renderer", repo: "Questmaster", color: "yellow", role: "worker", snippet: "Bash: rg -n sampleQuery src/", parentID: "m")
         let workerB = session("m2", title: "Review worker circle badges", repo: "Questmaster", color: "yellow", agent: "claude", role: "worker", state: "blocked", snippet: "Waiting for permission to edit files", parentID: "m")
@@ -2101,18 +2046,12 @@ enum RenderPreview {
             session("k2", title: "Two", repo: "Scry", color: "magenta", role: "worker", snippet: "a", parentID: "k"),
             session("k3", title: "Three", repo: "Scry", color: "magenta", agent: "claude", role: "worker", state: "idle", snippet: "a", parentID: "k"),
         ]
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none")
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [
+        let store = PreviewSamples.trackerStore([
             TrackerRepo(id: "dotfiles", name: "Dotfiles", color: "lime", sessions: [cursor, shell]),
             TrackerRepo(id: "questmaster", name: "Questmaster", color: "yellow", sessions: [master, workerA, workerB]),
             TrackerRepo(id: "scry", name: "Scry", color: "magenta", sessions: [circled] + kids),
-        ])))
-        return TrackerRootView(
-            store: store,
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        ])
+        return PreviewSamples.tracker(store)
     }
 
     /// The terminal pane after its session ended: the real shell view with its ended icon up over the terminal's fill.
@@ -2129,12 +2068,7 @@ enum RenderPreview {
     /// The tracker with no sessions and a connected backend: the empty state alone.
     @MainActor
     private static func trackerEmptyView() -> some View {
-        TrackerRootView(
-            store: RuntimeStore(sourceLabel: "preview"),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        PreviewSamples.tracker(RuntimeStore(sourceLabel: "preview"))
     }
 
     /// `TrackerHeader` on the window colour, `Space.section` from the canvas's top left.
@@ -2150,24 +2084,14 @@ enum RenderPreview {
     private static func skeletonView() -> some View {
         let store = RuntimeStore(sourceLabel: "preview")
         store.apply(RuntimeUpdate(connection: .connecting))
-        return TrackerRootView(
-            store: store,
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        return PreviewSamples.tracker(store)
     }
 
     @MainActor
     private static func trackerView(connection: ConnectionState = .connected) -> some View {
         let store = trackerPreviewStore()
         store.apply(RuntimeUpdate(connection: connection))
-        return TrackerRootView(
-            store: store,
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        return PreviewSamples.tracker(store)
     }
 
     /// The tracker with the sessions `Property 1=Tracker (Simplified).svg` lays out: seven masters in three projects,
@@ -2176,16 +2100,9 @@ enum RenderPreview {
     @MainActor
     private static func trackerListDesignView(states: [String: String] = [:], selectedID: String? = nil) -> some View {
         func session(_ id: String, repo: String, color: String, agent: String, role: String, parent: String = "") -> TrackerSession {
-            TrackerSession(
-                id: id,
-                title: role == "worker" ? "worker-title" : "Session Title",
-                repoName: repo,
-                displayColor: color,
-                agent: agent,
-                role: role,
-                state: states[id] ?? "idle",
-                snippet: role == "worker" ? "Ranked exact matches a..." : "Ranked exact matches and row...",
-                parentID: parent
+            PreviewSamples.session(
+                id, repo, role: role, color: color, agent: agent, parent: parent, state: states[id] ?? "idle",
+                snippet: PreviewSamples.listSnippet(role), elapsedSeedMS: nil
             )
         }
         func workers(_ parent: String, repo: String, color: String, _ agents: [String]) -> [TrackerSession] {
@@ -2206,19 +2123,12 @@ enum RenderPreview {
             session("m6", repo: "Scry", color: "blue", agent: "codex", role: "master"),
             session("m7", repo: "Scry", color: "blue", agent: "codex", role: "master"),
         ] + workers("m6", repo: "Scry", color: "blue", ["codex", "codex", "codex"])
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: selectedID ?? "none")
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [
+        let store = PreviewSamples.trackerStore([
             TrackerRepo(id: "dotfiles", name: "Dotfiles", color: "lime", sessions: dotfiles),
             TrackerRepo(id: "questmaster", name: "Questmaster", color: "yellow", sessions: questmaster),
             TrackerRepo(id: "scry", name: "Scry", color: "blue", sessions: scry),
-        ])))
-        return TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: selectedID == nil ? .terminal : .tracker)),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        ], current: selectedID ?? "none")
+        return PreviewSamples.tracker(store, focus: selectedID == nil ? .terminal : .tracker)
     }
 
     /// The health pips on the plates: masters at scores 1.0, 0.55 and 0 (the reserve pip alone), 0.9 and one with no score.
@@ -2236,15 +2146,8 @@ enum RenderPreview {
             session("h1", score: 1.0), session("h2", score: 0.55), session("h3", score: 0), session("h4", score: nil),
             session("h5", score: 0.9),
         ]
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none")
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "example", name: "Example", color: "lime", sessions: sessions)])))
-        return TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        let store = PreviewSamples.trackerStore([TrackerRepo(id: "example", name: "Example", color: "lime", sessions: sessions)])
+        return PreviewSamples.tracker(store, focus: .terminal)
     }
 
     /// Every gap in a list, all `TrackerListMetrics.spacing`: between plain sessions, after a session's row of worker
@@ -2256,10 +2159,9 @@ enum RenderPreview {
         let colors = ["Dotfiles": "lime", "Questmaster": "yellow", "Scry": "blue"]
         func session(_ id: String, _ repo: String, role: String = "master", parent: String = "") -> TrackerSession {
             let casting = id == "a3"
-            return TrackerSession(
-                id: id, title: role == "worker" ? "worker-title" : "Session Title", repoName: repo, displayColor: colors[repo] ?? "lime",
-                agent: "codex", role: role, state: casting ? "working" : "idle",
-                snippet: role == "worker" ? "Ranked exact matches a..." : "Ranked exact matches and row...", parentID: parent,
+            return PreviewSamples.session(
+                id, repo, role: role, color: colors[repo] ?? "lime", parent: parent, state: casting ? "working" : "idle",
+                snippet: PreviewSamples.listSnippet(role), elapsedSeedMS: nil,
                 cast: casting ? TrackerCast(tool: "Bash", startedAt: Date().addingTimeInterval(-2), typicalMS: 6000) : nil
             )
         }
@@ -2270,19 +2172,12 @@ enum RenderPreview {
             + [session("a3", "Dotfiles"), session("a4", "Dotfiles")] + workers("a4", "Dotfiles", 3) + [session("a5", "Dotfiles")]
         let questmaster = [session("b1", "Questmaster")] + workers("b1", "Questmaster", 2)
         let scry = [session("c1", "Scry")]
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none")
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [
+        let store = PreviewSamples.trackerStore([
             TrackerRepo(id: "dotfiles", name: "Dotfiles", color: "lime", sessions: dotfiles),
             TrackerRepo(id: "questmaster", name: "Questmaster", color: "yellow", sessions: questmaster),
             TrackerRepo(id: "scry", name: "Scry", color: "blue", sessions: scry),
-        ])))
-        return TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        ])
+        return PreviewSamples.tracker(store, focus: .terminal)
     }
 
     /// The list with every status on show: a working master, a selected one that works with two worker circles (one
@@ -2352,25 +2247,14 @@ enum RenderPreview {
             }
         }
         let highlightedID = sessions.first?.id ?? ""
-        let store = RuntimeStore(
-            sourceLabel: "preview",
-            currentTerminalSessionID: flags.contains("attached") || flags.contains("selected") ? highlightedID : "none"
-        )
         // The first row is the keyboard cursor, so park a throwaway row above the fixture.
-        let cursorRow = TrackerSession(id: "cursor", title: "Cursor", repoName: "Cursor", displayColor: "blue", agent: "shell", role: "shell", state: "active", snippet: "")
+        let cursorRow = PreviewSamples.shell("cursor", title: "Cursor", repo: "Cursor", color: "blue", state: "active")
         var repos = [TrackerRepo(id: "title", name: repoName, color: displayColor, sessions: sessions)]
         if !highlightsFixtureRow {
             repos.insert(TrackerRepo(id: "cursor", name: "Cursor", color: "blue", sessions: [cursorRow]), at: 0)
         }
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: repos)))
-        let focusedRegion: FocusRegion = flags.contains("unfocused") ? .terminal : .tracker
-        return TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: focusedRegion)),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        let store = PreviewSamples.trackerStore(repos, current: flags.contains("attached") || flags.contains("selected") ? highlightedID : "none")
+        return PreviewSamples.tracker(store, focus: flags.contains("unfocused") ? .terminal : .tracker)
     }
 
     /// Each elemental's five poses in the worker slot. Named by RENDER_ONLY=elemental-effects.
@@ -2430,10 +2314,9 @@ enum RenderPreview {
     private static func castFixtureView(_ fixture: String) -> some View {
         let now = Date()
         func session(_ id: String, role: String, title: String, parent: String = "", cast: TrackerCast? = nil, narration: String = "") -> TrackerSession {
-            TrackerSession(
-                id: id, title: title, repoName: "questmaster", displayColor: "indigo", agent: "codex", role: role,
-                state: "working", snippet: "Bash: npm test", parentID: parent, elapsedSeedMS: 80_000,
-                narration: narration, cast: cast
+            PreviewSamples.session(
+                id, "questmaster", role: role, title: title, parent: parent, state: "working", snippet: "Bash: npm test",
+                cast: cast, narration: narration
             )
         }
         let bash = TrackerCast(tool: "Bash", startedAt: now.addingTimeInterval(-2.5), typicalMS: 6000)
@@ -2452,43 +2335,24 @@ enum RenderPreview {
                 session("qm-3", role: "master", title: "Fix login", narration: "Waiting for review on #312."),
             ]
         }
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none")
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [
-            TrackerRepo(id: "questmaster", name: "questmaster", color: "indigo", sessions: sessions),
-        ])))
-        return TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        let store = PreviewSamples.trackerStore([TrackerRepo(id: "questmaster", name: "questmaster", color: "indigo", sessions: sessions)])
+        return PreviewSamples.tracker(store, focus: .terminal)
     }
 
     /// A master with eight workers and a master with one, with class portraits carrying the agent's badge at the corner.
     @MainActor
     private static func classPlatesView() -> some View {
-        func session(_ id: String, role: String, title: String, sessionClass: String, parent: String = "", state: String = "working") -> TrackerSession {
-            TrackerSession(
-                id: id, title: title, repoName: "project", displayColor: "indigo", sessionClass: sessionClass, agent: "codex", role: role,
-                state: state, snippet: "Ranked exact matches and row...", parentID: parent, elapsedSeedMS: 80_000,
-                cast: id == "a" ? TrackerCast(tool: "Bash", startedAt: Date().addingTimeInterval(-2.5), typicalMS: 6000) : nil
-            )
-        }
-        let workers = (0..<8).map { session("a-w\($0)", role: "worker", title: "worker-title", sessionClass: "paladin", parent: "a", state: "idle") }
-        let sessions = [session("a", role: "master", title: "Session Title", sessionClass: "paladin")] + workers + [
-            session("b", role: "master", title: "Session Title", sessionClass: "wizard", state: "idle"),
-            session("b-w", role: "worker", title: "worker-title", sessionClass: "wizard", parent: "b"),
-        ]
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none")
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "project", name: "project", color: "indigo", sessions: sessions)])))
-        return TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
+        let workers = (0..<8).map { PreviewSamples.session("a-w\($0)", "project", role: "worker", sessionClass: "paladin", parent: "a") }
+        let casting = PreviewSamples.session(
+            "a", "project", sessionClass: "paladin", state: "working",
+            cast: TrackerCast(tool: "Bash", startedAt: Date().addingTimeInterval(-2.5), typicalMS: 6000)
         )
-        .background(AppPalette.window.swiftUI)
+        let sessions = [casting] + workers + [
+            PreviewSamples.session("b", "project", sessionClass: "wizard"),
+            PreviewSamples.session("b-w", "project", role: "worker", sessionClass: "wizard", parent: "b", state: "working"),
+        ]
+        let store = PreviewSamples.trackerStore([TrackerRepo(id: "project", name: "project", color: "indigo", sessions: sessions)])
+        return PreviewSamples.tracker(store, focus: .terminal)
     }
 
     /// Every bundled class as a master plate with four worker circles. The master artwork, worker circles and badge
@@ -2699,103 +2563,61 @@ enum RenderPreview {
     /// clearance; `extraShells` crowds the section until it stops at its max height and scrolls to `viewedShell`.
     @MainActor
     private static func trackerWithShellsView(extraMasters: Int = 0, extraShells: Int = 0, viewedShell: String = "qm-shell-viewed") -> some View {
-        func session(_ id: String, _ repo: String, role: String = "master", sessionClass: String = "", agent: String, parent: String = "", state: String = "idle") -> TrackerSession {
-            TrackerSession(
-                id: id, title: role == "worker" ? "worker-title" : "Session Title", repoName: repo, displayColor: "indigo", sessionClass: sessionClass,
-                agent: agent, role: role, state: state, snippet: "Ranked exact matches and row...", parentID: parent, elapsedSeedMS: 80_000
-            )
-        }
-        func shell(_ id: String, color: String = "") -> TrackerSession {
-            TrackerSession(id: id, title: "Shell", repoName: "", displayColor: color, agent: "shell", role: "shell", state: "idle", snippet: "")
-        }
         let dotfiles = [
-            session("m1", "dotfiles", sessionClass: "cleric", agent: "claude", state: "working"),
-            session("m2", "dotfiles", sessionClass: "paladin", agent: "codex"),
-            session("m2-w0", "dotfiles", role: "worker", sessionClass: "paladin", agent: "codex", parent: "m2", state: "working"),
+            PreviewSamples.session("m1", "dotfiles", sessionClass: "cleric", agent: "claude", state: "working"),
+            PreviewSamples.session("m2", "dotfiles", sessionClass: "paladin", agent: "codex"),
+            PreviewSamples.session("m2-w0", "dotfiles", role: "worker", sessionClass: "paladin", agent: "codex", parent: "m2", state: "working"),
         ]
-        let scry = [session("m3", "scry", sessionClass: "rogue", agent: "claude")]
-            + (0..<3).map { session("m3-w\($0)", "scry", role: "worker", sessionClass: "rogue", agent: $0 == 1 ? "claude" : "codex", parent: "m3", state: "working") }
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: viewedShell)
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [
-            TrackerRepo(id: "ungrouped", name: "ungrouped", sessions: [shell("qm-shell-plain")]),
+        let scry = [PreviewSamples.session("m3", "scry", sessionClass: "rogue", agent: "claude")]
+            + (0..<3).map { PreviewSamples.session("m3-w\($0)", "scry", role: "worker", sessionClass: "rogue", agent: $0 == 1 ? "claude" : "codex", parent: "m3", state: "working") }
+        let store = PreviewSamples.trackerStore([
+            TrackerRepo(id: "ungrouped", name: "ungrouped", sessions: [PreviewSamples.shell("qm-shell-plain")]),
             TrackerRepo(id: "dotfiles", name: "dotfiles", color: "lime", sessions: dotfiles),
-            TrackerRepo(id: "scry", name: "scry", color: "indigo", sessions: scry + [shell("qm-shell-viewed", color: "green")]),
-            TrackerRepo(id: "other", name: "other", sessions: [shell("qm-shell-blue", color: "blue")] + (0..<extraShells).map { shell("qm-shell-extra-\($0)") }),
-            TrackerRepo(id: "more", name: "more", color: "orange", sessions: (0..<extraMasters).map { session("more-\($0)", "more", sessionClass: "bard", agent: "claude") }),
-        ])))
-        return TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+            TrackerRepo(id: "scry", name: "scry", color: "indigo", sessions: scry + [PreviewSamples.shell("qm-shell-viewed", color: "green")]),
+            TrackerRepo(id: "other", name: "other", sessions: [PreviewSamples.shell("qm-shell-blue", color: "blue")] + (0..<extraShells).map { PreviewSamples.shell("qm-shell-extra-\($0)") }),
+            TrackerRepo(id: "more", name: "more", color: "orange", sessions: (0..<extraMasters).map { PreviewSamples.session("more-\($0)", "more", sessionClass: "bard", agent: "claude") }),
+        ], current: viewedShell)
+        return PreviewSamples.tracker(store, focus: .terminal)
     }
 
     /// Two masters in one project: `a` with three workers and `b` with nine, so the last circle shows the "+N" count. `attachedID` is the
     /// attached session; a worker's dot goes on its master's plate.
     @MainActor
     private static func trackerCirclesView(attachedID: String?) -> some View {
-        func session(_ id: String, role: String = "master", agent: String, parent: String = "", state: String = "idle") -> TrackerSession {
-            TrackerSession(
-                id: id, title: role == "worker" ? "worker-title" : "Session Title", repoName: "scry", displayColor: "indigo", sessionClass: "rogue",
-                agent: agent, role: role, state: state, snippet: "Ranked exact matches and row...", parentID: parent, elapsedSeedMS: 80_000
-            )
-        }
         let agents = ["codex", "claude", "codex", "claude", "claude", "codex", "claude", "codex", "codex"]
-        let sessions = [session("a", agent: "claude", state: "working")]
-            + (0..<3).map { session("a-w\($0)", role: "worker", agent: agents[$0], parent: "a", state: $0 == 0 ? "working" : "idle") }
-            + [session("b", agent: "codex")]
-            + (0..<9).map { session("b-w\($0)", role: "worker", agent: agents[$0], parent: "b", state: $0 % 3 == 0 ? "working" : "idle") }
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: attachedID)
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [TrackerRepo(id: "scry", name: "scry", color: "indigo", sessions: sessions)])))
-        return TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        let sessions = [PreviewSamples.session("a", "scry", sessionClass: "rogue", agent: "claude", state: "working")]
+            + (0..<3).map { PreviewSamples.session("a-w\($0)", "scry", role: "worker", sessionClass: "rogue", agent: agents[$0], parent: "a", state: $0 == 0 ? "working" : "idle") }
+            + [PreviewSamples.session("b", "scry", sessionClass: "rogue", agent: "codex")]
+            + (0..<9).map { PreviewSamples.session("b-w\($0)", "scry", role: "worker", sessionClass: "rogue", agent: agents[$0], parent: "b", state: $0 % 3 == 0 ? "working" : "idle") }
+        let store = PreviewSamples.trackerStore([TrackerRepo(id: "scry", name: "scry", color: "indigo", sessions: sessions)], current: attachedID)
+        return PreviewSamples.tracker(store, focus: .terminal)
     }
 
     /// Every class on a master, with each agent's badge, rows of worker circles, a
     /// shell, and a master with no class, which keeps today's agent-logo disc.
     @MainActor
     private static func classTrackerView() -> some View {
-        func session(_ id: String, _ repo: String, role: String = "master", sessionClass: String, agent: String, parent: String = "", state: String = "idle") -> TrackerSession {
-            TrackerSession(
-                id: id, title: role == "worker" ? "worker-title" : "Session Title", repoName: repo, displayColor: "indigo", sessionClass: sessionClass,
-                agent: agent, role: role, state: state, snippet: "Ranked exact matches and row...", parentID: parent, elapsedSeedMS: 80_000
-            )
-        }
         let dotfiles = [
-            session("m1", "dotfiles", sessionClass: "cleric", agent: "claude", state: "working"),
-            session("m2", "dotfiles", sessionClass: "paladin", agent: "codex"),
-            session("m2-w0", "dotfiles", role: "worker", sessionClass: "paladin", agent: "codex", parent: "m2", state: "working"),
-            session("m2-w1", "dotfiles", role: "worker", sessionClass: "paladin", agent: "claude", parent: "m2"),
-            session("m3", "dotfiles", sessionClass: "rogue", agent: "claude"),
-        ] + (0..<3).map { session("m3-w\($0)", "dotfiles", role: "worker", sessionClass: "rogue", agent: $0 == 1 ? "claude" : "codex", parent: "m3", state: "working") }
+            PreviewSamples.session("m1", "dotfiles", sessionClass: "cleric", agent: "claude", state: "working"),
+            PreviewSamples.session("m2", "dotfiles", sessionClass: "paladin", agent: "codex"),
+            PreviewSamples.session("m2-w0", "dotfiles", role: "worker", sessionClass: "paladin", agent: "codex", parent: "m2", state: "working"),
+            PreviewSamples.session("m2-w1", "dotfiles", role: "worker", sessionClass: "paladin", agent: "claude", parent: "m2"),
+            PreviewSamples.session("m3", "dotfiles", sessionClass: "rogue", agent: "claude"),
+        ] + (0..<3).map { PreviewSamples.session("m3-w\($0)", "dotfiles", role: "worker", sessionClass: "rogue", agent: $0 == 1 ? "claude" : "codex", parent: "m3", state: "working") }
         let questmaster = [
-            session("m4", "questmaster", sessionClass: "druid", agent: "pi", state: "working"),
-            session("m5", "questmaster", sessionClass: "barbarian", agent: "pi"),
-            session("m6", "questmaster", sessionClass: "wizard", agent: "codex", state: "blocked"),
-            session("m7", "questmaster", sessionClass: "bard", agent: "claude"),
-            session("m8", "questmaster", sessionClass: "", agent: "codex"),
+            PreviewSamples.session("m4", "questmaster", sessionClass: "druid", agent: "pi", state: "working"),
+            PreviewSamples.session("m5", "questmaster", sessionClass: "barbarian", agent: "pi"),
+            PreviewSamples.session("m6", "questmaster", sessionClass: "wizard", agent: "codex", state: "blocked"),
+            PreviewSamples.session("m7", "questmaster", sessionClass: "bard", agent: "claude"),
+            PreviewSamples.session("m8", "questmaster", sessionClass: "", agent: "codex"),
         ]
-        let shell = [TrackerSession(id: "s1", title: "zsh", repoName: "scry", displayColor: "blue", agent: "shell", role: "shell", state: "idle", snippet: "")]
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: "none")
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [
+        let shell = [PreviewSamples.shell("s1", title: "zsh", repo: "scry", color: "blue")]
+        let store = PreviewSamples.trackerStore([
             TrackerRepo(id: "dotfiles", name: "dotfiles", color: "lime", sessions: dotfiles),
             TrackerRepo(id: "questmaster", name: "questmaster", color: "orange", sessions: questmaster),
             TrackerRepo(id: "scry", name: "scry", color: "indigo", sessions: shell),
-        ])))
-        return TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        ])
+        return PreviewSamples.tracker(store, focus: .terminal)
     }
 
     /// The same session banner that sits directly beneath the avatar in the tracker column.
@@ -2850,20 +2672,12 @@ enum RenderPreview {
             TrackerSession(id: "m1", title: "Audit aliases", repoName: "sample-tools", displayColor: "lime", sessionClass: "cleric", agent: "claude", role: "master", state: "working", snippet: "Checking aliases across...", elapsedSeedMS: 216_000),
             TrackerSession(id: "m2", title: "Scan packages", repoName: "sample-tools", displayColor: "lime", sessionClass: "paladin", agent: "codex", role: "master", state: "working", snippet: "Resolving package depen...", elapsedSeedMS: 36_000),
         ]
-        let shells = showsShells ? (1...3).map { TrackerSession(id: "s\($0)", title: "Shell", repoName: "example-app", displayColor: "blue", agent: "shell", role: "shell", state: "idle", snippet: "") } : []
-        let store = RuntimeStore(sourceLabel: "preview", currentTerminalSessionID: attachedID)
-        store.apply(RuntimeUpdate(tracker: TrackerSnapshot(repos: [
+        let shells = showsShells ? (1...3).map { PreviewSamples.shell("s\($0)", repo: "example-app", color: "blue") } : []
+        let store = PreviewSamples.trackerStore([
             TrackerRepo(id: "tools", name: "sample-tools", color: "lime", sessions: tools),
             TrackerRepo(id: "example", name: "example-app", color: "orange", sessions: [attached] + shells),
-        ])))
-        return TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: keyboardBridge == nil ? .terminal : .tracker)),
-            keyboardBridge: keyboardBridge,
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
+        ], current: attachedID)
+        return PreviewSamples.tracker(store, focus: keyboardBridge == nil ? .terminal : .tracker, keyboardBridge: keyboardBridge)
     }
 
     /// Uses the tracker's existing keyboard bridge to put its cursor on the last shell while the master stays attached.
@@ -3716,7 +3530,7 @@ enum RenderPreview {
     @MainActor
     private static func recordAnimation(_ name: String, root: NSView, size: CGSize, crop: CGRect, duration: Double, fps: Double = 30, capturesLayers: Bool = false, to dir: String, start: () -> Void) {
         let environment = ProcessInfo.processInfo.environment
-        guard environment["RENDER_ONLY"]?.split(separator: ",").contains(Substring(name)) == true else {
+        guard PreviewSamples.renderOnlyLists(name) else {
             return
         }
         let scale = CGFloat(Int(environment["RENDER_SCALE"] ?? "") ?? 1)
@@ -3768,7 +3582,7 @@ enum RenderPreview {
     @MainActor
     private static func recordTrackerAvatarMotion(to dir: String) {
         let environment = ProcessInfo.processInfo.environment
-        guard environment["RENDER_ONLY"]?.split(separator: ",").contains("tracker-avatar-idle-motion") == true else {
+        guard PreviewSamples.renderOnlyLists("tracker-avatar-idle-motion") else {
             return
         }
         let classID = environment["AVATAR_CLASS"] ?? "bard"
@@ -3875,7 +3689,7 @@ enum RenderPreview {
     /// `AVATAR_CLASS` picks the class. Only runs when RENDER_ONLY names it.
     @MainActor
     private static func recordTrackerAvatarTimeline(_ name: String, seconds: Double, steps: [(Double, (TrackerAvatarStage) -> Void)], to dir: String) {
-        guard ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains(Substring(name)) == true else {
+        guard PreviewSamples.renderOnlyLists(name) else {
             return
         }
         let stage = TrackerAvatarStage()
@@ -3945,7 +3759,7 @@ enum RenderPreview {
     /// their follow-through, and Idle breathes. Only runs when RENDER_ONLY names `avatar-all-poses`.
     @MainActor
     private static func recordTrackerAvatarAllPoses(to dir: String) {
-        guard ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains("avatar-all-poses") == true else {
+        guard PreviewSamples.renderOnlyLists("avatar-all-poses") else {
             return
         }
         let poses: [TrackerAvatarPose] = [
@@ -4094,6 +3908,12 @@ enum RenderPreview {
         .frame(width: 40, height: 40)
     }
 
+    /// Whether RENDER_ONLY is set and does not list the stem of the file at `path`.
+    @MainActor
+    private static func renderOnlyLeavesOut(_ path: String) -> Bool {
+        PreviewSamples.renderOnly?.contains(where: { path.hasSuffix("/\($0).png") }) == false
+    }
+
     @MainActor
     private static func render<V: View>(_ view: V, size: CGSize, autoHeight: Bool = false, to path: String) {
         // ImageRenderer can't host NSViewRepresentable-backed controls (text
@@ -4101,8 +3921,7 @@ enum RenderPreview {
         // opaque placeholder. A real (off-screen-positioned) window + the
         // classic AppKit view-snapshot API handles them properly since the
         // views get an actual window/layer to draw into.
-        let environment = ProcessInfo.processInfo.environment
-        if let only = environment["RENDER_ONLY"], !only.split(separator: ",").contains(where: { path.hasSuffix("/\($0).png") }) {
+        if renderOnlyLeavesOut(path) {
             return
         }
         let rootView = autoHeight ? AnyView(view.frame(width: size.width)) : AnyView(view.frame(width: size.width, height: size.height))
@@ -4129,10 +3948,10 @@ enum RenderPreview {
 
     @MainActor
     private static func renderView(_ hostingView: NSView, size: CGSize, autoHeight: Bool = false, afterSettle: ((NSView) -> Void)? = nil, to path: String) {
-        let environment = ProcessInfo.processInfo.environment
-        if let only = environment["RENDER_ONLY"], !only.split(separator: ",").contains(where: { path.hasSuffix("/\($0).png") }) {
+        if renderOnlyLeavesOut(path) {
             return
         }
+        let environment = ProcessInfo.processInfo.environment
         let scale = CGFloat(Int(environment["RENDER_SCALE"] ?? "") ?? 1)
         warmUpFirstWindow()
         hostingView.frame = NSRect(origin: .zero, size: size)

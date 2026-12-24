@@ -35,10 +35,9 @@ enum RingPreview {
     }
 
     private static func session(_ id: String, role: String, title: String, parent: String = "", state: String = "working", cast: TrackerCast?) -> TrackerSession {
-        TrackerSession(
-            id: id, title: title, repoName: "questmaster", displayColor: "indigo", agent: "codex", role: role,
-            state: state, parentID: parent, elapsedSeedMS: 80_000,
-            narration: "It seems that something is still failing in the login flow.", cast: cast
+        PreviewSamples.session(
+            id, "questmaster", role: role, title: title, parent: parent, state: state, snippet: "", cast: cast,
+            narration: "It seems that something is still failing in the login flow."
         )
     }
 
@@ -63,14 +62,8 @@ enum RingPreview {
     }
 
     private static func view(_ store: RuntimeStore) -> some View {
-        TrackerRootView(
-            store: store,
-            navigation: NavigationStore(state: AppNavigationState(focusedRegion: .terminal)),
-            newSessionPresenter: NewSessionSheetPresenter(),
-            destructiveConfirmationPresenter: DestructiveConfirmationPresenter()
-        )
-        .background(AppPalette.window.swiftUI)
-        .frame(width: canvas.width, height: canvas.height)
+        PreviewSamples.tracker(store, focus: .terminal)
+            .frame(width: canvas.width, height: canvas.height)
     }
 
     private static func host(_ store: RuntimeStore, scale: CGFloat) -> (NSWindow, NSView) {
@@ -132,12 +125,7 @@ enum RingPreview {
             wait(1 / framesPerSecond)
         }
         window.orderOut(nil)
-        guard let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, UTType.gif.identifier as CFString, frames.count, nil) else { return }
-        CGImageDestinationSetProperties(destination, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
-        let delay = [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 1 / framesPerSecond]] as CFDictionary
-        frames.forEach { CGImageDestinationAddImage(destination, $0, delay) }
-        CGImageDestinationFinalize(destination)
-        print("RingPreview: wrote \(path) (\(frames.count) frames)")
+        writeGIF(frames, to: path)
     }
 
     /// A master and its workers stop working 1.5s in: the master is done (its ring completes in the done
@@ -179,6 +167,7 @@ enum RingPreview {
         return frames
     }
 
+    /// `frames` as a looping GIF, 0.04 s each.
     static func writeGIF(_ frames: [CGImage], to path: String) {
         guard let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, UTType.gif.identifier as CFString, frames.count, nil) else { return }
         CGImageDestinationSetProperties(destination, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
@@ -191,19 +180,11 @@ enum RingPreview {
     /// The hosting view as Core Animation is showing it right now: its presentation layers rendered into a bitmap.
     private static func capture(_ hosting: NSView, scale: CGFloat, rect: CGRect? = nil) -> CGImage? {
         let rect = rect ?? hosting.bounds
-        let size = rect.size
-        guard let layer = hosting.layer,
-              let context = CGContext(
-                data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
-                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-              ) else { return nil }
+        guard let layer = hosting.layer else { return nil }
         // The hosting layer's content runs top down; the bitmap's y runs up.
-        context.scaleBy(x: scale, y: scale)
-        context.translateBy(x: 0, y: size.height)
-        context.scaleBy(x: 1, y: -1)
-        context.translateBy(x: -rect.minX, y: -rect.minY)
-        (layer.presentation() ?? layer).render(in: context)
-        return context.makeImage()
+        return PreviewCapture.image(of: layer, size: rect.size, scale: scale, flipped: true) {
+            $0.translateBy(x: -rect.minX, y: -rect.minY)
+        }
     }
 
     static func write(_ image: CGImage?, to path: String) {
