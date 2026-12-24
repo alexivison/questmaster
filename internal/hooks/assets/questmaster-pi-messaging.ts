@@ -238,6 +238,14 @@ function mergeAssistantModel(current: Record<string, unknown> | undefined, messa
 	return Object.keys(next).length ? next : undefined;
 }
 
+// The arguments the hook reads to name a call: its command, pattern or path. The
+// rest of a call's arguments, such as file contents, is not forwarded.
+function hookArgs(rawArgs: unknown): Record<string, unknown> | undefined {
+	if (!rawArgs || typeof rawArgs !== "object" || Array.isArray(rawArgs)) return undefined;
+	const { command, path, pattern, query } = rawArgs as Record<string, unknown>;
+	return { command, path: boundedString(path, 1_024), pattern: boundedString(pattern, 1_024), query: boundedString(query, 1_024) };
+}
+
 function formatTool(toolName: string | undefined, rawArgs?: unknown): string {
 	const name = cleanString(toolName, 80) ?? "tool";
 	let args = rawArgs && typeof rawArgs === "object" ? rawArgs as Record<string, unknown> : {};
@@ -1345,9 +1353,7 @@ export default function (pi: ExtensionAPI) {
 		await emitHook("tool_execution_start", {
 			tool_call_id: cleanString(event.toolCallId, 120),
 			tool_name: cleanString(event.toolName, 80),
-			args: event.args && typeof event.args === "object" && !Array.isArray(event.args)
-				? { command: (event.args as Record<string, unknown>).command }
-				: undefined,
+			args: hookArgs(event.args),
 		}, false, occurredAtMS);
 	});
 

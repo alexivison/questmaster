@@ -92,8 +92,8 @@ public struct WorkerFeedEntry: Decodable, Equatable {
     /// What an `action` entry's call was doing ("Bash: go test ./..."); absent on every other kind, and from a daemon that
     /// does not send it.
     public var summary: String?
-    /// Why a `mode` entry happened (`jump`, `manual` or `idle`), or what started a `compact` one (`manual` or `auto`); absent on every
-    /// other kind.
+    /// What a `blocked` status waits on, why a `mode` entry happened (`jump`, `manual` or `idle`), the rule a `guard` entry
+    /// broke, or what started a `compact` one (`manual` or `auto`); absent on every other kind, and from a harness that names none.
     public var reason: String?
     /// How long a compaction took, on a `compact` entry that says `compacted` or `failed`; absent on every other entry.
     public var durationMS: Int?

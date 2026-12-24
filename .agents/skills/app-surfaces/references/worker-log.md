@@ -101,6 +101,11 @@
   same whatever is ticked. The absorbed record draws no line, so it cuts no Cast run; the line lists both records as its
   sources. Durations read `<1s`, `41s`, `1m05s`, `1h02m` (`WorkerChatLineBuilder.durationText`) for turns, sub-agents and
   compactions alike: one style inside the log, which is not the plates' turn time.
+- **A Blocked says why**: "[Blocked] <reason>", the reason in the speech style, from the status entry's `reason`: what the
+  harness is waiting on, worded as the activity is ("Question: …", "Permission: …", "Notification: …", "Error: …", or a
+  TUI's unopened dialog), its first line, redacted and uncut up to the entry cap. It is cut to 2 lines and opened by a
+  click, as a report is (`WorkerChatLineKind.blocked`). With no reason (the harness named nothing, or an older daemon)
+  the tag stands alone and is never cut.
 - A worker's blocked call is a feed entry of kind `guard`: `text` the command, `reason` the guard rule. It is drawn
   "[Ward] command (rule)": the tag in the Blocked colour (`WorkerChatSegment.Style.blocked`), the command, and the rule as
   a muted note (none when the entry names no rule). It files under Status and is never cut. Like a status line, it closes
@@ -109,7 +114,11 @@
   both.
 - **A run of tool calls** is one line, "[Bash](x2) [Read] <detail>": the tags, then the newest call's detail, updating in
   place. The detail is the `action` entry's `summary` without its `Word: ` prefix (`Bash:`, `Read:`, `Edit:`, `Search:`,
-  `Agent:`; `WorkerChatLineBuilder.castDetail`, the same for Claude, Codex and Pi). There is none when the summary is empty,
+  `Agent:`, `Question:`; `WorkerChatLineBuilder.castDetail`, the same for Claude, Codex and Pi). The daemon writes it with
+  the entry (`cmd/hook_feed_text.go`): the first line of the command or pattern without leading env assignments, or a
+  file's path, relative to the session's cwd when under it; credentials redacted, 200 characters at most. An entry
+  written without one carries its event's activity (60 characters, a file by its name). A Pi session still on an older
+  sidecar gets a file or pattern as that sidecar's own summary cut it. There is none when the summary is empty,
   is the tool's own name, has nothing after the prefix, or the daemon sends none. The tracker's cast bar shows the tags only
   (`callLabel`).
 - A worker's thinking is a feed entry of kind `thinking` (Claude's thinking blocks, Pi's thinking, Codex's reasoning
@@ -158,7 +167,7 @@
   happened, in one short vocabulary the Worker Log and the Battle Report share). Speech lines (a say or a message, plain in
   the body grey `AppPalette.muted`, a step under the bold name's `text`; thinking, dim and italic) have no tag. The lines:
   "[Scroll] text", "[Awoken]", "[Bash](x2) [Read] detail", "[Tidings] text", "[Rest] 7m05s · closing words", "[Blocked]" (the
-  status tags in their status colour: `working`, `done`, `blocked`; a Blocked has no reason yet), "[Ward] pkill node
+  status tags in their status colour: `working`, `done`, `blocked`), "[Ward] pkill node
   (process-kill)", "[Compacting] auto, 41s", "[Summon] Imp 2m05s", "[Possessed]", "[Released] idle". A new kind of line takes
   a tag the same way (`WorkerChatLineBuilder.segments(for:)`).
 - The Worker Log's worker tabs (`WorkerLogTabRow`) are the shared text tabs (`TextTab` and `TextTabSeparator`, `TextTabRow.swift`; v3 went back to
@@ -298,7 +307,7 @@
   over `MotionStep.standard`; startup and Reduce Motion skip the transition.
 - The log opens compact. Each line kind has a limit in lines (`WorkerChatLineKind.compactLimit`, read through
   `WorkerChatLine.visibleLineLimit`, which the view applies): thinking and a Cast run 1; a say or a closing message (a
-  Done with words included), a report and an order 2. Bare status, sub-agent, mode, guard and compaction lines are never
+  Done with words included), a report, an order and a Blocked with its reason 2. Bare status, sub-agent, mode, guard and compaction lines are never
   cut. A cut line ends in a tail ellipsis.
 - The Full transcript switch draws every line in full (`WorkerChatStore.isFullTranscript`, `toggleFullTranscript`). It is
   app-wide like the Action ticks, but unlike them it is kept across launches in `UserDefaults`

@@ -329,6 +329,13 @@ func serveContractFixtures() []contractFixture {
 			Text:        "Bash",
 			Summary:     "Bash: go test ./...",
 		}, {
+			Timestamp:   observedAt.Add(time.Second),
+			WorkerID:    "qm-worker",
+			WorkerTitle: "Worker",
+			Kind:        "status",
+			Text:        "blocked",
+			Reason:      "Question: Which branch should this target?",
+		}, {
 			Timestamp:   observedAt.Add(2 * time.Second),
 			WorkerID:    "qm-worker",
 			WorkerTitle: "Worker",

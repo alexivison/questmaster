@@ -45,6 +45,8 @@ public enum WorkerChatLineKind: Equatable, Sendable {
     case orders
     /// A report the worker sent: "[Tidings] text".
     case report
+    /// A Blocked status that says what the worker waits on: "[Blocked] reason".
+    case blocked
     /// A run of tool calls: its tags and the newest call's detail.
     case cast
     /// Status, sub-agent, mode, guard and compaction lines: short, and never cut.
@@ -53,7 +55,7 @@ public enum WorkerChatLineKind: Equatable, Sendable {
     public var compactLimit: Int? {
         switch self {
         case .thinking, .cast: 1
-        case .speech, .orders, .report: 2
+        case .speech, .orders, .report, .blocked: 2
         case .uncut: nil
         }
     }
@@ -220,7 +222,8 @@ struct WorkerChatRecord: Equatable {
     let workerID: String
     var kind: Kind
     let text: String
-    /// An action's command, file or pattern (`WorkerChatLineBuilder.castDetail`); "" with none, and on every other kind.
+    /// An action's command, file or pattern (`WorkerChatLineBuilder.castDetail`), or what a Blocked status waits on;
+    /// "" with none, and on every other kind.
     var detail = ""
     /// The time the line notes: the turn a Done ends, or how long a dismissed sub-agent ran.
     var elapsedMS: Int?
@@ -230,6 +233,14 @@ struct WorkerChatRecord: Equatable {
     /// The records the line shows.
     var sources: [Int] {
         pairedSequence.map { [sequence, $0] } ?? [sequence]
+    }
+
+    /// The kind of the line the record draws: its own kind's, but a Blocked status with a reason is long enough to cut.
+    var lineKind: WorkerChatLineKind {
+        if case .status(.blocked) = kind, !detail.isEmpty {
+            return .blocked
+        }
+        return kind.lineKind
     }
 }
 
@@ -294,7 +305,7 @@ public enum WorkerChatLineBuilder {
         var kind: WorkerChatLineKind {
             switch body {
             case .run: .cast
-            case .record(let record): record.kind.lineKind
+            case .record(let record): record.lineKind
             }
         }
     }
@@ -465,7 +476,7 @@ public enum WorkerChatLineBuilder {
         switch record.kind {
         case .status(let style):
             // A Working that draws its own line had no orders before it: something else woke the worker.
-            return [tag(style == .working ? "Awoken" : text.capitalized, style)]
+            return [tag(style == .working ? "Awoken" : text.capitalized, style)] + speech(record.detail)
         case .done(let closing):
             let words = closing.trimmingCharacters(in: .whitespacesAndNewlines)
             var line = [tag("Rest", .done)]

@@ -74,6 +74,39 @@ struct WorkerLogCompactTests {
         )
     }
 
+    @Test static func aBlockedStatusSaysWhyAndIsCutLikeAReport() throws {
+        let store = makeStore()
+        feed(store, [
+            entry(0, "w1", "status", "blocked", reason: "Question: Which branch should this target?"),
+            entry(1, "w2", "status", "blocked"),
+        ])
+        let told = try store.lines.at(0)
+        expect(
+            told.segments.dropFirst() == [WorkerChatSegment(" [Blocked]", .blocked), WorkerChatSegment(" Question: Which branch should this target?", .normal)],
+            "a reason should follow the tag in the speech style, got \(told.segments)"
+        )
+        expect(told.kind == .blocked && told.action == .status, "it files under Status with a kind of its own")
+        expect(try limit(store, 0) == 2 && told.opensOnClick(fullTranscript: false), "compact cuts it to 2 lines and a click opens it")
+        store.toggleLineOpen(told.id)
+        expect(try limit(store, 0) == nil, "an opened line draws in full")
+
+        let bare = try store.lines.at(1)
+        expect(bare.segments.dropFirst() == [WorkerChatSegment(" [Blocked]", .blocked)], "with no reason the tag stands alone, got \(bare.segments)")
+        expect(bare.kind == .uncut && !bare.opensOnClick(fullTranscript: false), "a bare tag is never cut")
+    }
+
+    @Test static func aCallsWholeDetailDraws() throws {
+        let store = makeStore()
+        let command = "echo " + String(repeating: "é", count: 195)
+        feed(store, [
+            entry(0, "w1", "action", "Bash", summary: "Bash: \(command)"),
+            entry(60, "w1", "action", "Read", summary: "Read: internal/serve/feed.go"),
+            entry(120, "w1", "action", "Edit", summary: "Edit: /Users/name/Code/app/feed.go"),
+        ])
+        expect(store.lines.map(lastText) == [" \(command)", " internal/serve/feed.go", " ~/Code/app/feed.go"], "got \(store.lines.map(lastText))")
+        expect(try limit(store, 0) == 1, "a long detail is still one line in the compact view")
+    }
+
     @Test static func fullTranscriptCutsNoLine() {
         let store = makeStore()
         feed(store, [entry(0, "w1", "thinking", long), entry(1, "w1", "say", long), entry(2, "w1", "report", long)])
@@ -237,7 +270,9 @@ struct WorkerLogCompactTests {
         DateComponents(calendar: calendar, timeZone: tokyo, year: 2026, month: 12, day: 4, hour: 9).date!.addingTimeInterval(TimeInterval(seconds))
     }
 
-    private static func entry(_ seconds: Int, _ worker: String, _ kind: String, _ text: String) -> WorkerFeedEntry {
+    private static func entry(
+        _ seconds: Int, _ worker: String, _ kind: String, _ text: String, summary: String? = nil, reason: String? = nil
+    ) -> WorkerFeedEntry {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return WorkerFeedEntry(
@@ -246,7 +281,8 @@ struct WorkerLogCompactTests {
             workerTitle: worker == "w1" ? "Worker One" : "Worker Two",
             kind: kind,
             text: text,
-            reason: nil
+            summary: summary,
+            reason: reason
         )
     }
 

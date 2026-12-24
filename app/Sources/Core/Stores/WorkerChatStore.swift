@@ -521,8 +521,13 @@ public final class WorkerChatStore {
                 kind: kind,
                 text: entry.text
             )
-            if case .action(let tool) = kind {
+            switch kind {
+            case .action(let tool):
                 record.detail = WorkerChatLineBuilder.castDetail(summary: entry.summary ?? "", tool: tool)
+            case .status(.blocked):
+                record.detail = (entry.reason ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            default:
+                break
             }
             records.append(record)
             nextSequence += 1

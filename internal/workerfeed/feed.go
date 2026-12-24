@@ -83,9 +83,13 @@ type Entry struct {
 	WorkerTitle string    `json:"worker_title,omitempty"`
 	Kind        string    `json:"kind"`
 	Text        string    `json:"text"`
-	Summary     string    `json:"summary,omitempty"`
-	// Reason says why a mode entry's switch happened (ReasonJump, ReasonManual or
-	// ReasonIdle), or which rule blocked a guard entry. Other kinds leave it empty.
+	// Summary is what an action entry's call was doing, "Word: detail": the entry's
+	// own detail, else the activity of the event that recorded it. Other kinds leave
+	// it empty.
+	Summary string `json:"summary,omitempty"`
+	// Reason says what a blocked status entry waits on, why a mode entry's switch
+	// happened (ReasonJump, ReasonManual or ReasonIdle), which rule blocked a guard
+	// entry or what started a compaction. Other kinds leave it empty.
 	Reason string `json:"reason,omitempty"`
 	// DurationMS is how long a compact entry's compaction ran, in milliseconds. Only a
 	// "compacted" or "failed" entry has it.
@@ -178,6 +182,12 @@ func RecordChatEntryAt(root, sessionID, kind, text string, at time.Time) error {
 // advancing the exchange: the prompt is the worker's first turn, not a master message.
 func RecordSpawnPromptAt(root, sessionID, text string, at time.Time) error {
 	return recordChatEntryAt(root, sessionID, "instructions", text, at, false)
+}
+
+// RecordBlockedAt appends a blocked status entry for a block no hook reports, with
+// what the session waits on.
+func RecordBlockedAt(root, sessionID, reason string, at time.Time) error {
+	return recordEntryAt(root, sessionID, "status", "blocked", CapText(RedactCredentials(reason)), at, false)
 }
 
 // RecordModeEntryAt appends a mode entry: the worker switched to mode (state.ModeTUI
@@ -1111,8 +1121,11 @@ func deriveWorkerEvent(worker worker, fileID string, offset int64, event state.S
 		}
 		if kind == "action" {
 			entry.Summary = event.Activity
+			if summary, _ := fields["chat_summary"].(string); summary != "" {
+				entry.Summary = summary
+			}
 		}
-		if kind == KindMode || kind == KindGuard || kind == KindCompact {
+		if kind == "status" || kind == KindMode || kind == KindGuard || kind == KindCompact {
 			entry.Reason, _ = fields["chat_reason"].(string)
 		}
 		if kind == KindCompact {

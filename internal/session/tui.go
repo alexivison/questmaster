@@ -306,7 +306,7 @@ func (s *Service) waitForTUIInbox(ctx context.Context, m state.Manifest, pane st
 		return
 	}
 	// The Worker Log shows a status only as a feed entry, which no hook writes here.
-	if err := workerfeed.RecordChatEntryAt(s.Store.Root(), m.SessionID, "status", "blocked", now); err != nil {
+	if err := workerfeed.RecordBlockedAt(s.Store.Root(), m.SessionID, tuiDialogActivity, now); err != nil {
 		fmt.Fprintf(os.Stderr, "questmaster: %s: could not record the blocked status: %v\n", m.SessionID, err)
 	}
 }

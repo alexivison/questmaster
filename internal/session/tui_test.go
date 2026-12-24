@@ -723,11 +723,11 @@ func TestSwitchToTUIMarksTheWorkerBlockedWhenTheInboxNeverOpens(t *testing.T) {
 	var statuses []string
 	for _, entry := range page.Entries {
 		if entry.Kind == "status" {
-			statuses = append(statuses, entry.Text)
+			statuses = append(statuses, entry.Text+": "+entry.Reason)
 		}
 	}
-	if !slices.Equal(statuses, []string{"blocked"}) {
-		t.Errorf("status entries = %q, want one blocked", statuses)
+	if !slices.Equal(statuses, []string{"blocked: " + tuiDialogActivity}) {
+		t.Errorf("status entries = %q, want one blocked with its reason", statuses)
 	}
 }
 

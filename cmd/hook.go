@@ -433,6 +433,8 @@ type hookOptions struct {
 	launchID string
 	stdin    []byte
 	stdinErr error
+	// cwd is the session's working directory, from its manifest.
+	cwd string
 }
 
 // newHookCmd builds `questmaster hook <agent> <action>`. The tmux/state
@@ -563,6 +565,7 @@ func runHookAction(r *HookRunner, opts hookOptions, id string, stderr io.Writer)
 		}
 		if err == nil {
 			opts.launchID = manifest.AgentLaunchID
+			opts.cwd = manifest.Cwd
 		}
 		// Child harnesses inherit QUESTMASTER_SESSION. Their hooks must not
 		// overwrite the managed agent's state or enter its worker feed. An
@@ -786,7 +789,9 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 		clearTool    bool
 		lastKind     string
 		finalMessage string
-		failure      string // the error a failed turn ended with
+		failure      string   // the error a failed turn ended with
+		call         toolCall // the tool call of a tool_start
+		reason       string   // what a blocked agent waits on
 		// suppressStateForSubagent controls whether the subagent rule
 		// applies to this action. tool_start / tool_end on a subagent
 		// still update Activity (so the renderer can show what the
@@ -817,7 +822,8 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 		suppressStateForSubagent = true
 	case "tool_start":
 		setState = "working"
-		setActivity = activityForTool(payload)
+		call = claudeToolCall(payload)
+		setActivity = call.activity()
 		setTool = payload.ToolName
 		lastKind = "PreToolUse"
 		suppressStateForSubagent = true
@@ -830,7 +836,8 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 		if payload.ToolName == "AskUserQuestion" {
 			setState = "blocked"
 			if q := askUserQuestionText(payload.ToolInput); q != "" {
-				setActivity = "Question: " + truncatePromptLine(q)
+				call = toolCall{word: "Question", arg: q}
+				setActivity, reason = call.activity(), call.line("")
 			}
 		}
 	case "tool_end":
@@ -873,6 +880,7 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 		failure = redactCredentials(claudeFailureText(payload))
 		setState = "blocked"
 		setActivity = truncatePromptLine("Error: " + failure)
+		reason = toolCall{word: "Error", arg: failure}.line("")
 		lastKind = "StopFailure"
 	case "subagent_start":
 		lastKind = "SubagentStart"
@@ -900,7 +908,8 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 		// LastKind and leaves State and Activity alone.
 		if notificationNeedsUser(payload.NotificationType, msg) {
 			setState = "blocked"
-			setActivity = "Notification: " + truncatePromptLine(msg)
+			wait := toolCall{word: "Notification", arg: msg}
+			setActivity, reason = wait.activity(), wait.line("")
 		}
 	case "stopped":
 		setState = "stopped"
@@ -1212,7 +1221,7 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 			}
 			if opts.action == "tool_start" && payload.ToolName != "" {
 				if pane.State != prev.State {
-					addVisibleStatus(&ev, &pane, pane.State)
+					addVisibleStatus(&ev, &pane, pane.State, reason)
 				}
 				promptID := payload.PromptID
 				if promptID == "" {
@@ -1220,16 +1229,17 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 				}
 				addClaudeOpenChatAction(&pane, payload.ToolUseID, promptID, now)
 				if !isSubagentSpawnTool("claude", payload.ToolName) {
-					addChatEntry(&ev, &pane, "action", payload.ToolName)
+					addActionEntry(&ev, &pane, payload.ToolName, call.detail(opts.cwd), time.Time{})
 				}
 			}
 			if opts.action != "tool_start" && pane.State != prev.State {
-				addVisibleStatus(&ev, &pane, pane.State)
+				addVisibleStatus(&ev, &pane, pane.State, reason)
 			}
 		}
 		if restoreWake {
 			ev.State = pane.State
-			addVisibleStatus(&ev, &pane, pane.State)
+			// A restored block still waits on what the pane said before the sub-agent.
+			addVisibleStatus(&ev, &pane, pane.State, restoreActivity)
 		}
 		ss.Panes[role] = pane
 
@@ -1424,9 +1434,11 @@ func claudeSayChatTimestamp(pane *state.PaneState, promptID string, firstBatchAt
 	return firstBatchAt
 }
 
-func addChatEntryAt(event *state.StateEvent, pane *state.PaneState, kind, text string, timestamp time.Time) {
+// addChatEntryAt adds one feed entry to the event and returns it, or nil for none and
+// for thinking, which takes nothing more.
+func addChatEntryAt(event *state.StateEvent, pane *state.PaneState, kind, text string, timestamp time.Time) map[string]interface{} {
 	if strings.TrimSpace(text) == "" {
-		return
+		return nil
 	}
 	pane.LastChatAt = event.Ts
 	if kind == workerfeed.KindThinking {
@@ -1436,7 +1448,7 @@ func addChatEntryAt(event *state.StateEvent, pane *state.PaneState, kind, text s
 		pane.Narration = state.CapNarration(redactCredentials(text))
 		pane.NarrationAt = event.Ts
 		appendThinkingEntry(event, text, timestamp)
-		return
+		return nil
 	}
 	if kind == "say" || kind == "message" {
 		pane.Narration = state.CapNarration(text)
@@ -1445,7 +1457,7 @@ func addChatEntryAt(event *state.StateEvent, pane *state.PaneState, kind, text s
 		pane.LastMessageAt = event.Ts
 		pane.LastMessageFinal = kind == "message"
 	}
-	appendChatEntry(event, kind, text, timestamp)
+	return appendChatEntry(event, kind, text, timestamp)
 }
 
 // appendThinkingEntry records one completed thinking block on the event. Thinking
@@ -1457,7 +1469,7 @@ func appendThinkingEntry(event *state.StateEvent, text string, timestamp time.Ti
 	appendChatEntry(event, workerfeed.KindThinking, redactCredentials(text), timestamp)
 }
 
-func appendChatEntry(event *state.StateEvent, kind, text string, timestamp time.Time) {
+func appendChatEntry(event *state.StateEvent, kind, text string, timestamp time.Time) map[string]interface{} {
 	if event.Fields == nil {
 		event.Fields = make(map[string]interface{})
 	}
@@ -1467,9 +1479,10 @@ func appendChatEntry(event *state.StateEvent, kind, text string, timestamp time.
 	}
 	if entries, ok := event.Fields["chat_entries"].([]interface{}); ok {
 		event.Fields["chat_entries"] = append(entries, entry)
-		return
+		return entry
 	}
 	event.Fields["chat_entries"] = []interface{}{entry}
+	return entry
 }
 
 func updateSubagentChat(pane *state.PaneState, event *state.StateEvent, action, id, familiar string) bool {
@@ -1730,29 +1743,18 @@ func sameClaudeDisplayTime(a, b *time.Time) bool {
 	return a.Equal(*b)
 }
 
-func addVisibleStatus(event *state.StateEvent, pane *state.PaneState, status string) {
-	addVisibleStatusAt(event, pane, status, time.Time{})
-}
-
-func addVisibleStatusAt(event *state.StateEvent, pane *state.PaneState, status string, timestamp time.Time) {
-	if status != "working" && status != "done" && status != "blocked" {
-		return
-	}
-	if pane.LastChatStatus == status {
-		return
-	}
-	addChatEntryAt(event, pane, "status", status, timestamp)
-	pane.LastChatStatus = status
-}
-
 func isTaskNotification(prompt string) bool {
 	return conversation.IsTaskNotification(prompt)
 }
 
 // activityForTool formats the Activity field for a PreToolUse event.
 // Falls back to "Tool: <name>" when the tool isn't one of the rich-format
-// cases handled below.
+// cases claudeToolCall handles.
 func activityForTool(p claudePayload) string {
+	return claudeToolCall(p).activity()
+}
+
+func claudeToolCall(p claudePayload) toolCall {
 	name := p.ToolName
 	in := p.ToolInput
 	get := func(k string) string {
@@ -1763,19 +1765,17 @@ func activityForTool(p claudePayload) string {
 	}
 	switch name {
 	case "Edit", "Write", "MultiEdit", "NotebookEdit":
-		return "Edit: " + truncatePath(get("file_path"))
+		return toolCall{word: "Edit", arg: get("file_path"), path: true}
 	case "Read":
-		return "Read: " + truncatePath(get("file_path"))
+		return toolCall{word: "Read", arg: get("file_path"), path: true}
 	case "Bash":
-		return "Bash: " + truncatePromptLine(get("command"))
+		return toolCall{word: "Bash", arg: get("command")}
 	case "Task":
-		return "Agent: " + truncatePromptLine(get("description"))
+		return toolCall{word: "Agent", arg: get("description")}
 	case "Grep", "Glob":
-		return "Search: " + truncatePromptLine(get("pattern"))
-	case "":
-		return ""
+		return toolCall{word: "Search", arg: get("pattern")}
 	default:
-		return name
+		return toolCall{text: name}
 	}
 }
 
@@ -1807,10 +1807,7 @@ func truncatePromptLine(s string) string {
 		s = s[:nl]
 	}
 	s = stripLeadingEnvAssignments(s)
-	if len(s) > 60 {
-		s = s[:60]
-	}
-	return s
+	return cutRunes(s, activityRunes)
 }
 
 // redactCredentials masks credentials before text is stored or shown; see
@@ -1871,11 +1868,7 @@ func truncatePath(p string) string {
 	if p == "" {
 		return ""
 	}
-	base := filepath.Base(p)
-	if len(base) > 60 {
-		base = base[:60]
-	}
-	return base
+	return cutRunes(filepath.Base(p), activityRunes)
 }
 
 // loadTranscriptTail reads up to ~64 KiB from the end of the transcript
@@ -2489,6 +2482,8 @@ func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Wr
 		clearTool    bool
 		lastKind     string
 		finalMessage string
+		call         toolCall // the tool call of a tool_start
+		reason       string   // what a blocked agent waits on
 	)
 
 	switch opts.action {
@@ -2504,12 +2499,14 @@ func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Wr
 		lastKind = "UserPromptSubmit"
 	case "tool_start":
 		setState = "working"
-		setActivity = activityForCodexTool(payload)
+		call = codexToolCall(payload)
+		setActivity = call.activity()
 		setTool = payload.ToolName
 		lastKind = "PreToolUse"
 		if isCodexRequestUserInputTool(payload.ToolName) {
 			setState = "blocked"
-			setActivity = codexRequestUserInputActivity(payload)
+			call, reason = codexRequestUserInput(payload)
+			setActivity = call.activity()
 		}
 	case "tool_end":
 		setState = "working"
@@ -2517,7 +2514,9 @@ func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Wr
 		lastKind = "PostToolUse"
 	case "permission":
 		setState = "blocked"
-		setActivity = codexPermissionActivity(payload)
+		var wait toolCall
+		wait, reason = codexPermission(payload)
+		setActivity = wait.activity()
 		lastKind = "PermissionRequest"
 	case "done":
 		setState = "done"
@@ -2713,20 +2712,20 @@ func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Wr
 			}
 			if opts.action == "tool_start" && payload.ToolName != "" {
 				if pane.State != prev.State {
-					addVisibleStatus(&ev, &pane, pane.State)
+					addVisibleStatus(&ev, &pane, pane.State, reason)
 				}
 				if !isSubagentSpawnTool("codex", payload.ToolName) {
-					addChatEntry(&ev, &pane, "action", payload.ToolName)
+					addActionEntry(&ev, &pane, payload.ToolName, call.detail(opts.cwd), time.Time{})
 				}
 			}
 			if opts.action != "tool_start" && pane.State != prev.State {
-				addVisibleStatus(&ev, &pane, pane.State)
+				addVisibleStatus(&ev, &pane, pane.State, reason)
 			}
 		}
 		if restoreWake {
 			ev.State = pane.State
 			ev.Activity = pane.Activity
-			addVisibleStatus(&ev, &pane, pane.State)
+			addVisibleStatus(&ev, &pane, pane.State, restoreActivity)
 		}
 		ss.Panes[role] = pane
 
@@ -3033,7 +3032,9 @@ func resumeIDPersisted(m state.Manifest, manifestKey, agentName, value string) b
 	return true
 }
 
-func codexPermissionActivity(p codexPayload) string {
+// codexPermission is the wait a permission request starts, and its reason: "" when
+// the payload names nothing to permit.
+func codexPermission(p codexPayload) (toolCall, string) {
 	text := strings.TrimSpace(p.Message)
 	if text == "" {
 		text = codexToolInputString(p.ToolInput, "command", "cmd")
@@ -3044,13 +3045,17 @@ func codexPermissionActivity(p codexPayload) string {
 	if text == "" {
 		text = strings.TrimSpace(p.Permission)
 	}
+	wait := toolCall{word: "Permission", arg: text}
+	reason := wait.line("")
 	if text == "" {
-		text = "Permission required"
+		wait.arg = "Permission required"
 	}
-	return "Permission: " + truncatePromptLine(text)
+	return wait, reason
 }
 
-func codexRequestUserInputActivity(p codexPayload) string {
+// codexRequestUserInput is the wait a question starts, and its reason: "" when the
+// payload has no question text.
+func codexRequestUserInput(p codexPayload) (toolCall, string) {
 	text := askUserQuestionText(p.ToolInput)
 	if text == "" {
 		// request_user_input_async names each question by its title.
@@ -3066,10 +3071,12 @@ func codexRequestUserInputActivity(p codexPayload) string {
 	if text == "" {
 		text = strings.TrimSpace(p.Prompt)
 	}
+	wait := toolCall{word: "Question", arg: text}
+	reason := wait.line("")
 	if text == "" {
-		text = "User input requested"
+		wait.arg = "User input requested"
 	}
-	return "Question: " + truncatePromptLine(text)
+	return wait, reason
 }
 
 // isCodexRequestUserInputTool reports a Codex tool that asks the user: request_user_input waits
@@ -3085,23 +3092,25 @@ func isCodexAsyncQuestionTool(name string) bool {
 }
 
 func activityForCodexTool(p codexPayload) string {
+	return codexToolCall(p).activity()
+}
+
+func codexToolCall(p codexPayload) toolCall {
 	name := p.ToolName
 	in := p.ToolInput
 	switch name {
 	case "Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch":
-		return "Edit: " + truncatePath(codexToolInputString(in, "file_path", "path"))
+		return toolCall{word: "Edit", arg: codexToolInputString(in, "file_path", "path"), path: true}
 	case "Read":
-		return "Read: " + truncatePath(codexToolInputString(in, "file_path", "path"))
+		return toolCall{word: "Read", arg: codexToolInputString(in, "file_path", "path"), path: true}
 	case "Bash", "Shell", "shell", "exec_command":
-		return "Bash: " + truncatePromptLine(codexToolInputString(in, "command", "cmd"))
+		return toolCall{word: "Bash", arg: codexToolInputString(in, "command", "cmd")}
 	case "Task":
-		return "Agent: " + truncatePromptLine(codexToolInputString(in, "description", "prompt"))
+		return toolCall{word: "Agent", arg: codexToolInputString(in, "description", "prompt")}
 	case "Grep", "Glob", "Search", "rg":
-		return "Search: " + truncatePromptLine(codexToolInputString(in, "pattern", "query"))
-	case "":
-		return ""
+		return toolCall{word: "Search", arg: codexToolInputString(in, "pattern", "query")}
 	default:
-		return name
+		return toolCall{text: name}
 	}
 }
 
@@ -3369,6 +3378,8 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 		setActivity string
 		setTool     string
 		clearTool   bool
+		call        toolCall // the tool call of a tool_execution_start
+		reason      string   // what a blocked agent waits on
 	)
 
 	switch opts.action {
@@ -3395,7 +3406,8 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 	case "tool_execution_start":
 		setState = "working"
 		setTool = piToolName(payload)
-		setActivity = piToolActivity(payload)
+		call = piToolCall(payload)
+		setActivity = call.activity()
 	case "subagent_start":
 		lastKind = "SubagentStart"
 	case "subagent_stop":
@@ -3408,7 +3420,8 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 	case "waiting_for_user":
 		setState = "blocked"
 		setTool = piToolName(payload)
-		setActivity = "Question: " + truncatePromptLine(piQuestionText(payload))
+		wait := toolCall{word: "Question", arg: piQuestionText(payload)}
+		setActivity, reason = wait.activity(), wait.line("")
 		lastKind = "waiting_for_user"
 	case "agent_end", "agent_settled":
 		setState = "done"
@@ -3417,6 +3430,7 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 			if errorMessage := piAgentEndError(payload); errorMessage != "" {
 				setState = "blocked"
 				setActivity = truncatePromptLine("Error: " + errorMessage)
+				reason = toolCall{word: "Error", arg: errorMessage}.line("")
 			} else if text := piAssistantMessageText(payload); text != "" {
 				activity := strings.TrimSpace(payload.Snippet)
 				if activity == "" || !strings.Contains(text, activity) {
@@ -3626,10 +3640,10 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 		}
 		if opts.action == "tool_execution_start" {
 			if !preserveBlockedQuestion && pane.State != prev.State {
-				addVisibleStatusAt(ev, &pane, pane.State, occurredAt)
+				addVisibleStatusAt(ev, &pane, pane.State, reason, occurredAt)
 			}
 			if !isSubagentSpawnTool(agentName, piToolName(payload)) {
-				addChatEntryAt(ev, &pane, "action", piToolName(payload), occurredAt)
+				addActionEntry(ev, &pane, piToolName(payload), call.detail(opts.cwd), occurredAt)
 			}
 		}
 		if opts.action == "say" {
@@ -3645,7 +3659,7 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 			}
 		}
 		if !preserveBlockedQuestion && opts.action != "tool_execution_start" && pane.State != prev.State {
-			addVisibleStatusAt(ev, &pane, pane.State, occurredAt)
+			addVisibleStatusAt(ev, &pane, pane.State, reason, occurredAt)
 		}
 		ss.Panes[role] = pane
 
@@ -3713,6 +3727,10 @@ func piToolName(p piPayload) string {
 }
 
 func piToolActivity(p piPayload) string {
+	return piToolCall(p).activity()
+}
+
+func piToolCall(p piPayload) toolCall {
 	name := piToolName(p)
 	args := piToolArgs(p)
 	summary := strings.TrimSpace(p.Tool.Summary)
@@ -3731,54 +3749,32 @@ func piToolActivity(p piPayload) string {
 
 	if name == "" {
 		if snippet := piArgsSnippet(args); snippet != "" {
-			return snippet
+			return toolCall{text: snippet}
 		}
-		return fallbackSummary()
+		return toolCall{text: fallbackSummary()}
 	}
 
+	var call toolCall
 	switch piToolKind(name) {
 	case "edit":
-		path := fallbackArg("file_path", "path", "filePath")
-		if path == "" {
-			if summary := fallbackSummary(); summary != "" {
-				return summary
-			}
-		}
-		return "Edit: " + truncatePath(path)
+		call = toolCall{word: "Edit", arg: fallbackArg("file_path", "path", "filePath"), path: true}
 	case "read":
-		path := fallbackArg("file_path", "path", "filePath")
-		if path == "" {
-			if summary := fallbackSummary(); summary != "" {
-				return summary
-			}
-		}
-		return "Read: " + truncatePath(path)
+		call = toolCall{word: "Read", arg: fallbackArg("file_path", "path", "filePath"), path: true}
 	case "bash":
-		command := fallbackArg("command", "cmd")
-		if command == "" {
-			if summary := fallbackSummary(); summary != "" {
-				return summary
-			}
-		}
-		return "Bash: " + truncatePromptLine(command)
+		call = toolCall{word: "Bash", arg: fallbackArg("command", "cmd")}
 	case "agent":
-		description := fallbackArg("description", "prompt")
-		if description == "" {
-			if summary := fallbackSummary(); summary != "" {
-				return summary
-			}
-		}
-		return "Agent: " + truncatePromptLine(description)
+		call = toolCall{word: "Agent", arg: fallbackArg("description", "prompt")}
 	case "search":
-		pattern := fallbackArg("pattern", "query", "path")
-		if pattern == "" {
-			if summary := fallbackSummary(); summary != "" {
-				return summary
-			}
-		}
-		return "Search: " + truncatePromptLine(pattern)
+		call = toolCall{word: "Search", arg: fallbackArg("pattern", "query", "path")}
+	default:
+		return toolCall{text: name}
 	}
-	return name
+	if call.arg == "" {
+		if summary := fallbackSummary(); summary != "" {
+			return toolCall{text: summary}
+		}
+	}
+	return call
 }
 
 func piToolKind(name string) string {
