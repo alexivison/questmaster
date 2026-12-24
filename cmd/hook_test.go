@@ -40,22 +40,8 @@ func newTestRunner(t *testing.T) (*HookRunner, *recordedHookCalls) {
 		LoadState: func(string) (*state.SessionState, error) {
 			return rec.lastState, nil
 		},
-		Update: func(sessionID string, mutate func(*state.SessionState) bool) error {
-			rec.updateCalls++
-			ss := rec.lastState
-			if ss == nil {
-				ss = &state.SessionState{SessionID: sessionID, Version: state.SchemaVersion, Panes: map[string]state.PaneState{}}
-			}
-			if mutate(ss) {
-				rec.lastState = ss
-				rec.writeCalls++
-			}
-			return nil
-		},
-		AppendEvent: func(sessionID string, ev state.StateEvent) error {
-			rec.events = append(rec.events, ev)
-			return nil
-		},
+		UpdateAndLog:       rec.updateAndLog,
+		UpdateAndLogEvents: rec.updateAndLogEvents,
 	}
 	return r, rec
 }
@@ -67,6 +53,77 @@ type recordedHookCalls struct {
 	lastState       *state.SessionState
 	transcriptPaths []string
 	transcriptTail  []byte
+}
+
+// updateAndLog is state.UpdateAndLogWithEvents held in memory: the same steps in
+// the same order, without the lock and the files.
+func (rec *recordedHookCalls) updateAndLog(_ context.Context, sessionID string, ev *state.StateEvent, mutate func(*state.SessionState) bool, extraEvents func(*state.StateEvent) []*state.StateEvent) error {
+	stampEvents(ev)
+	ss, err := rec.loadForWrite(sessionID)
+	if err != nil {
+		return err
+	}
+	changed := mutate(ss)
+	extras := extraEvents(ev)
+	rec.record(ev)
+	rec.record(extras...)
+	rec.write(ss, changed)
+	return nil
+}
+
+// updateAndLogEvents is state.UpdateAndLogBatch held in memory.
+func (rec *recordedHookCalls) updateAndLogEvents(_ context.Context, sessionID string, events []*state.StateEvent, mutate func(*state.SessionState) bool) error {
+	stampEvents(events...)
+	ss, err := rec.loadForWrite(sessionID)
+	if err != nil {
+		return err
+	}
+	changed := mutate(ss)
+	rec.record(events...)
+	rec.write(ss, changed)
+	return nil
+}
+
+// loadForWrite returns a private copy, as the store decodes state.json afresh:
+// what a mutate that returns false did to it is lost.
+func (rec *recordedHookCalls) loadForWrite(sessionID string) (*state.SessionState, error) {
+	rec.updateCalls++
+	ss := &state.SessionState{SessionID: sessionID, Version: state.SchemaVersion}
+	if rec.lastState != nil {
+		data, err := json.Marshal(rec.lastState)
+		if err != nil {
+			return nil, err
+		}
+		ss = &state.SessionState{}
+		if err := json.Unmarshal(data, ss); err != nil {
+			return nil, err
+		}
+	}
+	if ss.Panes == nil {
+		ss.Panes = map[string]state.PaneState{}
+	}
+	return ss, nil
+}
+
+func (rec *recordedHookCalls) record(events ...*state.StateEvent) {
+	for _, ev := range events {
+		rec.events = append(rec.events, *ev)
+	}
+}
+
+func (rec *recordedHookCalls) write(ss *state.SessionState, changed bool) {
+	if changed {
+		rec.lastState = ss
+		rec.writeCalls++
+	}
+}
+
+func stampEvents(events ...*state.StateEvent) {
+	for _, ev := range events {
+		if ev.Ts.IsZero() {
+			ev.Ts = time.Now().UTC()
+		}
+	}
 }
 
 func chatEntries(event state.StateEvent) []map[string]interface{} {
@@ -163,6 +220,9 @@ func TestHookLastMessageForHarnesses(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, rec := newTestRunner(t)
+			// The clock advances: Claude and Codex skip a write without looking at LastMessage, so a frozen one drops a reply whose capped narration repeats.
+			now := r.Now()
+			r.Now = func() time.Time { now = now.Add(time.Millisecond); return now }
 			runHookWithStdin(r, tc.agent, tc.finalEvent, "qm-chat", tc.payload("Tests pass.\n\nAPI_KEY=sk-secret-value is set.\n- next: open the PR"))
 			pane := rec.lastState.Panes["agent"]
 			if !strings.HasPrefix(pane.LastMessage, "Tests pass.\n\n") || !strings.HasSuffix(pane.LastMessage, "\n- next: open the PR") || strings.Contains(pane.LastMessage, "sk-secret-value") {
@@ -338,23 +398,10 @@ func TestHookCodexSpawnToolVariantsDoNotCreateActionChat(t *testing.T) {
 func newParallelHookRunner() (*HookRunner, *recordedHookCalls) {
 	rec := &recordedHookCalls{}
 	r := &HookRunner{
-		Now:       func() time.Time { return time.Date(2026, 10, 26, 0, 0, 0, 0, time.UTC) },
-		LoadState: func(string) (*state.SessionState, error) { return rec.lastState, nil },
-		Update: func(sessionID string, mutate func(*state.SessionState) bool) error {
-			ss := rec.lastState
-			if ss == nil {
-				ss = &state.SessionState{SessionID: sessionID, Version: state.SchemaVersion, Panes: map[string]state.PaneState{}}
-			}
-			if mutate(ss) {
-				rec.lastState = ss
-				rec.writeCalls++
-			}
-			return nil
-		},
-		AppendEvent: func(_ string, event state.StateEvent) error {
-			rec.events = append(rec.events, event)
-			return nil
-		},
+		Now:                func() time.Time { return time.Date(2026, 10, 26, 0, 0, 0, 0, time.UTC) },
+		LoadState:          func(string) (*state.SessionState, error) { return rec.lastState, nil },
+		UpdateAndLog:       rec.updateAndLog,
+		UpdateAndLogEvents: rec.updateAndLogEvents,
 	}
 	return r, rec
 }
@@ -1100,8 +1147,7 @@ func TestHookCodexRetriesWhenRolloutOffsetChangesDuringRead(t *testing.T) {
 		"agent": {Role: "agent", Agent: "codex", CodexTranscriptPath: path},
 	}}
 	firstCommit := true
-	r.Update = func(sessionID string, mutate func(*state.SessionState) bool) error {
-		rec.updateCalls++
+	r.UpdateAndLog = func(ctx context.Context, sessionID string, ev *state.StateEvent, mutate func(*state.SessionState) bool, extraEvents func(*state.StateEvent) []*state.StateEvent) error {
 		if firstCommit {
 			firstCommit = false
 			pane := rec.lastState.Panes["agent"]
@@ -1109,10 +1155,7 @@ func TestHookCodexRetriesWhenRolloutOffsetChangesDuringRead(t *testing.T) {
 			rec.lastState.Panes["agent"] = pane
 			appendCodexRollout(t, path, second)
 		}
-		if mutate(rec.lastState) {
-			rec.writeCalls++
-		}
-		return nil
+		return rec.updateAndLog(ctx, sessionID, ev, mutate, extraEvents)
 	}
 
 	runHookWithStdin(r, "codex", "tool_end", "qm-codex", map[string]interface{}{"transcript_path": path})
@@ -1142,7 +1185,7 @@ func TestHookCodexStopCatchesUpAfterRepeatedRolloutConflicts(t *testing.T) {
 	}}
 	conflicts := []string{"after stop", "after retry 1", "after retry 2", "after retry 3"}
 	updateCalls := 0
-	r.Update = func(sessionID string, mutate func(*state.SessionState) bool) error {
+	r.UpdateAndLog = func(ctx context.Context, sessionID string, ev *state.StateEvent, mutate func(*state.SessionState) bool, extraEvents func(*state.StateEvent) []*state.StateEvent) error {
 		updateCalls++
 		if updateCalls <= len(conflicts) {
 			info, err := os.Stat(path)
@@ -1154,10 +1197,7 @@ func TestHookCodexStopCatchesUpAfterRepeatedRolloutConflicts(t *testing.T) {
 			rec.lastState.Panes["agent"] = pane
 			appendCodexRollout(t, path, rolloutLine(conflicts[updateCalls-1]))
 		}
-		if mutate(rec.lastState) {
-			rec.writeCalls++
-		}
-		return nil
+		return rec.updateAndLog(ctx, sessionID, ev, mutate, extraEvents)
 	}
 
 	runHookWithStdin(r, "codex", "done", "qm-codex", map[string]interface{}{

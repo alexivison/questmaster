@@ -10,16 +10,16 @@ import (
 
 func TestHookBlockedEpisodesAcrossHarnesses(t *testing.T) {
 	for _, harness := range []string{"claude", "codex", "codex async", "pi"} {
-		for _, combined := range []bool{false, true} {
-			name := "fallback/"
-			if combined {
-				name = "combined/"
+		for _, onDisk := range []bool{false, true} {
+			name := "memory/"
+			if onDisk {
+				name = "disk/"
 			}
 			t.Run(name+harness, func(t *testing.T) {
 				r, rec := newTestRunner(t)
 				root := t.TempDir()
 				const id = "qm-blocked-episode"
-				if combined {
+				if onDisk {
 					r.LoadState = func(id string) (*state.SessionState, error) { return state.LoadSessionStateAt(root, id) }
 					r.UpdateAndLog = func(ctx context.Context, id string, ev *state.StateEvent, mutate func(*state.SessionState) bool, extra func(*state.StateEvent) []*state.StateEvent) error {
 						return state.UpdateAndLogWithEventsAt(ctx, root, id, ev, mutate, extra)
@@ -27,7 +27,7 @@ func TestHookBlockedEpisodesAcrossHarnesses(t *testing.T) {
 				}
 				pane := func() state.PaneState {
 					t.Helper()
-					if !combined {
+					if !onDisk {
 						return rec.lastState.Panes["agent"]
 					}
 					ss, err := state.LoadSessionStateAt(root, id)
@@ -78,7 +78,7 @@ func TestHookBlockedEpisodesAcrossHarnesses(t *testing.T) {
 				if first.IsZero() || pane().BlockedAlerted {
 					t.Fatalf("new blocked episode = %+v", pane())
 				}
-				if combined {
+				if onDisk {
 					if err := state.MarkBlockedAlertedAt(t.Context(), root, id, first); err != nil {
 						t.Fatal(err)
 					}
