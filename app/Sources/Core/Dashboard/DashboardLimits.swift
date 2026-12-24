@@ -10,11 +10,11 @@ public struct DashboardLimitLook: Equatable, Sendable {
     public static let normal = DashboardLimitLook(pips: .controlBorder, emptyPips: .item, percent: .textBody, reset: .textMeta)
     /// A window near or at its limit: the pips and the percent warn, and the reset is lifted to body text.
     public static let warn = DashboardLimitLook(pips: .warn, emptyPips: .item, percent: .warn, reset: .textBody)
-    /// A window with nothing current to say.
+    /// A window that was never reported.
     public static let unknown = DashboardLimitLook(pips: .controlBorder, emptyPips: .item, percent: .textMeta, reset: .textMeta)
 }
 
-/// The Battle Report sidebar's Limits section: a row for each account with a current window, holding its 5-hour and its weekly line.
+/// The Battle Report sidebar's Limits section: a row for each account that has reported a window, holding its 5-hour and its weekly line.
 /// Everything here depends on the time, so the view asks again as its clock ticks.
 public enum DashboardLimits {
     /// A reading older than this is marked as an estimate.
@@ -28,7 +28,8 @@ public enum DashboardLimits {
         public var label: String
         public var filledPips: Int
         public var percent: String
-        /// When the window starts over: the time within a day, else the weekday. Empty without a current reading.
+        /// When the window starts over: the time within a day, else the weekday. Empty when that is not known: never reported, or started
+        /// over with no reading since.
         public var reset: String
         public var look: DashboardLimitLook
 
@@ -45,25 +46,27 @@ public enum DashboardLimits {
         public var id: String { account }
         public var account: String
         public var lines: [Line]
-        /// Both windows show a figure and both are old.
+        /// Both windows show a figure from before their reset and both are old.
         public var isDimmed: Bool
         public var tooltip: String
     }
 
-    /// The rows to show. An account whose windows have both started over, or were never reported, has none.
+    /// The rows to show. An account keeps its row once it has reported a window; one that never has gets none.
     public static func rows(for accounts: [AccountUsage], now: Date, calendar: Calendar = .current) -> [Row] {
         accounts.compactMap { row(for: $0, now: now, calendar: calendar) }
     }
 
     private static func row(for usage: AccountUsage, now: Date, calendar: Calendar) -> Row? {
         let windows = [("5h", "5-hour", usage.fiveHour), ("wk", "Weekly", usage.weekly)]
-        let current = windows.map { _, _, window in window.flatMap { $0.resetsAt > now ? $0 : nil } }
-        guard current.contains(where: { $0 != nil }) else {
+        guard windows.contains(where: { $0.2 != nil }) else {
             return nil
         }
-        let stale = current.map { window in window.map { now.timeIntervalSince($0.observedAt) > staleAge } ?? false }
-        let lines = zip(windows, zip(current, stale)).map { window, state in
-            line(label: window.0, window: state.0, isStale: state.1, now: now, calendar: calendar)
+        // A window that started over shows 0%, which its age says nothing about.
+        let stale = windows.map { _, _, window in
+            window.map { $0.resetsAt > now && now.timeIntervalSince($0.observedAt) > staleAge } ?? false
+        }
+        let lines = zip(windows, stale).map { window, isStale in
+            line(label: window.0, window: window.2, isStale: isStale, now: now, calendar: calendar)
         }
         let tooltip = windows.map { _, name, window in describe(name: name, window: window, now: now, calendar: calendar) }
         return Row(account: usage.account, lines: lines, isDimmed: stale.allSatisfy { $0 }, tooltip: tooltip.joined(separator: "\n"))
@@ -72,6 +75,9 @@ public enum DashboardLimits {
     private static func line(label: String, window: AccountUsage.Window?, isStale: Bool, now: Date, calendar: Calendar) -> Line {
         guard let window else {
             return Line(label: label, filledPips: 0, percent: "–", reset: "", look: .unknown)
+        }
+        guard window.resetsAt > now else {
+            return Line(label: label, filledPips: 0, percent: "0%", reset: "", look: .normal)
         }
         let percent = min(max(window.usedPercent, 0), 100)
         let soon = window.resetsAt.timeIntervalSince(now) <= 24 * 60 * 60
