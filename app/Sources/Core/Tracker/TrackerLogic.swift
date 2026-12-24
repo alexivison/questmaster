@@ -314,8 +314,4 @@ public enum RepoListSelection {
         let baseIndex = currentIndex ?? (delta > 0 ? -1 : 0)
         return ids[wrapped(baseIndex + delta, count: ids.count)]
     }
-
-    public static func wrapped(_ index: Int, count: Int) -> Int {
-        ((index % count) + count) % count
-    }
 }

@@ -13,7 +13,7 @@ struct SelectedSessionTagContent {
     var healthScore: Double? = nil
 
     static func make(currentTerminalSessionID: String?, tracker: TrackerRenderedTracker) -> SelectedSessionTagContent? {
-        guard let id = TerminalSessionChipResolver.cleanSessionID(currentTerminalSessionID),
+        guard let id = cleanSessionID(currentTerminalSessionID),
               let match = matchingPlate(id: id, tracker: tracker) else {
             return nil
         }

@@ -45,22 +45,17 @@ public enum InstructionsEdit {
     ) -> InstructionsEditAvailability {
         var projectID: String?
         if case .project(let raw) = scope {
-            guard let clean = clean(raw) else {
+            guard let clean = trimmedOrNil(raw) else {
                 return .unavailable(.noProject)
             }
             projectID = clean
         }
-        guard let sessionID = clean(attachedSessionID),
+        guard let sessionID = trimmedOrNil(attachedSessionID),
               let session = sessions.first(where: { $0.id == sessionID }),
               ["master", "worker", "shell"].contains(session.role)
         else {
             return .unavailable(.noAttachedSession)
         }
         return .available(InstructionsEditTarget(projectID: projectID, sessionID: sessionID))
-    }
-
-    private static func clean(_ raw: String?) -> String? {
-        let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed?.isEmpty == false ? trimmed : nil
     }
 }

@@ -65,15 +65,10 @@ public struct WorkerTag: Equatable {
     /// effort it was asked for. One that has neither shows nothing for it, so the list is empty when nothing is known.
     public var runtime: [String] {
         [
-            Self.known(worker.model).map { ModelDisplayName.name(for: $0, reported: worker.modelName) }
-                ?? Self.known(worker.requestedModel).map { ModelDisplayName.name(for: $0) },
-            Self.known(worker.reasoningEffort) ?? Self.known(worker.requestedReasoningEffort),
+            trimmedOrNil(worker.model).map { ModelDisplayName.name(for: $0, reported: worker.modelName) }
+                ?? trimmedOrNil(worker.requestedModel).map { ModelDisplayName.name(for: $0) },
+            trimmedOrNil(worker.reasoningEffort) ?? trimmedOrNil(worker.requestedReasoningEffort),
         ].compactMap { $0 }
-    }
-
-    private static func known(_ value: String) -> String? {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 
     /// The worker's health score (0 hand off, 1 fresh), which fills the pips under the title; nil draws none.

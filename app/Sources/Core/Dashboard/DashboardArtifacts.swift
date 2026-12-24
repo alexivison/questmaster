@@ -80,14 +80,7 @@ public struct DashboardPaneArtifacts: Equatable {
         return stamped.map(\.artifact)
     }
 
-    private static let fractionalInstant: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
-    private static let plainInstant = ISO8601DateFormatter()
-
     private static func instant(_ raw: String) -> Date {
-        fractionalInstant.date(from: raw) ?? plainInstant.date(from: raw) ?? .distantPast
+        TrackerSession.parseInstant(raw) ?? .distantPast
     }
 }

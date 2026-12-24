@@ -397,7 +397,7 @@ struct TrackerRootView: View {
                 TrackerShellRows(
                     shells: tracker.shells,
                     selectedID: selectedID,
-                    viewedID: TerminalSessionChipResolver.cleanSessionID(currentTerminalSessionID),
+                    viewedID: cleanSessionID(currentTerminalSessionID),
                     areaFocused: areaFocused,
                     shortcutNumbers: shortcutNumbers,
                     commandLongPressIsActive: commandLongPressIsActive,
@@ -457,7 +457,7 @@ struct TrackerRootView: View {
     /// the attached session.
     private func feedAvatar() {
         let sessions = trackerProjection.sessions
-        let attachedID = TerminalSessionChipResolver.cleanSessionID(store.followedSessionID)
+        let attachedID = cleanSessionID(store.followedSessionID)
         avatarStage.observe(sessions: sessions, attachedID: attachedID)
         TrackerAvatarLibrary.prefetch(for: sessions, attachedID: attachedID, attachedPose: avatarStage.pose)
     }

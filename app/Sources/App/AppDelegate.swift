@@ -3,12 +3,6 @@ import Darwin
 import Foundation
 import QuestmasterCore
 
-enum TerminalSessionChipResolver {
-    static func cleanSessionID(_ id: String?) -> String? {
-        QuestmasterCore.cleanSessionID(id)
-    }
-}
-
 @MainActor
 private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let config: LaunchConfiguration
@@ -125,7 +119,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         AppBackendEnvironment.activate(config.backend)
         runtimeStore = RuntimeStore(
             sourceLabel: config.sourceLabel,
-            currentTerminalSessionID: TerminalSessionChipResolver.cleanSessionID(config.tmuxSession)
+            currentTerminalSessionID: cleanSessionID(config.tmuxSession)
         )
         super.init()
         lastPersistedSessionID = runtimeStore.currentTerminalSessionID
@@ -296,7 +290,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         // The connection starts once the login shell is read; until then the page is loading too, not empty.
         runtimeStore.apply(RuntimeUpdate(connection: .connecting))
         focusCoordinator.applyNavigationState()
-        if let sessionID = TerminalSessionChipResolver.cleanSessionID(config.tmuxSession ?? LastSessionPreference.read()) {
+        if let sessionID = cleanSessionID(config.tmuxSession ?? LastSessionPreference.read()) {
             dashboardStore.selectWhenListed(sessionID)
         }
     }
@@ -1391,11 +1385,11 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     }
 
     @objc private func deleteFocusedSession() {
-        runSessionAction(.delete, sessionID: TerminalSessionChipResolver.cleanSessionID(runtimeStore.currentTerminalSessionID))
+        runSessionAction(.delete, sessionID: cleanSessionID(runtimeStore.currentTerminalSessionID))
     }
 
     @objc private func editFocusedSession() {
-        runSessionAction(.edit, sessionID: TerminalSessionChipResolver.cleanSessionID(runtimeStore.currentTerminalSessionID))
+        runSessionAction(.edit, sessionID: cleanSessionID(runtimeStore.currentTerminalSessionID))
     }
 
     /// The tracker's session actions on `sessionID`, which the Session menu takes from the attached session and the Worker Log's keys
@@ -1445,7 +1439,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         guard modalCommandRoute(.editRepo) != .ignored else {
             return
         }
-        guard let sessionID = TerminalSessionChipResolver.cleanSessionID(runtimeStore.currentTerminalSessionID),
+        guard let sessionID = cleanSessionID(runtimeStore.currentTerminalSessionID),
               shellHandles?.trackerKeyboardBridge.editRepo(sessionID: sessionID) == true else {
             NSSound.beep()
             return

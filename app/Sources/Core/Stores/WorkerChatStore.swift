@@ -764,17 +764,11 @@ public final class WorkerChatStore {
         }
     }
 
-    private static let fractionalTimestampFormatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
-    private static let plainTimestampFormatter = ISO8601DateFormatter()
     private static let fractionalTimestampStyle = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
     private static let plainTimestampStyle = Date.ISO8601FormatStyle()
 
     private static func parseTimestamp(_ raw: String) -> Date? {
-        fastTimestamp(raw) ?? fractionalTimestampFormatter.date(from: raw) ?? plainTimestampFormatter.date(from: raw)
+        fastTimestamp(raw) ?? TrackerSession.parseInstant(raw)
     }
 
     /// Go's RFC3339 timestamps are common. Leave noncanonical and malformed forms to the old formatters, whose

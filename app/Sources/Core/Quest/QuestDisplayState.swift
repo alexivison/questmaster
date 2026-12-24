@@ -103,7 +103,7 @@ public enum QuestDisplayState {
             return nil
         }
         let currentIndex = id.flatMap { current in quests.firstIndex { $0.id == current } } ?? 0
-        return quests[wrapped(currentIndex + delta, count: quests.count)].id
+        return quests[wrappedToEnds(currentIndex + delta, count: quests.count)].id
     }
 
     /// The first (`atStart`) or last quest, for the `gg`/`G` jump shortcuts.
@@ -121,36 +121,21 @@ public enum QuestDisplayState {
 
     /// The quest's project ID, nil when it has none.
     static func projectKey(of quest: QuestItem) -> String? {
-        clean(quest.projectID)
+        trimmedOrNil(quest.projectID)
     }
 
     private static func title(for quest: QuestItem) -> String {
-        clean(quest.projectName) ?? clean(quest.projectPath).map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Unknown Project"
+        trimmedOrNil(quest.projectName) ?? trimmedOrNil(quest.projectPath).map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Unknown Project"
     }
 
     /// The project's effective name when the snapshot lists the project, then the repo's, then what the quest stored.
     private static func sectionTitle(_ repo: TrackerRepo?, _ project: TrackerProject?, _ quest: QuestItem) -> String {
         if let project {
-            return clean(project.name) ?? project.id
+            return trimmedOrNil(project.name) ?? project.id
         }
         if let repo {
-            return clean(repo.name) ?? repo.id
+            return trimmedOrNil(repo.name) ?? repo.id
         }
         return title(for: quest)
     }
-
-    private static func clean(_ value: String?) -> String? {
-        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return trimmed.isEmpty ? nil : trimmed
-    }
-}
-
-private func wrapped(_ index: Int, count: Int) -> Int {
-    if index < 0 {
-        return count - 1
-    }
-    if index >= count {
-        return 0
-    }
-    return index
 }

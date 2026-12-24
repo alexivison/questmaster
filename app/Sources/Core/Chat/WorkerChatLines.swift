@@ -385,7 +385,7 @@ public enum WorkerChatLineBuilder {
             lines: drafts.map { draft in
                 WorkerChatLine(
                     id: draft.id,
-                    time: timeLabel(draft.timestamp, calendar: calendar),
+                    time: DashboardModel.timeLabel(draft.timestamp, calendar: calendar),
                     agent: agents[draft.workerID] ?? "",
                     segments: abbreviatingHome(
                         lead(name: displayName(names[draft.workerID] ?? draft.workerID), shown: showsNames, then: segments(for: draft.body)),
@@ -463,11 +463,6 @@ public enum WorkerChatLineBuilder {
         case ..<3600: return "\(seconds / 60)m" + String(format: "%02d", seconds % 60) + "s"
         default: return "\(seconds / 3600)h" + String(format: "%02d", (seconds / 60) % 60) + "m"
         }
-    }
-
-    private static func timeLabel(_ date: Date, calendar: Calendar) -> String {
-        let parts = calendar.dateComponents([.hour, .minute], from: date)
-        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
     }
 
     /// Every line but speech and thinking: a bracketed tag, then an optional muted note, then optional text in the speech

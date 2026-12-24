@@ -1,10 +1,12 @@
 import Foundation
 
-/// Normalizes a raw session identifier: trims surrounding whitespace/newlines and
-/// maps an empty result to `nil`. Single implementation that the previously duplicated
-/// private cleaners (`ArtifactDisplayState`, `TerminalSessionChipResolver`)
-/// now delegate to, so session ids are cleaned the same way everywhere.
+/// `raw` without its surrounding whitespace and newlines; nil when nothing is left.
+func trimmedOrNil(_ raw: String?) -> String? {
+    let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    return trimmed.isEmpty ? nil : trimmed
+}
+
+/// Normalizes a raw session identifier, so session ids are cleaned the same way everywhere.
 public func cleanSessionID(_ raw: String?) -> String? {
-    let clean = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    return clean.isEmpty ? nil : clean
+    trimmedOrNil(raw)
 }

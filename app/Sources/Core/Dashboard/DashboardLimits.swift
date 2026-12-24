@@ -91,7 +91,7 @@ public enum DashboardLimits {
             label: label,
             filledPips: (percent * pipCount + 99) / 100,
             percent: "\(isStale ? "~" : "")\(percent)%",
-            reset: soon ? clock(window.resetsAt, calendar: calendar) : weekday(window.resetsAt, calendar: calendar),
+            reset: soon ? DashboardModel.timeLabel(window.resetsAt, calendar: calendar) : weekday(window.resetsAt, calendar: calendar),
             look: percent >= warnPercent ? .warn : .normal
         )
     }
@@ -102,7 +102,7 @@ public enum DashboardLimits {
             return "\(name): no reading"
         }
         let date = calendar.dateComponents([.day, .month], from: window.resetsAt)
-        let reset = "\(weekday(window.resetsAt, calendar: calendar)) \(date.day ?? 0) \(months[(date.month ?? 1) - 1]) \(clock(window.resetsAt, calendar: calendar))"
+        let reset = "\(weekday(window.resetsAt, calendar: calendar)) \(date.day ?? 0) \(months[(date.month ?? 1) - 1]) \(DashboardModel.timeLabel(window.resetsAt, calendar: calendar))"
         guard window.resetsAt > now else {
             return "\(name): reset \(reset), no reading since"
         }
@@ -115,10 +115,5 @@ public enum DashboardLimits {
 
     private static func weekday(_ date: Date, calendar: Calendar) -> String {
         weekdays[calendar.component(.weekday, from: date) - 1]
-    }
-
-    private static func clock(_ date: Date, calendar: Calendar) -> String {
-        let time = calendar.dateComponents([.hour, .minute], from: date)
-        return String(format: "%02d:%02d", time.hour ?? 0, time.minute ?? 0)
     }
 }

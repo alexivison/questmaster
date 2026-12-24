@@ -441,15 +441,8 @@ public enum DashboardModel {
         return watchers.filter { seen.insert($0.sessionID).inserted }
     }
 
-    private static let fractionalInstant: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
-    private static let plainInstant = ISO8601DateFormatter()
-
     private static func instant(_ raw: String) -> Date {
-        fractionalInstant.date(from: raw) ?? plainInstant.date(from: raw) ?? .distantPast
+        TrackerSession.parseInstant(raw) ?? .distantPast
     }
 
     // MARK: - Text

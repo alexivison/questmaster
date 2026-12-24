@@ -77,7 +77,7 @@ public struct ArtifactDisplayState: Equatable {
         selectedArtifactID: String? = nil,
         keepingSelection: Bool = false
     ) -> ArtifactDisplayUpdate {
-        let cleanPreferredSessionID = Self.cleanSessionID(preferredSessionID)
+        let cleanPreferredSessionID = cleanSessionID(preferredSessionID)
         guard let session = Self.currentSession(in: snapshot, preferredSessionID: preferredSessionID) else {
             // No session (a detached terminal): the dock hides, and keeps its artifact for when one attaches. The next
             // session starts a new baseline, as a switch does.
@@ -164,8 +164,8 @@ public struct ArtifactDisplayState: Equatable {
         typeID: String? = nil
     ) -> [ArtifactReference] {
         let search = FuzzySearch(query)
-        let cleanProjectID = cleanFilterValue(projectID)
-        let cleanTypeID = cleanFilterValue(typeID)
+        let cleanProjectID = trimmedOrNil(projectID)
+        let cleanTypeID = trimmedOrNil(typeID)
         return artifacts.filter { artifact in
             if let cleanProjectID, artifact.projectID != cleanProjectID {
                 return false
@@ -191,11 +191,6 @@ public struct ArtifactDisplayState: Equatable {
         case .unsupported:
             return "unsupported"
         }
-    }
-
-    private static func cleanFilterValue(_ value: String?) -> String? {
-        let clean = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return clean.isEmpty ? nil : clean
     }
 
     public func displayState(
@@ -272,17 +267,5 @@ public struct ArtifactDisplayState: Equatable {
             return .unsupported(artifact)
         }
         return .viewing(artifact)
-    }
-
-    private static func wrapped(_ index: Int, count: Int) -> Int {
-        guard count > 0 else {
-            return 0
-        }
-        let remainder = index % count
-        return remainder >= 0 ? remainder : remainder + count
-    }
-
-    private static func cleanSessionID(_ id: String?) -> String? {
-        QuestmasterCore.cleanSessionID(id)
     }
 }

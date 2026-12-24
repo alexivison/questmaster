@@ -292,15 +292,7 @@ public struct PullRequestDisplayRow: Equatable {
         }
     }
 
-    private static let fractionalDateFormatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
-    private static let plainDateFormatter = ISO8601DateFormatter()
-
     private static func sortDate(_ raw: String?) -> Date {
-        guard let raw else { return .distantPast }
-        return fractionalDateFormatter.date(from: raw) ?? plainDateFormatter.date(from: raw) ?? .distantPast
+        TrackerSession.parseInstant(raw) ?? .distantPast
     }
 }
