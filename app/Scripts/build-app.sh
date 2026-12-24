@@ -54,7 +54,6 @@ SDK_VERSION="$(xcrun --sdk "${SDKROOT:-macosx}" --show-sdk-version)"
 # macOS picks an app's compatibility behaviour from the SDK version its executable records. With Command Line Tools alone, Swift Build
 # (the default since Swift 6.4) records the deployment target instead, and in an app that claims the 14.0 SDK hidden SwiftUI views take the
 # clicks meant for the views under them. So the linker is told the version.
-# Only the app product: a bare `swift build` also compiles the logic-test runner in release, which the bundle never ships.
 ui_step "Compiling the app" swift build -c release --package-path "$APP_DIR" --product Questmaster \
   -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker "$SDK_VERSION"
 BIN_DIR="$(swift build -c release --package-path "$APP_DIR" --product Questmaster --show-bin-path)"

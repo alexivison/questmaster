@@ -36,8 +36,8 @@ Detail lives in project skills: read the file the "Skills index" row names first
 
 ## Hard rules
 
-- **Always pass `-buildvcs=false` to `go build`.** A bare `go build` exits 128 here
-  (a broken `~/.git`), in CI and locally.
+- **Always pass `-buildvcs=false` to `go build`.** A bare `go build` can
+  exit 128.
 - **Agents never run `build-app.sh` or `install-app.sh` against the real install.** A
   test run uses a temporary `--install-path`, `HOME` and `QUESTMASTER_STATE_ROOT` with
   `--isolated` (the installer refuses a mix). Merging backend changes to `main` does
@@ -284,7 +284,7 @@ tool whenever its row applies**.
 | When you are… | Read |
 |---|---|
 | Editing any SwiftUI/AppKit view, token, colour, spacing, animation, key handling, empty or loading state, or modal | `.agents/skills/app-ui/SKILL.md` (then the reference it names) |
-| Editing the tracker, Worker Log, Watcher, dock column, action bar header or Quest Log | `.agents/skills/app-surfaces/SKILL.md` |
+| Editing the tracker, Worker Log, Watcher, dock column, action bar header, Quest Log or Dashboard (Battle Report) | `.agents/skills/app-surfaces/SKILL.md` |
 | Changing tmux routing, hook notifications, server inventory, manifests, runtime dirs, or close/delete/prune/audit | `.agents/skills/tmux-lifecycle/SKILL.md` |
 | Building, installing, rolling back or running `Questmaster.app`, or touching `app/Scripts/` | `.agents/skills/app-bundle/SKILL.md` |
 | Changing the class avatar, a worker's familiar (slot or Worker Log), their sprites, `animation.json`, cues or the session banner | `.agents/skills/class-avatar/SKILL.md` |

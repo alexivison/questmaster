@@ -81,7 +81,7 @@ again where it was when the keys come back.
 | | the cursor on the viewed shell (`RowLook.shellSelectedCursor`) | the fill and bold, plus the `controlBorder` outline |
 
 
-`StateRulesScanTests` (in the logic-test runner) scans `app/Sources/App` and
+`StateRulesScanTests` (run by `swift test`) scans `app/Sources/App` and
 fails on a raw colour outside `Theme.swift`, a `StateColor`/`textSelected`
 outside the token layer, `brassActive` or `ActionBarButtonLook` outside the action bar (the on look is `OnLook`, which the caffeinate toggle uses), a
 view picking a colour by a state flag, and a hand-rolled dropdown or field. It

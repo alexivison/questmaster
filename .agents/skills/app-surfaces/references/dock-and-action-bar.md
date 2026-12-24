@@ -27,7 +27,7 @@
   panel (`ActionBarMetrics.height`, `scoopRadius`), its top level with the tracker's and the dock's (`sideCardInset` down), `Space.section` from the
   tracker's plates and the dock, or from the window's edges when they're hidden, with the terminal's text starting
   `Space.section` under it. `ShellSplitLayoutPlanner` gives its frame (`headerFrame`) and `MainSplitView` lays it out
-  and animates it with the panes. Its buttons sit centred (`ActionBarMetrics.buttonSize`, `buttonInset`) and `endInset` in from
+  and animates it with the panes. Its buttons sit centred (`ActionBarMetrics.buttonSize`) and `endInset` in from
   its ends: the tracker toggle and the page switch at the leading end; New Session, Quest Log, New Quest (opens the same modal as ⌘T)
   and Settings, then Artifacts, Worker Log and Watcher at the trailing end, `buttonSeam` apart in a group and `groupGap`
   between the groups; caffeinate `toggleGap` past them. **The buttons depend on the page** (decided 2026-12-14; Core `HeaderButtons.on`, tested): while the Battle Report shows the header carries only

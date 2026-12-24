@@ -74,7 +74,7 @@ header's selection pill.
 - **A new transition** picks `fast` or `standard`; a step is added to `MotionStep` only for a new pace the app doesn't have
   yet, never a one-off number.
 - **Selected-session panel:** the disc's icon is the class portrait; a shell, tmux or orphan session shows the shell
-  row's terminal glyph (`ShellTerminalGlyph`, scaled with the disc, `textMeta`); no class, or nothing attached, leaves the
+  row's terminal glyph (scaled with the disc, `textMeta`); no class, or nothing attached, leaves the
   disc empty. The icon fades in once when the attached session or its portrait changes, over `standard`; the old icon goes
   at once and the first draw doesn't fade. It is one Core Animation opacity animation (clear to full,
   `Motion.timingFunction`) on the icon's own layer, run by the render server, so SwiftUI redraws nothing for it
@@ -85,7 +85,7 @@ header's selection pill.
   with no window or the same key adds no fade; a new key (an empty one too), leaving the window, or any update under
   Reduce Motion drops one still running.
 
-`MotionRulesScanTests` (in the logic-test runner) scans `app/Sources/App` and fails on a break:
+`MotionRulesScanTests` (run by `swift test`) scans `app/Sources/App` and fails on a break:
 
 - **raw-duration**: a number literal as an animation's `duration:` / `.duration =` / `.delay(` /
   `setAnimationDuration(` (0 is allowed), or a SwiftUI curve built outside the token layer (`.easeOut`, `.snappy`,
