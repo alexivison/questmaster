@@ -303,14 +303,12 @@ struct DashboardPaneCursorTests {
         expect(empty.handle(key("a")) == .none && empty.handle(key("p")) == .none && empty.area == .sessions, "a page with no rows has no pane")
     }
 
-    /// Decided 2026-12-16: the pane takes the keys through `i`, `a` or `p` only; Esc in it goes back to the list, and the list's Esc leaves the page.
-    @Test static func escReturnsTheKeysFromThePaneToTheListAndShiftCommandLDoesNotEnterIt() throws {
+    /// The pane takes the keys through ⇧⌘L (decided 2026-12-24), `i`, `a` or `p`; Esc in it goes back to the list.
+    @Test static func shiftCommandLEntersThePaneAndEscReturnsTheKeysToTheList() throws {
         let s = try store(artifacts: 2)
         let nav = s.navigator
         nav.moveArea(.right)
-        expect(nav.area == .sessions, "⇧⌘L from the list does not enter the pane")
-        _ = nav.handle(key("p"))
-        expect(nav.area == .detail, "`p` does")
+        expect(nav.area == .detail && nav.paneCursor == s.pane.map(DashboardPaneStops.make(pane:))?.stops.first, "⇧⌘L from the list enters the pane, on its first stop")
         nav.moveArea(.right)
         expect(nav.area == .detail, "⇧⌘L from the pane stays")
         let esc = key(nil, keyCode: 53)
@@ -320,7 +318,7 @@ struct DashboardPaneCursorTests {
         nav.moveArea(.left)
         expect(nav.area == .sessions, "⇧⌘H from the pane still returns to the list")
         _ = nav.handle(key("i"))
-        expect(nav.area == .compose, "`i` is the third way in")
+        expect(nav.area == .compose, "`i` enters the message field")
         expect(nav.composeKey(esc) == .leave && nav.area == .sessions, "and Esc in the field goes back to where it came from")
     }
 
