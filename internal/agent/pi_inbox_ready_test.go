@@ -9,17 +9,14 @@ import (
 	"testing"
 
 	"github.com/alexivison/questmaster/internal/state"
+	"github.com/alexivison/questmaster/internal/state/statetest"
 )
 
 // InboxReady is false while a Pi TUI is still starting (no messaging socket yet,
 // or a stale socket file nothing listens on) and true once a send could go over
 // the socket. It never sends a frame.
 func TestPiInboxReady(t *testing.T) {
-	runtimeDir, err := os.MkdirTemp("/tmp", "qm-pi-ready-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(runtimeDir) })
+	runtimeDir := statetest.ShortDir(t, "qm-pi-ready-")
 	if err := os.Chmod(runtimeDir, 0o700); err != nil {
 		t.Fatal(err)
 	}

@@ -437,15 +437,15 @@ func TestPrune_JSONDryRun(t *testing.T) {
 	}
 }
 
-// pruneTreeFixture writes a master with workers, each with a state directory
-// and a runtime directory, and returns the master's workers.
-func pruneTreeFixture(t *testing.T, root, master string, masterAge time.Duration, workerAges map[string]time.Duration) []string {
+// pruneTreeFixture writes a ten-day-old master with workers, each with a state
+// directory and a runtime directory, and returns the master's workers.
+func pruneTreeFixture(t *testing.T, root, master string, workerAges map[string]time.Duration) []string {
 	t.Helper()
 	var workers []string
 	for id := range workerAges {
 		workers = append(workers, id)
 	}
-	writeManifestFile(t, root, master, map[string]any{"session_id": master, "cwd": "/tmp", "session_type": "master", "agents": []map[string]any{{"name": "claude", "role": "master", "cli": "claude"}}, "workers": workers, "runtime_dir": state.NewRuntimeDir(root, master)}, masterAge)
+	writeManifestFile(t, root, master, map[string]any{"session_id": master, "cwd": "/tmp", "session_type": "master", "agents": []map[string]any{{"name": "claude", "role": "master", "cli": "claude"}}, "workers": workers, "runtime_dir": state.NewRuntimeDir(root, master)}, 10*24*time.Hour)
 	ids := append([]string{master}, workers...)
 	for id, age := range workerAges {
 		writeManifestFile(t, root, id, map[string]any{"session_id": id, "cwd": "/tmp", "parent_session": master, "runtime_dir": state.NewRuntimeDir(root, id)}, age)
@@ -488,7 +488,7 @@ func TestPruneOneRunRemovesWholeSessionTree(t *testing.T) {
 			ages[w] = old
 		}
 		ids = append(ids, m)
-		for _, w := range pruneTreeFixture(t, root, m, old, ages) {
+		for _, w := range pruneTreeFixture(t, root, m, ages) {
 			ids = append(ids, w)
 		}
 	}
@@ -529,7 +529,7 @@ func TestPruneMasterKeepsRecentWorkerAndModTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := 10 * 24 * time.Hour
-	pruneTreeFixture(t, root, "qm-m", old, map[string]time.Duration{"qm-old1": old, "qm-old2": old, "qm-recent": time.Hour})
+	pruneTreeFixture(t, root, "qm-m", map[string]time.Duration{"qm-old1": old, "qm-old2": old, "qm-recent": time.Hour})
 	masterPath := filepath.Join(root, "qm-m.json")
 	before, err := os.Stat(masterPath)
 	if err != nil {
@@ -571,8 +571,8 @@ func TestPruneKeepsLiveSessionTree(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := 10 * 24 * time.Hour
-	pruneTreeFixture(t, root, "qm-live-m", old, map[string]time.Duration{"qm-old": old})
-	pruneTreeFixture(t, root, "qm-dead-m", old, map[string]time.Duration{"qm-live-w": old})
+	pruneTreeFixture(t, root, "qm-live-m", map[string]time.Duration{"qm-old": old})
+	pruneTreeFixture(t, root, "qm-dead-m", map[string]time.Duration{"qm-live-w": old})
 	client := tmux.NewClient(&pruneRunner{sessions: map[string]bool{"qm-live-m": true, "qm-live-w": true}})
 	if _, err := pruneManifests(t.Context(), store, 7, false, testPruneRouter(store, client)); err != nil {
 		t.Fatal(err)

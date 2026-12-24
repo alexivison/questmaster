@@ -464,10 +464,10 @@ func claudeTextBlock(text string) map[string]interface{} {
 }
 
 // runClaudeMessageDisplay sends one text block the way MessageDisplay does: a
-// single final batch.
-func runClaudeMessageDisplay(r *HookRunner, promptID, messageID, text string) {
+// single final batch of prompt p1.
+func runClaudeMessageDisplay(r *HookRunner, messageID, text string) {
 	runClaudeHook(r, "say", map[string]interface{}{
-		"message_id": messageID, "prompt_id": promptID, "index": 0, "final": true, "delta": text,
+		"message_id": messageID, "prompt_id": "p1", "index": 0, "final": true, "delta": text,
 	})
 }
 
@@ -492,7 +492,7 @@ func TestHookClaudeLateNarrationKeepsNewerSayOnPlate(t *testing.T) {
 	appendClaudeTranscript(t, path, claudeTranscriptRecord(t, "2026-10-29T07:09:45.195Z", claudeThinkingBlock("Checking the final state.")))
 	appendClaudeTranscript(t, path, claudeTranscriptRecord(t, "2026-10-29T07:09:46Z", claudeTextBlock("All green.")))
 	claudeNarrationClockAt(t, r, "2026-10-29T07:09:46.100Z")
-	runClaudeMessageDisplay(r, "p1", "m1", "All green.")
+	runClaudeMessageDisplay(r, "m1", "All green.")
 	claudeNarrationClockAt(t, r, "2026-10-29T07:09:50Z")
 	runClaudeHook(r, "done", map[string]interface{}{"prompt_id": "p1", "transcript_path": path, "last_assistant_message": "All green."})
 
@@ -520,7 +520,7 @@ func TestHookClaudeNarrationBeforeSayKeepsSayOnPlate(t *testing.T) {
 	appendClaudeTranscript(t, path, claudeTranscriptRecord(t, "2026-10-29T07:09:45.195Z", claudeThinkingBlock("Reading the config next.")))
 	appendClaudeTranscript(t, path, claudeTranscriptRecord(t, "2026-10-29T07:09:46Z", claudeTextBlock("Config looks right.")))
 	claudeNarrationClockAt(t, r, "2026-10-29T07:09:46.100Z")
-	runClaudeMessageDisplay(r, "p1", "m1", "Config looks right.")
+	runClaudeMessageDisplay(r, "m1", "Config looks right.")
 
 	appendClaudeTranscript(t, path, claudeTranscriptRecord(t, "2026-10-29T07:09:46.200Z", claudeToolUseBlock("Read")))
 	claudeNarrationClockAt(t, r, "2026-10-29T07:09:46.300Z")
@@ -540,7 +540,7 @@ func TestHookClaudeNarrationAfterSayReplacesPlate(t *testing.T) {
 	runClaudeHook(r, "working", map[string]interface{}{"prompt_id": "p1", "transcript_path": path})
 	appendClaudeTranscript(t, path, claudeTranscriptRecord(t, "2026-10-29T07:09:45Z", claudeTextBlock("Looking at the test.")))
 	claudeNarrationClockAt(t, r, "2026-10-29T07:09:45.100Z")
-	runClaudeMessageDisplay(r, "p1", "m1", "Looking at the test.")
+	runClaudeMessageDisplay(r, "m1", "Looking at the test.")
 
 	appendClaudeTranscript(t, path, claudeTranscriptRecord(t, "2026-10-29T07:09:48Z", claudeThinkingBlock("Now editing the test.")))
 	appendClaudeTranscript(t, path, claudeTranscriptRecord(t, "2026-10-29T07:09:48.100Z", claudeToolUseBlock("Edit")))
@@ -604,10 +604,10 @@ func TestClaudeThinkingAndTextReachWorkerFeedByTheirOwnLogs(t *testing.T) {
 	appendClaudeTranscript(t, path, claudeTranscriptRecord(t, claudeNarrationFirstAt, claudeToolUseBlock("Bash")))
 	runClaudeHook(r, "tool_start", map[string]interface{}{"prompt_id": "p1", "transcript_path": path, "tool_use_id": "t1", "tool_name": "Bash"})
 	appendClaudeTranscript(t, path, claudeTranscriptRecord(t, claudeNarrationSecondAt, claudeTextBlock("All green.")))
-	runClaudeMessageDisplay(r, "p1", "m1", "All green.")
+	runClaudeMessageDisplay(r, "m1", "All green.")
 
 	store := setupStore(t)
-	createFeedManifests(t, store, "qm-master", "qm-w1")
+	createFeedManifests(t, store, "qm-w1")
 	for _, event := range rec.events {
 		if err := state.AppendStateEventAt(store.Root(), "qm-w1", event); err != nil {
 			t.Fatal(err)

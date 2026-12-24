@@ -10,6 +10,7 @@ import (
 
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/tmux/tmuxtest"
 )
 
 func TestAuditRequiresCompleteInventory(t *testing.T) {
@@ -40,7 +41,7 @@ func TestAuditRequiresCompleteInventory(t *testing.T) {
 				if label != "dev_later" {
 					t.Fatalf("unexpected label %q", label)
 				}
-				return tmux.NewClient(runnerFunc(func(context.Context, ...string) (string, error) { return tc.ids, nil })), nil
+				return tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return tc.ids, nil })), nil
 			}
 			if tc.lateLabel {
 				if err := state.RecordTmuxServerLabel(r.store.Root(), "dev_later"); err != nil {

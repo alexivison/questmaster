@@ -11,17 +11,15 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/alexivison/questmaster/internal/state/statetest"
 )
 
 // InboxReady is false while a Claude TUI is still starting (no session record,
 // or a record whose socket is not there yet) and true once a send could go over
 // the socket, or when the pane cannot be identified.
 func TestClaudeInboxReady(t *testing.T) {
-	cfg, err := os.MkdirTemp("/tmp", "qm-ready-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(cfg) })
+	cfg := statetest.ShortDir(t, "qm-ready-")
 	if err := os.Mkdir(filepath.Join(cfg, "sessions"), 0o700); err != nil {
 		t.Fatal(err)
 	}

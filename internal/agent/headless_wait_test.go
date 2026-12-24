@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/alexivison/questmaster/internal/state"
+	"github.com/alexivison/questmaster/internal/state/statetest"
 	"github.com/alexivison/questmaster/internal/tmux"
 )
 
@@ -24,11 +25,7 @@ import (
 // its calls.
 func headlessPiMessage(t *testing.T, identity func(context.Context) (int, string, error)) (InboxMessage, *atomic.Int32, string) {
 	t.Helper()
-	dir, err := os.MkdirTemp("/tmp", "qm-wait-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	dir := statetest.ShortDir(t, "qm-wait-")
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -95,11 +92,7 @@ func TestHeadlessSendToAnExitedLauncherFailsAtOnce(t *testing.T) {
 	})
 
 	t.Run("claude, whose readiness needs the pane too", func(t *testing.T) {
-		cfg, err := os.MkdirTemp("/tmp", "qm-wait-cfg-")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { os.RemoveAll(cfg) })
+		cfg := statetest.ShortDir(t, "qm-wait-cfg-")
 		if err := os.Mkdir(filepath.Join(cfg, "sessions"), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -109,7 +102,7 @@ func TestHeadlessSendToAnExitedLauncherFailsAtOnce(t *testing.T) {
 		})
 		msg.Manifest.Agents[0].Name = "claude"
 		started := time.Now()
-		err = claudeSpec.Runtime.Send(t.Context(), msg)
+		err := claudeSpec.Runtime.Send(t.Context(), msg)
 		requireNotRunning(t, err, time.Second, started)
 	})
 

@@ -13,14 +13,9 @@ import (
 
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/tmux/tmuxtest"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 )
-
-type classViewRunner func(context.Context, ...string) (string, error)
-
-func (f classViewRunner) Run(ctx context.Context, args ...string) (string, error) {
-	return f(ctx, args...)
-}
 
 func createClassMaster(t *testing.T, store *state.Store, id, class string) {
 	t.Helper()
@@ -43,8 +38,8 @@ func TestActiveMasterClassesSeesBothServers(t *testing.T) {
 		t.Fatal(err)
 	}
 	createClassMaster(t, store, "qm-two", "wizard")
-	previous := tmux.NewClient(classViewRunner(func(context.Context, ...string) (string, error) { return "qm-one", nil }))
-	named := tmux.NewClient(classViewRunner(func(context.Context, ...string) (string, error) { return "qm-two", nil }))
+	previous := tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return "qm-one", nil }))
+	named := tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return "qm-two", nil }))
 	router := tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": previous, "questmaster": named}, func() string { return "questmaster" }, nil)
 	classes := (&Service{Store: store, Router: router}).activeMasterClasses(t.Context())
 	slices.Sort(classes)
@@ -56,8 +51,8 @@ func TestActiveMasterClassesSeesBothServers(t *testing.T) {
 func TestActiveMasterClassesBalancesFromAvailableServer(t *testing.T) {
 	store := state.OpenStore(t.TempDir())
 	createClassMaster(t, store, "qm-visible", "wizard")
-	visible := tmux.NewClient(classViewRunner(func(context.Context, ...string) (string, error) { return "qm-visible", nil }))
-	unavailable := tmux.NewClient(classViewRunner(func(context.Context, ...string) (string, error) { return "", fmt.Errorf("server unavailable") }))
+	visible := tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return "qm-visible", nil }))
+	unavailable := tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return "", fmt.Errorf("server unavailable") }))
 	router := tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": unavailable, "questmaster": visible}, func() string { return "questmaster" }, nil)
 	classes := (&Service{Store: store, Router: router}).activeMasterClasses(t.Context())
 	if !slices.Equal(classes, []string{"wizard"}) {

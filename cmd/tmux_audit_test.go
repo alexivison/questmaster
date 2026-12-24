@@ -10,20 +10,17 @@ import (
 
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/tmux/tmuxtest"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 )
-
-type auditRunner func(context.Context, ...string) (string, error)
-
-func (f auditRunner) Run(ctx context.Context, args ...string) (string, error) { return f(ctx, args...) }
 
 func TestTmuxAuditGateUnknownWhenServerUnavailable(t *testing.T) {
 	store := state.OpenStore(t.TempDir())
 	router := tmuxroute.New(store, map[string]*tmux.Client{
-		"default": tmux.NewClient(auditRunner(func(context.Context, ...string) (string, error) {
+		"default": tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) {
 			return "", &tmux.ExitError{Code: 1, Stderr: "no server running"}
 		})),
-		"questmaster": tmux.NewClient(auditRunner(func(context.Context, ...string) (string, error) { return "", context.DeadlineExceeded })),
+		"questmaster": tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return "", context.DeadlineExceeded })),
 	}, func() string { return "default" }, nil)
 	audit, err := router.Audit(context.Background())
 	if err != nil {
@@ -33,7 +30,7 @@ func TestTmuxAuditGateUnknownWhenServerUnavailable(t *testing.T) {
 		t.Fatalf("gate = %q", audit.Gate)
 	}
 	var output bytes.Buffer
-	cmd := NewRootCmd(WithDeps(store, tmux.NewClient(auditRunner(func(context.Context, ...string) (string, error) { return "", nil }))), WithTmuxRouter(router))
+	cmd := NewRootCmd(WithDeps(store, tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return "", nil }))), WithTmuxRouter(router))
 	cmd.SetOut(&output)
 	cmd.SetArgs([]string{"tmux", "audit"})
 	if err := cmd.Execute(); err != nil {
@@ -70,8 +67,8 @@ func TestTmuxRoutesCLI(t *testing.T) {
 	if err := store.Create(state.Manifest{TmuxServer: "dev_previous", SessionID: "qm-example", CreatedAt: "2026-01-01T00:00:00Z"}); err != nil {
 		t.Fatal(err)
 	}
-	defaultClient := tmux.NewClient(auditRunner(func(context.Context, ...string) (string, error) { return "qm-example", nil }))
-	router := tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": defaultClient, "questmaster": tmux.NewClient(auditRunner(func(context.Context, ...string) (string, error) {
+	defaultClient := tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return "qm-example", nil }))
+	router := tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": defaultClient, "questmaster": tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) {
 		return "", &tmux.ExitError{Code: 1, Stderr: "no server running"}
 	}))}, func() string { return "dev_previous" }, nil)
 	var output bytes.Buffer

@@ -13,17 +13,14 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/alexivison/questmaster/internal/state/statetest"
 )
 
 // shortDir returns a runtime directory short enough for a Unix socket path.
 func shortDir(t *testing.T) string {
 	t.Helper()
-	dir, err := os.MkdirTemp("/tmp", "qm-launcher-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
-	return dir
+	return statetest.ShortDir(t, "qm-launcher-")
 }
 
 // staleSocket leaves a socket file at path that nothing listens on, as a dead

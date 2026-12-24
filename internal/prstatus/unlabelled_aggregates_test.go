@@ -6,6 +6,7 @@ import (
 
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/tmux/tmuxtest"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 )
 
@@ -17,7 +18,7 @@ func TestUnlabelledManifestDoesNotBreakAggregates(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	client := tmux.NewClient(jobTmux(func(context.Context, ...string) (string, error) { return "qm-labelled\nqm-unlabelled", nil }))
+	client := tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return "qm-labelled\nqm-unlabelled", nil }))
 	router := tmuxroute.New(store, map[string]*tmux.Client{"questmaster": client}, func() string { return "questmaster" }, nil)
 	got, err := NewJob(store.Root(), nil, router).liveIDs(t.Context(), []string{"qm-labelled", "qm-unlabelled"})
 	if err != nil {

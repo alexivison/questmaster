@@ -14,12 +14,9 @@ import (
 	"github.com/alexivison/questmaster/internal/message"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/tmux/tmuxtest"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 )
-
-type jobTmux func(context.Context, ...string) (string, error)
-
-func (f jobTmux) Run(ctx context.Context, args ...string) (string, error) { return f(ctx, args...) }
 
 func jobFixture(t *testing.T) (*Job, *state.Store, *time.Time, *map[string]bool) {
 	t.Helper()
@@ -31,7 +28,7 @@ func jobFixture(t *testing.T) (*Job, *state.Store, *time.Time, *map[string]bool)
 		}
 	}
 	live := map[string]bool{"qm-live": true}
-	client := tmux.NewClient(jobTmux(func(_ context.Context, args ...string) (string, error) {
+	client := tmux.NewClient(tmuxtest.RunnerFunc(func(_ context.Context, args ...string) (string, error) {
 		if args[0] != "list-sessions" {
 			t.Fatalf("tmux args=%v", args)
 		}
@@ -485,7 +482,7 @@ func TestJobNoTmuxServerHasNoWork(t *testing.T) {
 	t.Parallel()
 	j, store, _, _ := jobFixture(t)
 	jobWatch(t, store, "qm-live", "owner/repo#1")
-	client := tmux.NewClient(jobTmux(func(context.Context, ...string) (string, error) {
+	client := tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) {
 		return "", &tmux.ExitError{Code: 1, Stderr: "no server running on /tmp/tmux-test/default"}
 	}))
 	j.TmuxRouter = tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": client}, func() string { return "dev_previous" }, nil)
@@ -499,7 +496,7 @@ func TestJobNoTmuxServerHasNoWork(t *testing.T) {
 	if err := j.step(context.Background()); err != nil {
 		t.Fatalf("absent tmux server treated as job error: %v", err)
 	}
-	client = tmux.NewClient(jobTmux(func(context.Context, ...string) (string, error) { return "", syscall.EAGAIN }))
+	client = tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return "", syscall.EAGAIN }))
 	j.TmuxRouter = tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": client}, func() string { return "dev_previous" }, nil)
 	if !j.HasWork() {
 		t.Fatal("temporary process-spawn failure dropped watched work")

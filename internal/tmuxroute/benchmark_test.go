@@ -11,6 +11,7 @@ import (
 
 	"github.com/alexivison/questmaster/internal/state/statetest"
 	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/tmux/tmuxtest"
 )
 
 // benchmarkLiveSessions is how many sessions the fake tmux server reports.
@@ -32,7 +33,7 @@ func BenchmarkRouterInventory(b *testing.B) {
 				roots[manifests] = seeded
 			}
 			live := strings.Join(seeded.IDs[:benchmarkLiveSessions], "\n")
-			client := tmux.NewClient(runnerFunc(func(context.Context, ...string) (string, error) { return live, nil }))
+			client := tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return live, nil }))
 			r := New(seeded.Store, map[string]*tmux.Client{statetest.TmuxLabel: client}, func() string { return statetest.TmuxLabel }, nil)
 			if inv := r.Inventory(context.Background()); len(inv.Rows) != benchmarkLiveSessions {
 				b.Fatalf("inventory rows: got %d, want %d", len(inv.Rows), benchmarkLiveSessions)

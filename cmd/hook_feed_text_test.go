@@ -9,11 +9,11 @@ import (
 )
 
 // feedRunner is a runner for a session whose working directory is cwd.
-func feedRunner(t *testing.T, cwd string) (*HookRunner, *recordedHookCalls, func(agent, action string, payload hookPayload)) {
+func feedRunner(t *testing.T, cwd string) (*recordedHookCalls, func(agent, action string, payload hookPayload)) {
 	t.Helper()
 	r, rec := newTestRunner(t)
 	r.Store = &manifestStoreStub{manifest: state.Manifest{SessionID: "qm-feed", Cwd: cwd}}
-	return r, rec, func(agent, action string, payload hookPayload) {
+	return rec, func(agent, action string, payload hookPayload) {
 		t.Helper()
 		if stderr := runHookWithStdin(r, agent, action, "qm-feed", payload); stderr != "" {
 			t.Fatalf("%s %s: %s", agent, action, stderr)
@@ -65,7 +65,7 @@ func TestHookActionEntryDetail(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, rec, run := feedRunner(t, "/work/app")
+			rec, run := feedRunner(t, "/work/app")
 			run(tt.agent, tt.action, tt.payload)
 			event := rec.events[len(rec.events)-1]
 			var summary string
@@ -131,7 +131,7 @@ func TestHookBlockedStatusReason(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, rec, run := feedRunner(t, "/work/app")
+			rec, run := feedRunner(t, "/work/app")
 			for _, s := range tt.steps {
 				run(tt.agent, s.action, s.payload)
 			}

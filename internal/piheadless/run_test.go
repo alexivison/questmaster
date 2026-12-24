@@ -22,6 +22,7 @@ import (
 
 	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/state"
+	"github.com/alexivison/questmaster/internal/state/statetest"
 )
 
 // The fake Pi is this test binary re-run with fakeEnv set. It speaks enough of
@@ -205,11 +206,7 @@ func newHarness(t *testing.T, mode string) *harness {
 // shortDir makes a runtime directory with a path short enough for a socket.
 func shortDir(t *testing.T) string {
 	t.Helper()
-	dir, err := os.MkdirTemp("/tmp", "qm-ph-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	dir := statetest.ShortDir(t, "qm-ph-")
 	return dir
 }
 

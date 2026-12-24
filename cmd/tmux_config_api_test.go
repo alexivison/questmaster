@@ -11,14 +11,9 @@ import (
 
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
+	"github.com/alexivison/questmaster/internal/tmux/tmuxtest"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 )
-
-type configAPIRunner func(context.Context, ...string) (string, error)
-
-func (f configAPIRunner) Run(ctx context.Context, args ...string) (string, error) {
-	return f(ctx, args...)
-}
 
 func TestTmuxConfigAPICommandsUseNamedRoute(t *testing.T) {
 	root := t.TempDir()
@@ -27,7 +22,7 @@ func TestTmuxConfigAPICommandsUseNamedRoute(t *testing.T) {
 	t.Setenv("QUESTMASTER_TMUX_LABEL", "dev_1")
 	store := state.OpenStore(root)
 	var calls []string
-	client := tmux.NewClient(configAPIRunner(func(_ context.Context, args ...string) (string, error) {
+	client := tmux.NewClient(tmuxtest.RunnerFunc(func(_ context.Context, args ...string) (string, error) {
 		calls = append(calls, strings.Join(args, " "))
 		switch args[0] {
 		case "display-message":

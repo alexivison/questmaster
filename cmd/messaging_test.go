@@ -21,21 +21,9 @@ import (
 
 func createWorkerManifest(t *testing.T, store *state.Store, id, parentID string) {
 	t.Helper()
-	m := state.Manifest{TmuxServer: "dev_previous",
-		SessionID:  id,
-		RuntimeDir: state.NewRuntimeDir(store.Root(), id),
-		Title:      id,
-		Cwd:        "/tmp",
-		Agents: []state.AgentManifest{
-			{Name: "claude", Role: "agent", CLI: "/usr/bin/claude", Window: 1},
-		},
-		Extra: map[string]json.RawMessage{
-			"parent_session": json.RawMessage(`"` + parentID + `"`),
-		},
-	}
-	if err := store.Create(m); err != nil {
-		t.Fatalf("create worker manifest %s: %v", id, err)
-	}
+	m := claudeManifest(store, id, id, "/tmp", "")
+	m.SetExtra("parent_session", parentID)
+	storeManifest(t, store, m)
 	if err := store.AddWorker(parentID, id); err != nil {
 		t.Fatalf("add worker %s to %s: %v", id, parentID, err)
 	}
@@ -52,17 +40,9 @@ func livePaneDisplay(args []string) string {
 
 // messagingRunner simulates live sessions with idle agent panes.
 func messagingRunner(live ...string) *mockRunner {
-	liveSet := make(map[string]bool)
-	for _, s := range live {
-		liveSet[s] = true
-	}
 	return &mockRunner{fn: func(_ context.Context, args ...string) (string, error) {
 		if len(args) >= 1 && args[0] == "has-session" {
-			target := args[len(args)-1]
-			if liveSet[exactSession(target)] {
-				return "", nil
-			}
-			return "", &tmux.ExitError{Code: 1}
+			return answerHasSession(live, args)
 		}
 		if len(args) >= 1 && args[0] == "list-panes" {
 			return "1 0 agent", nil
@@ -168,10 +148,7 @@ func (r *sendCaptureRunner) Run(_ context.Context, args ...string) (string, erro
 // createTerminalManifest records a plain terminal: a session with no agent.
 func createTerminalManifest(t *testing.T, store *state.Store, id string) {
 	t.Helper()
-	m := state.Manifest{SessionID: id, TmuxServer: "dev_previous", Title: "shell", Cwd: "/tmp", SessionType: "terminal"}
-	if err := store.Create(m); err != nil {
-		t.Fatalf("create terminal manifest %s: %v", id, err)
-	}
+	storeManifest(t, store, state.Manifest{SessionID: id, TmuxServer: "dev_previous", Title: "shell", Cwd: "/tmp", SessionType: "terminal"})
 }
 
 // A plain terminal has no worker feed, so read captures its pane.

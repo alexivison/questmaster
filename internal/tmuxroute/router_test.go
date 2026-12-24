@@ -12,11 +12,7 @@ import (
 	"github.com/alexivison/questmaster/internal/tmuxconfig"
 )
 
-type runnerFunc func(context.Context, ...string) (string, error)
-
-func (f runnerFunc) Run(ctx context.Context, args ...string) (string, error) { return f(ctx, args...) }
-
-func testRouter(t *testing.T, defaultRun, namedRun runnerFunc) *Router {
+func testRouter(t *testing.T, defaultRun, namedRun tmuxtest.RunnerFunc) *Router {
 	t.Helper()
 	return New(state.OpenStore(t.TempDir()), map[string]*tmux.Client{
 		"default": tmux.NewClient(defaultRun), "dev_previous": tmux.NewClient(defaultRun), "questmaster": tmux.NewClient(namedRun),
@@ -24,7 +20,7 @@ func testRouter(t *testing.T, defaultRun, namedRun runnerFunc) *Router {
 }
 
 func TestRouteNamedConfigFilesAreCopied(t *testing.T) {
-	r := New(state.OpenStore(t.TempDir()), map[string]*tmux.Client{"default": tmux.NewClient(runnerFunc(func(context.Context, ...string) (string, error) { return "", nil })), "dev_recorded": tmux.NewClient(runnerFunc(func(context.Context, ...string) (string, error) { return "", nil }))}, func() string { return "default" }, []string{"/tmp/example/user.conf", "/tmp/example/enforced.conf"})
+	r := New(state.OpenStore(t.TempDir()), map[string]*tmux.Client{"default": tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return "", nil })), "dev_recorded": tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return "", nil }))}, func() string { return "default" }, []string{"/tmp/example/user.conf", "/tmp/example/enforced.conf"})
 	h, err := r.Route(state.Manifest{TmuxServer: "dev_recorded"})
 	if err != nil {
 		t.Fatal(err)
@@ -38,7 +34,7 @@ func TestRouteNamedConfigFilesAreCopied(t *testing.T) {
 
 func TestProductionRouteUsesRecordedLabel(t *testing.T) {
 	t.Setenv("QUESTMASTER_TMUX_LABEL", "dev_current")
-	defaultClient := tmux.NewClient(runnerFunc(func(context.Context, ...string) (string, error) { return "", nil }))
+	defaultClient := tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return "", nil }))
 	root := t.TempDir()
 	r, err := NewProduction(state.OpenStore(root), defaultClient)
 	if err != nil {
@@ -73,7 +69,7 @@ func TestProductionRouterInventoriesPersistedLabels(t *testing.T) {
 	if err := state.RecordTmuxServerLabel(root, "dev_previous"); err != nil {
 		t.Fatal(err)
 	}
-	r, err := NewProduction(state.OpenStore(root), tmux.NewClient(runnerFunc(func(context.Context, ...string) (string, error) { return "", nil })))
+	r, err := NewProduction(state.OpenStore(root), tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return "", nil })))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +84,7 @@ func TestProductionRouterInventoriesPersistedLabels(t *testing.T) {
 
 func TestLiveIDsRejectsLabelRecordedAfterRouterCreation(t *testing.T) {
 	root := t.TempDir()
-	r := New(state.OpenStore(root), map[string]*tmux.Client{"default": tmux.NewClient(runnerFunc(func(context.Context, ...string) (string, error) {
+	r := New(state.OpenStore(root), map[string]*tmux.Client{"default": tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) {
 		t.Fatal("inventory ran before checking the new label")
 		return "", nil
 	}))}, func() string { return "default" }, nil)
@@ -106,7 +102,7 @@ func TestProductionRouterKeepsManifestRoutesWithUnreadableLabelRecord(t *testing
 	if err := os.WriteFile(filepath.Join(root, "tmux-servers.json"), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r, err := NewProduction(state.OpenStore(root), tmux.NewClient(runnerFunc(func(context.Context, ...string) (string, error) { return "", nil })))
+	r, err := NewProduction(state.OpenStore(root), tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return "", nil })))
 	if err != nil {
 		t.Fatalf("construct router for hooks and sends: %v", err)
 	}
@@ -203,8 +199,8 @@ func TestAuditClassifiesOwnership(t *testing.T) {
 				}
 			}
 			r := New(store, map[string]*tmux.Client{
-				"default":     tmux.NewClient(runnerFunc(func(context.Context, ...string) (string, error) { return tc.defaultIDs, nil })),
-				"questmaster": tmux.NewClient(runnerFunc(func(context.Context, ...string) (string, error) { return tc.namedIDs, nil })),
+				"default":     tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return tc.defaultIDs, nil })),
+				"questmaster": tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return tc.namedIDs, nil })),
 			}, func() string { return "default" }, nil)
 			a, err := r.Audit(context.Background())
 			if err != nil {

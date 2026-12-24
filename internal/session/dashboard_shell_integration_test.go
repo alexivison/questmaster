@@ -20,7 +20,7 @@ func TestIntegrationDashboardShellStaysOutOfTheTracker(t *testing.T) {
 	store, runner := privateCleanupServer(t)
 	client := tmux.NewClient(runner)
 	// The default stub keeps the audit off the user's own default server.
-	noDefault := tmux.NewClient(runnerFuncForDefault(func(context.Context, ...string) (string, error) { return "", nil }))
+	noDefault := tmux.NewClient(tmuxtest.RunnerFunc(func(context.Context, ...string) (string, error) { return "", nil }))
 	router := tmuxroute.New(store, map[string]*tmux.Client{"default": noDefault, "test_named": client}, func() string { return "test_named" }, nil)
 	svc := NewService(store, client)
 	svc.Router = router

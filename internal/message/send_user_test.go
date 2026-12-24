@@ -3,12 +3,8 @@
 package message
 
 import (
-	"bufio"
-	"encoding/json"
 	"errors"
-	"net"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -258,30 +254,10 @@ func TestSendUserRefusals(t *testing.T) {
 // text typed by tmux send-keys.
 func claudeSocketFixture(t *testing.T, store *state.Store, id string) (runner *mockRunner, frames chan claudeMessageFrame, sent *[]string) {
 	t.Helper()
-	configDir, err := os.MkdirTemp("/tmp", "qm-claude-native-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(configDir) })
-	t.Setenv("CLAUDE_CONFIG_DIR", configDir)
-	sessionsDir := filepath.Join(configDir, "sessions")
-	if err := os.Mkdir(sessionsDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	listener, err := net.Listen("unix", filepath.Join(configDir, "inbox.sock"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { listener.Close() })
-	if err := os.Chmod(listener.Addr().String(), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	configDir, listener := claudeInbox(t)
 	pid := os.Getpid()
 	canonical := id + ":@0.%1"
-	record, _ := json.Marshal(claudeSessionRecord{PID: pid, PeerProtocol: 1, Tmux: canonical, MessagingSocketPath: listener.Addr().String()})
-	if err := os.WriteFile(filepath.Join(sessionsDir, strconv.Itoa(pid)+".json"), record, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	writeClaudeRecord(t, configDir, claudeSessionRecord{PID: pid, PeerProtocol: 1, Tmux: canonical, MessagingSocketPath: listener.Addr().String()})
 	sent = new([]string)
 	base := idleAndSendRunner(sent)
 	runner = &mockRunner{fn: func(ctx context.Context, args ...string) (string, error) {
@@ -293,22 +269,7 @@ func claudeSocketFixture(t *testing.T, store *state.Store, id string) (runner *m
 		}
 		return base.Run(ctx, args...)
 	}}
-	frames = make(chan claudeMessageFrame, 1)
-	go func() {
-		conn, err := listener.Accept()
-		if err != nil {
-			return
-		}
-		defer conn.Close()
-		line, err := bufio.NewReader(conn).ReadBytes('\n')
-		if err != nil {
-			return
-		}
-		var frame claudeMessageFrame
-		if json.Unmarshal(line, &frame) == nil {
-			frames <- frame
-		}
-	}()
+	frames = receiveClaudeFrame(listener)
 	return runner, frames, sent
 }
 
