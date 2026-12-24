@@ -1607,6 +1607,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     }
 
     @objc private func openNewTerminal() {
+        guard chordAction(.newTerminal) == .run else {
+            return
+        }
         sessionCoordinator?.startShellSession(
             configWorkingDirectory: config.workingDirectory,
             homeDirectory: NSHomeDirectory()
@@ -1859,6 +1862,7 @@ extension AppDelegate: NSMenuItemValidation {
         case #selector(narrowDock): return .narrowDock
         case #selector(toggleRightColumn): return .toggleRightColumn
         case #selector(toggleDashboardTerminal): return .toggleDashboardTerminal
+        case #selector(openNewTerminal): return .newTerminal
         default: return nil
         }
     }

@@ -64,6 +64,8 @@ public enum PageChord: Equatable, Sendable, CaseIterable {
     case narrowDock
     case toggleRightColumn
     case toggleDashboardTerminal
+    /// ⌘S, which starts a shell session and shows it in the terminal view.
+    case newTerminal
 }
 
 /// What a chord does on a page.
@@ -96,6 +98,9 @@ public enum PageChordPolicy {
         // ⌘\ is "the left panel" on both pages: the tracker in the terminal view, the sidebar here.
         case (.battleReport, .toggleTracker):
             return .sidebar
+        // The page starts no shell session: it would come unseen, and ⌘S is one key from ⇧⌘S, the page's own terminal.
+        case (.battleReport, .newTerminal):
+            return .ignore
         case (.battleReport, .toggleWorkerLog), (.battleReport, .toggleWatcher),
              (.battleReport, .previousWorkerTab), (.battleReport, .nextWorkerTab), (.battleReport, .widenDock), (.battleReport, .narrowDock):
             return .ignore

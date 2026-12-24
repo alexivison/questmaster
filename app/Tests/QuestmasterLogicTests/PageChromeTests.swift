@@ -46,6 +46,11 @@ struct PageChromeTests {
         expect(PageChordPolicy.action(for: .toggleDashboardTerminal, on: .terminal) == .ignore, "and is ignored in the terminal view")
     }
 
+    @Test static func theBattleReportStartsNoShellSession() {
+        expect(PageChordPolicy.action(for: .newTerminal, on: .terminal) == .run, "⌘S starts a shell session in the terminal view")
+        expect(PageChordPolicy.action(for: .newTerminal, on: .battleReport) == .ignore, "and nothing on the Battle Report")
+    }
+
     /// A button that is covered must have a chord that does nothing, so the two never disagree.
     @Test static func everyHeaderButtonOfAPageHasItsChordRule() {
         let covered: [HeaderButton: PageChord] = [.trackerToggle: .toggleTracker, .workerLog: .toggleWorkerLog, .watcher: .toggleWatcher]
