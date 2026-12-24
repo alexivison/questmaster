@@ -210,33 +210,35 @@ func (c *ClaudeInstaller) writeScriptWithOptions(opts InstallOptions) error {
 		{c.scriptPath(), RenderScript("claude")},
 		{c.guardScriptPath(), RenderGuardScript("claude")},
 	} {
-		if err := c.writeOneScript(opts, script.path, script.body); err != nil {
+		if err := writeHookScript(opts, "Claude", script.path, script.body); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (c *ClaudeInstaller) writeOneScript(opts InstallOptions, path, body string) error {
+// writeHookScript installs one executable hook script for the named harness.
+func writeHookScript(opts InstallOptions, harness, path, body string) error {
+	agent := strings.ToLower(harness)
 	if opts.DryRun {
 		if !fileHasBody(path, body) {
-			logf(opts, "questmaster: dry-run: would write Claude hook script %s", path)
+			logf(opts, "questmaster: dry-run: would write %s hook script %s", harness, path)
 		}
 		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return fmt.Errorf("mkdir claude hooks: %w", err)
+		return fmt.Errorf("mkdir %s hooks: %w", agent, err)
 	}
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, []byte(body), 0o755); err != nil {
-		return fmt.Errorf("write claude script: %w", err)
+		return fmt.Errorf("write %s script: %w", agent, err)
 	}
 	if err := os.Chmod(tmp, 0o755); err != nil {
-		return fmt.Errorf("chmod claude script: %w", err)
+		return fmt.Errorf("chmod %s script: %w", agent, err)
 	}
 	if err := os.Rename(tmp, path); err != nil {
 		os.Remove(tmp)
-		return fmt.Errorf("rename claude script: %w", err)
+		return fmt.Errorf("rename %s script: %w", agent, err)
 	}
 	return nil
 }
@@ -244,6 +246,27 @@ func (c *ClaudeInstaller) writeOneScript(opts InstallOptions, path, body string)
 func fileHasBody(path, body string) bool {
 	data, err := os.ReadFile(path)
 	return err == nil && string(data) == body
+}
+
+// backupIfNeeded copies src to backup once, before the first change to it. what
+// names src in the dry-run log.
+func backupIfNeeded(opts InstallOptions, what, src, backup string) error {
+	if _, err := os.Stat(src); err != nil {
+		// Nothing to back up.
+		return nil
+	}
+	if _, err := os.Stat(backup); err == nil {
+		return nil
+	}
+	if opts.DryRun {
+		logf(opts, "questmaster: dry-run: would back up %s %s to %s", what, src, backup)
+		return nil
+	}
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(backup, data, 0o644)
 }
 
 func (c *ClaudeInstaller) loadSettings() (map[string]interface{}, error) {
@@ -275,7 +298,7 @@ func (c *ClaudeInstaller) mergeSettingsWithOptions(opts InstallOptions) error {
 	if !c.mergeOurEntries(settings) {
 		return nil
 	}
-	if err := c.backupIfNeededWithOptions(opts); err != nil {
+	if err := backupIfNeeded(opts, "Claude settings", c.settingsPath(), c.backupPath()); err != nil {
 		return err
 	}
 	updated, err := json.MarshalIndent(settings, "", "  ")
@@ -288,26 +311,6 @@ func (c *ClaudeInstaller) mergeSettingsWithOptions(opts InstallOptions) error {
 		return nil
 	}
 	return atomicWrite(c.settingsPath(), updated)
-}
-
-func (c *ClaudeInstaller) backupIfNeededWithOptions(opts InstallOptions) error {
-	src := c.settingsPath()
-	if _, err := os.Stat(src); err != nil {
-		// Nothing to back up.
-		return nil
-	}
-	if _, err := os.Stat(c.backupPath()); err == nil {
-		return nil
-	}
-	if opts.DryRun {
-		logf(opts, "questmaster: dry-run: would back up Claude settings %s to %s", src, c.backupPath())
-		return nil
-	}
-	data, err := os.ReadFile(src)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(c.backupPath(), data, 0o644)
 }
 
 // mergeOurEntries makes each event hold exactly the current questmaster
@@ -544,25 +547,6 @@ func containsAny(s string, tokens []string) bool {
 		}
 	}
 	return false
-}
-
-// dropTaggedEntries keeps entries whose `_questmaster` tag does not equal
-// AssetTag. Still used by the Codex installer (which retains the tag
-// based identification model). The Claude installer no longer uses it.
-func dropTaggedEntries(arr []interface{}) []interface{} {
-	out := make([]interface{}, 0, len(arr))
-	for _, item := range arr {
-		obj, ok := item.(map[string]interface{})
-		if !ok {
-			out = append(out, item)
-			continue
-		}
-		if tag, _ := obj["_questmaster"].(string); tag == AssetTag {
-			continue
-		}
-		out = append(out, item)
-	}
-	return out
 }
 
 // atomicWrite writes bytes via a tmp file + rename in the same dir as

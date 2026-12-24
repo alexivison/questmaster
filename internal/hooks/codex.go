@@ -99,10 +99,10 @@ func (c *CodexInstaller) InstallWithOptions(opts InstallOptions) error {
 	if c.Home == "" {
 		return fmt.Errorf("codex home not resolved (set $CODEX_HOME or $HOME)")
 	}
-	if err := c.writeScriptWithOptions(c.scriptPath(), []byte(RenderScript("codex")), opts); err != nil {
+	if err := writeHookScript(opts, "Codex", c.scriptPath(), RenderScript("codex")); err != nil {
 		return err
 	}
-	if err := c.writeScriptWithOptions(c.guardScriptPath(), []byte(RenderGuardScript("codex")), opts); err != nil {
+	if err := writeHookScript(opts, "Codex", c.guardScriptPath(), RenderGuardScript("codex")); err != nil {
 		return err
 	}
 	if err := c.mergeHooksWithOptions(opts); err != nil {
@@ -175,31 +175,6 @@ func (c *CodexInstaller) Status() Report {
 	}
 }
 
-func (c *CodexInstaller) writeScriptWithOptions(path string, body []byte, opts InstallOptions) error {
-	if opts.DryRun {
-		if existing, err := os.ReadFile(path); err == nil && string(existing) == string(body) {
-			return nil
-		}
-		logf(opts, "questmaster: dry-run: would write Codex hook script %s", path)
-		return nil
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return fmt.Errorf("mkdir codex hooks: %w", err)
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, body, 0o755); err != nil {
-		return fmt.Errorf("write codex script: %w", err)
-	}
-	if err := os.Chmod(tmp, 0o755); err != nil {
-		return fmt.Errorf("chmod codex script: %w", err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
-		return fmt.Errorf("rename codex script: %w", err)
-	}
-	return nil
-}
-
 func (c *CodexInstaller) loadHooks() (map[string]interface{}, error) {
 	data, err := os.ReadFile(c.hooksPath())
 	if err != nil {
@@ -246,7 +221,7 @@ func (c *CodexInstaller) mergeHooksWithOptions(opts InstallOptions) error {
 	if c.codexHooksCurrent(doc) {
 		return nil
 	}
-	if err := c.backupIfNeededWithOptions(opts); err != nil {
+	if err := backupIfNeeded(opts, "Codex hooks", c.hooksPath(), c.backupPath()); err != nil {
 		return err
 	}
 	hooks, _ := doc["hooks"].(map[string]interface{})
@@ -263,22 +238,22 @@ func (c *CodexInstaller) mergeHooksWithOptions(opts InstallOptions) error {
 	return c.writeHooksWithOptions(doc, opts)
 }
 
-func (c *CodexInstaller) backupIfNeededWithOptions(opts InstallOptions) error {
-	if _, err := os.Stat(c.hooksPath()); err != nil {
-		return nil
+// dropTaggedEntries keeps entries whose `_questmaster` tag does not equal
+// AssetTag, which is how the Codex installer knows its own.
+func dropTaggedEntries(arr []interface{}) []interface{} {
+	out := make([]interface{}, 0, len(arr))
+	for _, item := range arr {
+		obj, ok := item.(map[string]interface{})
+		if !ok {
+			out = append(out, item)
+			continue
+		}
+		if tag, _ := obj["_questmaster"].(string); tag == AssetTag {
+			continue
+		}
+		out = append(out, item)
 	}
-	if _, err := os.Stat(c.backupPath()); err == nil {
-		return nil
-	}
-	if opts.DryRun {
-		logf(opts, "questmaster: dry-run: would back up Codex hooks %s to %s", c.hooksPath(), c.backupPath())
-		return nil
-	}
-	data, err := os.ReadFile(c.hooksPath())
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(c.backupPath(), data, 0o644)
+	return out
 }
 
 func (c *CodexInstaller) removeFromHooks() error {
@@ -770,9 +745,6 @@ func numericEqual(value interface{}, want int) bool {
 		return got == float64(want)
 	case int:
 		return got == want
-	case json.Number:
-		i, err := got.Int64()
-		return err == nil && i == int64(want)
 	default:
 		return false
 	}
