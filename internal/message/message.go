@@ -55,6 +55,46 @@ func (s *Service) recipient(id string) (state.Manifest, tmuxroute.Handle, error)
 	return m, handle, err
 }
 
+// paneLookup is how one direct send's lookup of its recipient differs from the others'.
+type paneLookup struct {
+	manifest string // names the manifest in a read error
+	session  string // what a session that is not running is called; empty is its own type
+	pane     string // precedes the id in a pane error
+	// check, when set, runs once the recipient is known to take messages, before
+	// its session is looked up.
+	check func() error
+}
+
+// agentPane reads a recipient, checks that it takes messages and that its session
+// runs, and returns it with the pane its agent is in.
+func (s *Service) agentPane(ctx context.Context, id string, look paneLookup) (state.Manifest, tmuxroute.Handle, string, error) {
+	m, handle, err := s.recipient(id)
+	if err != nil {
+		return m, handle, "", fmt.Errorf("read %s manifest: %w", look.manifest, err)
+	}
+	if err := validateRecipient(m, id); err != nil {
+		return m, handle, "", err
+	}
+	if look.check != nil {
+		if err := look.check(); err != nil {
+			return m, handle, "", err
+		}
+	}
+	client := handle.Client()
+	session := look.session
+	if session == "" {
+		session = m.AgentSessionType()
+	}
+	if err := client.EnsureSessionRunning(ctx, id, session); err != nil {
+		return m, handle, "", err
+	}
+	target, err := client.ResolveRole(ctx, id, agentRole, tmux.WindowWorkspace)
+	if err != nil {
+		return m, handle, "", fmt.Errorf("resolve agent pane in %s%q: %w", look.pane, id, err)
+	}
+	return m, handle, target, nil
+}
+
 // WorkerInfo holds status information for a worker session.
 type WorkerInfo struct {
 	SessionID string `json:"session_id"`
@@ -71,21 +111,9 @@ func (s *Service) Relay(ctx context.Context, workerID, message string) (Sent, er
 	if !state.IsValidSessionID(workerID) {
 		return Sent{}, fmt.Errorf("invalid worker id: %q", workerID)
 	}
-	m, handle, err := s.recipient(workerID)
+	m, handle, target, err := s.agentPane(ctx, workerID, paneLookup{manifest: "worker", session: "worker"})
 	if err != nil {
-		return Sent{}, fmt.Errorf("read worker manifest: %w", err)
-	}
-	if err := validateRecipient(m, workerID); err != nil {
 		return Sent{}, err
-	}
-	client := handle.Client()
-	if err := client.EnsureSessionRunning(ctx, workerID, "worker"); err != nil {
-		return Sent{}, err
-	}
-
-	target, err := client.ResolveRole(ctx, workerID, agentRole, tmux.WindowWorkspace)
-	if err != nil {
-		return Sent{}, fmt.Errorf("resolve agent pane in %q: %w", workerID, err)
 	}
 
 	const prefix = "[FROM:external] "
@@ -120,20 +148,9 @@ func (s *Service) SendUser(ctx context.Context, id, text string) (Sent, error) {
 	// Trailing blank space means nothing to the agent, and a Claude TUI pasted text that ends in a newline keeps
 	// the Enter that follows as another line instead of submitting, so the send would sit typed in the box.
 	text = strings.TrimRight(text, " \t\r\n")
-	m, handle, err := s.recipient(id)
+	m, handle, target, err := s.agentPane(ctx, id, paneLookup{manifest: "session"})
 	if err != nil {
-		return Sent{}, fmt.Errorf("read session manifest: %w", err)
-	}
-	if err := validateRecipient(m, id); err != nil {
 		return Sent{}, err
-	}
-	client := handle.Client()
-	if err := client.EnsureSessionRunning(ctx, id, m.AgentSessionType()); err != nil {
-		return Sent{}, err
-	}
-	target, err := client.ResolveRole(ctx, id, agentRole, tmux.WindowWorkspace)
-	if err != nil {
-		return Sent{}, fmt.Errorf("resolve agent pane in %q: %w", id, err)
 	}
 	sent, err := s.deliverWith(ctx, m, handle, target, text, userPointer, "", true)
 	var held *HeldError
@@ -154,25 +171,13 @@ func (s *Service) RelayFrom(ctx context.Context, senderID, targetID, message str
 	if !state.IsValidSessionID(targetID) {
 		return Sent{}, fmt.Errorf("invalid worker id: %q", targetID)
 	}
-	recipient, handle, err := s.recipient(targetID)
+	var sender state.Manifest
+	recipient, handle, target, err := s.agentPane(ctx, targetID, paneLookup{manifest: "worker", session: "worker", check: func() error {
+		sender, _ = s.store.Read(senderID)
+		return s.requireSenderFree(sender)
+	}})
 	if err != nil {
-		return Sent{}, fmt.Errorf("read worker manifest: %w", err)
-	}
-	if err := validateRecipient(recipient, targetID); err != nil {
 		return Sent{}, err
-	}
-	client := handle.Client()
-	sender, _ := s.store.Read(senderID)
-	if err := s.requireSenderFree(sender); err != nil {
-		return Sent{}, err
-	}
-	if err := client.EnsureSessionRunning(ctx, targetID, "worker"); err != nil {
-		return Sent{}, err
-	}
-
-	target, err := client.ResolveRole(ctx, targetID, agentRole, tmux.WindowWorkspace)
-	if err != nil {
-		return Sent{}, fmt.Errorf("resolve agent pane in %q: %w", targetID, err)
 	}
 
 	prefix := recipientPrefix(senderID, sender, recipient)
@@ -630,22 +635,9 @@ func (s *Service) Report(ctx context.Context, sessionID, message string) (Sent, 
 	if err := s.requireSenderFree(m); err != nil {
 		return Sent{}, err
 	}
-	parentManifest, handle, err := s.recipient(parent)
+	parentManifest, handle, target, err := s.agentPane(ctx, parent, paneLookup{manifest: "parent", session: "master", pane: "master "})
 	if err != nil {
-		return Sent{}, fmt.Errorf("read parent manifest: %w", err)
-	}
-	if err := validateRecipient(parentManifest, parent); err != nil {
 		return Sent{}, err
-	}
-
-	client := handle.Client()
-	if err := client.EnsureSessionRunning(ctx, parent, "master"); err != nil {
-		return Sent{}, err
-	}
-
-	target, err := client.ResolveRole(ctx, parent, agentRole, tmux.WindowWorkspace)
-	if err != nil {
-		return Sent{}, fmt.Errorf("resolve agent pane in master %q: %w", parent, err)
 	}
 
 	prefix := senderPrefix(sessionID)
