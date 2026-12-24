@@ -20,25 +20,25 @@ enum RenderPreview {
         TrackerAvatarSprites.decodesOnDemandForTesting = true
 
         // RENDER_ONLY=dashboard-limits-normal,... (each file stem), RENDER_SCALE=2: the sidebar's Limits section in each of its states.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-limits") == true {
+        if PreviewSamples.renderOnlyMentions("dashboard-limits") {
             renderDashboardLimits(to: outputDir) { render($0, size: $1, to: $2) }
             return true
         }
         // RENDER_ONLY=dashboard-motion: one height change of the list, frame by frame (dashboard-motion-NN.png), the times on stdout.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-motion") == true {
+        if PreviewSamples.renderOnlyMentions("dashboard-motion") {
             print("dashboard-motion frames at ms: \(recordDashboardHeightChange(to: outputDir))")
             return true
         }
 
         // RENDER_ONLY=display-colors, RENDER_SCALE=2: every display colour (base, bright, dark) on the window background.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("display-colors") == true {
+        if PreviewSamples.renderOnlyMentions("display-colors") {
             render(displayColorSheetView(), size: displayColorSheetSize, to: "\(outputDir)/display-colors.png")
             return true
         }
 
         // The collapsed Battle Report card (`DashboardCardForm.collapsed`) with the v2 design's content, at the design's 1200, with the marks asked for; the same card expanded;
         // and the v2 page's list. RENDER_SCALE=1 (the design's PNGs are 1x); RENDER_ONLY takes each file stem, `collapsed-card` among them.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("collapsed-") == true {
+        if PreviewSamples.renderOnlyMentions("collapsed-") {
             let size = CGSize(width: 1200, height: 1)
             render(collapsedDesignCardView(), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card.png")
             render(collapsedDesignCardView(form: .expanded), size: size, autoHeight: true, to: "\(outputDir)/collapsed-card-expanded.png")
@@ -73,7 +73,7 @@ enum RenderPreview {
         }
         // The expanded v2 card (`Property 1=List Item`, `Dashboard View`) and its worker row (`Type=Worker v2`), at the designs' widths, a short message's
         // bubble and a done worker (no run time). RENDER_ONLY=v2-card,... (each file stem), RENDER_SCALE=1.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("v2-") == true {
+        if PreviewSamples.renderOnlyMentions("v2-") {
             func card(_ name: String, _ view: some View, width: CGFloat) {
                 render(view, size: CGSize(width: width, height: 1), autoHeight: true, to: "\(outputDir)/\(name).png")
             }
@@ -92,7 +92,7 @@ enum RenderPreview {
         }
         // The group card in each of the design `List Item`'s states, a narrow list, and the master's and a worker's marks.
         // RENDER_ONLY=dashboard-card-nothing,... (each file stem), RENDER_SCALE=2.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-card") == true {
+        if PreviewSamples.renderOnlyMentions("dashboard-card") {
             for state in DashboardCardState.allCases {
                 render(dashboardCardView(state), size: CGSize(width: 1122, height: 1), autoHeight: true, to: "\(outputDir)/dashboard-card-\(state.fileStem).png")
             }
@@ -110,7 +110,7 @@ enum RenderPreview {
         }
         // The right column's one x across cards with and without workers or anything to list, and the workers' rows stopping before it.
         // RENDER_ONLY=dashboard-colalign, RENDER_SCALE=2.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-colalign") == true {
+        if PreviewSamples.renderOnlyMentions("dashboard-colalign") {
             // (stem, workers, pull requests, artifacts, list width)
             for (name, workers, pulls, artifacts, width) in [
                 ("w1-nocol", 1, 0, 0, 1122), ("w1-col", 1, 3, 0, 1122), ("w1-nocol-w1002", 1, 0, 0, 1002), ("w1-col-w1002", 1, 3, 0, 1002),
@@ -128,7 +128,7 @@ enum RenderPreview {
         }
         // The column's artifact lines and their cap: cards with and without workers and pull requests, a hovered `+N`, and several list widths.
         // 1122 and 1002 lists. RENDER_ONLY=dashboard-artcap, RENDER_SCALE=2. Each stem is `<workers>-<artifacts>[-nopr][-more]-w<list width>`.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-artcap") == true {
+        if PreviewSamples.renderOnlyMentions("dashboard-artcap") {
             // (name, workers, pull requests, artifacts, hovered +N, list width)
             let cases: [(String, Int, Int, Int, Bool, Int)] = [
                 ("none-3", 0, 3, 3, false, 1122), ("none-3-nopr", 0, 0, 3, false, 1122),
@@ -154,7 +154,7 @@ enum RenderPreview {
             return true
         }
         // The pane's chat live entry: a thinking text with Pondering..., the same text with Scrying..., and Scrying... alone. RENDER_ONLY=dashboard-live-pondering,dashboard-live-scrying,dashboard-live-scrying-silent (each file stem), RENDER_SCALE=2.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-live") == true {
+        if PreviewSamples.renderOnlyMentions("dashboard-live") {
             let paneSize = CGSize(width: DashboardLayout.paneWidth, height: 1800)
             for (name, turn) in [("pondering", DashboardPreviewTurn.running), ("scrying", .scrying), ("scrying-silent", .silentScrying)] {
                 render(dashboardPreviewView(cursorRowID: "qm-22345678", turn: turn, part: .pane), size: paneSize, to: "\(outputDir)/dashboard-live-\(name).png")
@@ -163,7 +163,7 @@ enum RenderPreview {
         }
         // The pane's keyboard cursor on a pull request, the +N, an artifact and the message field; and the page with an artifact open (the wide column) beside
         // the same page with none. RENDER_ONLY=dashboard-dock-keys, RENDER_SCALE=2.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-dock-keys") == true {
+        if PreviewSamples.renderOnlyMentions("dashboard-dock-keys") {
             let paneSize = CGSize(width: DashboardLayout.paneWidth, height: 1155)
             let stops: [(String, DashboardPaneStop)] = [
                 ("pull-request", .pullRequest("example.com/owner/repo#97621")), ("more", .moreArtifacts), ("artifact", .artifact("/tmp/Pane layout comparison.html")),
@@ -183,7 +183,7 @@ enum RenderPreview {
             return true
         }
         // The two marks on the list: the pane's session (lit group panel, `item` fill) and the keyboard cursor (the `line` outline).
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains(where: { $0.hasPrefix("dashboard-marks") }) == true {
+        if PreviewSamples.renderOnly?.contains(where: { $0.hasPrefix("dashboard-marks") }) == true {
             let size = CGSize(width: 1547, height: 1500)
             func marks(_ name: String, cursor: String, shown: String, keysAway: Bool = false) {
                 render(dashboardPreviewView(cursorRowID: cursor, shownRowID: shown, keysInMessageField: keysAway, projectFilter: "/p/questmaster", designRows: true, v10: true, part: .rows), size: size, to: "\(outputDir)/dashboard-marks-\(name).png")
@@ -198,7 +198,7 @@ enum RenderPreview {
         }
         // The Project and Status filters together (the chips above the list), one of each, and neither (only the funnel).
         // RENDER_ONLY=dashboard-status-filters,dashboard-status-filter-done,dashboard-no-filters renders just these (each file stem), RENDER_SCALE=2.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains("dashboard-status-filters") == true {
+        if PreviewSamples.renderOnlyLists("dashboard-status-filters") {
             let size = CGSize(width: 1962, height: 1075)
             render(dashboardPreviewView(pageWidth: 1962, pageHeight: 1075, cursorRowID: "qm-32345678", projectFilters: ["/p/dotfiles", "/p/questmaster"], statusFilter: [.working, .idle, .blocked, .done]), size: size, to: "\(outputDir)/dashboard-status-filters.png")
             render(dashboardPreviewView(pageWidth: 1962, pageHeight: 1075, cursorRowID: "qm-32345678", projectFilters: ["/p/questmaster"], statusFilter: [.done]), size: size, to: "\(outputDir)/dashboard-status-filter-done.png")
@@ -207,7 +207,7 @@ enum RenderPreview {
         }
         // The Log's chat bubbles: the pane mid-turn (a user and an agent bubble with code and a table, the live entry and Pondering), its receipt
         // outlines and its skeleton. RENDER_ONLY=dashboard-chat-bubbles-pane,dashboard-chat-bubbles-receipts,dashboard-chat-bubbles-skeleton (each file stem it renders), RENDER_SCALE=2.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-chat-bubbles") == true {
+        if PreviewSamples.renderOnlyMentions("dashboard-chat-bubbles") {
             let size = CGSize(width: DashboardLayout.paneWidth, height: 1900)
             render(dashboardPreviewView(cursorRowID: "qm-22345678", bubbleChat: true, designRows: true, v10: true, turn: .running, part: .pane), size: size, to: "\(outputDir)/dashboard-chat-bubbles-pane.png")
             render(dashboardPreviewView(cursorRowID: "qm-22345678", receipts: true, pendingSends: [.sending, .failed("not sent")], bubbleChat: true, designRows: true, v10: true, part: .pane), size: size, to: "\(outputDir)/dashboard-chat-bubbles-receipts.png")
@@ -775,7 +775,7 @@ enum RenderPreview {
     /// RENDER_ONLY=master-scale-sheet; writes `master-scale-sheet.png` and one PNG per shot.
     @MainActor
     private static func masterScaleSheet(_ outputDir: String) {
-        guard ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains("master-scale-sheet") == true else {
+        guard PreviewSamples.renderOnlyLists("master-scale-sheet") else {
             return
         }
         warmUpFirstWindow()
@@ -1324,7 +1324,7 @@ enum RenderPreview {
     @MainActor
     private static func recordRefreshSpinner(to dir: String) {
         let environment = ProcessInfo.processInfo.environment
-        guard environment["RENDER_ONLY"]?.split(separator: ",").contains("watcher-refresh-spinner") == true else {
+        guard PreviewSamples.renderOnlyLists("watcher-refresh-spinner") else {
             return
         }
         let scale = CGFloat(Int(environment["RENDER_SCALE"] ?? "") ?? 4)
@@ -1540,7 +1540,7 @@ enum RenderPreview {
     @MainActor
     private static func recordWorkerReturnMotion(to outputDir: String) {
         let name = "worker-return-motion"
-        guard ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains(Substring(name)) == true else {
+        guard PreviewSamples.renderOnlyLists(name) else {
             return
         }
         let root = workerReturnHeaderView()
@@ -3530,7 +3530,7 @@ enum RenderPreview {
     @MainActor
     private static func recordAnimation(_ name: String, root: NSView, size: CGSize, crop: CGRect, duration: Double, fps: Double = 30, capturesLayers: Bool = false, to dir: String, start: () -> Void) {
         let environment = ProcessInfo.processInfo.environment
-        guard environment["RENDER_ONLY"]?.split(separator: ",").contains(Substring(name)) == true else {
+        guard PreviewSamples.renderOnlyLists(name) else {
             return
         }
         let scale = CGFloat(Int(environment["RENDER_SCALE"] ?? "") ?? 1)
@@ -3582,7 +3582,7 @@ enum RenderPreview {
     @MainActor
     private static func recordTrackerAvatarMotion(to dir: String) {
         let environment = ProcessInfo.processInfo.environment
-        guard environment["RENDER_ONLY"]?.split(separator: ",").contains("tracker-avatar-idle-motion") == true else {
+        guard PreviewSamples.renderOnlyLists("tracker-avatar-idle-motion") else {
             return
         }
         let classID = environment["AVATAR_CLASS"] ?? "bard"
@@ -3689,7 +3689,7 @@ enum RenderPreview {
     /// `AVATAR_CLASS` picks the class. Only runs when RENDER_ONLY names it.
     @MainActor
     private static func recordTrackerAvatarTimeline(_ name: String, seconds: Double, steps: [(Double, (TrackerAvatarStage) -> Void)], to dir: String) {
-        guard ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains(Substring(name)) == true else {
+        guard PreviewSamples.renderOnlyLists(name) else {
             return
         }
         let stage = TrackerAvatarStage()
@@ -3759,7 +3759,7 @@ enum RenderPreview {
     /// their follow-through, and Idle breathes. Only runs when RENDER_ONLY names `avatar-all-poses`.
     @MainActor
     private static func recordTrackerAvatarAllPoses(to dir: String) {
-        guard ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains("avatar-all-poses") == true else {
+        guard PreviewSamples.renderOnlyLists("avatar-all-poses") else {
             return
         }
         let poses: [TrackerAvatarPose] = [
@@ -3908,6 +3908,12 @@ enum RenderPreview {
         .frame(width: 40, height: 40)
     }
 
+    /// Whether RENDER_ONLY is set and does not list the stem of the file at `path`.
+    @MainActor
+    private static func renderOnlyLeavesOut(_ path: String) -> Bool {
+        PreviewSamples.renderOnly?.contains(where: { path.hasSuffix("/\($0).png") }) == false
+    }
+
     @MainActor
     private static func render<V: View>(_ view: V, size: CGSize, autoHeight: Bool = false, to path: String) {
         // ImageRenderer can't host NSViewRepresentable-backed controls (text
@@ -3915,8 +3921,7 @@ enum RenderPreview {
         // opaque placeholder. A real (off-screen-positioned) window + the
         // classic AppKit view-snapshot API handles them properly since the
         // views get an actual window/layer to draw into.
-        let environment = ProcessInfo.processInfo.environment
-        if let only = environment["RENDER_ONLY"], !only.split(separator: ",").contains(where: { path.hasSuffix("/\($0).png") }) {
+        if renderOnlyLeavesOut(path) {
             return
         }
         let rootView = autoHeight ? AnyView(view.frame(width: size.width)) : AnyView(view.frame(width: size.width, height: size.height))
@@ -3943,10 +3948,10 @@ enum RenderPreview {
 
     @MainActor
     private static func renderView(_ hostingView: NSView, size: CGSize, autoHeight: Bool = false, afterSettle: ((NSView) -> Void)? = nil, to path: String) {
-        let environment = ProcessInfo.processInfo.environment
-        if let only = environment["RENDER_ONLY"], !only.split(separator: ",").contains(where: { path.hasSuffix("/\($0).png") }) {
+        if renderOnlyLeavesOut(path) {
             return
         }
+        let environment = ProcessInfo.processInfo.environment
         let scale = CGFloat(Int(environment["RENDER_SCALE"] ?? "") ?? 1)
         warmUpFirstWindow()
         hostingView.frame = NSRect(origin: .zero, size: size)

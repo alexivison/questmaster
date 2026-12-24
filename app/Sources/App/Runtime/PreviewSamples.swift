@@ -6,6 +6,23 @@ import SwiftUI
 /// Dev-only: the samples and hosts the render fixtures share.
 @MainActor
 enum PreviewSamples {
+    // MARK: RENDER_ONLY
+
+    /// The names RENDER_ONLY lists, comma-separated; nil when it is unset.
+    static var renderOnly: [Substring]? {
+        ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",")
+    }
+
+    /// Whether RENDER_ONLY lists `name` itself.
+    static func renderOnlyLists(_ name: String) -> Bool {
+        renderOnly?.contains(Substring(name)) == true
+    }
+
+    /// Whether RENDER_ONLY mentions `part` anywhere: a set of fixtures is asked for by any stem that holds it.
+    static func renderOnlyMentions(_ part: String) -> Bool {
+        ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains(part) == true
+    }
+
     // MARK: Tracker
 
     /// A store holding `repos`, with `current` the session open in the terminal.
