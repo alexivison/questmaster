@@ -704,7 +704,7 @@ func (s *Service) Workers(ctx context.Context, masterID string) ([]WorkerInfo, e
 		m, handle, readErr := s.recipient(wid)
 		var alive bool
 		var err error
-		if m.SessionID != "" && m.NeedsTmuxBackfill() {
+		if m.SessionID != "" && m.LacksDedicatedServer() {
 			readErr = nil // An unrouted historical worker is stopped, not a ghost.
 		} else if readErr == nil {
 			alive, err = handle.Client().HasSession(ctx, wid)

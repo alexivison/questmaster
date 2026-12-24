@@ -188,7 +188,7 @@ func TestIntegrationHeadlessCodexWorkerLifecycle(t *testing.T) {
 			t.Logf("agent pane:\n%s", out)
 		}
 		if m, err := f.store.Read(id); err == nil {
-			if dir, err := m.RuntimeDirOrLegacy(); err == nil {
+			if dir, err := m.RecordedRuntimeDir(); err == nil {
 				for _, name := range []string{codexnative.HeadlessLogName, "codex-server.log"} {
 					if data, err := os.ReadFile(filepath.Join(dir, name)); err == nil {
 						t.Logf("%s:\n%s", name, data)
@@ -302,7 +302,7 @@ func TestIntegrationHeadlessCodexWorkerLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runtimeDir, err := m.RuntimeDirOrLegacy()
+	runtimeDir, err := m.RecordedRuntimeDir()
 	if err != nil {
 		t.Fatal(err)
 	}

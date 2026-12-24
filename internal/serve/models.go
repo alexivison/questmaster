@@ -31,8 +31,8 @@ type modelsPayload struct {
 
 // models answers the request/response models topic: the selectable models for
 // one agent and role, resolved at runtime so a newly released model needs no
-// app or backend change. It is deliberately advisory — the start and spawn
-// mutations accept any model string, whether or not it appears here.
+// app or backend change. It is deliberately advisory — the start mutation
+// accepts any model string, whether or not it appears here.
 func (s *Server) models(ctx context.Context, req Request) (any, error) {
 	payload, err := decodeModelsPayload(req.Data)
 	if err != nil {

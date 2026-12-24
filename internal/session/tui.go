@@ -146,7 +146,7 @@ func (s *Service) switchToTUILocked(ctx context.Context, sessionID string) (TUIR
 		return TUIResult{}, fmt.Errorf("session %s stopped while it was switching to its TUI; try again", sessionID)
 	}
 	s = routed
-	dir, err := m.RuntimeDirOrLegacy()
+	dir, err := m.RecordedRuntimeDir()
 	if err != nil {
 		return TUIResult{}, err
 	}

@@ -802,7 +802,7 @@ func TestManifestClassWriteBroadRefreshReadsPersistedClass(t *testing.T) {
 		watched:     map[string]struct{}{},
 	}
 	if _, err := env.store.SetSessionClassIfMissing("qm-demo", "wizard"); err != nil {
-		t.Fatalf("backfill manifest class: %v", err)
+		t.Fatalf("set manifest class: %v", err)
 	}
 	change := source.classify(filepath.Join(env.store.Root(), "qm-demo.json"))
 	if !change.BroadTracker || !change.Lifecycle {

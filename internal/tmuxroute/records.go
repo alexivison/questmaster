@@ -49,7 +49,7 @@ func (r *Router) Routes(ctx context.Context, ids []string, liveOnly bool) ([]Rou
 	if len(ids) == 0 {
 		labelled := manifests[:0]
 		for _, m := range manifests {
-			if !m.NeedsTmuxBackfill() {
+			if !m.LacksDedicatedServer() {
 				labelled = append(labelled, m)
 			}
 		}

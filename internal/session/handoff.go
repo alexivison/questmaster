@@ -102,7 +102,7 @@ func (s *Service) handoffMembers(ctx context.Context, master state.Manifest, not
 				return nil, fmt.Errorf("%s is no longer a worker of %s", id, master.SessionID)
 			}
 		}
-		if id != master.SessionID && m.NeedsTmuxBackfill() && notes[id] == "" {
+		if id != master.SessionID && m.LacksDedicatedServer() && notes[id] == "" {
 			continue
 		}
 		handle, err := s.router().Route(m)
@@ -460,7 +460,7 @@ func (s *Service) handoffRuntimeDir(m state.Manifest) (string, error) {
 	if m.RuntimeDir == "" {
 		return state.NewRuntimeDir(s.Store.Root(), m.SessionID), nil
 	}
-	return m.RuntimeDirOrLegacy()
+	return m.RecordedRuntimeDir()
 }
 
 func (s *Service) respawnHandoffAgent(ctx context.Context, m state.Manifest, pane, launchID, previousID string, launch continueLaunch) error {

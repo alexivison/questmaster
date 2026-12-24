@@ -33,7 +33,7 @@ func TestManifestRuntimeDirRoundTripsAsTypedField(t *testing.T) {
 	}
 }
 
-func TestRuntimeDirOrLegacy(t *testing.T) {
+func TestRecordedRuntimeDir(t *testing.T) {
 	t.Parallel()
 	tests := map[string]struct {
 		m       Manifest
@@ -50,15 +50,15 @@ func TestRuntimeDirOrLegacy(t *testing.T) {
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got, err := tt.m.RuntimeDirOrLegacy()
+			got, err := tt.m.RecordedRuntimeDir()
 			if tt.wantErr {
 				if err == nil {
-					t.Fatalf("RuntimeDirOrLegacy() = %q, want an error", got)
+					t.Fatalf("RecordedRuntimeDir() = %q, want an error", got)
 				}
 				return
 			}
 			if err != nil || got != tt.want {
-				t.Fatalf("RuntimeDirOrLegacy() = %q, %v; want %q", got, err, tt.want)
+				t.Fatalf("RecordedRuntimeDir() = %q, %v; want %q", got, err, tt.want)
 			}
 		})
 	}

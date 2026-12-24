@@ -176,7 +176,7 @@ func (r *Router) handle(label string) (Handle, error) {
 
 func (r *Router) Route(m state.Manifest) (Handle, error) {
 	label := string(m.TmuxServer)
-	if m.NeedsTmuxBackfill() {
+	if m.LacksDedicatedServer() {
 		return Handle{}, fmt.Errorf("session %s has no dedicated tmux_server (recorded %q); questmaster session prune removes it once stopped", m.SessionID, label)
 	}
 	return r.handle(label)
@@ -214,7 +214,7 @@ func (r *Router) RecordedHandles() ([]Handle, error) {
 			return nil, err
 		}
 		for _, m := range manifests {
-			if m.NeedsTmuxBackfill() {
+			if m.LacksDedicatedServer() {
 				continue
 			}
 			if err := tmux.ValidateNamedLabel(string(m.TmuxServer)); err != nil {

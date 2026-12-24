@@ -601,7 +601,7 @@ var errSessionIDTaken = errors.New("session ID taken")
 // (Store.Create is flock-protected) or a tmux session by that name exists
 // without one. The template's SessionID field is overwritten with each
 // candidate qm-* ID, and its RuntimeDir with that ID's private directory, so a
-// rollback removes that directory and never a legacy one.
+// rollback removes that directory.
 func (s *Service) claimSessionID(ctx context.Context, template state.Manifest, launch func(context.Context, string) error) error {
 	const maxAttempts = 100
 	creation, err := s.router().Creation()

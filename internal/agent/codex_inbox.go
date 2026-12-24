@@ -26,7 +26,7 @@ var codexRuntime = Runtime{
 
 func sendCodex(ctx context.Context, msg InboxMessage) error {
 	m := msg.Manifest
-	dir, err := m.RuntimeDirOrLegacy()
+	dir, err := m.RecordedRuntimeDir()
 	if err != nil {
 		return err
 	}

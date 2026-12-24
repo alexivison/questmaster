@@ -315,7 +315,7 @@ func (s *Snapshotter) Invalidate(change Change) {
 		if change.Clock && len(change.SessionIDs) == 0 {
 			return
 		}
-		// A state.json/artifacts.json rewrite cannot change tmux liveness, so
+		// A state.json or state.jsonl rewrite cannot change tmux liveness, so
 		// those keep the router's 1s list-sessions cache (worst case: a status
 		// flip lags by the TTL). Lifecycle and broad changes still clear it.
 		if s.router != nil && (change.BroadTracker || change.Lifecycle || len(change.SessionIDs) == 0) {
@@ -380,7 +380,7 @@ func (s *Snapshotter) TrackerForChange(change Change) (TrackerSnapshot, error) {
 			return s.refreshTracker()
 		}
 		next.Sessions[idx].Status = "stopped"
-		if !manifest.NeedsTmuxBackfill() {
+		if !manifest.LacksDedicatedServer() {
 			handle, routeErr := s.router.Route(manifest)
 			if routeErr != nil {
 				return s.refreshTracker()
