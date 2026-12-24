@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/alexivison/questmaster/internal/dirsuggest"
-	"github.com/alexivison/questmaster/internal/state"
 )
 
 const maxServeDirSuggestions = 8
@@ -33,11 +32,7 @@ func (s *Server) dirSuggest(req Request) (any, error) {
 	if querier == nil {
 		querier = dirsuggest.NewZoxideDirQuerier()
 	}
-	store := state.OpenStore(state.StateRoot())
-	if s.Snapshotter != nil {
-		store = state.OpenStore(s.Snapshotter.StateRoot())
-	}
-	return dirsuggest.Query(store, querier, payload.Query, limit)
+	return dirsuggest.Query(s.mutationStore(), querier, payload.Query, limit)
 }
 
 func decodeDirSuggestPayload(raw json.RawMessage) (dirSuggestPayload, error) {

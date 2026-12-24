@@ -9,13 +9,6 @@ import (
 	"github.com/alexivison/questmaster/internal/tmuxconfig"
 )
 
-func (s *Server) tmuxConfigRoot() string {
-	if s.Snapshotter == nil {
-		return state.StateRoot()
-	}
-	return s.Snapshotter.StateRoot()
-}
-
 func (s *Server) tmuxConfigClient() (*tmux.Client, error) {
 	if s.TmuxRouter == nil {
 		return nil, fmt.Errorf("tmux routes are unavailable")
@@ -36,7 +29,7 @@ func (s *Server) tmuxConfig(ctx context.Context) (tmuxconfig.StatusResult, error
 	if err != nil {
 		return tmuxconfig.StatusResult{}, err
 	}
-	return tmuxconfig.Status(ctx, client, s.tmuxConfigRoot())
+	return tmuxconfig.Status(ctx, client, s.mutationStore().Root())
 }
 
 func (s *Server) tmuxConfigCheck(ctx context.Context) (tmuxconfig.CheckResult, error) {
@@ -44,8 +37,8 @@ func (s *Server) tmuxConfigCheck(ctx context.Context) (tmuxconfig.CheckResult, e
 	if err != nil {
 		return tmuxconfig.CheckResult{}, err
 	}
-	paths := tmuxconfig.PathsForLabel(s.tmuxConfigRoot(), label)
-	if err := tmuxconfig.EnsureGenerated(s.tmuxConfigRoot()); err != nil {
+	paths := tmuxconfig.PathsForLabel(s.mutationStore().Root(), label)
+	if err := tmuxconfig.EnsureGenerated(s.mutationStore().Root()); err != nil {
 		return tmuxconfig.CheckResult{}, err
 	}
 	errors, err := tmuxconfig.Check(ctx, paths.Config, paths.Enforced)
@@ -60,7 +53,7 @@ func (s *Server) tmuxConfigReload(ctx context.Context) (tmuxconfig.ReloadResult,
 	if err != nil {
 		return tmuxconfig.ReloadResult{}, err
 	}
-	result, err := tmuxconfig.Reload(ctx, client, s.tmuxConfigRoot())
+	result, err := tmuxconfig.Reload(ctx, client, s.mutationStore().Root())
 	if err == nil && result.Running && len(result.Errors) == 0 {
 		_, err = s.syncThemeAfter(ctx, nil, nil)
 	}
@@ -72,5 +65,5 @@ func (s *Server) tmuxServerRestart(ctx context.Context) (tmuxconfig.RestartResul
 	if err != nil {
 		return tmuxconfig.RestartResult{}, err
 	}
-	return tmuxconfig.RestartIfEmpty(ctx, client, s.tmuxConfigRoot())
+	return tmuxconfig.RestartIfEmpty(ctx, client, s.mutationStore().Root())
 }
