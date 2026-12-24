@@ -123,16 +123,29 @@ struct DashboardCollapsedCardTests {
     @Test static func expandedWorkersStandTwoBesideTheColumnAndThreeAlone() {
         typealias E = DashboardExpandedWorkers
         expect(E.minRowWidth == 325 && E.gap == 10, "a row keeps 325, and rows stand 10 apart")
-        expect(E.room(listWidth: 1022, besideColumn: true) == 692 && E.columns(listWidth: 1022, besideColumn: true) == 2, "two on the design page's list")
-        expect(E.rowWidth(listWidth: 1022, besideColumn: true) == 341, "each takes half the room less the gap")
-        expect(E.columns(listWidth: 1200, besideColumn: true) == 2 && E.columns(listWidth: 2000, besideColumn: true) == 2, "two on a wide card too")
-        expect(E.rowWidth(listWidth: 2000, besideColumn: true) == 683, "where two stand, they share the room")
-        expect(E.columns(listWidth: 1022, besideColumn: false) == 3 && E.columns(listWidth: 2000, besideColumn: false) == 3, "three with no column, from the design page's list up, and never more")
-        expect(E.rowWidth(listWidth: 1022, besideColumn: false) == 327 && E.rowWidth(listWidth: 2000, besideColumn: false) == 653, "sharing the card less the inset each side")
-        expect(E.columns(listWidth: 1015, besideColumn: false) == 3 && E.columns(listWidth: 1014, besideColumn: false) == 2, "the third only while each keeps 325")
-        expect(E.columns(listWidth: 805, besideColumn: true) == 1, "one in the narrowest list with the column")
-        expect(E.columns(listWidth: 680, besideColumn: false) == 2 && E.columns(listWidth: 679, besideColumn: false) == 1, "and one where two do not fit")
-        expect(E.columns(listWidth: 100, besideColumn: false) == 1, "a card narrower than a row still draws one")
+        expect(E.room(listWidth: 1022, besideColumn: true) == 692 && E.columns(listWidth: 1022, besideColumn: true, count: 3) == 2, "two on the design page's list")
+        expect(E.rowWidth(listWidth: 1022, besideColumn: true, count: 3) == 341, "each takes half the room less the gap")
+        expect(E.columns(listWidth: 1200, besideColumn: true, count: 3) == 2 && E.columns(listWidth: 2000, besideColumn: true, count: 3) == 2, "two on a wide card too")
+        expect(E.rowWidth(listWidth: 2000, besideColumn: true, count: 3) == 683, "where two stand, they share the room")
+        expect(E.columns(listWidth: 1022, besideColumn: false, count: 3) == 3 && E.columns(listWidth: 2000, besideColumn: false, count: 3) == 3, "three with no column, from the design page's list up, and never more")
+        expect(E.rowWidth(listWidth: 1022, besideColumn: false, count: 3) == 327 && E.rowWidth(listWidth: 2000, besideColumn: false, count: 3) == 653, "sharing the card less the inset each side")
+        expect(E.columns(listWidth: 1015, besideColumn: false, count: 3) == 3 && E.columns(listWidth: 1014, besideColumn: false, count: 3) == 2, "the third only while each keeps 325")
+        expect(E.columns(listWidth: 805, besideColumn: true, count: 3) == 1, "one in the narrowest list with the column")
+        expect(E.columns(listWidth: 680, besideColumn: false, count: 3) == 2 && E.columns(listWidth: 679, besideColumn: false, count: 3) == 1, "and one where two do not fit")
+        expect(E.columns(listWidth: 100, besideColumn: false, count: 3) == 1, "a card narrower than a row still draws one")
+    }
+
+    /// The rows stand in no more columns than the card has workers, so the workers there share the whole room: a lone one takes all of it
+    /// (the user, 2026-12-24: a lone worker took a third of a card with no column).
+    @Test static func expandedWorkersShareTheRoomAmongThoseThere() {
+        typealias E = DashboardExpandedWorkers
+        expect(E.room(listWidth: 1022, besideColumn: false) == 1002, "the card less the inset each side")
+        expect(E.columns(listWidth: 1022, besideColumn: false, count: 1) == 1 && E.rowWidth(listWidth: 1022, besideColumn: false, count: 1) == 1002, "a lone worker takes the card's width")
+        expect(E.columns(listWidth: 1022, besideColumn: false, count: 2) == 2 && E.rowWidth(listWidth: 1022, besideColumn: false, count: 2) == 496, "two share it in halves")
+        expect(E.columns(listWidth: 1022, besideColumn: false, count: 4) == 3 && E.rowWidth(listWidth: 1022, besideColumn: false, count: 4) == 327, "four keep the three columns, the fourth in one of them")
+        expect(E.columns(listWidth: 1022, besideColumn: true, count: 1) == 1 && E.rowWidth(listWidth: 1022, besideColumn: true, count: 1) == 692, "beside the column a lone worker takes the room left of it")
+        expect(E.columns(listWidth: 1022, besideColumn: true, count: 2) == 2 && E.rowWidth(listWidth: 1022, besideColumn: true, count: 2) == 341, "and two share that")
+        expect(E.columns(listWidth: 1022, besideColumn: false, count: 0) == 1, "a card with no workers still answers one column")
     }
 
     /// The design: a 50 portrait and 10 to the text column, which is its health bar's 190 and 50 more (the user, 2026-12-23); the bubble 10 after the block.

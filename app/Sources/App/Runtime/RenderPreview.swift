@@ -88,6 +88,11 @@ enum RenderPreview {
             card("v2-card", expandedDesignCardView(workers: 0, listWidth: 1200), width: 1200)
             card("v2-card-workers", expandedDesignCardView(workers: 3, listWidth: 1022, lit: true), width: 1022)
             card("v2-card-short-message", expandedDesignCardView(workers: 1, listWidth: 1022, message: "Done, the PR is up.", idle: [1]), width: 1022)
+            // Workers on a card with no column, and a lone one beside it: the rows share the room among the workers there.
+            card("v2-card-lone", expandedDesignCardView(workers: 1, listWidth: 1022, pulls: 0, artifacts: 0), width: 1022)
+            card("v2-card-lone-column", expandedDesignCardView(workers: 1, listWidth: 1022), width: 1022)
+            card("v2-card-pair", expandedDesignCardView(workers: 2, listWidth: 1022, pulls: 0, artifacts: 0), width: 1022)
+            card("v2-card-four", expandedDesignCardView(workers: 4, listWidth: 1022, pulls: 0, artifacts: 0), width: 1022)
             card("v2-worker-row", expandedDesignWorkerRowView(listWidth: 1200), width: 1200)
             card("v2-card-collapsed", expandedDesignCardView(workers: 0, listWidth: 1200, form: .collapsed, artifacts: 0), width: 1200)
             render(expandedDesignListView(), size: CGSize(width: 1022, height: 900), to: "\(outputDir)/v2-list.png")

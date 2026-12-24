@@ -85,10 +85,11 @@ extension RenderPreview {
     /// that are done, which draw no run time.
     @MainActor
     static func expandedDesignCardView(
-        workers: Int, listWidth: CGFloat, lit: Bool = false, message: String? = nil, idle: Set<Int> = [], form: DashboardCardForm = .expanded, artifacts: Int = 2
+        workers: Int, listWidth: CGFloat, lit: Bool = false, message: String? = nil, idle: Set<Int> = [], form: DashboardCardForm = .expanded, pulls: Int = 5,
+        artifacts: Int = 2
     ) -> some View {
         dashboardCardView(
-            group: expandedDesignGroup(workers: workers, artifacts: artifacts, message: message, idle: idle), listWidth: listWidth, lit: lit, cursor: nil, hovered: nil, shown: nil,
+            group: expandedDesignGroup(workers: workers, pulls: pulls, artifacts: artifacts, message: message, idle: idle), listWidth: listWidth, lit: lit, cursor: nil, hovered: nil, shown: nil,
             form: form
         )
     }

@@ -156,8 +156,8 @@ struct DashboardGroupView: View, Equatable {
 
     /// The expanded workers' rows, side by side in as many columns as fit (`DashboardExpandedWorkers`), filled row by row.
     private func expandedRows(_ workers: [DashboardRowEntry], columns: DashboardGroupColumns) -> some View {
-        let perRow = DashboardExpandedWorkers.columns(listWidth: Double(listWidth), besideColumn: columns.hasRight)
-        let width = CGFloat(DashboardExpandedWorkers.rowWidth(listWidth: Double(listWidth), besideColumn: columns.hasRight))
+        let perRow = DashboardExpandedWorkers.columns(listWidth: Double(listWidth), besideColumn: columns.hasRight, count: workers.count)
+        let width = CGFloat(DashboardExpandedWorkers.rowWidth(listWidth: Double(listWidth), besideColumn: columns.hasRight, count: workers.count))
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(DashboardCollapsedItems.rows(count: workers.count, columns: perRow), id: \.self) { indexes in
                 HStack(alignment: .top, spacing: DashboardLayout.expandedWorkerGap) {
