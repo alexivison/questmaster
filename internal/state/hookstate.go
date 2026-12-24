@@ -540,7 +540,6 @@ func updateAndLogBatchAt(ctx context.Context, root, id string, events []*StateEv
 			info, statErr := log.Stat()
 			if statErr != nil {
 				closeErr := log.Close()
-				log = nil
 				return errors.Join(fmt.Errorf("stat state log: %w", statErr), closeErr)
 			}
 			oldSize = info.Size()
@@ -552,7 +551,6 @@ func updateAndLogBatchAt(ctx context.Context, root, id string, events []*StateEv
 				writeErr = io.ErrShortWrite
 			}
 			closeErr := log.Close()
-			log = nil
 			if writeErr != nil {
 				writtenBytes := written
 				if writtenBytes < 0 {

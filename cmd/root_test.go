@@ -86,10 +86,7 @@ func TestHookFastPathInvalidSessionMatchesHookCommand(t *testing.T) {
 	args := []string{"--session", "../bad", "claude", "starting"}
 
 	var fastErr bytes.Buffer
-	handled, err := executeHookFastPath(args, bytes.NewReader(nil), &fastErr)
-	if err != nil {
-		t.Fatalf("fast path: %v", err)
-	}
+	handled := executeHookFastPath(args, bytes.NewReader(nil), &fastErr)
 	if !handled {
 		t.Fatal("fast path did not handle valid hook shape")
 	}

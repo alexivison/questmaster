@@ -250,7 +250,7 @@ func TestPullRequestsRegistryRewritePushesTracker(t *testing.T) {
 	defer unsubscribe()
 	srv := &Server{Snapshotter: snap}
 	var first bytes.Buffer
-	if err := srv.pushChanged(ctx, json.NewEncoder(&first), []string{topicTracker}, map[string][]byte{}, allTopicsChange()); err != nil {
+	if err := srv.pushChanged(json.NewEncoder(&first), []string{topicTracker}, map[string][]byte{}, allTopicsChange()); err != nil {
 		t.Fatal(err)
 	}
 	ref, _ := state.ParsePullRequestRef("owner/repo#1")
@@ -267,7 +267,7 @@ func TestPullRequestsRegistryRewritePushesTracker(t *testing.T) {
 		t.Fatal(err)
 	}
 	baselineBytes, _ := json.Marshal(baseline.Data)
-	if err := srv.pushChanged(ctx, json.NewEncoder(&output), []string{topicTracker}, map[string][]byte{topicTracker: baselineBytes}, change); err != nil {
+	if err := srv.pushChanged(json.NewEncoder(&output), []string{topicTracker}, map[string][]byte{topicTracker: baselineBytes}, change); err != nil {
 		t.Fatal(err)
 	}
 	var pushed struct {
@@ -312,7 +312,7 @@ func TestPullRequestStatusRewritePushesTracker(t *testing.T) {
 	}
 	var output bytes.Buffer
 	baselineBytes, _ := json.Marshal(baseline)
-	if err := srv.pushChanged(ctx, json.NewEncoder(&output), []string{topicTracker}, map[string][]byte{topicTracker: baselineBytes}, change); err != nil {
+	if err := srv.pushChanged(json.NewEncoder(&output), []string{topicTracker}, map[string][]byte{topicTracker: baselineBytes}, change); err != nil {
 		t.Fatal(err)
 	}
 	var pushed struct {

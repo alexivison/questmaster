@@ -22,13 +22,13 @@ type repoInfo struct {
 
 const maxGitFileBytes = 4096
 
-func readSmall(path string, limit int64) string {
+func readSmall(path string) string {
 	f, err := os.Open(path)
 	if err != nil {
 		return ""
 	}
 	defer f.Close()
-	data, _ := io.ReadAll(io.LimitReader(f, limit))
+	data, _ := io.ReadAll(io.LimitReader(f, maxGitFileBytes))
 	return strings.TrimSpace(string(data))
 }
 
@@ -56,7 +56,7 @@ func loadRepo(root, dot string, isDir bool) *repoInfo {
 	if isDir {
 		return newRepo(root, dot, true)
 	}
-	dir, ok := strings.CutPrefix(readSmall(dot, maxGitFileBytes), "gitdir:")
+	dir, ok := strings.CutPrefix(readSmall(dot), "gitdir:")
 	if !ok {
 		return nil
 	}
@@ -73,7 +73,7 @@ func loadRepo(root, dot string, isDir bool) *repoInfo {
 func gitDirRepo(path string) *repoInfo {
 	gitDir := path
 	if info, err := os.Lstat(path); err == nil && !info.IsDir() {
-		dir, ok := strings.CutPrefix(readSmall(path, maxGitFileBytes), "gitdir:")
+		dir, ok := strings.CutPrefix(readSmall(path), "gitdir:")
 		if !ok {
 			return nil
 		}
@@ -96,7 +96,7 @@ func isGitDirectory(dir string) bool {
 		return false
 	}
 	common := dir
-	if c := readSmall(filepath.Join(dir, "commondir"), maxGitFileBytes); c != "" {
+	if c := readSmall(filepath.Join(dir, "commondir")); c != "" {
 		if !filepath.IsAbs(c) {
 			c = filepath.Join(dir, c)
 		}
@@ -113,17 +113,17 @@ func isGitDirectory(dir string) bool {
 // newRepo reads the checkout whose git directory is gitDir.
 func newRepo(root, gitDir string, main bool) *repoInfo {
 	r := &repoInfo{root: root, main: main, gitDir: gitDir, commonDir: gitDir}
-	if common := readSmall(filepath.Join(gitDir, "commondir"), maxGitFileBytes); common != "" {
+	if common := readSmall(filepath.Join(gitDir, "commondir")); common != "" {
 		if !filepath.IsAbs(common) {
 			common = filepath.Join(gitDir, common)
 		}
 		r.commonDir = filepath.Clean(common)
 	}
-	if head, ok := strings.CutPrefix(readSmall(filepath.Join(r.gitDir, "HEAD"), maxGitFileBytes), "ref: refs/heads/"); ok {
+	if head, ok := strings.CutPrefix(readSmall(filepath.Join(r.gitDir, "HEAD")), "ref: refs/heads/"); ok {
 		r.branch = strings.TrimSpace(head)
 	}
 	r.defaults = []string{"main", "master"}
-	if ref, ok := strings.CutPrefix(readSmall(filepath.Join(r.commonDir, "refs", "remotes", "origin", "HEAD"), maxGitFileBytes), "ref: refs/remotes/origin/"); ok {
+	if ref, ok := strings.CutPrefix(readSmall(filepath.Join(r.commonDir, "refs", "remotes", "origin", "HEAD")), "ref: refs/remotes/origin/"); ok {
 		if name := strings.TrimSpace(ref); name != "" && !r.isDefault(name) {
 			r.defaults = append(r.defaults, name)
 		}

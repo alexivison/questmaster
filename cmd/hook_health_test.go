@@ -81,7 +81,7 @@ func TestSessionHealthFollowsNativeConversation(t *testing.T) {
 
 			client := tmux.NewClient(allPassRunner())
 			router := tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": client}, func() string { return "dev_previous" }, nil)
-			status, err := collectStatusRouted(t.Context(), store, client, router, id)
+			status, err := collectStatusRouted(t.Context(), store, router, id)
 			if err != nil || status.Health.CreatedAt == "" || status.Health.Conversation != health.ConversationHealth {
 				t.Fatalf("status health = %+v, err = %v", status.Health, err)
 			}

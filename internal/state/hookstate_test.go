@@ -1242,7 +1242,7 @@ func TestAppendStateEventRotation(t *testing.T) {
 	if info.Size() == 0 {
 		t.Error("post-rotation log is empty")
 	}
-	if int64(info.Size()) >= StateJSONLMaxSize {
+	if info.Size() >= StateJSONLMaxSize {
 		t.Errorf("post-rotation log already huge: %d", info.Size())
 	}
 

@@ -391,7 +391,7 @@ func TestStatusShowsTheCompactionOverlay(t *testing.T) {
 	router := tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": client}, func() string { return "dev_previous" }, nil)
 	status := func() statusJSONOutput {
 		t.Helper()
-		result, err := collectStatusRouted(t.Context(), store, client, router, id)
+		result, err := collectStatusRouted(t.Context(), store, router, id)
 		if err != nil {
 			t.Fatal(err)
 		}

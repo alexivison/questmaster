@@ -555,15 +555,10 @@ func (s *Service) readRecordedActivity(m state.Manifest, lines int, thinking boo
 	return "(no recorded activity)"
 }
 
-// What a read appends to a harness's own lines is bounded: the worker's newest mode
-// entries, its newest guard blocks and, unless thinking is left out, its newest
-// thinking entries.
-const (
-	maxReadModeEntries     = 5
-	maxReadGuardEntries    = 5
-	maxReadThinkingEntries = 5
-	maxReadCompactEntries  = 5
-)
+// What a read appends to a harness's own lines is bounded: this many of the
+// worker's newest mode entries, guard blocks, compactions and, unless thinking is
+// left out, thinking entries.
+const maxReadKindEntries = 5
 
 // recentSideEntries renders the worker's newest mode switches, its newest guard
 // blocks, its newest compactions and, when thinking is asked for, its newest thinking entries, in time order,
@@ -574,12 +569,12 @@ func (s *Service) recentSideEntries(m state.Manifest, thinking bool) string {
 		return ""
 	}
 	// Modes are looked for among the visible entries, so a long run of thinking cannot push one out of the page.
-	entries := s.newestOfKind(parent, m.SessionID, workerfeed.KindMode, maxReadModeEntries, workerfeed.ReadHistoryWithoutThinking)
+	entries := s.newestOfKind(parent, m.SessionID, workerfeed.KindMode, workerfeed.ReadHistoryWithoutThinking)
 	// Pi's own lines show a blocked call as a failed one, so the block itself comes from the feed.
-	entries = append(entries, s.newestOfKind(parent, m.SessionID, workerfeed.KindGuard, maxReadGuardEntries, workerfeed.ReadHistoryWithoutThinking)...)
-	entries = append(entries, s.newestOfKind(parent, m.SessionID, workerfeed.KindCompact, maxReadCompactEntries, workerfeed.ReadHistoryWithoutThinking)...)
+	entries = append(entries, s.newestOfKind(parent, m.SessionID, workerfeed.KindGuard, workerfeed.ReadHistoryWithoutThinking)...)
+	entries = append(entries, s.newestOfKind(parent, m.SessionID, workerfeed.KindCompact, workerfeed.ReadHistoryWithoutThinking)...)
 	if thinking {
-		entries = append(entries, s.newestOfKind(parent, m.SessionID, workerfeed.KindThinking, maxReadThinkingEntries, workerfeed.ReadHistory)...)
+		entries = append(entries, s.newestOfKind(parent, m.SessionID, workerfeed.KindThinking, workerfeed.ReadHistory)...)
 	}
 	if len(entries) == 0 {
 		return ""
@@ -588,8 +583,8 @@ func (s *Service) recentSideEntries(m state.Manifest, thinking bool) string {
 	return workerfeed.RenderText(entries, false)
 }
 
-// newestOfKind returns the newest max entries of kind among the worker's newest page.
-func (s *Service) newestOfKind(parent, workerID, kind string, max int, read func(root, masterID, workerID, before string, limit int) (workerfeed.HistoryPage, error)) []workerfeed.Entry {
+// newestOfKind returns the newest maxReadKindEntries entries of kind among the worker's newest page.
+func (s *Service) newestOfKind(parent, workerID, kind string, read func(root, masterID, workerID, before string, limit int) (workerfeed.HistoryPage, error)) []workerfeed.Entry {
 	page, err := read(s.store.Root(), parent, workerID, "", workerfeed.MaxLimit)
 	if err != nil {
 		return nil
@@ -600,7 +595,7 @@ func (s *Service) newestOfKind(parent, workerID, kind string, max int, read func
 			matched = append(matched, entry)
 		}
 	}
-	return tailEntries(matched, max)
+	return tailEntries(matched, maxReadKindEntries)
 }
 
 func tailEntries(entries []workerfeed.Entry, max int) []workerfeed.Entry {

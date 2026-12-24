@@ -318,7 +318,7 @@ func (ev *evaluator) exec(args []decoded, ctx execCtx, st shellState, depth int)
 	case name == "mv":
 		v = ev.mv(args, ctx, st)
 	case name == "find":
-		return ev.find(args, ctx, st, depth)
+		return ev.find(args, st, depth)
 	case name == "git":
 		v = ev.git(args, ctx, st)
 	case shells[name]:
@@ -329,7 +329,7 @@ func (ev *evaluator) exec(args []decoded, ctx execCtx, st shellState, depth int)
 	if v != nil {
 		return v, nil
 	}
-	return ev.secrets(name, args, st), nil
+	return ev.secrets(name, args), nil
 }
 
 var pgrepSub = regexp.MustCompile(`(^|[^A-Za-z0-9_-])(pgrep|pidof)([^A-Za-z0-9_-]|$)`)
@@ -822,7 +822,7 @@ func (ev *evaluator) targetPath(w decoded, st shellState) (p string, glob, ok bo
 }
 
 // find checks -delete and the commands -exec runs.
-func (ev *evaluator) find(args []decoded, ctx execCtx, st shellState, depth int) (*Violation, error) {
+func (ev *evaluator) find(args []decoded, st shellState, depth int) (*Violation, error) {
 	i := 1
 	var starts []decoded
 	for i < len(args) {

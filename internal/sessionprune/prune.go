@@ -79,7 +79,7 @@ func Run(ctx context.Context, store *state.Store, router *tmuxroute.Router, opts
 	wouldDelete := map[string]bool{} // manifests pruned (or, in a dry run, to be pruned) in this run
 	seen := map[string]bool{}        // paths already reported, so a dry run lists each once
 
-	pruneSession := func(m state.Manifest, readErr error, sessionID string) bool {
+	pruneSession := func(m state.Manifest, readErr error, sessionID string) {
 		path := filepath.Join(root, sessionID+".json")
 		if !dryRun {
 			// Deregister from parent before deleting manifest.
@@ -89,7 +89,7 @@ func Run(ctx context.Context, store *state.Store, router *tmuxroute.Router, opts
 				}
 			}
 			if err := os.Remove(path); err != nil {
-				return false
+				return
 			}
 		}
 		wouldDelete[sessionID] = true
@@ -101,7 +101,6 @@ func Run(ctx context.Context, store *state.Store, router *tmuxroute.Router, opts
 		}
 		pruneRecordedRuntimeDir(&result, seen, m, readErr, sessionID, legacyRoot, dryRun)
 		pruneLocks(ctx, &result, store, lockedAtStart, sessionID, time.Time{}, dryRun)
-		return true
 	}
 
 	type masterCandidate struct {

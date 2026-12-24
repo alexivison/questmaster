@@ -32,8 +32,8 @@ func TestHookTurnLeavesStateRootUntouched(t *testing.T) {
 			{"done", `{}`},
 		} {
 			var stderr bytes.Buffer
-			if handled, err := executeHookFastPath([]string{"--session", sessionID, "claude", step.action}, strings.NewReader(step.payload), &stderr); err != nil || !handled || stderr.Len() != 0 {
-				t.Fatalf("%s: handled=%t err=%v stderr=%q", step.action, handled, err, stderr.String())
+			if handled := executeHookFastPath([]string{"--session", sessionID, "claude", step.action}, strings.NewReader(step.payload), &stderr); !handled || stderr.Len() != 0 {
+				t.Fatalf("%s: handled=%t stderr=%q", step.action, handled, stderr.String())
 			}
 			if step.action == "tool_start" {
 				time.Sleep(5 * time.Millisecond) // a tool must run 1 ms to be recorded

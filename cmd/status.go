@@ -47,7 +47,7 @@ func newStatusCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute.
 			if err != nil {
 				return err
 			}
-			result, err := collectStatusRouted(cmd.Context(), store, client, router, args[0])
+			result, err := collectStatusRouted(cmd.Context(), store, router, args[0])
 			if err != nil {
 				return err
 			}
@@ -56,11 +56,12 @@ func newStatusCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute.
 	}
 }
 
-func collectStatusRouted(ctx context.Context, store *state.Store, client *tmux.Client, router *tmuxroute.Router, sessionID string) (statusJSONOutput, error) {
+func collectStatusRouted(ctx context.Context, store *state.Store, router *tmuxroute.Router, sessionID string) (statusJSONOutput, error) {
 	if !state.IsValidSessionID(sessionID) {
 		return statusJSONOutput{}, fmt.Errorf("not a questmaster session ID: %q", sessionID)
 	}
 
+	var client *tmux.Client
 	m, readErr := store.Read(sessionID)
 	if readErr == nil {
 		handle, err := router.Route(m)

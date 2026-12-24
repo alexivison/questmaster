@@ -141,7 +141,7 @@ func TestConversationRotationKeepsARollingWindowAndSkipsBadLines(t *testing.T) {
 	id := "qm-conv"
 	chunk := strings.Repeat("a", ConversationEntryRunes/2)
 	// Enough to rotate twice over: each entry is ~16 KB.
-	total := int(ConversationLogMaxSize/len(chunk))*2 + 10
+	total := (ConversationLogMaxSize/len(chunk))*2 + 10
 	for i := 0; i < total; i++ {
 		if err := RecordConversationAt(t.Context(), root, id, ConversationEntry{Role: ConversationRoleAgent, Text: chunk, At: conversationAt(i)}); err != nil {
 			t.Fatal(err)

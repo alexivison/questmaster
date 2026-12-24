@@ -73,7 +73,7 @@ func TestStatusWithoutReadableManifestUsesCompleteInventory(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			result, err := collectStatusRouted(t.Context(), store, named, router, id)
+			result, err := collectStatusRouted(t.Context(), store, router, id)
 			if tc.wantError != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantError) {
 					t.Fatalf("status error = %v, want %q", err, tc.wantError)
@@ -119,7 +119,7 @@ func TestStatusRoutesToRecordedServer(t *testing.T) {
 	}
 	legacy, named := tmux.NewClient(run(&legacyCalls, false)), tmux.NewClient(run(&namedCalls, true))
 	router := tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": legacy, "questmaster": named}, func() string { return "dev_previous" }, nil)
-	if _, err := collectStatusRouted(t.Context(), store, legacy, router, "qm-example"); err != nil {
+	if _, err := collectStatusRouted(t.Context(), store, router, "qm-example"); err != nil {
 		t.Fatal(err)
 	}
 	if legacyCalls != 0 || namedCalls != 1 {

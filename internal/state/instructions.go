@@ -247,7 +247,7 @@ func (s *InstructionsStore) Rev(audience, projectID string) string {
 	}
 	stamp := instructionsRevStamp{size: info.Size(), mtime: info.ModTime().UnixNano()}
 	if st, ok := info.Sys().(*syscall.Stat_t); ok {
-		stamp.inode = uint64(st.Ino)
+		stamp.inode = st.Ino
 	}
 	instructionsRevMu.Lock()
 	cached, ok := instructionsRevCache[path]

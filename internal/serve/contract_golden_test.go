@@ -185,7 +185,7 @@ func serveContractFixtures() []contractFixture {
 					},
 				},
 			},
-			ElapsedMS:       int64((2 * time.Minute).Milliseconds()),
+			ElapsedMS:       (2 * time.Minute).Milliseconds(),
 			ElapsedSince:    &since,
 			LastChatAt:      &lastChatAt,
 			LastExchange:    lastExchange,

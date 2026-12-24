@@ -215,7 +215,7 @@ func Run(ctx context.Context, opts Options) error {
 		}
 		// Closing a busy worker must stop its work: Claude finishes the turn it is
 		// in when only its stdin closes, tools included.
-		r.stopChild(true)
+		r.stopChild()
 		return nil
 	case <-r.done:
 		if r.switching.Load() {
@@ -835,7 +835,7 @@ func (r *run) switchToTUI() (launcher.Response, func(), error) {
 	if err := state.MarkTUISwitching(r.opts.Store, r.opts.SessionID, time.Now()); err != nil {
 		r.logf("mark the switch: %v", err)
 	}
-	stopped := r.stopChild(true)
+	stopped := r.stopChild()
 	if !stopped {
 		return r.failSwitch(errors.New("Claude did not stop"))
 	}
@@ -874,15 +874,13 @@ func (r *run) failSwitch(err error) (launcher.Response, func(), error) {
 	return launcher.Response{}, nil, err
 }
 
-// stopChild ends Claude in order: optionally interrupt the turn in flight and
+// stopChild ends Claude in order: interrupt the turn in flight and
 // the turns queued behind it (interruptAndDrain), close stdin (Claude exits when
 // it closes, once its turn is over: closing alone leaves a running tool
 // running), then SIGTERM and SIGKILL if it lingers. The whole sequence is
 // bounded. It reports whether Claude is gone.
-func (r *run) stopChild(interrupt bool) bool {
-	if interrupt {
-		r.interruptAndDrain()
-	}
+func (r *run) stopChild() bool {
+	r.interruptAndDrain()
 	r.closeStdin()
 	if r.waitDone(closeGrace) {
 		return true
