@@ -69,12 +69,16 @@ func TestDiscoverSessionPrefersQuestmasterSessionEnv(t *testing.T) {
 	createManifest(t, store, "qm-current", "master", "/tmp", "")
 
 	client := tmux.NewClient(displayRunner(t, "qm-other"))
-	got, err := discoverSession(t.Context(), client)
+	router, err := tmuxroute.NewProduction(store, client)
 	if err != nil {
-		t.Fatalf("discoverSession: %v", err)
+		t.Fatalf("router: %v", err)
+	}
+	got, err := discoverSessionRouted(t.Context(), store, router)
+	if err != nil {
+		t.Fatalf("discoverSessionRouted: %v", err)
 	}
 	if got != "qm-current" {
-		t.Fatalf("discoverSession = %q, want qm-current", got)
+		t.Fatalf("discoverSessionRouted = %q, want qm-current", got)
 	}
 }
 

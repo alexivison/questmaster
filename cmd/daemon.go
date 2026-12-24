@@ -80,8 +80,7 @@ func newDaemonCmd(store *state.Store, router *tmuxroute.Router, routerErr error)
 			return err
 		}
 		c.IdleGrace = idleGrace
-		prTmux := newDaemonTmuxClient(store.Root())
-		c.Jobs = append(c.Jobs, prstatus.NewJob(store.Root(), prTmux, prstatus.GH, router))
+		c.Jobs = append(c.Jobs, prstatus.NewJob(store.Root(), prstatus.GH, router))
 		if clockInterval > 0 {
 			c.ClockInterval = clockInterval
 		}

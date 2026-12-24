@@ -50,7 +50,7 @@ func (r *trackerBench) snapshotter() *Snapshotter {
 	client := tmux.NewClient(fakeTmuxRunner{sessions: strings.Join(r.live, "\n")})
 	store := r.seeded.Store
 	router := tmuxroute.New(store, map[string]*tmux.Client{statetest.TmuxLabel: client}, func() string { return statetest.TmuxLabel }, nil)
-	return NewSnapshotter(store, client, time.Now, router)
+	return NewSnapshotter(store, time.Now, router)
 }
 
 // reportTrackerSize reports the marshalled snapshot size, total and per row.

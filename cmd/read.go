@@ -5,12 +5,11 @@ import (
 
 	"github.com/alexivison/questmaster/internal/message"
 	"github.com/alexivison/questmaster/internal/state"
-	"github.com/alexivison/questmaster/internal/tmux"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 	"github.com/spf13/cobra"
 )
 
-func newReadCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute.Router) *cobra.Command {
+func newReadCmd(store *state.Store, router *tmuxroute.Router) *cobra.Command {
 	var limit int
 	var textOut, noThinking bool
 
@@ -24,10 +23,6 @@ Example:
   questmaster session read qm-1234567890 --limit 30 --text`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			router, err := commandRouter(store, client, routes)
-			if err != nil {
-				return err
-			}
 			svc := message.NewServiceWithRouter(store, router)
 			read := svc.Read
 			if noThinking {

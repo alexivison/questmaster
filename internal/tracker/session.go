@@ -10,7 +10,6 @@ import (
 
 	"github.com/alexivison/questmaster/internal/agent"
 	"github.com/alexivison/questmaster/internal/state"
-	"github.com/alexivison/questmaster/internal/tmux"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 )
 
@@ -74,11 +73,7 @@ type sessionIndex struct {
 // The project resolver and repo-color store are owned by the caller and
 // captured by the returned closure, so their memo tables persist across
 // refresh ticks (a session's cwd does not change projects within a run).
-func NewLiveSessionFetcher(tmuxClient *tmux.Client, store *state.Store, projects *state.ProjectResolver, routers ...*tmuxroute.Router) SessionFetcher {
-	var router *tmuxroute.Router
-	if len(routers) > 0 {
-		router = routers[0]
-	}
+func NewLiveSessionFetcher(store *state.Store, projects *state.ProjectResolver, router *tmuxroute.Router) SessionFetcher {
 	if router == nil {
 		return func() (TrackerSnapshot, error) {
 			return TrackerSnapshot{}, fmt.Errorf("tmux router is required for tracker")

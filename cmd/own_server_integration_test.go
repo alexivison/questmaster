@@ -192,7 +192,7 @@ func TestIntegrationMixedRollout(t *testing.T) {
 	}
 	waitForCapture(t, f.old, "qm-old-master", "worker-report-marker")
 	waitForCapture(t, f.new, worker.SessionID, "master-send-marker")
-	snapshot, err := serve.NewSnapshotter(f.store, f.old, time.Now, f.router).TrackerForChange(serve.Change{})
+	snapshot, err := serve.NewSnapshotter(f.store, time.Now, f.router).TrackerForChange(serve.Change{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +205,7 @@ func TestIntegrationMixedRollout(t *testing.T) {
 	}
 	writeManifestFile(t, f.store.Root(), "qm-stale-rollout", map[string]any{"session_id": "qm-stale-rollout"}, 10*24*time.Hour)
 	f.router.Invalidate()
-	if result, err := pruneManifests(t.Context(), f.store, f.old, 7, false, f.router); err != nil || result.Pruned != 1 {
+	if result, err := pruneManifests(t.Context(), f.store, 7, false, f.router); err != nil || result.Pruned != 1 {
 		t.Fatalf("prune = %+v, %v", result, err)
 	}
 	for _, id := range []string{"qm-old-master", worker.SessionID} {

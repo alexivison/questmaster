@@ -24,13 +24,13 @@ session, named qm-<id>. A master session plans and spawns workers (see
 	}
 	cmd.AddCommand(
 		newSessionNewCmd(store, client, router),
-		newSessionLsCmd(store, client, router, routerErr),
-		newStatusCmd(store, client, router),
-		newReadCmd(store, client, router),
+		newSessionLsCmd(store, router, routerErr),
+		newStatusCmd(store, router),
+		newReadCmd(store, router),
 		newContinueCmd(store, client, router),
 		newDeleteCmd(store, client, router),
 		newHandoffCmd(store, client, router),
-		newPruneCmd(store, client, router, routerErr),
+		newPruneCmd(store, router, routerErr),
 		newSessionColorCmd(store, router),
 		newSessionReclassCmd(store),
 	)
@@ -138,9 +138,7 @@ Example:
 			}
 
 			svc := session.NewService(store, client, registry)
-			if router != nil {
-				svc.Router = router
-			}
+			svc.Router = router
 			svc.ReasoningEfforts = modelsuggest.ResolveReasoningEfforts
 			result, err := svc.Start(cmd.Context(), session.StartOpts{
 				Title:           title,

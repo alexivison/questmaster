@@ -8,11 +8,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newDeleteCmd(store *state.Store, client *tmux.Client, routers ...*tmuxroute.Router) *cobra.Command {
-	var router *tmuxroute.Router
-	if len(routers) > 0 {
-		router = routers[0]
-	}
+func newDeleteCmd(store *state.Store, client *tmux.Client, router *tmuxroute.Router) *cobra.Command {
 	return &cobra.Command{
 		Use:   "delete <session-id>",
 		Short: "Delete a questmaster session completely",
@@ -20,9 +16,7 @@ func newDeleteCmd(store *state.Store, client *tmux.Client, routers ...*tmuxroute
 		RunE: func(cmd *cobra.Command, args []string) error {
 			sessionID := args[0]
 			svc := session.NewService(store, client)
-			if router != nil {
-				svc.Router = router
-			}
+			svc.Router = router
 			dropped, err := svc.Delete(cmd.Context(), sessionID)
 			if err != nil {
 				return err

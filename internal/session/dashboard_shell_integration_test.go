@@ -46,7 +46,7 @@ func TestIntegrationDashboardShellStaysOutOfTheTracker(t *testing.T) {
 	if err != nil || audit.Gate != "ready" || len(audit.Orphans) != 0 {
 		t.Fatalf("audit = %+v, %v", audit, err)
 	}
-	snapshot, err := tracker.NewLiveSessionFetcher(client, store, state.NewProjectResolver(), router)()
+	snapshot, err := tracker.NewLiveSessionFetcher(store, state.NewProjectResolver(), router)()
 	if err != nil || len(snapshot.Sessions) != 0 {
 		t.Fatalf("tracker rows = %+v, %v", snapshot.Sessions, err)
 	}

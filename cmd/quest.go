@@ -14,11 +14,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newQuestCmd(store *state.Store, client *tmux.Client, routers ...*tmuxroute.Router) *cobra.Command {
-	var router *tmuxroute.Router
-	if len(routers) > 0 {
-		router = routers[0]
-	}
+func newQuestCmd(store *state.Store, client *tmux.Client, router *tmuxroute.Router) *cobra.Command {
 	var sessionFlag string
 	cmd := &cobra.Command{
 		Use:   "quest",
@@ -26,7 +22,7 @@ func newQuestCmd(store *state.Store, client *tmux.Client, routers ...*tmuxroute.
 	}
 	cmd.PersistentFlags().StringVar(&sessionFlag, "session", "", "session ID for provenance/default project")
 	cmd.AddCommand(
-		newQuestAddCmd(store, client, &sessionFlag),
+		newQuestAddCmd(store, router, &sessionFlag),
 		newQuestListCmd(store),
 		newQuestEditCmd(store),
 		newQuestRemoveCmd(store),
@@ -35,7 +31,7 @@ func newQuestCmd(store *state.Store, client *tmux.Client, routers ...*tmuxroute.
 	return cmd
 }
 
-func newQuestAddCmd(store *state.Store, client *tmux.Client, sessionFlag *string) *cobra.Command {
+func newQuestAddCmd(store *state.Store, router *tmuxroute.Router, sessionFlag *string) *cobra.Command {
 	var project string
 	var file string
 	var types []string
@@ -58,7 +54,7 @@ Example:
 			if err != nil {
 				return err
 			}
-			sessionID, err := questSession(cmd.Context(), client, *sessionFlag)
+			sessionID, err := questSession(cmd.Context(), store, router, *sessionFlag)
 			if err != nil {
 				return err
 			}
@@ -271,9 +267,7 @@ func newQuestStartCmd(store *state.Store, client *tmux.Client, router *tmuxroute
 				return err
 			}
 			svc := session.NewService(store, client, registry)
-			if router != nil {
-				svc.Router = router
-			}
+			svc.Router = router
 			svc.ReasoningEfforts = modelsuggest.ResolveReasoningEfforts
 			result, err := svc.Start(cmd.Context(), session.StartOpts{
 				Title:     title,
@@ -316,7 +310,7 @@ func questContent(cmd *cobra.Command, args []string, file string) (string, error
 	}
 }
 
-func questSession(ctx context.Context, client *tmux.Client, sessionFlag string) (string, error) {
+func questSession(ctx context.Context, store *state.Store, router *tmuxroute.Router, sessionFlag string) (string, error) {
 	if sessionFlag != "" {
 		if state.IsValidSessionID(sessionFlag) {
 			return sessionFlag, nil
@@ -326,7 +320,7 @@ func questSession(ctx context.Context, client *tmux.Client, sessionFlag string) 
 	if sessionID := state.SessionIDFromEnv(); state.IsValidSessionID(sessionID) {
 		return sessionID, nil
 	}
-	sessionID, err := discoverSession(ctx, client)
+	sessionID, err := discoverSessionRouted(ctx, store, router)
 	if err != nil {
 		return "", nil
 	}

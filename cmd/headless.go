@@ -27,9 +27,7 @@ dialog or holding typed text are refused, and the refusal says why.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			svc := session.NewService(store, client)
 			svc.ReasoningEfforts = modelsuggest.ResolveReasoningEfforts
-			if router != nil {
-				svc.Router = router
-			}
+			svc.Router = router
 			result, err := svc.SwitchToHeadless(cmd.Context(), args[0])
 			if err != nil {
 				return err

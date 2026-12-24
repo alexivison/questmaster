@@ -57,7 +57,7 @@ func TestUnlabelledManifestDoesNotBreakAggregates(t *testing.T) {
 					t.Fatalf("list=%+v", got)
 				}
 			case "tracker":
-				fetch := tracker.NewLiveSessionFetcher(client, store, state.NewProjectResolver(), router)
+				fetch := tracker.NewLiveSessionFetcher(store, state.NewProjectResolver(), router)
 				got, err := fetch()
 				if err != nil {
 					t.Fatal(err)

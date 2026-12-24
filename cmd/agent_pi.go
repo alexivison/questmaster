@@ -7,12 +7,11 @@ import (
 
 	"github.com/alexivison/questmaster/internal/piheadless"
 	"github.com/alexivison/questmaster/internal/state"
-	"github.com/alexivison/questmaster/internal/tmux"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 	"github.com/spf13/cobra"
 )
 
-func newAgentPiCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute.Router) *cobra.Command {
+func newAgentPiCmd(store *state.Store, router *tmuxroute.Router) *cobra.Command {
 	var binary, resume, prompt string
 	cmd := &cobra.Command{
 		Use: "pi [flags] -- [Pi session flags]", Short: "Run a headless Pi worker and switch it to its TUI on request", Hidden: true,
@@ -26,10 +25,6 @@ func newAgentPiCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute
 				Store: store, ResumeID: resume, Prompt: prompt, Args: args,
 				// A dialog's question reaches the master the way any worker report does.
 				Report: func(ctx context.Context, text string) error {
-					router, err := commandRouter(store, client, routes)
-					if err != nil {
-						return err
-					}
 					return reportToMaster(ctx, store, router, sessionID, text)
 				},
 				ClosedMidTurn: closedMidTurnRecorder(store, sessionID),

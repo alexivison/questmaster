@@ -71,7 +71,7 @@ func TestSessionClosedRefreshesTrackerLiveness(t *testing.T) {
 	router := tmuxroute.New(store, map[string]*tmux.Client{"test_named": client}, func() string { return "test_named" }, nil)
 	svc := session.NewService(store, client)
 	svc.Router = router
-	snapshotter := serve.NewSnapshotter(store, client, nil, router)
+	snapshotter := serve.NewSnapshotter(store, nil, router)
 	before, err := snapshotter.TrackerForChange(serve.Change{})
 	if err != nil || len(before.Sessions) != 1 || before.Sessions[0].Status != "active" {
 		t.Fatalf("initial tracker = %+v, %v", before, err)

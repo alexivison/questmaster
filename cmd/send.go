@@ -13,7 +13,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newSendCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute.Router) *cobra.Command {
+func newSendCmd(store *state.Store, router *tmuxroute.Router) *cobra.Command {
 	var messageFile string
 	cmd := &cobra.Command{
 		Use:   "send <recipient|master|all> [message]",
@@ -38,10 +38,6 @@ Example:
 			}
 			ctx := cmd.Context()
 			recipient := args[0]
-			router, err := commandRouter(store, client, routes)
-			if err != nil {
-				return err
-			}
 			svc := message.NewServiceWithRouter(store, router)
 			var sent message.Sent
 			var sendErr error

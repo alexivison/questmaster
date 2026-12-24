@@ -22,9 +22,7 @@ resuming the same conversation. A worker already running as a TUI is left alone.
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			svc := session.NewService(store, client)
-			if router != nil {
-				svc.Router = router
-			}
+			svc.Router = router
 			result, err := svc.SwitchToTUI(cmd.Context(), args[0])
 			if err != nil {
 				return err

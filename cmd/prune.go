@@ -6,7 +6,6 @@ import (
 
 	"github.com/alexivison/questmaster/internal/sessionprune"
 	"github.com/alexivison/questmaster/internal/state"
-	"github.com/alexivison/questmaster/internal/tmux"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 	"github.com/spf13/cobra"
 )
@@ -15,7 +14,7 @@ const defaultPruneDays = 7
 
 type pruneResult = sessionprune.Result
 
-func newPruneCmd(store *state.Store, client *tmux.Client, router *tmuxroute.Router, routerErr error) *cobra.Command {
+func newPruneCmd(store *state.Store, router *tmuxroute.Router, routerErr error) *cobra.Command {
 	var (
 		days   int
 		dryRun bool
@@ -29,7 +28,7 @@ func newPruneCmd(store *state.Store, client *tmux.Client, router *tmuxroute.Rout
 			if routerErr != nil {
 				return fmt.Errorf("tmux router: %w", routerErr)
 			}
-			result, err := pruneManifests(cmd.Context(), store, client, days, dryRun, router)
+			result, err := pruneManifests(cmd.Context(), store, days, dryRun, router)
 			if err != nil {
 				return err
 			}
@@ -42,11 +41,8 @@ func newPruneCmd(store *state.Store, client *tmux.Client, router *tmuxroute.Rout
 	return cmd
 }
 
-func pruneManifests(ctx context.Context, store *state.Store, _ *tmux.Client, maxDays int, dryRun bool, routers ...*tmuxroute.Router) (pruneResult, error) {
-	if len(routers) == 0 || routers[0] == nil {
-		return pruneResult{Days: maxDays, DryRun: dryRun}, fmt.Errorf("tmux router is required for prune")
-	}
-	return sessionprune.Run(ctx, store, routers[0], sessionprune.Options{Days: maxDays, DryRun: dryRun})
+func pruneManifests(ctx context.Context, store *state.Store, maxDays int, dryRun bool, router *tmuxroute.Router) (pruneResult, error) {
+	return sessionprune.Run(ctx, store, router, sessionprune.Options{Days: maxDays, DryRun: dryRun})
 }
 
 // newPruneAutoCmd shows or sets the daemon's automatic prune: prune-settings.json

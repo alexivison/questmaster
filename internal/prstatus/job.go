@@ -23,7 +23,6 @@ type refreshWaiter struct {
 
 type Job struct {
 	Root             string
-	Tmux             *tmux.Client
 	TmuxRouter       *tmuxroute.Router
 	RunGH            Runner
 	RunREST          Runner
@@ -44,12 +43,8 @@ type Job struct {
 	alertErrorLogged map[string]time.Time
 }
 
-func NewJob(root string, client *tmux.Client, run Runner, routers ...*tmuxroute.Router) *Job {
-	var router *tmuxroute.Router
-	if len(routers) > 0 {
-		router = routers[0]
-	}
-	return &Job{Root: root, Tmux: client, TmuxRouter: router, RunGH: run, RunREST: GHREST, Now: time.Now, forced: map[string]bool{}, waiters: map[string][]refreshWaiter{}, signal: make(chan struct{}, 1), next: map[string]time.Time{}, blocked: map[string]time.Time{}, last: map[string]HostResult{}, failures: map[string]int{}, done: map[string]time.Time{}, seen: map[string]bool{}, alertErrorLogged: map[string]time.Time{}}
+func NewJob(root string, run Runner, router *tmuxroute.Router) *Job {
+	return &Job{Root: root, TmuxRouter: router, RunGH: run, RunREST: GHREST, Now: time.Now, forced: map[string]bool{}, waiters: map[string][]refreshWaiter{}, signal: make(chan struct{}, 1), next: map[string]time.Time{}, blocked: map[string]time.Time{}, last: map[string]HostResult{}, failures: map[string]int{}, done: map[string]time.Time{}, seen: map[string]bool{}, alertErrorLogged: map[string]time.Time{}}
 }
 func (j *Job) liveIDs(ctx context.Context, ids []string) (map[string]bool, error) {
 	if j.TmuxRouter == nil {

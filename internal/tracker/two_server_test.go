@@ -25,7 +25,7 @@ func TestTrackerJoinsByServerAndID(t *testing.T) {
 		return "", &tmux.ExitError{Code: 1, Stderr: "no server running"}
 	}))
 	router := tmuxroute.New(store, map[string]*tmux.Client{"default": legacy, "questmaster": named}, func() string { return "default" }, nil)
-	snap, err := NewLiveSessionFetcher(legacy, store, state.NewProjectResolver(), router)()
+	snap, err := NewLiveSessionFetcher(store, state.NewProjectResolver(), router)()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestTrackerUnavailableServerKeepsRows(t *testing.T) {
 	router := tmuxroute.New(store, map[string]*tmux.Client{"default": tmux.NewClient(inventoryRunner(func(context.Context, ...string) (string, error) {
 		return "", &tmux.ExitError{Code: 1, Stderr: "no server running"}
 	})), "questmaster": named}, func() string { return "default" }, nil)
-	fetch := NewLiveSessionFetcher(nil, store, state.NewProjectResolver(), router)
+	fetch := NewLiveSessionFetcher(store, state.NewProjectResolver(), router)
 	first, err := fetch()
 	if err != nil || first.Sessions[0].Status != "active" {
 		t.Fatalf("first = %+v, %v", first, err)
@@ -67,8 +67,7 @@ func TestTrackerRequiresRouter(t *testing.T) {
 	if err := store.Create(state.Manifest{SessionID: "qm-named", TmuxServer: "questmaster"}); err != nil {
 		t.Fatal(err)
 	}
-	client := tmux.NewClient(inventoryRunner(func(context.Context, ...string) (string, error) { t.Fatal("tmux was called"); return "", nil }))
-	if _, err := NewLiveSessionFetcher(client, store, state.NewProjectResolver(), nil)(); err == nil {
+	if _, err := NewLiveSessionFetcher(store, state.NewProjectResolver(), nil)(); err == nil {
 		t.Fatal("nil router marked a named session stopped")
 	}
 }

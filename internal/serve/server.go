@@ -14,7 +14,6 @@ import (
 	"github.com/alexivison/questmaster/internal/dirsuggest"
 	"github.com/alexivison/questmaster/internal/prstatus"
 	"github.com/alexivison/questmaster/internal/state"
-	"github.com/alexivison/questmaster/internal/tmux"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 )
 
@@ -66,7 +65,6 @@ type Server struct {
 	// MutationRunner is injectable for tests; production re-execs this binary
 	// for CLI-owned session lifecycle mutations.
 	MutationRunner MutationCommandRunner
-	TmuxClient     *tmux.Client
 	TmuxRouter     *tmuxroute.Router
 	// SessionSender is injectable for tests; session.send builds a message service
 	// over the store and router when it is nil.

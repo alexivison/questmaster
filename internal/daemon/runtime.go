@@ -129,7 +129,7 @@ func Run(ctx context.Context, config Config, jobsRequested bool) error {
 			}
 			s.runtime.TmuxRouter = router
 		}
-		s.runtime.Snapshotter = serve.NewSnapshotter(state.OpenStore(config.Root), nil, nil, s.runtime.TmuxRouter)
+		s.runtime.Snapshotter = serve.NewSnapshotter(state.OpenStore(config.Root), nil, s.runtime.TmuxRouter)
 	}
 	for _, job := range config.Jobs {
 		if pr, ok := job.(*prstatus.Job); ok {

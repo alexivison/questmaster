@@ -137,7 +137,7 @@ func TestSessionClosedWorkerRemainsVisible(t *testing.T) {
 	if len(workers) != 1 || workers[0].SessionID != worker || workers[0].Title != "Worker" || workers[0].Status != "stopped" {
 		t.Errorf("stopped workers = %+v", workers)
 	}
-	fetch := tracker.NewLiveSessionFetcher(svc.Client, svc.Store, state.NewProjectResolver(), svc.Router)
+	fetch := tracker.NewLiveSessionFetcher(svc.Store, state.NewProjectResolver(), svc.Router)
 	snapshot, err := fetch()
 	if err != nil {
 		t.Fatal(err)

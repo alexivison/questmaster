@@ -37,16 +37,12 @@ type statusManifestJSON struct {
 	Workers     []string `json:"workers,omitempty"`
 }
 
-func newStatusCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute.Router) *cobra.Command {
+func newStatusCmd(store *state.Store, router *tmuxroute.Router) *cobra.Command {
 	return &cobra.Command{
 		Use:   "status <session-id>",
 		Short: "Show detailed status of a questmaster session",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			router, err := commandRouter(store, client, routes)
-			if err != nil {
-				return err
-			}
 			result, err := collectStatusRouted(cmd.Context(), store, router, args[0])
 			if err != nil {
 				return err

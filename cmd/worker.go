@@ -18,7 +18,7 @@ session, which must be a master); tui and headless take a worker ID.`,
 	}
 	cmd.AddCommand(
 		newWorkerSpawnCmd(store, client, router),
-		newWorkerLsCmd(store, client, router),
+		newWorkerLsCmd(store, router),
 		newWorkerLogCmd(store, client),
 		newTUICmd(store, client, router),
 		newHeadlessCmd(store, client, router),

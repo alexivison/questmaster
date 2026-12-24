@@ -45,7 +45,7 @@ func jobFixture(t *testing.T) (*Job, *state.Store, *time.Time, *map[string]bool)
 	}))
 	now := time.Date(2026, 10, 26, 0, 0, 0, 0, time.UTC)
 	router := tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": client}, func() string { return "dev_previous" }, nil)
-	j := NewJob(root, client, nil, router)
+	j := NewJob(root, nil, router)
 	j.Now = func() time.Time { return now }
 	return j, store, &now, &live
 }
@@ -332,7 +332,7 @@ func TestStoppedPendingAlertWaitsForLiveWatcher(t *testing.T) {
 	}
 	(*live)["qm-live"] = true
 	j.TmuxRouter.Invalidate()
-	resumed := NewJob(store.Root(), j.Tmux, nil, j.TmuxRouter) // a daemon started after the session resumes
+	resumed := NewJob(store.Root(), nil, j.TmuxRouter) // a daemon started after the session resumes
 	resumed.Now, resumed.SendAlert = j.Now, j.SendAlert
 	if !resumed.HasWork() {
 		t.Fatal("resumed watcher lost pending work")
@@ -485,10 +485,10 @@ func TestJobNoTmuxServerHasNoWork(t *testing.T) {
 	t.Parallel()
 	j, store, _, _ := jobFixture(t)
 	jobWatch(t, store, "qm-live", "owner/repo#1")
-	j.Tmux = tmux.NewClient(jobTmux(func(context.Context, ...string) (string, error) {
+	client := tmux.NewClient(jobTmux(func(context.Context, ...string) (string, error) {
 		return "", &tmux.ExitError{Code: 1, Stderr: "no server running on /tmp/tmux-test/default"}
 	}))
-	j.TmuxRouter = tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": j.Tmux}, func() string { return "dev_previous" }, nil)
+	j.TmuxRouter = tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": client}, func() string { return "dev_previous" }, nil)
 	if j.HasWork() {
 		t.Fatal("absent tmux server kept job alive")
 	}
@@ -499,8 +499,8 @@ func TestJobNoTmuxServerHasNoWork(t *testing.T) {
 	if err := j.step(context.Background()); err != nil {
 		t.Fatalf("absent tmux server treated as job error: %v", err)
 	}
-	j.Tmux = tmux.NewClient(jobTmux(func(context.Context, ...string) (string, error) { return "", syscall.EAGAIN }))
-	j.TmuxRouter = tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": j.Tmux}, func() string { return "dev_previous" }, nil)
+	client = tmux.NewClient(jobTmux(func(context.Context, ...string) (string, error) { return "", syscall.EAGAIN }))
+	j.TmuxRouter = tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": client}, func() string { return "dev_previous" }, nil)
 	if !j.HasWork() {
 		t.Fatal("temporary process-spawn failure dropped watched work")
 	}

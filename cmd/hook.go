@@ -440,7 +440,7 @@ type hookOptions struct {
 // newHookCmd builds `questmaster hook <agent> <action>`. The tmux/state
 // args mirror other subcommand factories for consistency; this hot path
 // must never call methods that scan the state root (e.g. DiscoverSessions).
-func newHookCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute.Router) *cobra.Command {
+func newHookCmd(store *state.Store, client *tmux.Client, router *tmuxroute.Router) *cobra.Command {
 	var sessionFlag string
 	cmd := &cobra.Command{
 		Use:    "hook <agent> <action>",
@@ -459,8 +459,8 @@ func newHookCmd(store *state.Store, client *tmux.Client, routes ...*tmuxroute.Ro
 			opts.stdin, opts.stdinErr = readStdinNonBlocking(cmd.InOrStdin())
 			runner := newHookRunner(store, client)
 			runner.initialTmuxClient = client
-			if len(routes) > 0 && routes[0] != nil {
-				runner.TmuxRouter = routes[0]
+			if router != nil {
+				runner.TmuxRouter = router
 			} else if client != nil {
 				runner.TmuxRouter, runner.TmuxRouteErr = tmuxroute.NewProduction(store, client)
 			}

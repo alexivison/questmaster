@@ -17,11 +17,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newWorkerSpawnCmd(store *state.Store, client *tmux.Client, routers ...*tmuxroute.Router) *cobra.Command {
-	var router *tmuxroute.Router
-	if len(routers) > 0 {
-		router = routers[0]
-	}
+func newWorkerSpawnCmd(store *state.Store, client *tmux.Client, router *tmuxroute.Router) *cobra.Command {
 	var opts struct {
 		cwd             string
 		agentFlags      sessionAgentFlags
@@ -83,7 +79,7 @@ Example:
 			}
 			masterID := opts.masterID
 			if masterID == "" {
-				id, err := discoverMasterSession(ctx, store, client)
+				id, err := discoverMasterSessionRouted(ctx, store, router)
 				if err != nil {
 					return err
 				}
@@ -108,9 +104,7 @@ Example:
 				return err
 			}
 			svc := session.NewService(store, client, registry)
-			if router != nil {
-				svc.Router = router
-			}
+			svc.Router = router
 			svc.ReasoningEfforts = modelsuggest.ResolveReasoningEfforts
 			var made *worktree.Worktree
 			var prepareCwd func(context.Context, string) (session.Cwd, error)

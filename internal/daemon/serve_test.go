@@ -23,7 +23,7 @@ import (
 
 func daemonSnapshotterForTest(store *state.Store, client *tmux.Client, now func() time.Time) *serve.Snapshotter {
 	router := tmuxroute.New(store, map[string]*tmux.Client{"questmaster": client}, func() string { return "questmaster" }, nil)
-	return serve.NewSnapshotter(store, client, now, router)
+	return serve.NewSnapshotter(store, now, router)
 }
 
 type runtimeTmuxRunner struct{}
