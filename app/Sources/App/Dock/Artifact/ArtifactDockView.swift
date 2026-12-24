@@ -55,12 +55,16 @@ struct ArtifactDockView: View {
     var onFilterCommand: (Keymap.KeyPress) -> Bool
     var onFilterEndEditing: () -> Void
     var onOpenExternal: (URL) -> Void
+    /// An item of a row's context menu.
+    var onArtifactMenu: (ArtifactMenuAction, String) -> Void = { _, _ in }
     /// Whether the dock has keyboard focus: an unfocused dock shows its selection one step dimmer.
     var areaFocused: Bool
     /// Renders the filter as focused (RenderPreview).
     var previewFilterFocused = false
     /// The Session/All tabs (and, under All, the filter) show. The Battle Report's Artifacts panel lists one fixed scope and has neither.
     var showsScope = true
+    /// The rows can be marked and deleted, which their menus offer; the Battle Report's Artifacts panel does neither.
+    var managesArtifacts = true
 
     var body: some View {
         switch model.route {
@@ -109,6 +113,9 @@ struct ArtifactDockView: View {
                             onToggle: { onToggleArtifact(artifact.id) },
                             action: { onSelectArtifact(artifact.id) }
                         )
+                        .contextMenu {
+                            RowMenuItems(menu(for: artifact.id)) { onArtifactMenu($0, artifact.id) }
+                        }
                         .id(artifact.id)
                     }
                 }
@@ -121,6 +128,14 @@ struct ArtifactDockView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(AppPalette.artifactListColumn.swiftUI)
+    }
+
+    private func menu(for id: String) -> RowMenu<ArtifactMenuAction> {
+        guard managesArtifacts else {
+            return .artifact()
+        }
+        let marked = model.selectedArtifactIDs
+        return .dockArtifact(isMarked: marked.contains(id), count: RowMenuTargets.ids(for: id, marked: marked).count)
     }
 
     /// The Session/All tabs: a text tab row (`TextTabRow`), centred on the panel, which scrolls sideways in a narrow dock.

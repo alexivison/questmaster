@@ -39,8 +39,8 @@ struct DashboardRowView: View, Equatable {
     var scroller: DashboardListScroller?
     /// A click on the row with its count (1, or 2 on the second click of a double click).
     let onClick: (String, Int) -> Void
-    /// The row's context menu: "Edit Session…", as the tracker's row and the Worker Log's tab give it.
-    var onEditSession: (String) -> Void = { _ in }
+    /// An item of the row's context menu, with the row's session.
+    var onRowMenu: (DashboardRowMenuAction, String) -> Void = { _, _ in }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.entry.drawsSameAs(rhs.entry)
@@ -165,9 +165,7 @@ struct DashboardRowView: View, Equatable {
             .onTapGesture { onClick(row.id, 1) }
             .simultaneousGesture(TapGesture(count: 2).onEnded { onClick(row.id, 2) })
             .contextMenu {
-                Button("Edit Session…") {
-                    onEditSession(row.id)
-                }
+                RowMenuItems(.dashboardRow(editsRepo: row.drawn.hasRepo, cardForm: form)) { onRowMenu($0, row.id) }
             }
     }
 
@@ -432,10 +430,12 @@ struct DashboardPaneView: View {
     /// The message field at the pane's foot.
     let compose: DashboardComposeBinding
     let onOpenPullRequest: (URL) -> Void
-    /// A pull request row's Open Diff, with its key and page.
-    var onOpenPullRequestDiff: (String, URL) -> Void = { _, _ in }
+    /// An item of a pull request row's context menu, with its key and page.
+    var onPullRequestMenu: (PullRequestMenuAction, String, URL?) -> Void = { _, _, _ in }
     /// A click on an artifact of the Artifacts section: the right column's Artifacts panel opens it in its viewer.
     var onOpenArtifact: (String) -> Void = { _ in }
+    /// An item of an artifact row's context menu.
+    var onArtifactMenu: (ArtifactMenuAction, String) -> Void = { _, _ in }
     /// A click on the Artifacts section's `+N`: the Artifacts panel opens on the list of the shown session's artifacts.
     var onShowArtifacts: (String) -> Void = { _ in }
     /// The `+N` drawn with the pointer over it, for the renders.
@@ -579,7 +579,7 @@ struct DashboardPaneView: View {
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(pane.artifacts.rows) { row in
-                        DashboardArtifactRow(row: row, onOpen: onOpenArtifact, isCursor: isCursor(.artifact(row.id)))
+                        DashboardArtifactRow(row: row, onOpen: onOpenArtifact, onMenu: onArtifactMenu, isCursor: isCursor(.artifact(row.id)))
                             .paneStop(.artifact(row.id))
                     }
                 }
@@ -605,10 +605,7 @@ struct DashboardPaneView: View {
                             }
                         )
                         .contextMenu {
-                            if let url = pull.url {
-                                Button("Open Diff") { onOpenPullRequestDiff(pull.pullRequest.key, url) }
-                                Button("Open in Browser") { onOpenPullRequest(url) }
-                            }
+                            RowMenuItems(.pullRequest(hasPage: pull.url != nil)) { onPullRequestMenu($0, pull.pullRequest.key, pull.url) }
                         }
                         .paneStop(.pullRequest(pull.pullRequest.key))
                     }
@@ -708,16 +705,17 @@ struct DashboardRootView: View {
     let onJump: (String) -> Void
     /// A click on an Unrated Quests row: the Quest Log opens on that quest.
     var onEditQuest: (String) -> Void = { _ in }
-    /// A session action on a row (`WorkerLogSessionAction`), run as the tracker's own: the Edit Session sheet from a row's context menu.
+    /// A session action on a row (`WorkerLogSessionAction`), run as the tracker's own, from a row's context menu.
     var onSessionAction: (WorkerLogSessionAction, String) -> Bool = { _, _ in false }
     let onOpenPullRequest: (URL) -> Void
-    /// A pull request's Open Diff, on a card's line or a pane row: it opens in the page's terminal.
-    var onOpenPullRequestDiff: (String, URL) -> Void = { _, _ in }
+    /// An item of a pull request's context menu, on a card's line or a pane row, with its key and page. A diff opens in the page's terminal.
+    var onPullRequestMenu: (PullRequestMenuAction, String, URL?) -> Void = { _, _, _ in }
     /// A click on an artifact in the pane: the right column's Artifacts panel opens it.
     var onOpenArtifact: (String) -> Void = { _ in }
     /// A click on a `+N` (a card's, or the pane's Artifacts section's): the panel opens on the list of that session's artifacts.
     var onShowArtifacts: (String) -> Void = { _ in }
-    /// An artifact action of the Artifacts panel's title bar (copy the path, load it again); its keys come through the page's own.
+    /// An artifact action of the Artifacts panel's title bar (copy the path, load it again) or of an artifact's context menu; the keys come
+    /// through the page's own.
     var onArtifactAction: (DashboardArtifactAction, String) -> Void = { _, _ in }
     /// The keys go back to the page's view: after Esc in the message field, or when the field lost the keyboard.
     let onFocusPage: () -> Void
@@ -820,8 +818,9 @@ struct DashboardRootView: View {
                 cursor: store.navigator.paneCursor,
                 compose: composeBinding,
                 onOpenPullRequest: onOpenPullRequest,
-                onOpenPullRequestDiff: onOpenPullRequestDiff,
+                onPullRequestMenu: onPullRequestMenu,
                 onOpenArtifact: onOpenArtifact,
+                onArtifactMenu: runArtifactMenu,
                 onShowArtifacts: onShowArtifacts,
                 width: CGFloat(plan.columnWidth)
             )
@@ -831,6 +830,7 @@ struct DashboardRootView: View {
                 hasKeys: store.navigator.hasKeys(.detail, modalDrawn: navigation.isModalDrawn),
                 width: CGFloat(plan.columnWidth),
                 onAction: onArtifactAction,
+                onArtifactMenu: runArtifactMenu,
                 onOpenURL: { NSWorkspace.shared.open($0) }
             )
         }
@@ -854,10 +854,24 @@ struct DashboardRootView: View {
         }
     }
 
-    /// A row's context menu: the row is selected as a click selects it (the pane follows, the list has the keys), then the sheet opens over the page.
-    private func editSession(_ id: String) {
-        _ = store.navigator.click(id, count: 1)
-        _ = onSessionAction(.edit, id)
+    /// An item of a row's context menu: the store selects the row and does the page's own part (`DashboardStore.runRowMenu`), the App the rest.
+    private func runRowMenu(_ action: DashboardRowMenuAction, on id: String) {
+        switch store.runRowMenu(action, on: id) {
+        case .jump(let target): onJump(target)
+        case .sessionAction(let action, let target): _ = onSessionAction(action, target)
+        default: break
+        }
+    }
+
+    /// An item of an artifact's context menu. The panel opens an artifact as a click does; the menu here offers no mark or delete.
+    private func runArtifactMenu(_ action: ArtifactMenuAction, on id: String) {
+        switch action {
+        case .open: onOpenArtifact(id)
+        case .openExternal: onArtifactAction(.openExternal, id)
+        case .copyID: onArtifactAction(.copyID, id)
+        case .copyPath: onArtifactAction(.copyPath, id)
+        case .toggleMark, .delete: break
+        }
     }
 
     /// The open menu under its button, at the list column's right end: the Action dropdown under the funnel, the View menu under the button beside it. A click
@@ -929,10 +943,11 @@ struct DashboardRootView: View {
                 cardContent: store.cardContent,
                 cardForms: store.cardForms,
                 onClick: click,
-                onEditSession: editSession,
+                onRowMenu: runRowMenu,
                 onOpenPullRequest: onOpenPullRequest,
-                onOpenPullRequestDiff: onOpenPullRequestDiff,
+                onPullRequestMenu: onPullRequestMenu,
                 onOpenArtifact: onOpenArtifact,
+                onArtifactMenu: runArtifactMenu,
                 onShowArtifacts: onShowArtifacts,
                 injectedScroller: scroller
             )
@@ -963,11 +978,12 @@ struct DashboardListView: View {
     var cardForms = DashboardCardForms()
     /// A click on a row with its count (1, or 2 on the second click of a double click).
     let onClick: (String, Int) -> Void
-    var onEditSession: (String) -> Void = { _ in }
+    var onRowMenu: (DashboardRowMenuAction, String) -> Void = { _, _ in }
     /// A click on a pull request line of a group's column, and on an artifact line.
     var onOpenPullRequest: (URL) -> Void = { _ in }
-    var onOpenPullRequestDiff: (String, URL) -> Void = { _, _ in }
+    var onPullRequestMenu: (PullRequestMenuAction, String, URL?) -> Void = { _, _, _ in }
     var onOpenArtifact: (String) -> Void = { _ in }
+    var onArtifactMenu: (ArtifactMenuAction, String) -> Void = { _, _ in }
     var onShowArtifacts: (String) -> Void = { _ in }
 
     @State private var ownScroller = DashboardListScroller()
@@ -1025,10 +1041,11 @@ struct DashboardListView: View {
                         topGap: group.id != page.groups.first?.id ? DashboardLayout.groupGap : 0,
                         scroller: scroller,
                         onClick: onClick,
-                        onEditSession: onEditSession,
+                        onRowMenu: onRowMenu,
                         onOpenPullRequest: onOpenPullRequest,
-                        onOpenPullRequestDiff: onOpenPullRequestDiff,
+                        onPullRequestMenu: onPullRequestMenu,
                         onOpenArtifact: onOpenArtifact,
+                        onArtifactMenu: onArtifactMenu,
                         onShowArtifacts: onShowArtifacts,
                     )
                     .equatable()
@@ -1056,7 +1073,7 @@ struct DashboardWiring {
     let onEditQuest: (String) -> Void
     let onSessionAction: (WorkerLogSessionAction, String) -> Bool
     let onOpenPullRequest: (URL) -> Void
-    let onOpenPullRequestDiff: (String, URL) -> Void
+    let onPullRequestMenu: (PullRequestMenuAction, String, URL?) -> Void
     let onOpenArtifact: (String) -> Void
     let onShowArtifacts: (String) -> Void
     let onArtifactAction: (DashboardArtifactAction, String) -> Void

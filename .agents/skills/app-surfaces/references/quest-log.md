@@ -1,6 +1,9 @@
 # Quest Log
 
 - `y` copies the selected quest ID or the marked quest IDs in list order.
+- A right-click on a quest offers its keys: Send Forth…, Edit Quest…, Copy Quest ID, Select or Deselect, Abandon Quest… (`RowMenu.quest`,
+  `QuestLogStore.runMenu`). It selects the quest first. On a marked quest it acts on every marked one and its titles say how many; on any
+  other it acts on that quest alone, whatever is marked. A file's tile offers Open Attachment and Remove Attachment….
 
 - **The Quest Log's list** is one flat list, newest created first (ties by id), not grouped by project
   (`QuestDisplayState.visibleQuests`). Project tabs (`TextTabRow`, the Worker Log's text tabs) sit above the filter,

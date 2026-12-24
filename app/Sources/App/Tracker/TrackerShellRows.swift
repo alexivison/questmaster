@@ -63,7 +63,7 @@ struct TrackerShellRow: View {
     var previewHovered = false
     var onHighlight: () -> Void
     var onActivate: () -> Void
-    var onEdit: () -> Void
+    var onMenu: (SessionMenuAction) -> Void
 
     private var session: TrackerSession { rendered.session }
 
@@ -111,7 +111,7 @@ struct TrackerShellRow: View {
         .help(shortcutTooltip)
         .accessibilityLabel("\(title), \(rendered.status.classification.label)")
         .contextMenu {
-            Button("Edit Session…", action: onEdit)
+            RowMenuItems(.session(editsRepo: session.hasRepo), onAction: onMenu)
         }
         .id(session.id)
     }
@@ -144,7 +144,7 @@ struct TrackerShellRows: View {
     var previewHoveredIDs: Set<String> = []
     var onSelect: (String) -> Void
     var onActivate: (TrackerSession) -> Void
-    var onEditSession: (TrackerSession) -> Void
+    var onMenu: (SessionMenuAction, TrackerSession) -> Void
 
     private var sessions: [TrackerSession] { shells.map(\.rendered.session) }
 
@@ -202,7 +202,7 @@ struct TrackerShellRows: View {
                         onSelect(session.id)
                         onActivate(session)
                     },
-                    onEdit: { onEditSession(session) }
+                    onMenu: { onMenu($0, session) }
                 )
             }
         }

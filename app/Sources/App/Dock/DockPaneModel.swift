@@ -37,6 +37,7 @@ final class DockPaneModel: ObservableObject {
     var onCopyArtifact: ((String) -> Void)?
     var onFocusRequested: (() -> Void)?
     var onSessionAction: ((WorkerLogSessionAction, String) -> Bool)?
+    var onAttachSession: ((String) -> Void)?
     var onOpenURL: ((URL) -> Void)?
     var onControlDirection: ((NavigationDirection) -> Bool)?
 
@@ -209,9 +210,33 @@ final class DockPaneModel: ObservableObject {
         artifactModel = next
     }
 
+    /// An item of a row's context menu. Copy and delete act on the marked rows when the row is one of them, else on the row alone.
+    func runArtifactMenu(_ action: ArtifactMenuAction, on id: String) {
+        let ids = RowMenuTargets.ids(for: id, marked: selectedArtifactIDs)
+        let artifacts = artifactModel.artifacts.filter { ids.contains($0.id) }
+        switch action {
+        case .open:
+            openArtifact(id)
+        case .openExternal:
+            artifacts.first { $0.id == id }.map { onOpenArtifactExternal?($0) }
+        case .copyID:
+            copyArtifactIDs(artifacts)
+        case .copyPath:
+            copyArtifactPaths(artifacts)
+        case .toggleMark:
+            toggleArtifactSelection(id)
+        case .delete:
+            deleteArtifacts(artifacts)
+        }
+    }
+
     @discardableResult
     func deleteSelectedArtifacts() -> Bool {
-        let artifacts = selectedArtifacts()
+        deleteArtifacts(selectedArtifacts())
+    }
+
+    @discardableResult
+    private func deleteArtifacts(_ artifacts: [ArtifactReference]) -> Bool {
         guard !artifacts.isEmpty else {
             return false
         }
@@ -352,15 +377,24 @@ final class DockPaneModel: ObservableObject {
 
     @discardableResult
     func copySelectedArtifactPaths() -> Bool {
-        copySelectedArtifacts(\.path, message: "Copied artifact path")
+        copyArtifactPaths(selectedArtifacts())
     }
 
     private func copySelectedArtifactIDs() -> Bool {
-        copySelectedArtifacts(\.id, message: "Copied artifact ID")
+        copyArtifactIDs(selectedArtifacts())
     }
 
-    private func copySelectedArtifacts(_ field: KeyPath<ArtifactReference, String>, message: String) -> Bool {
-        let values = selectedArtifacts().map { $0[keyPath: field] }
+    @discardableResult
+    private func copyArtifactPaths(_ artifacts: [ArtifactReference]) -> Bool {
+        copyArtifacts(artifacts.map(\.path), message: "Copied artifact path")
+    }
+
+    @discardableResult
+    private func copyArtifactIDs(_ artifacts: [ArtifactReference]) -> Bool {
+        copyArtifacts(artifacts.map(\.id), message: "Copied artifact ID")
+    }
+
+    private func copyArtifacts(_ values: [String], message: String) -> Bool {
         guard !values.isEmpty else {
             return false
         }

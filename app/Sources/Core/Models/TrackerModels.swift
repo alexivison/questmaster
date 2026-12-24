@@ -321,6 +321,8 @@ public struct TrackerSession: Decodable, Equatable {
     public var id: String
     public var title: String
     public var repoIdentity: String
+    /// Whether the session is in a repo, which its Edit Repo needs.
+    public var hasRepo: Bool { !repoIdentity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     public var repoName: String
     public var repoPath: String
     public var repoColor: String

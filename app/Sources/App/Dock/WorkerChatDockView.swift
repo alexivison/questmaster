@@ -84,8 +84,10 @@ struct WorkerChatDockView: View {
     let store: WorkerChatStore
     /// Whether the panel has the keys, which the selected tab follows.
     let areaFocused: Bool
-    /// Runs a session action on a worker; the tab's context menu asks for Edit Session.
+    /// Runs a session action on a worker, for the tab's context menu.
     let onSessionAction: (WorkerLogSessionAction, String) -> Bool
+    /// Opens a worker's session in the terminal, as Return does.
+    let onAttachSession: (String) -> Void
 
     @State private var stage: WorkerLogSpriteStage
     @State private var positions = WorkerLogTabPositions()
@@ -97,11 +99,13 @@ struct WorkerChatDockView: View {
         store: WorkerChatStore,
         areaFocused: Bool,
         onSessionAction: @escaping (WorkerLogSessionAction, String) -> Bool = { _, _ in false },
+        onAttachSession: @escaping (String) -> Void = { _ in },
         stage: WorkerLogSpriteStage? = nil
     ) {
         self.store = store
         self.areaFocused = areaFocused
         self.onSessionAction = onSessionAction
+        self.onAttachSession = onAttachSession
         _stage = State(initialValue: stage ?? WorkerLogSpriteStage())
     }
 
@@ -217,6 +221,13 @@ struct WorkerChatDockView: View {
         return (metrics.width / Space.row).rounded(.up) * Space.row
     }
 
+    private func runMenu(_ action: SessionMenuAction, on workerID: String) {
+        switch action {
+        case .open: onAttachSession(workerID)
+        case .run(let action): _ = onSessionAction(action, workerID)
+        }
+    }
+
     /// Pinned under the feed, which ends above it. It redraws on every frame only while a familiar slides, which changes the band's height, or an
     /// entrance plays, which the lone worker's familiar beside the tag draws from the clock.
     @ViewBuilder
@@ -238,7 +249,7 @@ struct WorkerChatDockView: View {
                             agentStack: store.agentStack,
                             positions: positions,
                             onSelect: store.selectWorker,
-                            onEditSession: { _ = onSessionAction(.edit, $0) }
+                            onMenu: runMenu
                         )
                         .padding(.horizontal, WorkerLogTabMetrics.sideInset)
                     }

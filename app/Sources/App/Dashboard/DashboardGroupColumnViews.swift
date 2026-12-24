@@ -11,8 +11,9 @@ struct DashboardGroupSide {
     let showsArtifactMeta: Bool
     var hoveredMore = false
     var onOpenPullRequest: (URL) -> Void = { _ in }
-    var onOpenPullRequestDiff: (String, URL) -> Void = { _, _ in }
+    var onPullRequestMenu: (PullRequestMenuAction, String, URL?) -> Void = { _, _, _ in }
     var onOpenArtifact: (String) -> Void = { _ in }
+    var onArtifactMenu: (ArtifactMenuAction, String) -> Void = { _, _ in }
     var onShowArtifacts: (String) -> Void = { _ in }
     /// The pointer is over the column: the master's card outline stays off it (`DashboardGroupView`).
     var onHover: (Bool) -> Void = { _ in }
@@ -27,7 +28,7 @@ struct DashboardGroupRightColumn: View {
         VStack(alignment: .leading, spacing: DashboardLayout.groupColumnSectionGap) {
             if side.columns.rightPullRequests {
                 DashboardPullRequestColumnView(
-                    column: side.group.pullRequestColumn, width: side.width, onOpen: side.onOpenPullRequest, onOpenDiff: side.onOpenPullRequestDiff
+                    column: side.group.pullRequestColumn, width: side.width, onOpen: side.onOpenPullRequest, onMenu: side.onPullRequestMenu
                 )
             }
             if side.columns.rightArtifacts {
@@ -44,7 +45,7 @@ struct DashboardGroupRightColumn: View {
         let shown = Array(side.group.artifacts.prefix(side.columns.shownArtifacts))
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(shown) { artifact in
-                DashboardArtifactRow(row: artifact, onOpen: side.onOpenArtifact, shape: .group, showsMeta: side.showsArtifactMeta)
+                DashboardArtifactRow(row: artifact, onOpen: side.onOpenArtifact, onMenu: side.onArtifactMenu, shape: .group, showsMeta: side.showsArtifactMeta)
                     .transition(.opacity)
             }
             DashboardGroupMoreCell(side: side)

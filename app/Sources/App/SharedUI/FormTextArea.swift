@@ -17,6 +17,8 @@ struct FormTextArea: View {
     let focusNonce: Int
     /// Draws the focused border: the page's keys are on this field.
     let focused: Bool
+    /// The field takes the keyboard as it appears: its owner gave it the keys before it was on screen.
+    var focusesOnAppear = false
     var isEditable = true
     /// The field takes no input for now (a send in flight): the shared disabled look, no typing. It keeps the keyboard if it has it, so the
     /// keys the owner routes (Esc) still arrive and typing resumes the moment it is enabled again.
@@ -44,6 +46,7 @@ struct FormTextArea: View {
                 text: $text,
                 placeholder: placeholder,
                 focusNonce: focusNonce,
+                focusesOnAppear: focusesOnAppear,
                 isEditable: isEditable && !isDisabled,
                 isDisabled: isDisabled,
                 undoScope: undoScope,
@@ -63,6 +66,7 @@ private struct FormTextAreaRepresentable: NSViewRepresentable {
     @Binding var text: String
     let placeholder: String
     let focusNonce: Int
+    let focusesOnAppear: Bool
     let isEditable: Bool
     let isDisabled: Bool
     let undoScope: String
@@ -130,7 +134,7 @@ private struct FormTextAreaRepresentable: NSViewRepresentable {
             coordinator.undoScope = undoScope
             textView.forgetUndoHistory()
         }
-        guard coordinator.consumeFocusNonce(focusNonce) else {
+        guard coordinator.consumeFocusNonce(focusNonce, onAppear: focusesOnAppear) else {
             return
         }
         let allowsFocus = context.environment.modalAllowsFocus
@@ -160,11 +164,11 @@ private struct FormTextAreaRepresentable: NSViewRepresentable {
             self.onFocusChanged = onFocusChanged
         }
 
-        /// The first value is the field's starting state, not a request; a later one is.
-        func consumeFocusNonce(_ nonce: Int) -> Bool {
+        /// The first value is the field's starting state, not a request, unless the field appears with the keys (`onAppear`); a later one is.
+        func consumeFocusNonce(_ nonce: Int, onAppear: Bool) -> Bool {
             defer { lastFocusNonce = nonce }
             guard let lastFocusNonce else {
-                return false
+                return onAppear
             }
             return lastFocusNonce != nonce
         }

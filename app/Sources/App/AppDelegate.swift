@@ -98,7 +98,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             onEditQuest: { [weak self] in self?.editQuest(id: $0) },
             onSessionAction: { [weak self] in self?.runSessionAction($0, sessionID: $1) ?? false },
             onOpenPullRequest: { NSWorkspace.shared.open($0) },
-            onOpenPullRequestDiff: { [weak self] in self?.openDashboardPullRequestDiff(key: $0, url: $1) },
+            onPullRequestMenu: { [weak self] in self?.runDashboardPullRequestMenu($0, key: $1, url: $2) },
             onOpenArtifact: { [weak self] in self?.openArtifactInColumn($0) },
             onShowArtifacts: { [weak self] in self?.showArtifactsInColumn(of: $0) },
             onArtifactAction: { [weak self] in self?.runArtifactAction($0, artifactID: $1) },
@@ -740,6 +740,15 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         focusCoordinator.focusCurrentRegion()
     }
 
+    /// A pull request's context menu on the page: the Watcher's own effects, but for the diff, which opens in the page's terminal.
+    private func runDashboardPullRequestMenu(_ action: PullRequestMenuAction, key: String, url: URL?) {
+        switch action.effect(key: key, url: url) {
+        case .openDiff(let key, let url)?: openDashboardPullRequestDiff(key: key, url: url)
+        case let effect?: runPullRequestEffect(effect)
+        case nil: break
+        }
+    }
+
     /// `d` on a pull request of the page, or its menu's Open Diff: the diff opens in the page's own terminal, not the attached session's (the
     /// Watcher's `openPullRequestDiff`).
     private func openDashboardPullRequestDiff(key: String, url: URL) {
@@ -1145,7 +1154,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             filter: questLogFilter,
             pageScroll: questLogPageScroll,
             onCommand: { [weak self] in self?.handleQuestLogCommand($0) },
-            onOpenAttachment: { [weak self] in self?.openQuestAttachment($0) }
+            onEffect: { [weak self] in self?.runQuestLogEffect($0) }
         ))
     }
 
@@ -1158,9 +1167,12 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     /// Edit, Abandon's confirmation and Send forth's New Session open as modals over the Quest Log, which
     /// stays open underneath; a started session closes it.
     private func handleQuestLogCommand(_ command: ListCommand) {
-        guard let effect = questLogStore.handle(command) else {
-            return
+        if let effect = questLogStore.handle(command) {
+            runQuestLogEffect(effect)
         }
+    }
+
+    private func runQuestLogEffect(_ effect: QuestLogEffect) {
         switch effect {
         case .close:
             closeQuestLog()

@@ -4,6 +4,9 @@
   floating Return to Master button. Toggling it off restores the normal layout and its focus.
 - In the artifact list and viewer, `y` copies the artifact ID and `Y` copies the file path. Marked rows take precedence
   over the cursor, and multiple values copy one per line in list order.
+- A right-click on an artifact in the list offers its keys (`RowMenu.dockArtifact`): Open Artifact, Open Externally, Copy Artifact ID,
+  Copy Path, Select or Deselect, Delete Artifact…. On a marked row, copy and delete act on every marked one and say how many; on any other they
+  act on that row alone.
 
 - Watcher and Worker Log start open in the first window layout, while startup resolves its session; no opening
   transition runs before the window appears. After startup, both panels hide if no session is attached, keeping their state.

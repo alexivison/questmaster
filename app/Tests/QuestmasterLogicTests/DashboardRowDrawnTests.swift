@@ -56,6 +56,7 @@ struct DashboardRowDrawnTests {
         // The daemon's counts of a master's pull requests: the row draws a line (or a chip) for each pull request its session owns, not the counts.
         "pullRequestCounts": Field { $0.pullRequestCounts = PullRequestCounts(open: 3) },
         // The project filter reads it from the rows the store was given, before the page is built.
+        // A row draws only whether there is one (`Drawn.hasRepo`, for its menu's Edit Repo): `aRowKnowsWhetherItsSessionHasARepo`.
         "repoIdentity": Field { $0.repoIdentity = "/p/other" },
         "repoName": Field { $0.repoName = "Other" },
         "repoPath": Field { $0.repoPath = "/tmp/other" },
@@ -105,6 +106,13 @@ struct DashboardRowDrawnTests {
         var narratedLater = narrating
         narratedLater.lastChatAt = epoch.addingTimeInterval(120)
         expect(page(narratedLater, worker()) == page(narrating, worker()), "nor is the narration's")
+    }
+
+    @Test static func aRowKnowsWhetherItsSessionHasARepo() {
+        var outside = master()
+        outside.repoIdentity = " "
+        expect(page(outside, worker()) != page(master(), worker()), "a row that left its repo redraws, so its menu drops Edit Repo")
+        expect(master().hasRepo && !outside.hasRepo, "a blank identity is no repo")
     }
 
     @Test static func aDrawnFieldChangesTheRowAndAnUndrawnOneDoesNot() {
@@ -304,7 +312,7 @@ struct DashboardRowDrawnTests {
     }
 
     private static func worker() -> TrackerSession {
-        TrackerSession(id: "w1", title: "Worker", repoName: "A", sessionClass: "wizard", agent: "codex", role: "worker", state: "idle", parentID: "m")
+        TrackerSession(id: "w1", title: "Worker", repoIdentity: "/p/a", repoName: "A", sessionClass: "wizard", agent: "codex", role: "worker", state: "idle", parentID: "m")
     }
 
     private static func repos(_ sessions: [TrackerSession]) -> [TrackerRepo] {
