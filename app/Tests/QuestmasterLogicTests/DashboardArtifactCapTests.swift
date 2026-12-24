@@ -112,8 +112,11 @@ struct DashboardArtifactCapTests {
         expect(nav.column.showsDetail, "⇧⌘A from the list opens the detail pane again")
     }
 
-    /// The one inset is the room at a worker's sides and under the last worker (no separate bottom constant).
-    @Test static func theWorkersFramesStandTenInFromTheCardsEdges() {
-        expect(DashboardPageGeometry.workerInset == 10, "the frames stand 10 in from the card's edges, and the last one stands 10 above its bottom")
+    /// The workers start under the master's title (decided 2026-12-24), in both forms; one inset is the room at their right and under the last one.
+    @Test static func theWorkersPortraitsStartAtTheMastersTitle() {
+        expect(DashboardPageGeometry.workerInset == 10, "the frames stop 10 from the card's right edge, and the last one stands 10 above its bottom")
+        let title = 70.0 // the card's 10, the master's 50 portrait and 10
+        expect(DashboardPageGeometry.workerIndent + 10 == title, "an expanded worker's portrait, 10 inside its frame, starts at the title")
+        expect(DashboardCollapsedItems.inset + DashboardCollapsedItems.padding == title, "and so does a collapsed one's")
     }
 }

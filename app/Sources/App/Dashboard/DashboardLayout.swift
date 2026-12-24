@@ -19,9 +19,10 @@ enum DashboardLayout {
     /// (the design, `Dashboard View (Master Focus)`, 2026-12-14), so a row's frame, the cursor's fill and the hover outline, is its content and this
     /// padding, and never reaches a neighbour.
     static let rowPadding = Space.item
-    /// How far an expanded worker's frame stands in from the group panel's edge on the left, and the room the panel leaves under its last
-    /// worker (a master's frame fills the panel's width and starts at its top).
+    /// `workerIndent` is how far an expanded worker's frame stands in from the group panel's left edge, `workerInset` the room at its right with no right column and
+    /// under the last worker (a master's frame fills the panel's width and starts at its top).
     static var workerInset: CGFloat { CGFloat(DashboardPageGeometry.workerInset) }
+    static var workerIndent: CGFloat { CGFloat(DashboardPageGeometry.workerIndent) }
     /// The empty gap between one group and the next, outside the lit group's panel: between the first row of a group and the group above it
     /// (so a lit panel stands `groupGap` clear of its neighbours, and the text of two unlit groups is `groupGap` + 2 x `rowPadding` apart).
     static let groupGap = Space.item
@@ -51,12 +52,12 @@ enum DashboardLayout {
     /// Between the items of a header line: the title, the dots, the model and effort, the rule.
     static let headerSpacing = Space.item
 
-    /// A collapsed card's worker item (`DashboardCollapsedItems`, the v2 design): the frame's padding round the portrait, the portrait to its text column, the gap between
+    /// A collapsed card's worker item (`DashboardCollapsedItems`, the v2 design): the frame's padding round the portrait, what the frame holds besides its text column, the portrait to that column, the gap between
     /// the two items of a row and the card's edge to the first. The text column's three lines measure from the design's SVG: the title and the turn's time 17 (the bar stands 17
     /// under the portrait's top), the bar (`headerHealthHeight`) and `model • effort` 13, so the column is as tall as the portrait. The dot between the model and the effort is
     /// the header's (`svgHeaderDotSide`) with `itemDotGap` each side.
     static let itemPadding = CGFloat(DashboardCollapsedItems.padding)
-    static let itemTextWidth = CGFloat(DashboardCollapsedItems.textWidth)
+    static let itemFixedWidth = CGFloat(DashboardCollapsedItems.fixedWidth)
     static let itemPortraitToText = CGFloat(DashboardCollapsedItems.portraitToText)
     static let itemsInset = CGFloat(DashboardCollapsedItems.inset)
     static let itemTitleToTime = CGFloat(DashboardCollapsedItems.titleToTime)

@@ -91,19 +91,22 @@ public enum DashboardMasterBlock {
 }
 
 /// The workers of a collapsed card (the v2 design, measured on its SVG): each a frame of `padding` round a portrait and, after `portraitToText`, a
-/// text column of three lines: the title (cut where the turn's time begins) and the time at the column's end, the health bar and `model • effort`. Every frame is as wide as
-/// the design draws it, whatever its title or model: a long one is cut. The frames stand
+/// text column of three lines: the title (cut where the turn's time begins) and the time at the column's end, the health bar and `model • effort`. The frames of a card share the
+/// room its columns have (`frameWidth`; decided 2026-12-24, the user: fixed at the design's 210 they left a gap before the pull requests), whatever they say: a long title or model is cut. The frames stand
 /// `inset` in from the card's left edge, spaced as the expanded workers are: `gap` apart across, rows on each other (decided 2026-12-23, the user: they sat too close, "match the non collapsed workers"; the design pitched them a frame apart, 210 across and 50 down).
 public enum DashboardCollapsedItems {
     /// The portrait's diameter, the frame's padding round it, and the gap from the portrait to the text column.
     public static let portrait = 40.0
     public static let padding = 5.0
     public static let portraitToText = 5.0
-    /// From the card's edge to the first frame, so the workers' portraits stand centred under the master's.
-    public static let inset = DashboardPageGeometry.rowPadding
-    /// The text column: the design's health bar.
-    public static let textWidth = 155.0
-    public static let itemWidth = 2 * padding + portrait + portraitToText + textWidth
+    /// From the card's edge to the first frame, so the workers' portraits stand where the expanded ones do, under the master's title: the frame's padding is
+    /// smaller than an expanded row's, so it starts that much further in.
+    public static let inset = DashboardPageGeometry.workerIndent + DashboardPageGeometry.rowPadding - padding
+    /// What a frame holds besides its text column.
+    public static let fixedWidth = 2 * padding + portrait + portraitToText
+    /// The narrowest a frame gets before the frames drop a column: its text column keeps 140, so three
+    /// stand beside the right column on the default page (a list of 1002).
+    public static let minFrameWidth = fixedWidth + 140
     /// Between two frames side by side, and between two rows of them: the expanded workers' (`DashboardExpandedWorkers`), so both forms space workers alike.
     public static let gap = DashboardPageGeometry.groupColumnGap
     public static let rowGap = 0.0
@@ -114,12 +117,20 @@ public enum DashboardCollapsedItems {
 
     /// How many frames stand in a row of a list `listWidth` wide: as many as fit, and at least one, so a list narrower than a frame still draws it; the rest
     /// wrap to the next row (decided 2026-12-23, the user). With the right column beside them (`besideColumn`) they have the room left of it, less the gap
-    /// before it; with none they have the card less the inset each side, so more stand in a row. Cards alike in that stand their frames in the same columns.
+    /// before it; with none they have the card less the inset at its right, so more stand in a row. Cards alike in that stand their frames in the same columns.
     public static func columns(listWidth: Double, besideColumn: Bool) -> Int {
-        let room = besideColumn
-            ? DashboardSideColumn.x(listWidth: listWidth) - DashboardPageGeometry.groupColumnGap - inset
-            : listWidth - 2 * inset
-        return max(1, Int(((room + gap) / (itemWidth + gap)).rounded(.down)))
+        max(1, Int(((room(listWidth: listWidth, besideColumn: besideColumn) + gap) / (minFrameWidth + gap)).rounded(.down)))
+    }
+
+    /// Each frame's width, whole points, the columns sharing the room, never under `minFrameWidth`. It does not follow the card's worker count, so a card with fewer workers than columns
+    /// keeps the others' columns.
+    public static func frameWidth(listWidth: Double, besideColumn: Bool) -> Double {
+        let columns = Double(columns(listWidth: listWidth, besideColumn: besideColumn))
+        return max(minFrameWidth, ((room(listWidth: listWidth, besideColumn: besideColumn) - gap * (columns - 1)) / columns).rounded(.down))
+    }
+
+    private static func room(listWidth: Double, besideColumn: Bool) -> Double {
+        DashboardSideColumn.workersRoom(listWidth: listWidth, besideColumn: besideColumn, indent: inset)
     }
 
     /// The frames' rows as indexes into the workers, filled row by row.
@@ -130,11 +141,12 @@ public enum DashboardCollapsedItems {
 }
 
 /// An expanded card's workers' rows: side by side in as many columns as fit a row of `minRowWidth`, `gap` apart, filled row by row like the collapsed items
-/// (decided 2026-12-23, the user: "two workers next to each other with the same principle"), and in no more columns than the card has workers. Their room is the card's less `DashboardPageGeometry.workerInset`
-/// at the left and, beside the right column, the gap before it; with none, the inset at the right.
+/// (decided 2026-12-23, the user: "two workers next to each other with the same principle"), and in no more columns than the card has workers. Their room is the card's less `DashboardPageGeometry.workerIndent`
+/// at the left and, beside the right column, the gap before it; with none, `workerInset` at the right.
 public enum DashboardExpandedWorkers {
-    /// The narrowest a row gets before the rows drop a column.
-    public static let minRowWidth = 325.0
+    /// The narrowest a row gets before the rows drop a column (325 until the workers moved in under the master's title, 2026-12-24: two still stand beside
+    /// the column on the default page, a list of 1002).
+    public static let minRowWidth = 305.0
     /// The most rows side by side, however wide the card: beside the right column (decided 2026-12-23, the user), and on a card without it (decided 2026-12-24, the user).
     public static let maxColumnsBesideColumn = 2
     public static let maxColumnsAlone = 3
@@ -142,9 +154,7 @@ public enum DashboardExpandedWorkers {
     public static let gap = DashboardPageGeometry.groupColumnGap
 
     public static func room(listWidth: Double, besideColumn: Bool) -> Double {
-        besideColumn
-            ? DashboardSideColumn.x(listWidth: listWidth) - DashboardPageGeometry.workerInset - DashboardPageGeometry.groupColumnGap
-            : listWidth - 2 * DashboardPageGeometry.workerInset
+        DashboardSideColumn.workersRoom(listWidth: listWidth, besideColumn: besideColumn, indent: DashboardPageGeometry.workerIndent)
     }
 
     /// How many rows stand side by side: as many as fit, at least one, up to the most for the card, and never more than the card's
@@ -177,5 +187,11 @@ public enum DashboardSideColumn {
     /// The column's left edge from the card's.
     public static func x(listWidth: Double) -> Double {
         listWidth - DashboardPageGeometry.rowPadding - width(listWidth: listWidth)
+    }
+
+    /// The room a card's workers have from `indent` in: to `groupColumnGap` before the column, or with no column to `workerInset` before the card's edge.
+    static func workersRoom(listWidth: Double, besideColumn: Bool, indent: Double) -> Double {
+        let end = besideColumn ? x(listWidth: listWidth) - DashboardPageGeometry.groupColumnGap : listWidth - DashboardPageGeometry.workerInset
+        return end - indent
     }
 }
