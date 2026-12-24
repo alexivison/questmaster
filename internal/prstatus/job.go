@@ -56,10 +56,7 @@ func (j *Job) liveIDs(ctx context.Context, ids []string) (map[string]bool, error
 			return nil, fmt.Errorf("tmux server %s unavailable: %s", server.Label, server.Error)
 		}
 	}
-	observed := make(map[string]bool, len(inv.Rows))
-	for _, row := range inv.Rows {
-		observed[row.Label+"\x00"+row.ID] = true
-	}
+	observed := inv.Live()
 	store := state.OpenStore(j.Root)
 	live := make(map[string]bool, len(ids))
 	seen := make(map[string]bool, len(ids))
@@ -79,7 +76,7 @@ func (j *Job) liveIDs(ctx context.Context, ids []string) (map[string]bool, error
 		if err != nil {
 			return nil, err
 		}
-		if observed[handle.Label()+"\x00"+manifest.SessionID] {
+		if observed[tmuxroute.SessionKey{Label: handle.Label(), ID: manifest.SessionID}] {
 			live[manifest.SessionID] = true
 		}
 	}

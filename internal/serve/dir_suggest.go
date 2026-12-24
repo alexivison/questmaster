@@ -42,19 +42,16 @@ func (s *Server) dirSuggest(req Request) (any, error) {
 
 func decodeDirSuggestPayload(raw json.RawMessage) (dirSuggestPayload, error) {
 	raw = bytes.TrimSpace(raw)
-	if len(raw) == 0 {
-		return dirSuggestPayload{}, nil
-	}
-	if raw[0] == '"' {
+	if len(raw) > 0 && raw[0] == '"' {
 		var query string
 		if err := json.Unmarshal(raw, &query); err != nil {
 			return dirSuggestPayload{}, fmt.Errorf("decode dir_suggest query: %w", err)
 		}
 		return dirSuggestPayload{Query: strings.TrimSpace(query)}, nil
 	}
-	var payload dirSuggestPayload
-	if err := json.Unmarshal(raw, &payload); err != nil {
-		return dirSuggestPayload{}, fmt.Errorf("decode dir_suggest data: %w", err)
+	payload, err := decodeData[dirSuggestPayload]("dir_suggest", raw)
+	if err != nil {
+		return payload, err
 	}
 	payload.Query = strings.TrimSpace(payload.Query)
 	return payload, nil

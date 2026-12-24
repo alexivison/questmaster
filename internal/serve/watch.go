@@ -64,6 +64,12 @@ func clockChange() Change {
 	return Change{Topics: []string{topicTracker}, Clock: true}
 }
 
+func broadTrackerChange() Change {
+	change := topicChange(topicTracker)
+	change.BroadTracker = true
+	return change
+}
+
 // ChangeSource publishes file-watch and clock invalidations to subscribers.
 type ChangeSource interface {
 	Subscribe(context.Context) (<-chan Change, func())
@@ -427,9 +433,7 @@ func (s *FileChangeSource) classify(path string) Change {
 		return Change{}
 	}
 	if s.isInstructionsPath(path) {
-		change := topicChange(topicTracker)
-		change.BroadTracker = true
-		return change
+		return broadTrackerChange()
 	}
 	if filepath.Dir(path) == s.stateRoot {
 		if hook, ok := tmuxconfig.ParseHookNotification(base); ok {
@@ -438,49 +442,22 @@ func (s *FileChangeSource) classify(path string) Change {
 				TmuxHooks: TmuxHookUpdate{Notifications: []tmuxconfig.HookNotification{hook}},
 			}
 		}
-		if base == state.HealthSettingsFile {
+		switch base {
+		case
 			// The hand-off limit and budget set every session's score and the
 			// snapshot's own health_limit_tokens and health_budget_contexts.
-			change := topicChange(topicTracker)
-			change.BroadTracker = true
-			return change
-		}
-		if base == state.InstructionsDir {
+			state.HealthSettingsFile,
 			// The directory appearing or going away can change the instructions rows, so
 			// the tracker is rebuilt after the watch above is in place.
-			change := topicChange(topicTracker)
-			change.BroadTracker = true
-			return change
-		}
-		if base == filepath.Base(state.ArtifactsRegistryPath(s.stateRoot)) {
-			change := topicChange(topicTracker)
-			change.BroadTracker = true
-			return change
-		}
-		if base == filepath.Base(state.PullRequestsRegistryPath(s.stateRoot)) {
-			change := topicChange(topicTracker)
-			change.BroadTracker = true
-			return change
-		}
-		if base == filepath.Base(state.PullRequestStatusPath(s.stateRoot)) {
-			change := topicChange(topicTracker)
-			change.BroadTracker = true
-			return change
-		}
-		if base == state.UsageLimitsFile {
-			change := topicChange(topicTracker)
-			change.BroadTracker = true
-			return change
-		}
-		if base == filepath.Base(state.QuestsRegistryPath(s.stateRoot)) {
-			change := topicChange(topicTracker)
-			change.BroadTracker = true
-			return change
-		}
-		if base == state.RepoColorsFile || base == state.ProjectRegistryFile {
-			change := topicChange(topicTracker)
-			change.BroadTracker = true
-			return change
+			state.InstructionsDir,
+			filepath.Base(state.ArtifactsRegistryPath(s.stateRoot)),
+			filepath.Base(state.PullRequestsRegistryPath(s.stateRoot)),
+			filepath.Base(state.PullRequestStatusPath(s.stateRoot)),
+			state.UsageLimitsFile,
+			filepath.Base(state.QuestsRegistryPath(s.stateRoot)),
+			state.RepoColorsFile,
+			state.ProjectRegistryFile:
+			return broadTrackerChange()
 		}
 		if strings.HasSuffix(base, ".json") {
 			sessionID := strings.TrimSuffix(base, ".json")

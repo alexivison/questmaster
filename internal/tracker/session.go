@@ -56,7 +56,7 @@ type TrackerSnapshot struct {
 type SessionFetcher func() (TrackerSnapshot, error)
 
 type sessionIndex struct {
-	liveSessions map[string]struct{}
+	liveSessions map[tmuxroute.SessionKey]bool
 	servers      map[string]tmuxroute.ServerInventory
 }
 
@@ -341,8 +341,7 @@ func InheritWorkerClasses(rows []SessionRow) {
 
 func buildSessionIndex(ctx context.Context, router *tmuxroute.Router) sessionIndex {
 	index := sessionIndex{
-		liveSessions: make(map[string]struct{}),
-		servers:      make(map[string]tmuxroute.ServerInventory),
+		servers: make(map[string]tmuxroute.ServerInventory),
 	}
 	if router == nil {
 		return index
@@ -351,15 +350,12 @@ func buildSessionIndex(ctx context.Context, router *tmuxroute.Router) sessionInd
 	for _, server := range inv.Servers {
 		index.servers[server.Label] = server
 	}
-	for _, row := range inv.Rows {
-		index.liveSessions[row.Label+"\x00"+row.ID] = struct{}{}
-	}
+	index.liveSessions = inv.Live()
 	return index
 }
 
 func (i sessionIndex) hasSession(label, sessionID string) bool {
-	_, ok := i.liveSessions[label+"\x00"+sessionID]
-	return ok
+	return i.liveSessions[tmuxroute.SessionKey{Label: label, ID: sessionID}]
 }
 
 // lessRepoSection orders project sections by the user's project order, with the

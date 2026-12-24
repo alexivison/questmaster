@@ -3,8 +3,6 @@
 package serve
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -33,12 +31,9 @@ type LastMessageResult struct {
 }
 
 func (s *Server) lastMessage(req Request) (any, error) {
-	if len(bytes.TrimSpace(req.Data)) == 0 {
-		return nil, fmt.Errorf("last_message data is required")
-	}
-	var payload lastMessagePayload
-	if err := json.Unmarshal(req.Data, &payload); err != nil {
-		return nil, fmt.Errorf("decode last_message data: %w", err)
+	payload, err := decodeRequiredData[lastMessagePayload]("last_message", req.Data)
+	if err != nil {
+		return nil, err
 	}
 	id, err := requiredValue("session_id", payload.SessionID)
 	if err != nil {

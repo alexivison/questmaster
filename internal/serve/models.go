@@ -3,10 +3,7 @@
 package serve
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"fmt"
 	"strings"
 	"time"
 
@@ -34,7 +31,7 @@ type modelsPayload struct {
 // app or backend change. It is deliberately advisory — the start mutation
 // accepts any model string, whether or not it appears here.
 func (s *Server) models(ctx context.Context, req Request) (any, error) {
-	payload, err := decodeModelsPayload(req.Data)
+	payload, err := decodeData[modelsPayload]("models", req.Data)
 	if err != nil {
 		return nil, err
 	}
@@ -43,10 +40,7 @@ func (s *Server) models(ctx context.Context, req Request) (any, error) {
 		return nil, err
 	}
 	agentName = strings.ToLower(strings.TrimSpace(agentName))
-	root := state.StateRoot()
-	if s.Snapshotter != nil {
-		root = s.Snapshotter.StateRoot()
-	}
+	root := s.mutationStore().Root()
 	if err := agentavailability.RequireBuiltinEnabled(root, agentName); err != nil {
 		return nil, err
 	}
@@ -75,15 +69,4 @@ func (s *Server) models(ctx context.Context, req Request) (any, error) {
 		Root:       root,
 		Store:      state.OpenStore(root),
 	}), nil
-}
-
-func decodeModelsPayload(raw json.RawMessage) (modelsPayload, error) {
-	if len(bytes.TrimSpace(raw)) == 0 {
-		return modelsPayload{}, nil
-	}
-	var payload modelsPayload
-	if err := json.Unmarshal(raw, &payload); err != nil {
-		return modelsPayload{}, fmt.Errorf("decode models data: %w", err)
-	}
-	return payload, nil
 }

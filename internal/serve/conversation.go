@@ -3,8 +3,6 @@
 package serve
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -48,12 +46,9 @@ type ConversationResult struct {
 }
 
 func (s *Server) conversation(req Request) (any, error) {
-	if len(bytes.TrimSpace(req.Data)) == 0 {
-		return nil, fmt.Errorf("conversation data is required")
-	}
-	var payload conversationPayload
-	if err := json.Unmarshal(req.Data, &payload); err != nil {
-		return nil, fmt.Errorf("decode conversation data: %w", err)
+	payload, err := decodeRequiredData[conversationPayload]("conversation", req.Data)
+	if err != nil {
+		return nil, err
 	}
 	id, err := requiredValue("session_id", payload.SessionID)
 	if err != nil {

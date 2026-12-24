@@ -129,9 +129,11 @@ var mutationRegistry = map[string]mutationHandler{
 	"dashboard.terminal": func(s *Server, ctx context.Context, _ Request, payload mutationPayload) (any, error) {
 		return s.mutateDashboardTerminal(ctx, payload)
 	},
-	"delete":   mutateDelete,
-	"continue": mutateContinue,
-	"tui":      mutateTUI,
+	"delete":   sessionCommandMutation("session", "delete"),
+	"continue": sessionCommandMutation("session", "continue"),
+	// tui jumps a headless worker to its terminal UI, through the same command an
+	// agent runs: questmaster worker tui. A stopped worker is continued as one.
+	"tui": sessionCommandMutation("worker", "tui"),
 	"start": func(s *Server, ctx context.Context, req Request, payload mutationPayload) (any, error) {
 		return s.mutateStart(ctx, payload)
 	},
@@ -218,7 +220,7 @@ func (s *Server) mutationResponse(ctx context.Context, req Request) Envelope {
 }
 
 func (s *Server) mutate(ctx context.Context, req Request) (any, error) {
-	payload, err := decodeMutationPayload(req.Data)
+	payload, err := decodeData[mutationPayload]("mutation", req.Data)
 	if err != nil {
 		return nil, err
 	}
@@ -229,41 +231,38 @@ func (s *Server) mutate(ctx context.Context, req Request) (any, error) {
 	return handler(s, ctx, req, payload)
 }
 
-func decodeMutationPayload(raw json.RawMessage) (mutationPayload, error) {
-	var payload mutationPayload
+// decodeData decodes a request's data, naming noun in the error. Blank data is
+// the zero value.
+func decodeData[T any](noun string, raw json.RawMessage) (T, error) {
+	var payload T
 	if len(bytes.TrimSpace(raw)) == 0 {
 		return payload, nil
 	}
 	if err := json.Unmarshal(raw, &payload); err != nil {
-		return mutationPayload{}, fmt.Errorf("decode mutation data: %w", err)
+		var zero T
+		return zero, fmt.Errorf("decode %s data: %w", noun, err)
 	}
 	return payload, nil
 }
 
-func mutateDelete(s *Server, ctx context.Context, _ Request, payload mutationPayload) (any, error) {
-	sessionID, err := requiredFirst("session_id", payload.SessionID, payload.ID)
-	if err != nil {
-		return nil, err
+// decodeRequiredData is decodeData for a request that cannot do without data.
+func decodeRequiredData[T any](noun string, raw json.RawMessage) (T, error) {
+	if len(bytes.TrimSpace(raw)) == 0 {
+		var zero T
+		return zero, fmt.Errorf("%s data is required", noun)
 	}
-	return s.runCommandJSON(ctx, []string{"session", "delete", sessionID}, nil)
+	return decodeData[T](noun, raw)
 }
 
-func mutateContinue(s *Server, ctx context.Context, _ Request, payload mutationPayload) (any, error) {
-	sessionID, err := requiredFirst("session_id", payload.SessionID, payload.ID)
-	if err != nil {
-		return nil, err
+// sessionCommandMutation runs a qm command on the session the request names.
+func sessionCommandMutation(group, verb string) mutationHandler {
+	return func(s *Server, ctx context.Context, _ Request, payload mutationPayload) (any, error) {
+		sessionID, err := requiredFirst("session_id", payload.SessionID, payload.ID)
+		if err != nil {
+			return nil, err
+		}
+		return s.runCommandJSON(ctx, []string{group, verb, sessionID}, nil)
 	}
-	return s.runCommandJSON(ctx, []string{"session", "continue", sessionID}, nil)
-}
-
-// mutateTUI jumps a headless worker to its terminal UI, through the same
-// command an agent runs: questmaster worker tui. A stopped worker is continued as one.
-func mutateTUI(s *Server, ctx context.Context, _ Request, payload mutationPayload) (any, error) {
-	sessionID, err := requiredFirst("session_id", payload.SessionID, payload.ID)
-	if err != nil {
-		return nil, err
-	}
-	return s.runCommandJSON(ctx, []string{"worker", "tui", sessionID}, nil)
 }
 
 func (s *Server) mutateStart(ctx context.Context, payload mutationPayload) (any, error) {
