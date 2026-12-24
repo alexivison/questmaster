@@ -1201,8 +1201,9 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 		}
 		pane.Agent = "claude"
 		pane.Role = role
+		addClaudeSubagentTask(&ev, &pane, opts.action, payload)
 		if opts.action == "subagent_start" || opts.action == "subagent_stop" {
-			updateSubagentChat(&pane, &ev, opts.action, payload.AgentID, payload.AgentType)
+			updateSubagentChat(&pane, &ev, opts.action, payload.AgentID, payload.AgentType, "")
 		}
 		if !isSubagent {
 			if opts.action == "tool_start" || opts.action == "done" {
@@ -1485,7 +1486,9 @@ func appendChatEntry(event *state.StateEvent, kind, text string, timestamp time.
 	return entry
 }
 
-func updateSubagentChat(pane *state.PaneState, event *state.StateEvent, action, id, familiar string) bool {
+// updateSubagentChat keeps the pane's running sub-agents and their summon and dismiss
+// entries. task is what a start event already says the sub-agent was asked, "" else.
+func updateSubagentChat(pane *state.PaneState, event *state.StateEvent, action, id, familiar, task string) bool {
 	id = strings.TrimSpace(id)
 	if id == "" || len([]rune(id)) > 256 {
 		return false
@@ -1515,7 +1518,13 @@ func updateSubagentChat(pane *state.PaneState, event *state.StateEvent, action, 
 		}
 		pane.ActiveSubagents[id] = workerfeed.CapText(familiar)
 		pane.ActiveSubagentStartedAt[id] = now
-		addChatEntry(event, pane, "summon", familiar)
+		if entry := addChatEntryAt(event, pane, "summon", familiar, time.Time{}); entry != nil {
+			entry["chat_subagent"] = id
+			if task = taskLine(task); task != "" {
+				entry["chat_summary"] = task
+				noteTaskRecorded(pane, id)
+			}
+		}
 		return true
 	case "subagent_stop":
 		familiar, exists := pane.ActiveSubagents[id]
@@ -1524,7 +1533,9 @@ func updateSubagentChat(pane *state.PaneState, event *state.StateEvent, action, 
 		}
 		delete(pane.ActiveSubagents, id)
 		delete(pane.ActiveSubagentStartedAt, id)
-		addChatEntry(event, pane, "dismiss", familiar)
+		if entry := addChatEntryAt(event, pane, "dismiss", familiar, time.Time{}); entry != nil {
+			entry["chat_subagent"] = id
+		}
 		return true
 	}
 	return false
@@ -2149,6 +2160,7 @@ type codexPayload struct {
 	ToolName             string                 `json:"tool_name"`
 	ToolUseID            string                 `json:"tool_use_id"`
 	ToolInput            map[string]interface{} `json:"tool_input"`
+	ToolResponse         json.RawMessage        `json:"tool_response"`
 	Prompt               string                 `json:"prompt"`
 	Message              string                 `json:"message"`
 	Permission           string                 `json:"permission"`
@@ -2549,6 +2561,12 @@ func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Wr
 	ev.Tool = setTool
 	ev.Kind = lastKind
 
+	// Read outside the state lock, like the rollout above.
+	subagentName := ""
+	if opts.action == "subagent_start" {
+		subagentName = codexSubagentName(payload.TranscriptPath, payload.AgentID)
+	}
+
 	firstPrompt := false
 	rolloutConflict := false
 	// The native payload identifies the thread that fired the hook. Older
@@ -2703,8 +2721,11 @@ func handleCodex(r *HookRunner, sessionID string, opts hookOptions, stderr io.Wr
 		}
 		pane.Agent = "codex"
 		pane.Role = role
+		if opts.action == "tool_end" {
+			addCodexSubagentTask(&ev, &pane, payload)
+		}
 		if opts.action == "subagent_start" || opts.action == "subagent_stop" {
-			updateSubagentChat(&pane, &ev, opts.action, payload.AgentID, payload.AgentType)
+			updateSubagentChat(&pane, &ev, opts.action, payload.AgentID, payload.AgentType, subagentName)
 		}
 		if payload.AgentID == "" {
 			if opts.action == "done" && finalMessage != "" && (pane.State == "done" || keepOpenQuestion) {
@@ -3153,6 +3174,7 @@ type piPayload struct {
 	Usage                 interface{}             `json:"usage"`
 	SubagentID            string                  `json:"subagent_id"`
 	AgentType             string                  `json:"agent_type"`
+	Description           string                  `json:"description"` // a sub-agent's task, on its start
 	ToolName              string                  `json:"toolName"`
 	ToolNameSnake         string                  `json:"tool_name"`
 	Name                  string                  `json:"name"`
@@ -3636,7 +3658,7 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 		pane.Agent = agentName
 		pane.Role = role
 		if opts.action == "subagent_start" || opts.action == "subagent_stop" {
-			updateSubagentChat(&pane, ev, opts.action, payload.SubagentID, payload.AgentType)
+			updateSubagentChat(&pane, ev, opts.action, payload.SubagentID, payload.AgentType, payload.Description)
 		}
 		if opts.action == "tool_execution_start" {
 			if !preserveBlockedQuestion && pane.State != prev.State {

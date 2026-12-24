@@ -521,11 +521,14 @@ public final class WorkerChatStore {
                 kind: kind,
                 text: entry.text
             )
+            record.subagentID = entry.subagentID ?? ""
             switch kind {
             case .action(let tool):
                 record.detail = WorkerChatLineBuilder.castDetail(summary: entry.summary ?? "", tool: tool)
             case .status(.blocked):
                 record.detail = (entry.reason ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            case .summon:
+                record.detail = (entry.summary ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             default:
                 break
             }
@@ -745,6 +748,7 @@ public final class WorkerChatStore {
         case "instructions": return .instructions
         case "summon": return .summon
         case "dismiss": return .dismiss
+        case "task": return .subagentTask
         case "mode":
             switch text {
             case HeadlessJump.tuiMode: return .mode(toTUI: true, idle: false)

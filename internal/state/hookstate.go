@@ -140,6 +140,8 @@ type PaneState struct {
 	LastExchangeAt          time.Time            `json:"last_exchange_at,omitempty"`
 	ActiveSubagents         map[string]string    `json:"active_subagents,omitempty"`
 	ActiveSubagentStartedAt map[string]time.Time `json:"active_subagent_started_at,omitempty"`
+	// TaskedSubagents are the newest sub-agent IDs whose task is in the feed.
+	TaskedSubagents []string `json:"tasked_subagents,omitempty"`
 	// BackgroundTasks and SessionCrons are the harness's IDs for the shells, monitors
 	// and sub-agents still running in the background, and for its scheduled wakeups
 	// (background_work.go).

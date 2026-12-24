@@ -26,7 +26,7 @@ public enum WorkerLogAction: CaseIterable, Hashable, Sendable {
 extension WorkerChatRecord.Kind {
     var logAction: WorkerLogAction {
         switch self {
-        case .action, .summon, .dismiss: .cast
+        case .action, .summon, .dismiss, .subagentTask: .cast
         case .status, .done, .report, .instructions, .guardBlock, .compact, .mode: .status
         case .say, .message: .message
         case .thinking: .thinking

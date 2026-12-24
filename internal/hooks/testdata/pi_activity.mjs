@@ -85,7 +85,7 @@ try {
 		messages: [{ role: "assistant", content: [], stopReason: "error", errorMessage: errorText }],
 	}, context);
 	await handlers.get("agent_settled")({ aborted: false }, context);
-	await subagentHandlers.get("subagents:started")({ id: "subagent-1", type: "Explore", description: "private task" });
+	await subagentHandlers.get("subagents:started")({ id: "subagent-1", type: "Explore", description: "x".repeat(2_000) });
 	await subagentHandlers.get("subagents:completed")({ id: "subagent-1", type: "Explore", description: "private task" });
 	await subagentHandlers.get("subagents:started")({ id: "subagent-2", type: "Plan" });
 	await subagentHandlers.get("subagents:failed")({ id: "subagent-2", type: "Plan" });
@@ -129,7 +129,8 @@ try {
 	assert.deepEqual(entries.slice(-5, -1).map(({ args }) => args[2]), ["subagent_start", "subagent_stop", "subagent_start", "subagent_stop"]);
 	assert.equal(entries.at(-5).payload.subagent_id, "subagent-1");
 	assert.equal(entries.at(-5).payload.agent_type, "Explore");
-	assert.equal(entries.at(-5).payload.description, undefined, "subagent descriptions should not be forwarded");
+	assert.equal(entries.at(-5).payload.description, "x".repeat(1_024), "a subagent start forwards its description, capped");
+	assert.equal(entries.at(-4).payload.description, undefined, "a subagent stop forwards no description");
 	// The extension is loaded with -e from Questmaster's state directory, so it
 	// no longer writes an install marker into Pi's extensions directory.
 	await assert.rejects(readFile(join(root, "agent", "extensions", ".questmaster-installed"), "utf8"), { code: "ENOENT" });

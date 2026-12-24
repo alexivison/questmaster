@@ -1,13 +1,15 @@
 import Foundation
 
-/// The records that share one line with an earlier record of their worker: a Done behind closing words, a compaction's end and
-/// a sub-agent's dismiss. The later record draws no line of its own; the line keeps the earlier one's id, time and place, and
-/// lists both as its sources. These pairs are decided over all the records, before the filter cuts any, so a line reads the
+/// The records that share one line with another record of their worker: a Done behind closing words, a compaction's end, and
+/// a sub-agent's dismiss and task. The folded record draws no line of its own; the line keeps the other one's id, time and
+/// place, and lists both as its sources. These pairs are decided over all the records, before the filter cuts any, so a line reads the
 /// same whatever the Action boxes show. A Done also takes its turn's time here.
 enum WorkerChatPairs {
+    /// A sub-agent by its id, or by its familiar name for entries written without one.
     private struct SubAgent: Hashable {
         let workerID: String
-        let name: String
+        var id = ""
+        var name = ""
     }
 
     /// `records` must already be in chronological order.
@@ -19,7 +21,16 @@ enum WorkerChatPairs {
         var turnStarts: [String: Date] = [:]
         var openCompactions: [String: Int] = [:]
         var openSummons: [SubAgent: [Int]] = [:]
+        // A task can land before or after its summon, so all are read first.
+        var tasks: [SubAgent: WorkerChatRecord] = [:]
+        for record in records where record.kind == .subagentTask && !record.subagentID.isEmpty {
+            tasks[subAgent(record)] = record
+        }
         for var record in records {
+            // Skipped before anything, so one never comes between a say and its Done.
+            if record.kind == .subagentTask {
+                continue
+            }
             let workerID = record.workerID
             let words = closingWords.removeValue(forKey: workerID)
             switch record.kind {
@@ -45,10 +56,14 @@ enum WorkerChatPairs {
                     continue
                 }
             case .summon:
+                if record.detail.isEmpty, let task = tasks[subAgent(record)] {
+                    record.detail = task.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    record.taskSequence = task.sequence
+                }
                 openSummons[subAgent(record), default: []].append(folded.count)
             case .dismiss:
-                // The newest summon of that name still out: several can run at once.
-                if let summon = openSummons[subAgent(record)]?.popLast() {
+                // Its own summon by id; else the newest summon of that name still out that has none.
+                if let summon = openSummons[subAgent(record)]?.popLast() ?? openSummons[namedSubAgent(record)]?.popLast() {
                     folded[summon].elapsedMS = milliseconds(from: folded[summon].timestamp, to: record.timestamp)
                     folded[summon].pairedSequence = record.sequence
                     continue
@@ -62,6 +77,10 @@ enum WorkerChatPairs {
     }
 
     private static func subAgent(_ record: WorkerChatRecord) -> SubAgent {
+        record.subagentID.isEmpty ? namedSubAgent(record) : SubAgent(workerID: record.workerID, id: record.subagentID)
+    }
+
+    private static func namedSubAgent(_ record: WorkerChatRecord) -> SubAgent {
         SubAgent(workerID: record.workerID, name: record.text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 

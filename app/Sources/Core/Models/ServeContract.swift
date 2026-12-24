@@ -89,9 +89,12 @@ public struct WorkerFeedEntry: Decodable, Equatable {
     public var workerTitle: String?
     public var kind: String
     public var text: String
-    /// What an `action` entry's call was doing ("Bash: go test ./..."); absent on every other kind, and from a daemon that
-    /// does not send it.
+    /// What an `action` entry's call was doing ("Bash: go test ./..."), or the task a `summon` entry's sub-agent was given
+    /// when its start said it; absent on every other kind, and from a daemon that does not send it.
     public var summary: String?
+    /// Ties a `summon` entry, its `dismiss` and its `task` entry; absent on every other kind and on entries written before
+    /// sub-agents had ids.
+    public var subagentID: String?
     /// What a `blocked` status waits on, why a `mode` entry happened (`jump`, `manual` or `idle`), the rule a `guard` entry
     /// broke, or what started a `compact` one (`manual` or `auto`); absent on every other kind, and from a harness that names none.
     public var reason: String?
@@ -106,7 +109,8 @@ public struct WorkerFeedEntry: Decodable, Equatable {
         text: String,
         summary: String? = nil,
         reason: String? = nil,
-        durationMS: Int? = nil
+        durationMS: Int? = nil,
+        subagentID: String? = nil
     ) {
         self.timestamp = timestamp
         self.workerID = workerID
@@ -116,10 +120,12 @@ public struct WorkerFeedEntry: Decodable, Equatable {
         self.summary = summary
         self.reason = reason
         self.durationMS = durationMS
+        self.subagentID = subagentID
     }
 
     enum CodingKeys: String, CodingKey {
         case timestamp, kind, text, summary, reason
+        case subagentID = "subagent_id"
         case durationMS = "duration_ms"
         case workerID = "worker_id"
         case workerTitle = "worker_title"

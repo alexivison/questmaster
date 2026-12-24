@@ -49,12 +49,14 @@ public enum WorkerChatLineKind: Equatable, Sendable {
     case blocked
     /// A run of tool calls: its tags and the newest call's detail.
     case cast
+    /// A summon that says the sub-agent's task.
+    case summon
     /// Status, sub-agent, mode, guard and compaction lines: short, and never cut.
     case uncut
 
     public var compactLimit: Int? {
         switch self {
-        case .thinking, .cast: 1
+        case .thinking, .cast, .summon: 1
         case .speech, .orders, .report, .blocked: 2
         case .uncut: nil
         }
@@ -205,6 +207,9 @@ struct WorkerChatRecord: Equatable {
         /// A sub-agent started or finished; `text` is its familiar name.
         case summon
         case dismiss
+        /// A sub-agent's task learned apart from its summon; `text` is the task. It draws no line: `WorkerChatPairs` puts it
+        /// on the summon with its `subagentID`.
+        case subagentTask
         /// The worker switched between headless and a TUI. `idle` marks a return to headless the backend made because
         /// the user had left the TUI idle.
         case mode(toTUI: Bool, idle: Bool)
@@ -222,25 +227,31 @@ struct WorkerChatRecord: Equatable {
     let workerID: String
     var kind: Kind
     let text: String
-    /// An action's command, file or pattern (`WorkerChatLineBuilder.castDetail`), or what a Blocked status waits on;
-    /// "" with none, and on every other kind.
+    /// An action's command, file or pattern (`WorkerChatLineBuilder.castDetail`), what a Blocked status waits on, or the
+    /// task a summon's sub-agent was given; "" with none, and on every other kind.
     var detail = ""
+    /// Ties a summon, its dismiss and its task; "" on every other kind and on older entries.
+    var subagentID = ""
     /// The time the line notes: the turn a Done ends, or how long a dismissed sub-agent ran.
     var elapsedMS: Int?
     /// The record paired into this one, which draws no line of its own (`WorkerChatPairs`).
     var pairedSequence: Int?
+    /// The task record folded into this summon, apart from its dismiss.
+    var taskSequence: Int?
 
     /// The records the line shows.
     var sources: [Int] {
-        pairedSequence.map { [sequence, $0] } ?? [sequence]
+        [sequence] + [pairedSequence, taskSequence].compactMap { $0 }
     }
 
-    /// The kind of the line the record draws: its own kind's, but a Blocked status with a reason is long enough to cut.
+    /// The kind of the line the record draws: its own kind's, but a Blocked status with a reason, and a summon with a task,
+    /// are long enough to cut.
     var lineKind: WorkerChatLineKind {
-        if case .status(.blocked) = kind, !detail.isEmpty {
-            return .blocked
+        switch kind {
+        case .status(.blocked) where !detail.isEmpty: .blocked
+        case .summon where !detail.isEmpty: .summon
+        default: kind.lineKind
         }
-        return kind.lineKind
     }
 }
 
@@ -253,7 +264,7 @@ extension WorkerChatRecord.Kind {
         case .instructions: .orders
         case .done(let closing): closing.isEmpty ? .uncut : .speech
         case .action: .cast
-        case .status, .summon, .dismiss, .mode, .guardBlock, .compact: .uncut
+        case .status, .summon, .dismiss, .subagentTask, .mode, .guardBlock, .compact: .uncut
         }
     }
 }
@@ -492,8 +503,12 @@ public enum WorkerChatLineBuilder {
         case .instructions:
             return [tag(ordersItem, .rarity(.epic))] + speech(droppingHeadingMarks(text))
         case .summon:
-            let line = [tag("Summon", .rarity(.common))] + speech(text)
-            return line + note(record.elapsedMS.map { durationText(milliseconds: $0) })
+            var line = [tag("Summon", .rarity(.common))] + speech(text)
+            line += note(record.elapsedMS.map { durationText(milliseconds: $0) })
+            if !record.detail.isEmpty {
+                line += [WorkerChatSegment(" ·", .muted)] + speech(record.detail)
+            }
+            return line
         case .dismiss:
             // A dismiss with no summon held; a paired one draws nothing (`WorkerChatPairs`).
             return [tag("Banish", .rarity(.common))] + speech(text)
@@ -513,7 +528,7 @@ public enum WorkerChatLineBuilder {
             }
             let joined = notes.compactMap { $0 }.joined(separator: ", ")
             return [tag("Compacting", phase == .failed ? .blocked : .compacting)] + note(joined.isEmpty ? nil : joined)
-        case .say, .message, .action:
+        case .say, .message, .action, .subagentTask:
             return speech(text)
         case .thinking:
             // Speech, so no tag; dim and italic, so it reads behind what the worker says.

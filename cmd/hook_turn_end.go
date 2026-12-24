@@ -151,7 +151,7 @@ func dismissForegroundSubagents(pane *state.PaneState, ev *state.StateEvent) {
 	}
 	for _, id := range slices.Sorted(maps.Keys(pane.ActiveSubagents)) {
 		if !slices.Contains(pane.BackgroundTasks, id) {
-			updateSubagentChat(pane, ev, "subagent_stop", id, "")
+			updateSubagentChat(pane, ev, "subagent_stop", id, "", "")
 		}
 	}
 }

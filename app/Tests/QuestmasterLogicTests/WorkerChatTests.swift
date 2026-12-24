@@ -314,6 +314,66 @@ struct WorkerChatTests {
         )
     }
 
+    /// A summon reads its sub-agent's task from its own summary or from the task entry with its id, which can come first.
+    @Test static func summonLinesSayTheSubAgentsTask() throws {
+        let store = makeStore()
+        let request = try open(store)
+        _ = store.receive(WorkerFeedPayload(entries: [
+            entry(0, "w1", "task", "Find the callers of sortKey", id: "a1"),
+            entry(1, "w1", "summon", "Explore", id: "a1"),
+            entry(2, "w1", "summon", "Plan", summary: "Draft the steps", id: "p1"),
+            entry(3, "w1", "summon", "Explore", id: "a2"),
+            entry(4, "w1", "task", "Nobody summoned this", id: "a9"),
+        ]), for: request)
+        expect(
+            tails(store) == [" [Summon] Explore · Find the callers of sortKey", " [Summon] Plan · Draft the steps", " [Summon] Explore"],
+            "a running summon should say its task, and a task entry draws nothing, got \(tails(store))"
+        )
+
+        _ = store.receive(WorkerFeedPayload(entries: [
+            entry(91, "w1", "dismiss", "Explore", id: "a1"),
+            entry(92, "w1", "task", "Count the files", id: "a2"),
+        ]), for: request)
+        expect(
+            tails(store) == [" [Summon] Explore 1m30s · Find the callers of sortKey", " [Summon] Plan · Draft the steps", " [Summon] Explore · Count the files"],
+            "the dismiss should join its own summon by id, not the newest of its name, got \(tails(store))"
+        )
+        expect(
+            try segments(store, 0).dropFirst() == [
+                WorkerChatSegment(" [Summon]", .rarity(.common)),
+                WorkerChatSegment(" Explore", .normal),
+                WorkerChatSegment(" 1m30s", .muted),
+                WorkerChatSegment(" ·", .muted),
+                WorkerChatSegment(" Find the callers of sortKey", .normal),
+            ],
+            try "the time and the dot should be muted, got \(segments(store, 0))"
+        )
+    }
+
+    /// A task entry is not a line, so it comes between nothing: a say still gives its words to the Done, and a run goes on.
+    @Test static func taskEntriesBreakNoFold() throws {
+        let store = makeStore()
+        try feed(store, [
+            entry(0, "w1", "action", "Bash"),
+            entry(1, "w1", "task", "Look around", id: "a1"),
+            entry(2, "w1", "action", "Bash"),
+            entry(3, "w1", "say", "Finished."),
+            entry(4, "w1", "task", "Look again", id: "a2"),
+            entry(5, "w1", "status", "done"),
+        ])
+        expect(tails(store) == [" [Bash](x2)", " [Rest] Finished."], "got \(tails(store))")
+    }
+
+    @Test static func aLineTrimKeepsAKeptSummonsTask() throws {
+        let store = makeStore()
+        var entries = (0..<WorkerChatStore.maxLines).map { entry(TimeInterval($0), "w1", "say", "line \($0)") }
+        let end = TimeInterval(WorkerChatStore.maxLines)
+        entries += [entry(end, "w1", "summon", "Explore", id: "a1"), entry(end + 1, "w1", "task", "Look around", id: "a1")]
+        try feed(store, entries + [entry(end + 2, "w1", "say", "after the summon")])
+        expect(store.lines.count < WorkerChatStore.maxLines, "the trim should have run, got \(store.lines.count) lines")
+        expect(tails(store).contains(" [Summon] Explore · Look around"), "the kept summon should still say its task, got \(tails(store).suffix(2))")
+    }
+
     /// A summon is a non-action entry, so it closes the worker's open run. A dismiss that joins its summon draws nothing, so
     /// it cuts no run.
     @Test static func summonLinesCutCastRunsAndPairedDismissesDoNot() throws {
@@ -1640,14 +1700,19 @@ struct WorkerChatTests {
         WorkerFeedEntry(timestamp: timestamp(seconds), workerID: worker, workerTitle: "Worker One", kind: "action", text: tool, summary: summary)
     }
 
-    private static func entry(_ seconds: TimeInterval, _ worker: String, _ kind: String, _ text: String, title: String? = nil, reason: String? = nil) -> WorkerFeedEntry {
+    private static func entry(
+        _ seconds: TimeInterval, _ worker: String, _ kind: String, _ text: String, title: String? = nil, reason: String? = nil,
+        summary: String? = nil, id: String? = nil
+    ) -> WorkerFeedEntry {
         WorkerFeedEntry(
             timestamp: timestamp(seconds),
             workerID: worker,
             workerTitle: title ?? (worker == "w1" ? "Worker One" : "Worker Two"),
             kind: kind,
             text: text,
-            reason: reason
+            summary: summary,
+            reason: reason,
+            subagentID: id
         )
     }
 
