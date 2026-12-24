@@ -69,6 +69,7 @@ final class MenuController {
         editMenu.addItem(commandMenuItem(Keymap.Command.undo, action: NSSelectorFromString("undo:")))
         editMenu.addItem(commandMenuItem(Keymap.Command.redo, action: NSSelectorFromString("redo:")))
         editMenu.addItem(NSMenuItem.separator())
+        editMenu.addItem(commandMenuItem(Keymap.Command.cut, action: #selector(NSText.cut(_:))))
         editMenu.addItem(commandMenuItem(Keymap.Command.copy, action: #selector(NSText.copy(_:))))
         editMenu.addItem(commandMenuItem(Keymap.Command.paste, action: #selector(NSText.paste(_:))))
         editMenu.addItem(commandMenuItem(Keymap.Command.selectAll, action: #selector(NSText.selectAll(_:))))
