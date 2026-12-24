@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -42,6 +43,22 @@ func exactSession(target string) string {
 	return strings.TrimSuffix(name, ":")
 }
 
+// answerHasSession answers has-session for a server whose sessions are live.
+func answerHasSession(live, args []string) (string, error) {
+	if slices.Contains(live, exactSession(args[len(args)-1])) {
+		return "", nil
+	}
+	return "", &tmux.ExitError{Code: 1}
+}
+
+// answerListSessions answers list-sessions for a server whose sessions are live.
+func answerListSessions(live []string) (string, error) {
+	if len(live) == 0 {
+		return "", &tmux.ExitError{Code: 1, Stderr: "no server running"}
+	}
+	return strings.Join(live, "\n"), nil
+}
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -72,9 +89,9 @@ func prependStubQuestmasterToPath(t *testing.T) {
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-func createManifest(t *testing.T, store *state.Store, id, title, cwd, sessionType string) {
-	t.Helper()
-	m := state.Manifest{
+// claudeManifest is a session with one Claude agent, on the previous dev server.
+func claudeManifest(store *state.Store, id, title, cwd, sessionType string) state.Manifest {
+	return state.Manifest{
 		SessionID:   id,
 		TmuxServer:  "dev_previous",
 		RuntimeDir:  state.NewRuntimeDir(store.Root(), id),
@@ -85,9 +102,18 @@ func createManifest(t *testing.T, store *state.Store, id, title, cwd, sessionTyp
 			{Name: "claude", Role: "agent", CLI: "/usr/bin/claude", Window: 1},
 		},
 	}
+}
+
+func storeManifest(t *testing.T, store *state.Store, m state.Manifest) {
+	t.Helper()
 	if err := store.Create(m); err != nil {
-		t.Fatalf("create manifest %s: %v", id, err)
+		t.Fatalf("create manifest %s: %v", m.SessionID, err)
 	}
+}
+
+func createManifest(t *testing.T, store *state.Store, id, title, cwd, sessionType string) {
+	t.Helper()
+	storeManifest(t, store, claudeManifest(store, id, title, cwd, sessionType))
 }
 
 func runCmd(t *testing.T, store *state.Store, runner tmux.Runner, args ...string) string {
@@ -147,23 +173,12 @@ func runCmdInputErr(t *testing.T, store *state.Store, runner tmux.Runner, in io.
 
 // sessionsRunner returns a mock that reports the given sessions as live.
 func sessionsRunner(live ...string) *mockRunner {
-	liveSet := make(map[string]bool, len(live))
-	for _, sessionID := range live {
-		liveSet[sessionID] = true
-	}
 	return &mockRunner{fn: func(_ context.Context, args ...string) (string, error) {
 		if len(args) >= 1 && args[0] == "list-sessions" {
-			if len(live) == 0 {
-				return "", &tmux.ExitError{Code: 1, Stderr: "no server running"}
-			}
-			return strings.Join(live, "\n"), nil
+			return answerListSessions(live)
 		}
 		if len(args) >= 1 && args[0] == "has-session" {
-			target := args[len(args)-1]
-			if liveSet[exactSession(target)] {
-				return "", nil
-			}
-			return "", &tmux.ExitError{Code: 1}
+			return answerHasSession(live, args)
 		}
 		return "", &tmux.ExitError{Code: 1}
 	}}

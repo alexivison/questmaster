@@ -218,7 +218,6 @@ func TestHookSubagentFeedLifecycleForHarnesses(t *testing.T) {
 	}
 	const sessionID = "qm-subagent-feed"
 	const subagentID = "child-1"
-	const familiar = "Explore"
 	harnesses := []harness{
 		{
 			name: "claude",
@@ -269,7 +268,7 @@ func TestHookSubagentFeedLifecycleForHarnesses(t *testing.T) {
 				Panes:     map[string]state.PaneState{"agent": {Role: "agent", Agent: tc.name, State: "working"}},
 			}
 			tc.start(t, r, sessionID)
-			assertSubagentChat(t, latestHookEvent(t, rec), "summon", familiar)
+			assertSubagentChat(t, latestHookEvent(t, rec), "summon")
 			if got := rec.lastState.Panes["agent"].State; got != "working" {
 				t.Fatalf("start changed parent state to %q", got)
 			}
@@ -279,7 +278,7 @@ func TestHookSubagentFeedLifecycleForHarnesses(t *testing.T) {
 			}
 
 			tc.finish(t, r, sessionID)
-			assertSubagentChat(t, latestHookEvent(t, rec), "dismiss", familiar)
+			assertSubagentChat(t, latestHookEvent(t, rec), "dismiss")
 			if got := rec.lastState.Panes["agent"].State; got != "working" {
 				t.Fatalf("finish changed parent state to %q", got)
 			}
@@ -288,9 +287,9 @@ func TestHookSubagentFeedLifecycleForHarnesses(t *testing.T) {
 				t.Fatalf("repeated finish chat kinds = %v, want none", got)
 			}
 			tc.start(t, r, sessionID)
-			assertSubagentChat(t, latestHookEvent(t, rec), "summon", familiar)
+			assertSubagentChat(t, latestHookEvent(t, rec), "summon")
 			tc.finish(t, r, sessionID)
-			assertSubagentChat(t, latestHookEvent(t, rec), "dismiss", familiar)
+			assertSubagentChat(t, latestHookEvent(t, rec), "dismiss")
 
 			tc.spawn(t, r, sessionID)
 			if got := chatKinds(latestHookEvent(t, rec)); slices.Contains(got, "action") {
@@ -360,7 +359,10 @@ func newParallelHookRunner() (*HookRunner, *recordedHookCalls) {
 	return r, rec
 }
 
-func assertSubagentChat(t *testing.T, event state.StateEvent, kind, familiar string) {
+// familiar is the sub-agent type the sub-agent feed test summons.
+const familiar = "Explore"
+
+func assertSubagentChat(t *testing.T, event state.StateEvent, kind string) {
 	t.Helper()
 	entries := chatEntries(event)
 	if len(entries) != 1 || entries[0]["chat_kind"] != kind || entries[0]["chat_text"] != familiar {
@@ -565,7 +567,7 @@ func TestHookClaudeSayUsesFirstBatchTimestamp(t *testing.T) {
 
 func TestHookClaudeNarrationPrecedesActionsInTrace(t *testing.T) {
 	store := setupStore(t)
-	createFeedManifests(t, store, "qm-master", "qm-w1")
+	createFeedManifests(t, store, "qm-w1")
 	r, setNow := newClaudeChatFeedRunner(t, store, time.Date(2026, 10, 7, 13, 44, 35, 451021000, time.UTC), "trace-turn")
 	trace := []struct {
 		actionOffset time.Duration
@@ -608,7 +610,7 @@ func TestHookClaudeNarrationPrecedesActionsInTrace(t *testing.T) {
 
 func TestHookClaudeParallelNarrationPrecedesEarliestOpenAction(t *testing.T) {
 	store := setupStore(t)
-	createFeedManifests(t, store, "qm-master", "qm-w1")
+	createFeedManifests(t, store, "qm-w1")
 	r, setNow := newClaudeChatFeedRunner(t, store, time.Date(2026, 10, 7, 13, 0, 0, 0, time.UTC), "parallel-turn")
 	base := time.Date(2026, 10, 7, 13, 0, 0, 0, time.UTC)
 	runHookWithStdin(r, "claude", "tool_start", "qm-w1", map[string]interface{}{
@@ -649,7 +651,7 @@ func TestHookClaudeParallelNarrationPrecedesEarliestOpenAction(t *testing.T) {
 
 func TestHookClaudeFastToolResultKeepsArrivalTime(t *testing.T) {
 	store := setupStore(t)
-	createFeedManifests(t, store, "qm-master", "qm-w1")
+	createFeedManifests(t, store, "qm-w1")
 	base := time.Date(2026, 10, 7, 13, 0, 0, 0, time.UTC)
 	r, setNow := newClaudeChatFeedRunner(t, store, base, "fast-turn")
 	runHookWithStdin(r, "claude", "tool_start", "qm-w1", map[string]interface{}{
@@ -676,7 +678,7 @@ func TestHookClaudeFastToolResultKeepsArrivalTime(t *testing.T) {
 
 func TestHookClaudeStreamedNarrationKeepsBatchZeroTime(t *testing.T) {
 	store := setupStore(t)
-	createFeedManifests(t, store, "qm-master", "qm-w1")
+	createFeedManifests(t, store, "qm-w1")
 	base := time.Date(2026, 10, 7, 13, 0, 0, 0, time.UTC)
 	r, setNow := newClaudeChatFeedRunner(t, store, base, "stream-turn")
 	runHookWithStdin(r, "claude", "say", "qm-w1", map[string]interface{}{
@@ -716,7 +718,7 @@ func TestHookClaudeStreamedNarrationKeepsBatchZeroTime(t *testing.T) {
 
 func TestHookClaudeStaleOpenActionKeepsSayArrivalTime(t *testing.T) {
 	store := setupStore(t)
-	createFeedManifests(t, store, "qm-master", "qm-w1")
+	createFeedManifests(t, store, "qm-w1")
 	base := time.Date(2026, 10, 7, 13, 0, 0, 0, time.UTC)
 	r, setNow := newClaudeChatFeedRunner(t, store, base, "stale-turn")
 	runHookWithStdin(r, "claude", "tool_start", "qm-w1", map[string]interface{}{
@@ -4257,7 +4259,7 @@ func TestHookPiBatchedEntriesKeepOccurrenceOrderBeforeReport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new state store: %v", err)
 	}
-	createFeedManifests(t, store, "qm-master", "qm-pi-worker")
+	createFeedManifests(t, store, "qm-pi-worker")
 	base := time.Date(2026, 10, 8, 1, 0, 0, 0, time.UTC)
 	sayAt, actionAt, reportAt, processedAt := base, base.Add(100*time.Millisecond), base.Add(200*time.Millisecond), base.Add(time.Second)
 	if err := state.UpdateAndLogAt(root, "qm-pi-worker", &state.StateEvent{Ts: base.Add(-time.Second), Action: "seed"}, func(ss *state.SessionState) bool {
@@ -4888,7 +4890,7 @@ func TestHookPiThinkingIsRedactedOnThePlateAndFeed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new state store: %v", err)
 	}
-	createFeedManifests(t, store, "qm-master", "qm-pi-thinker")
+	createFeedManifests(t, store, "qm-pi-thinker")
 	chatAt := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
 	if err := state.UpdateAndLogAt(root, "qm-pi-thinker", &state.StateEvent{Ts: chatAt, Action: "seed"}, func(ss *state.SessionState) bool {
 		ss.Panes["agent"] = state.PaneState{Role: "agent", Agent: "pi", State: "working", Activity: "bash: go test", LastChatAt: chatAt, Narration: "Running tests."}

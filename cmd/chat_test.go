@@ -16,7 +16,7 @@ import (
 func TestChatCommandHistoryAndRendering(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
-	createFeedManifests(t, store, "qm-master", "qm-w1", "qm-w2")
+	createFeedManifests(t, store, "qm-w1", "qm-w2")
 	if err := store.Update("qm-w1", func(m *state.Manifest) { m.Title = "chat-feed-backend" }); err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestChatCommandHistoryAndRendering(t *testing.T) {
 func TestChatTextAndBeforeKeepLateNarrationChronological(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
-	createFeedManifests(t, store, "qm-master", "qm-w1")
+	createFeedManifests(t, store, "qm-w1")
 	base := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	appendChatEvent := func(kind, text string, at time.Time, chatAt time.Time) {
 		fields := map[string]interface{}{"chat_entries": []interface{}{map[string]interface{}{"chat_kind": kind, "chat_text": text}}}
@@ -110,7 +110,7 @@ func TestChatTextAndBeforeKeepLateNarrationChronological(t *testing.T) {
 func TestChatBeforePagesLateEntriesByTimestamp(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
-	createFeedManifests(t, store, "qm-master", "qm-w1")
+	createFeedManifests(t, store, "qm-w1")
 	base := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	appendChatEvent := func(kind, text string, eventAt, chatAt time.Time) {
 		entry := map[string]interface{}{"chat_kind": kind, "chat_text": text}
@@ -185,7 +185,7 @@ func TestChatBeforePagesLateEntriesByTimestamp(t *testing.T) {
 func TestChatCommandReportsPartialWorkerFailure(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
-	createFeedManifests(t, store, "qm-master", "qm-w1", "qm-w2")
+	createFeedManifests(t, store, "qm-w1", "qm-w2")
 	if err := state.AppendStateEventAt(store.Root(), "qm-w1", state.StateEvent{
 		Ts:     time.Unix(1, 0),
 		Fields: map[string]interface{}{"chat_entries": []interface{}{map[string]interface{}{"chat_kind": "message", "chat_text": "available"}}},
@@ -217,7 +217,7 @@ func TestChatCommandReportsPartialWorkerFailure(t *testing.T) {
 func TestChatCommandUsesDiscoveredLegacyMaster(t *testing.T) {
 	t.Setenv(state.SessionEnv, "")
 	store := setupStore(t)
-	createFeedManifests(t, store, "qm-master", "qm-w1")
+	createFeedManifests(t, store, "qm-w1")
 	runner := displayRunner(t, "qm-master")
 	client := tmux.NewClient(runner)
 	router := tmuxroute.New(store, map[string]*tmux.Client{"dev_previous": client}, func() string { return "questmaster" }, nil)
@@ -235,25 +235,22 @@ func TestChatCommandUsesDiscoveredLegacyMaster(t *testing.T) {
 	}
 }
 
-func createFeedManifests(t *testing.T, store *state.Store, masterID string, workers ...string) {
+// createFeedManifests records the master qm-master and its workers.
+func createFeedManifests(t *testing.T, store *state.Store, workers ...string) {
 	t.Helper()
-	manifest := state.Manifest{TmuxServer: "dev_previous", SessionID: masterID, Agents: []state.AgentManifest{{Name: "claude", Role: "agent"}}, Workers: workers}
-	if err := store.Create(manifest); err != nil {
-		t.Fatal(err)
-	}
+	const masterID = "qm-master"
+	storeManifest(t, store, state.Manifest{TmuxServer: "dev_previous", SessionID: masterID, Agents: []state.AgentManifest{{Name: "claude", Role: "agent"}}, Workers: workers})
 	for _, workerID := range workers {
 		worker := state.Manifest{TmuxServer: "dev_previous", SessionID: workerID, Title: "Worker " + workerID}
 		worker.SetExtra("parent_session", masterID)
-		if err := store.Create(worker); err != nil {
-			t.Fatal(err)
-		}
+		storeManifest(t, store, worker)
 	}
 }
 
 func TestChatCommandShowsThinkingUnlessAskedNotTo(t *testing.T) {
 	t.Parallel()
 	store := setupStore(t)
-	createFeedManifests(t, store, "qm-master", "qm-w1")
+	createFeedManifests(t, store, "qm-w1")
 	for i, item := range []struct{ kind, text string }{
 		{"say", "Reading the config."},
 		{workerfeed.KindThinking, "the config may be stale"},

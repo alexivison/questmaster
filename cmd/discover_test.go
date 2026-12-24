@@ -5,7 +5,6 @@ package cmd
 import (
 	"context"
 	"encoding/json"
-	"strings"
 	"testing"
 
 	"github.com/alexivison/questmaster/internal/state"
@@ -25,10 +24,6 @@ func displayRunner(t *testing.T, sessionName string, live ...string) *mockRunner
 	t.Helper()
 	t.Setenv("TMUX", testCallerSocket+",1,0")
 	t.Setenv("TMUX_PANE", testCallerPane)
-	liveSet := make(map[string]bool)
-	for _, s := range live {
-		liveSet[s] = true
-	}
 	return &mockRunner{fn: func(_ context.Context, args ...string) (string, error) {
 		if len(args) >= 1 && args[0] == "display-message" {
 			if args[2] == testCallerPane && args[len(args)-1] == "#{socket_path}\t#{pane_id}\t#{session_name}" {
@@ -37,17 +32,10 @@ func displayRunner(t *testing.T, sessionName string, live ...string) *mockRunner
 			return livePaneDisplay(args), nil
 		}
 		if len(args) >= 1 && args[0] == "has-session" {
-			target := args[len(args)-1]
-			if liveSet[exactSession(target)] {
-				return "", nil
-			}
-			return "", &tmux.ExitError{Code: 1}
+			return answerHasSession(live, args)
 		}
 		if len(args) >= 1 && args[0] == "list-sessions" {
-			if len(live) == 0 {
-				return "", &tmux.ExitError{Code: 1, Stderr: "no server running"}
-			}
-			return strings.Join(live, "\n"), nil
+			return answerListSessions(live)
 		}
 		if len(args) >= 1 && args[0] == "list-panes" {
 			return "1 0 agent", nil

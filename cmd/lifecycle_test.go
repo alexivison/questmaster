@@ -19,38 +19,17 @@ import (
 // allPassRunner returns a mock that accepts any tmux command and reports
 // has-session as false (no existing sessions).
 func allPassRunner() *mockRunner {
-	return &mockRunner{fn: func(_ context.Context, args ...string) (string, error) {
-		if len(args) > 0 && args[0] == "has-session" {
-			return "", &tmux.ExitError{Code: 1, Stderr: "no server running"}
-		}
-		if len(args) > 0 && args[0] == "list-sessions" {
-			return "", &tmux.ExitError{Code: 1, Stderr: "no server running"}
-		}
-		if len(args) > 0 && args[0] == "new-session" {
-			return "%1", nil
-		}
-		return "", nil
-	}}
+	return hasSessionRunner()
 }
 
 // hasSessionRunner returns a mock where has-session succeeds for the given sessions.
 func hasSessionRunner(live ...string) *mockRunner {
-	set := make(map[string]bool)
-	for _, s := range live {
-		set[s] = true
-	}
 	return &mockRunner{fn: func(_ context.Context, args ...string) (string, error) {
 		if len(args) >= 3 && args[0] == "has-session" {
-			if set[exactSession(args[2])] {
-				return "", nil
-			}
-			return "", &tmux.ExitError{Code: 1}
+			return answerHasSession(live, args)
 		}
 		if len(args) >= 1 && args[0] == "list-sessions" {
-			if len(live) == 0 {
-				return "", &tmux.ExitError{Code: 1, Stderr: "no server running"}
-			}
-			return strings.Join(live, "\n"), nil
+			return answerListSessions(live)
 		}
 		if len(args) >= 1 && args[0] == "new-session" {
 			return "%1", nil
