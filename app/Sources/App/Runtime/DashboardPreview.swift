@@ -92,7 +92,7 @@ extension RenderPreview {
                     feedLine("\(worker)-\(round)-2", worker: worker, .speech, [WorkerChatSegment(lorem, .normal)]),
                     feedLine("\(worker)-\(round)-3", worker: worker, .cast, [WorkerChatSegment("[Bash](x2) [Edit](x4)", .rarity(.common)), WorkerChatSegment(" swift test --package-path app", .normal)]),
                     feedLine("\(worker)-\(round)-4", worker: worker, .report, [WorkerChatSegment("[\(WorkerChatLineBuilder.reportItem)] ", .rarity(.rare)), WorkerChatSegment(lorem, .normal)]),
-                    feedLine("\(worker)-\(round)-5", worker: worker, .speech, [WorkerChatSegment("[Done]", .done), WorkerChatSegment(" 7m12s ·", .muted), WorkerChatSegment(" " + lorem, .normal)]),
+                    feedLine("\(worker)-\(round)-5", worker: worker, .speech, [WorkerChatSegment("[Rest]", .done), WorkerChatSegment(" 7m12s ·", .muted), WorkerChatSegment(" " + lorem, .normal)]),
                 ]
             }
         }
@@ -106,20 +106,20 @@ extension RenderPreview {
             let say = feedLine(id(2), worker: worker, .speech, [WorkerChatSegment(lorem, .normal)])
             let report = feedLine(id(3), worker: worker, .report, [WorkerChatSegment("[\(WorkerChatLineBuilder.reportItem)] ", .rarity(.rare)), WorkerChatSegment(lorem, .normal)])
             if v10, ["qm-32345678-w1", "qm-22345678-w5", "qm-22345678-w6"].contains(worker) {
-                return [status(0, "Working", .working), say]
+                return [status(0, "Awoken", .working), say]
             }
             switch worker {
             case "qm-22345678-w7": return [say, feedLine(id(7), worker: worker, .uncut, [WorkerChatSegment("[Idle]", .muted)])]
             case "qm-22345678-w8": return [say, feedLine(id(8), worker: worker, .uncut, [WorkerChatSegment("[Stopped]", .muted)])]
             case "qm-32345678-w2": return [say, status(9, "Blocked", .blocked)]
             case "qm-32345678-w3": return [cast, status(10, "Error", .blocked)]
-            case "qm-52345678-w1", "qm-52345678-w2": return [report, status(4, "Done", .done)]
+            case "qm-52345678-w1", "qm-52345678-w2": return [report, status(4, "Rest", .done)]
             case "qm-52345678-w3": return [say]
-            case "qm-22345678-w1": return [status(0, "Working", .working), say]
-            case "qm-22345678-w2": return [report, status(4, "Done", .done)]
+            case "qm-22345678-w1": return [status(0, "Awoken", .working), say]
+            case "qm-22345678-w2": return [report, status(4, "Rest", .done)]
             case "qm-22345678-w3": return [cast, feedLine(id(5), worker: worker, .uncut, [WorkerChatSegment("[Summon]", .rarity(.common)), WorkerChatSegment(" Familiar", .normal), WorkerChatSegment(" 2m05s", .muted)])]
             case "qm-22345678-w4": return [feedLine(id(6), worker: worker, .orders, [WorkerChatSegment("[\(WorkerChatLineBuilder.ordersItem)] ", .rarity(.epic)), WorkerChatSegment(lorem, .normal)]), say]
-            case "qm-22345678-w5": return [cast, say, cast, report, status(4, "Done", .done)]
+            case "qm-22345678-w5": return [cast, say, cast, report, status(4, "Rest", .done)]
             default: return [say, report, say]
             }
         }

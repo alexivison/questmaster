@@ -43,7 +43,7 @@ public enum WorkerChatLineKind: Equatable, Sendable {
     case thinking
     /// The master's message the worker received: "[Scroll] text".
     case orders
-    /// A report the worker sent: "[Raven] text".
+    /// A report the worker sent: "[Tidings] text".
     case report
     /// A run of tool calls: its tags and the newest call's detail.
     case cast
@@ -263,7 +263,7 @@ public enum WorkerChatLineBuilder {
     /// The tag of the master's message to a worker.
     public static let ordersItem = "Scroll"
     /// The tag of a worker's report.
-    public static let reportItem = "Raven"
+    public static let reportItem = "Tidings"
 
     private struct Tool {
         let name: String
@@ -464,10 +464,11 @@ public enum WorkerChatLineBuilder {
         let text = record.text.trimmingCharacters(in: .whitespacesAndNewlines)
         switch record.kind {
         case .status(let style):
-            return [tag(text.capitalized, style)]
+            // A Working that draws its own line had no orders before it: something else woke the worker.
+            return [tag(style == .working ? "Awoken" : text.capitalized, style)]
         case .done(let closing):
             let words = closing.trimmingCharacters(in: .whitespacesAndNewlines)
-            var line = [tag("Done", .done)]
+            var line = [tag("Rest", .done)]
             if let turn = record.elapsedMS {
                 line.append(WorkerChatSegment(" " + durationText(milliseconds: turn), .muted))
                 if !words.isEmpty {
@@ -484,11 +485,11 @@ public enum WorkerChatLineBuilder {
             return line + note(record.elapsedMS.map { durationText(milliseconds: $0) })
         case .dismiss:
             // A dismiss with no summon held; a paired one draws nothing (`WorkerChatPairs`).
-            return [tag("Dismiss", .rarity(.common))] + speech(text)
+            return [tag("Banish", .rarity(.common))] + speech(text)
         case .mode(let toTUI, let idle):
             return [tag(toTUI ? "Possessed" : "Released", .possession)] + note(idle ? "idle" : nil)
         case .guardBlock(let rule):
-            return [tag("Guard", .blocked)] + speech(text) + note(rule.isEmpty ? nil : "(\(rule))")
+            return [tag("Ward", .blocked)] + speech(text) + note(rule.isEmpty ? nil : "(\(rule))")
         case .compact(let phase, let trigger, let durationMS):
             let trigger = ["auto", "manual"].contains(trigger) ? trigger : nil
             let time = durationMS.map { durationText(milliseconds: $0) }

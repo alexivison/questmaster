@@ -29,7 +29,7 @@ enum DashboardScrollFixture {
         }
         func row(_ session: TrackerSession, _ kind: DashboardRowKind) -> DashboardRow {
             let feed = [
-                line("\(session.id)-1", session.id, .uncut, [WorkerChatSegment("[Working]", .working)]),
+                line("\(session.id)-1", session.id, .uncut, [WorkerChatSegment("[Awoken]", .working)]),
                 line("\(session.id)-2", session.id, .speech, [WorkerChatSegment(text(), .normal)]),
                 line("\(session.id)-3", session.id, .report, [WorkerChatSegment("[\(WorkerChatLineBuilder.reportItem)] ", .rarity(.rare)), WorkerChatSegment(text(), .normal)]),
             ]
