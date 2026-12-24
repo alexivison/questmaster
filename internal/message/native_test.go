@@ -300,6 +300,9 @@ func TestPiReceiptIsUnconfirmedAndNeverRetried(t *testing.T) {
 	id := filepath.Base(runtime)
 	createManifest(t, store, id, "pi", "worker")
 	setAgent(t, store, id, "pi")
+	if err := store.Update(id, func(m *state.Manifest) { m.RuntimeDir = runtime }); err != nil {
+		t.Fatal(err)
+	}
 	var sent []string
 	svc := newService(store, idleAndSendRunner(&sent))
 	got := make(chan string, 1)
@@ -413,6 +416,9 @@ func piAckService(t *testing.T, reply func(id string) string) (*Service, *[]stri
 	id := filepath.Base(runtime)
 	createManifest(t, store, id, "pi", "worker")
 	setAgent(t, store, id, "pi")
+	if err := store.Update(id, func(m *state.Manifest) { m.RuntimeDir = runtime }); err != nil {
+		t.Fatal(err)
+	}
 	var typed []string
 	return newService(store, idleAndSendRunner(&typed)), &typed, id
 }

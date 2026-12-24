@@ -205,7 +205,7 @@ func TestIntegrationMixedRollout(t *testing.T) {
 	}
 	writeManifestFile(t, f.store.Root(), "qm-stale-rollout", map[string]any{"session_id": "qm-stale-rollout"}, 10*24*time.Hour)
 	f.router.Invalidate()
-	if result, err := pruneManifestsWithLegacyRoot(t.Context(), f.store, f.old, 7, false, "", f.router); err != nil || result.Pruned != 1 {
+	if result, err := pruneManifests(t.Context(), f.store, f.old, 7, false, f.router); err != nil || result.Pruned != 1 {
 		t.Fatalf("prune = %+v, %v", result, err)
 	}
 	for _, id := range []string{"qm-old-master", worker.SessionID} {

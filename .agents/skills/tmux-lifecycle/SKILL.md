@@ -42,8 +42,8 @@ The always-needed tmux rules (name the server and the exact session on every cal
   shared `questmaster.conf`. Each label has its own `reload.<label>.conf`, which
   sources the user and enforced files in one tmux command. Config reload and
   restart refuse running servers with a missing or foreign root marker. A manifest
-  without the field predates it and keeps its old path until the session stops
-  (`Manifest.RuntimeDirOrLegacy`, the one legacy branch).
+  without the field gets a directory when Continue relaunches it
+  (`Manifest.RuntimeDirOrLegacy` validates a recorded path and refuses an empty one).
 - **Every agent launch goes to tmux as a short command that runs a private
   script**, `launch.sh` in the runtime dir (`stageLaunchCommand`): Start,
   Continue, the restart of an exited agent and handoff, masters and workers,
@@ -373,7 +373,7 @@ queue API is an error. They never answer server approval/input requests or cold-
 TUI. Once the marker exists, delivery errors do not fall back to tmux or retry an
 uncertain RPC. The marker follows the transport on every relaunch, including a
 dead-pane Continue; live reattachment preserves it. Restarting an exited Codex
-agent with a legacy runtime allocates a private recorded runtime.
+agent whose manifest records no runtime directory allocates a private one.
 
 ### Headless Codex workers
 

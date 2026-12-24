@@ -3,7 +3,6 @@ package cmd
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 
 	"github.com/alexivison/questmaster/internal/sessionprune"
 	"github.com/alexivison/questmaster/internal/state"
@@ -43,28 +42,11 @@ func newPruneCmd(store *state.Store, client *tmux.Client, router *tmuxroute.Rout
 	return cmd
 }
 
-func pruneManifests(ctx context.Context, store *state.Store, client *tmux.Client, maxDays int, dryRun bool, routers ...*tmuxroute.Router) (pruneResult, error) {
+func pruneManifests(ctx context.Context, store *state.Store, _ *tmux.Client, maxDays int, dryRun bool, routers ...*tmuxroute.Router) (pruneResult, error) {
 	if len(routers) == 0 || routers[0] == nil {
 		return pruneResult{Days: maxDays, DryRun: dryRun}, fmt.Errorf("tmux router is required for prune")
 	}
-	legacyRoot := ""
-	if filepath.Clean(store.Root()) == filepath.Clean(state.StateRoot()) {
-		legacyRoot = "/tmp"
-	}
-	return pruneManifestsWithLegacyRoot(ctx, store, client, maxDays, dryRun, legacyRoot, routers...)
-}
-
-// legacyRoot is supplied by tests so they never scan or remove real /tmp paths.
-func pruneManifestsWithLegacyRoot(ctx context.Context, store *state.Store, _ *tmux.Client, maxDays int, dryRun bool, legacyRoot string, routers ...*tmuxroute.Router) (pruneResult, error) {
-	var router *tmuxroute.Router
-	if len(routers) > 0 {
-		router = routers[0]
-	}
-	return sessionprune.Run(ctx, store, router, sessionprune.Options{
-		Days:       maxDays,
-		DryRun:     dryRun,
-		LegacyRoot: legacyRoot,
-	})
+	return sessionprune.Run(ctx, store, routers[0], sessionprune.Options{Days: maxDays, DryRun: dryRun})
 }
 
 // newPruneAutoCmd shows or sets the daemon's automatic prune: prune-settings.json

@@ -28,7 +28,7 @@ func TestAlertTypedButNotSentIsNotTypedAgain(t *testing.T) {
 			t.Parallel()
 			root := t.TempDir()
 			store := state.OpenStore(root)
-			if err := store.Create(state.Manifest{TmuxServer: "dev_previous", SessionID: "qm-live", Agents: []state.AgentManifest{{Name: harness, Role: "agent"}}}); err != nil {
+			if err := store.Create(state.Manifest{TmuxServer: "dev_previous", SessionID: "qm-live", RuntimeDir: state.NewRuntimeDir(root, "qm-live"), Agents: []state.AgentManifest{{Name: harness, Role: "agent"}}}); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.MkdirAll(filepath.Dir(state.SessionStatePath(root, "qm-live")), 0o700); err != nil {

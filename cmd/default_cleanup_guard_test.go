@@ -38,7 +38,7 @@ func TestIntegrationCleanupProtectsDefaultOnlySession(t *testing.T) {
 	}
 	client := tmux.NewClient(second)
 	router := tmuxroute.New(store, map[string]*tmux.Client{"default": tmux.NewClient(first), "questmaster": client}, func() string { return "questmaster" }, nil)
-	got, err := pruneManifestsWithLegacyRoot(context.Background(), store, client, 7, false, "", router)
+	got, err := pruneManifests(context.Background(), store, client, 7, false, router)
 	if err != nil {
 		t.Fatal(err)
 	}

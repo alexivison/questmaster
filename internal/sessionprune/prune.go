@@ -31,18 +31,12 @@ type Options struct {
 	// Days is the age in days before a manifest or directory is pruned.
 	Days   int
 	DryRun bool
-	// LegacyRoot is the parent of old-layout runtime directories (/tmp for the
-	// real state root); empty skips them. It is never scanned: only the
-	// <LegacyRoot>/<id> of a manifest pruned in this run, one that records no
-	// runtime_dir, is removed. Tests leave it empty or point it at a temporary
-	// directory so they never remove real /tmp paths.
-	LegacyRoot string
 }
 
 // Run prunes the state root of store. It needs a complete tmux inventory from
 // router before it mutates anything, and never touches a live session.
 func Run(ctx context.Context, store *state.Store, router *tmuxroute.Router, opts Options) (Result, error) {
-	maxDays, dryRun, legacyRoot := opts.Days, opts.DryRun, opts.LegacyRoot
+	maxDays, dryRun := opts.Days, opts.DryRun
 	result := Result{Days: maxDays, DryRun: dryRun}
 	if router == nil {
 		return result, fmt.Errorf("tmux router is required for prune")
@@ -95,7 +89,7 @@ func Run(ctx context.Context, store *state.Store, router *tmuxroute.Router, opts
 		if info, err := os.Lstat(filepath.Join(root, sessionID)); err == nil && info.IsDir() {
 			pruneStateDir(&result, filepath.Join(root, sessionID), dryRun)
 		}
-		pruneRecordedRuntimeDir(&result, seen, m, readErr, sessionID, legacyRoot, dryRun)
+		pruneRecordedRuntimeDir(&result, seen, m, readErr, sessionID, dryRun)
 		pruneLocks(ctx, &result, store, lockedAtStart, sessionID, time.Time{}, dryRun)
 	}
 
@@ -173,11 +167,7 @@ func Run(ctx context.Context, store *state.Store, router *tmuxroute.Router, opts
 		}
 	}
 	// Runtime directories with no manifest are pruned only under the state
-	// root's own runtime directory. The legacy root (/tmp) is never scanned:
-	// any qm-* name passes IsValidSessionID there, including the daemon's own
-	// socket directory and other tools' scratch directories. A legacy runtime
-	// directory goes only with the manifest that records it
-	// (pruneRecordedRuntimeDir).
+	// root's own runtime directory.
 	if runtimeRoot := filepath.Join(root, "runtime"); isDir(runtimeRoot) {
 		dirs, err := os.ReadDir(runtimeRoot)
 		if err != nil {
@@ -278,19 +268,13 @@ func pruneStateDir(result *Result, path string, dryRun bool) {
 	result.Pruned++
 }
 
-func pruneRecordedRuntimeDir(result *Result, seen map[string]bool, m state.Manifest, readErr error, sessionID, legacyRoot string, dryRun bool) {
+func pruneRecordedRuntimeDir(result *Result, seen map[string]bool, m state.Manifest, readErr error, sessionID string, dryRun bool) {
 	if readErr != nil || m.SessionID != sessionID {
 		return
 	}
 	dir, err := m.RuntimeDirOrLegacy()
 	if err != nil {
 		return
-	}
-	if m.RuntimeDir == "" {
-		if legacyRoot == "" {
-			return
-		}
-		dir = filepath.Join(legacyRoot, sessionID)
 	}
 	pruneRuntimePath(result, seen, dir, dryRun)
 }

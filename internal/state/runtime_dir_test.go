@@ -40,13 +40,12 @@ func TestRuntimeDirOrLegacy(t *testing.T) {
 		want    string
 		wantErr bool
 	}{
-		"recorded":           {m: Manifest{SessionID: "qm-1", RuntimeDir: "/state/runtime/qm-1"}, want: "/state/runtime/qm-1"},
-		"legacy, no field":   {m: Manifest{SessionID: "qm-1"}, want: "/tmp/qm-1"},
-		"relative":           {m: Manifest{SessionID: "qm-1", RuntimeDir: "runtime/qm-1"}, wantErr: true},
-		"other session":      {m: Manifest{SessionID: "qm-1", RuntimeDir: "/state/runtime/qm-2"}, wantErr: true},
-		"not clean":          {m: Manifest{SessionID: "qm-1", RuntimeDir: "/state/runtime/../qm-1"}, wantErr: true},
-		"root":               {m: Manifest{SessionID: "qm-1", RuntimeDir: "/"}, wantErr: true},
-		"legacy, invalid id": {m: Manifest{SessionID: "../x"}, wantErr: true},
+		"recorded":      {m: Manifest{SessionID: "qm-1", RuntimeDir: "/state/runtime/qm-1"}, want: "/state/runtime/qm-1"},
+		"no field":      {m: Manifest{SessionID: "qm-1"}, wantErr: true},
+		"relative":      {m: Manifest{SessionID: "qm-1", RuntimeDir: "runtime/qm-1"}, wantErr: true},
+		"other session": {m: Manifest{SessionID: "qm-1", RuntimeDir: "/state/runtime/qm-2"}, wantErr: true},
+		"not clean":     {m: Manifest{SessionID: "qm-1", RuntimeDir: "/state/runtime/../qm-1"}, wantErr: true},
+		"root":          {m: Manifest{SessionID: "qm-1", RuntimeDir: "/"}, wantErr: true},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

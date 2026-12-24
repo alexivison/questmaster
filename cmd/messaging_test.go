@@ -22,9 +22,10 @@ import (
 func createWorkerManifest(t *testing.T, store *state.Store, id, parentID string) {
 	t.Helper()
 	m := state.Manifest{TmuxServer: "dev_previous",
-		SessionID: id,
-		Title:     id,
-		Cwd:       "/tmp",
+		SessionID:  id,
+		RuntimeDir: state.NewRuntimeDir(store.Root(), id),
+		Title:      id,
+		Cwd:        "/tmp",
 		Agents: []state.AgentManifest{
 			{Name: "claude", Role: "agent", CLI: "/usr/bin/claude", Window: 1},
 		},

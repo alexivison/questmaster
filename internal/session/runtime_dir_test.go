@@ -128,89 +128,13 @@ func TestStartRefusesASymlinkAtTheRuntimeDir(t *testing.T) {
 	}
 }
 
-// legacyFixture is a session started before runtime_dir was recorded: its
-// manifest has no field and its files sit in /tmp/<id>.
-func legacyFixture(t *testing.T, svc *Service, prefix string) (string, string) {
-	t.Helper()
-	id := uniqueRuntimeSessionID(t, prefix)
-	dir := filepath.Join("/tmp", id)
-	if err := os.WriteFile(filepath.Join(dir, "session-name"), []byte("old\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	createTestManifest(t, svc.Store, id, "legacy", t.TempDir(), "")
-	if m, err := svc.Store.Read(id); err != nil || m.RuntimeDir != "" {
-		t.Fatalf("legacy fixture has runtime_dir %q (%v)", m.RuntimeDir, err)
-	}
-	return id, dir
-}
-
-// Continue on a live legacy session reattaches at its /tmp path: it hands
-// that path to the session and creates nothing, there or under the state root.
-func TestContinueLiveLegacySessionKeepsItsTmpPath(t *testing.T) {
+// A stopped session whose manifest records no runtime directory gets a private
+// one, recorded before the relaunch.
+func TestContinueStoppedSessionWithoutRuntimeDirGetsOne(t *testing.T) {
 	t.Parallel()
 	svc, runner := setupService(t)
-	id, dir := legacyFixture(t, svc, "qm-legacy-live")
-	runner.sessions[id] = true
-
-	result, err := svc.Continue(t.Context(), id)
-	if err != nil {
-		t.Fatalf("Continue: %v", err)
-	}
-	if !result.Reattach {
-		t.Fatal("expected a reattach")
-	}
-	if got := runner.envVars[id+":"+state.RuntimeDirEnv]; got != dir {
-		t.Fatalf("%s = %q, want the legacy %q", state.RuntimeDirEnv, got, dir)
-	}
-	if data, _ := os.ReadFile(filepath.Join(dir, "session-name")); string(data) != "old\n" {
-		t.Fatalf("legacy runtime dir rewritten: session-name = %q", data)
-	}
-	assertAbsent(t, filepath.Join(svc.Store.Root(), "runtime"))
-	if m, _ := svc.Store.Read(id); m.RuntimeDir != "" {
-		t.Fatalf("live legacy session migrated to %q", m.RuntimeDir)
-	}
-}
-
-// A live legacy session whose /tmp directory is gone is not given a new one
-// there: Questmaster never creates a /tmp/<id> path.
-func TestContinueLiveLegacySessionDoesNotRecreateTmp(t *testing.T) {
-	t.Parallel()
-	svc, runner := setupService(t)
-	id, dir := legacyFixture(t, svc, "qm-legacy-gone")
-	if err := os.RemoveAll(dir); err != nil {
-		t.Fatal(err)
-	}
-	runner.sessions[id] = true
-
-	if _, err := svc.Continue(t.Context(), id); err != nil {
-		t.Fatalf("Continue: %v", err)
-	}
-	assertAbsent(t, dir)
-	assertAbsent(t, filepath.Join(svc.Store.Root(), "runtime"))
-}
-
-// Deleting a legacy session removes its /tmp directory and creates nothing.
-func TestDeleteLegacySessionRemovesItsTmpPath(t *testing.T) {
-	t.Parallel()
-	svc, _ := setupService(t)
-	id, dir := legacyFixture(t, svc, "qm-legacy-delete")
-
-	if _, err := svc.Delete(t.Context(), id); err != nil {
-		t.Fatalf("Delete: %v", err)
-	}
-	assertAbsent(t, dir)
-	assertAbsent(t, filepath.Join(svc.Store.Root(), "runtime"))
-}
-
-// A stopped legacy session has nothing running at its /tmp path, so Continue
-// relaunches it with a private directory, records it, and leaves /tmp alone.
-func TestContinueStoppedLegacySessionMovesToAPrivateDir(t *testing.T) {
-	t.Parallel()
-	svc, runner := setupService(t)
-	id, dir := legacyFixture(t, svc, "qm-legacy-stopped")
-	if err := os.RemoveAll(dir); err != nil { // the session-closed hook removed it
-		t.Fatal(err)
-	}
+	id := "qm-no-runtime-dir"
+	createTestManifest(t, svc.Store, id, "example", t.TempDir(), "")
 
 	if _, err := svc.Continue(t.Context(), id); err != nil {
 		t.Fatalf("Continue: %v", err)
@@ -228,7 +152,6 @@ func TestContinueStoppedLegacySessionMovesToAPrivateDir(t *testing.T) {
 	if got := runner.envVars[id+":"+state.RuntimeDirEnv]; got != want {
 		t.Fatalf("%s = %q, want %q", state.RuntimeDirEnv, got, want)
 	}
-	assertAbsent(t, dir)
 }
 
 // Continue on a live session reuses its recorded directory, recreating it when

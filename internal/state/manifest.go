@@ -67,8 +67,8 @@ type Manifest struct {
 	Workers       []string         `json:"workers,omitempty"`
 	Display       *DisplayMetadata `json:"display,omitempty"`
 	// RuntimeDir is the session's runtime directory (NewRuntimeDir). It is
-	// empty for a session started before it was recorded; read it through
-	// RuntimeDirOrLegacy.
+	// empty for a session started before it was recorded. Read it through
+	// RuntimeDirOrLegacy, which validates it.
 	RuntimeDir string `json:"runtime_dir,omitempty"`
 
 	// Extra preserves unknown fields written by bash helpers
