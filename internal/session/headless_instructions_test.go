@@ -320,7 +320,7 @@ func TestHeadlessWorkerLaunchKindsCarryInstructions(t *testing.T) {
 				if err != nil {
 					t.Fatalf("buildSavedLaunch: %v", err)
 				}
-				cmd := launch.agentCmds[agent.RoleAgent]
+				cmd := launch.agentCmd
 				if !strings.Contains(cmd, h.launcherMarker()) || strings.Contains(cmd, "--resume") ||
 					!strings.Contains(cmd, "Handoff from the previous conversation.") {
 					t.Fatalf("handoff launch should be a fresh headless conversation carrying the instructions: %s", cmd)

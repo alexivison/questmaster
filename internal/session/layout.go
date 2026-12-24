@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/alexivison/questmaster/internal/agent"
 	"github.com/alexivison/questmaster/internal/tmux"
 )
 
@@ -27,14 +26,13 @@ func (s *Service) setRemainOnExit(ctx context.Context, target string) error {
 // launchAppWorkspace sets up the session layout: a single agent pane, the one
 // new-session reported. Every target is that pane's ID, so the server's window
 // and pane base indexes do not matter.
-func (s *Service) launchAppWorkspace(ctx context.Context, agentPane, cwd string, isMaster, isWorker bool, cmds map[agent.Role]string) error {
+func (s *Service) launchAppWorkspace(ctx context.Context, agentPane, cwd string, isMaster, isWorker bool, agentCmd string) error {
 	label := "session"
 	if isMaster {
 		label = "master"
 	} else if isWorker {
 		label = "worker"
 	}
-	agentCmd := cmds[agent.RoleAgent]
 	if agentCmd == "" {
 		return fmt.Errorf("%s agent pane: command not configured", label)
 	}

@@ -118,7 +118,7 @@ func NewLiveSessionFetcher(store *state.Store, projects *state.ProjectResolver, 
 			}
 			nextStatus[key] = row.Status
 
-			resolvedAgent := resolveManifestAgent(manifest, agent.RoleAgent)
+			resolvedAgent := resolveManifestAgent(manifest)
 			if resolvedAgent != nil {
 				row.Agent = resolvedAgent.Name()
 			}
@@ -372,9 +372,9 @@ func lessRepoSection(order state.ProjectOrder, aID, aName, bID, bName string) bo
 	return order.Less(aID, aName, bID, bName)
 }
 
-func resolveManifestAgent(manifest state.Manifest, role agent.Role) agent.Agent {
+func resolveManifestAgent(manifest state.Manifest) agent.Agent {
 	for _, spec := range manifest.Agents {
-		if spec.Role == string(role) {
+		if spec.Role == agent.RoleAgent {
 			return lookupAgent(spec.Name)
 		}
 	}

@@ -447,12 +447,6 @@ func uniqueRuntimeSessionID(t *testing.T, prefix string) string {
 	return filepath.Base(dir)
 }
 
-func launchCmds(command string) map[agent.Role]string {
-	return map[agent.Role]string{
-		agent.RoleAgent: command,
-	}
-}
-
 func findLaunchArgContaining(runner *mockRunner, needle string) string {
 	for _, call := range runner.calls {
 		for _, arg := range call.args {
@@ -2526,11 +2520,9 @@ func TestPersistResumeIDs(t *testing.T) {
 	svc, _ := setupService(t)
 
 	dir := t.TempDir()
-	resume := map[agent.Role]resumeInfo{
-		agent.RoleAgent: {
-			provider: agent.NewClaude(agent.AgentConfig{}),
-			resumeID: "claude-id",
-		},
+	resume := resumeInfo{
+		provider: agent.NewClaude(agent.AgentConfig{}),
+		resumeID: "claude-id",
 	}
 	if err := svc.persistResumeIDs(dir, resume); err != nil {
 		t.Fatalf("persistResumeIDs: %v", err)
@@ -2554,7 +2546,7 @@ func TestPersistResumeIDs_Empty(t *testing.T) {
 	svc, _ := setupService(t)
 
 	dir := t.TempDir()
-	if err := svc.persistResumeIDs(dir, map[agent.Role]resumeInfo{}); err != nil {
+	if err := svc.persistResumeIDs(dir, resumeInfo{}); err != nil {
 		t.Fatalf("persistResumeIDs: %v", err)
 	}
 
@@ -3354,7 +3346,7 @@ func TestLaunchWorkspace_Success(t *testing.T) {
 	svc, runner := setupService(t)
 	pane := runner.addSession("qm-lw")
 
-	if err := svc.launchAppWorkspace(t.Context(), pane, "/tmp", false, false, launchCmds("echo claude")); err != nil {
+	if err := svc.launchAppWorkspace(t.Context(), pane, "/tmp", false, false, "echo claude"); err != nil {
 		t.Fatalf("launch workspace: %v", err)
 	}
 	assertAgentOnlyLayout(t, runner, "qm-lw")
@@ -3366,7 +3358,7 @@ func TestLaunchWorkspace_AgentStartsAfterRoleAssignment(t *testing.T) {
 	pane := runner.addSession("qm-lw3")
 
 	agentCmd := "echo claude"
-	if err := svc.launchAppWorkspace(t.Context(), pane, "/tmp", false, false, launchCmds(agentCmd)); err != nil {
+	if err := svc.launchAppWorkspace(t.Context(), pane, "/tmp", false, false, agentCmd); err != nil {
 		t.Fatalf("launch workspace: %v", err)
 	}
 
@@ -3413,11 +3405,9 @@ func TestSetResumeEnv(t *testing.T) {
 
 	runner.sessions["qm-env"] = true
 
-	resume := map[agent.Role]resumeInfo{
-		agent.RoleAgent: {
-			provider: agent.NewClaude(agent.AgentConfig{}),
-			resumeID: "claude-1",
-		},
+	resume := resumeInfo{
+		provider: agent.NewClaude(agent.AgentConfig{}),
+		resumeID: "claude-1",
 	}
 	if err := svc.setResumeEnv(t.Context(), "qm-env", resume); err != nil {
 		t.Fatalf("setResumeEnv: %v", err)
@@ -3434,7 +3424,7 @@ func TestSetResumeEnv_Empty(t *testing.T) {
 
 	runner.sessions["qm-env2"] = true
 
-	if err := svc.setResumeEnv(t.Context(), "qm-env2", map[agent.Role]resumeInfo{}); err != nil {
+	if err := svc.setResumeEnv(t.Context(), "qm-env2", resumeInfo{}); err != nil {
 		t.Fatalf("setResumeEnv: %v", err)
 	}
 
@@ -3461,7 +3451,7 @@ func TestLaunchWorkspace_ErrorOnRespawn(t *testing.T) {
 
 	pane := runner.addSession("qm-werr")
 
-	err := svc.launchAppWorkspace(t.Context(), pane, "/tmp", false, false, launchCmds("claude"))
+	err := svc.launchAppWorkspace(t.Context(), pane, "/tmp", false, false, "claude")
 	if err == nil {
 		t.Fatal("expected error from launch workspace")
 	}
@@ -3479,7 +3469,7 @@ func TestLaunchWorkspace_ErrorOnAgentRespawn(t *testing.T) {
 		return runner.defaultHandler(ctx, args...)
 	}
 
-	err := svc.launchAppWorkspace(t.Context(), pane, "/tmp", false, false, launchCmds("claude"))
+	err := svc.launchAppWorkspace(t.Context(), pane, "/tmp", false, false, "claude")
 	if err == nil {
 		t.Fatal("expected error from launch workspace agent respawn")
 	}
@@ -3489,10 +3479,10 @@ func TestLaunchWorkspace_ErrorOnAgentRespawn(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// orderedManifestAgents
+// savedAgent
 // ---------------------------------------------------------------------------
 
-func TestOrderedManifestAgents_RejectsLegacyOnlyManifest(t *testing.T) {
+func TestSavedAgent_RejectsLegacyOnlyManifest(t *testing.T) {
 	t.Parallel()
 
 	// A pre-agent-agnostic-rename manifest: bash wrote only the per-provider
@@ -3510,7 +3500,7 @@ func TestOrderedManifestAgents_RejectsLegacyOnlyManifest(t *testing.T) {
 		t.Fatalf("expected empty Agents after Pass 2 migration removal, got %+v", m.Agents)
 	}
 
-	_, err := orderedManifestAgents(m)
+	_, err := savedAgent(m)
 	if err == nil {
 		t.Fatal("expected error for manifest missing an agent, got nil")
 	}

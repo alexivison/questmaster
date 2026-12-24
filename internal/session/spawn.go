@@ -118,7 +118,7 @@ func WorkerSpawnRegistryWithBase(master state.Manifest, base *agent.Registry, ov
 
 func masterAgent(master state.Manifest) string {
 	for _, spec := range master.Agents {
-		if spec.Role == string(agent.RoleAgent) && spec.Name != "" {
+		if spec.Role == agent.RoleAgent && spec.Name != "" {
 			return spec.Name
 		}
 	}

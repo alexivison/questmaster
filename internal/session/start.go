@@ -121,10 +121,9 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (_ StartResult, sta
 	agentRole := agentSessionRole(role)
 	agentPath := defaultAgentPath()
 
-	var bindings []*agent.RoleBinding
-	agentCmds := map[agent.Role]string{}
-	launchAgents := map[agent.Role]agent.Agent{}
-	agentResume := map[agent.Role]resumeInfo{}
+	var provider agent.Agent // nil for a shell
+	var agentCmd string
+	var resume resumeInfo
 	var manifestAgents []state.AgentManifest
 	resumeMap := opts.ResumeIDs
 	agentStarted := false
@@ -134,54 +133,44 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (_ StartResult, sta
 		if err != nil {
 			return StartResult{}, fmt.Errorf("load agent registry: %w", err)
 		}
-
-		bindings = registry.Bindings()
-		if len(bindings) == 0 {
-			return StartResult{}, fmt.Errorf("resolve session roles: agent role is not configured")
-		}
+		provider = registry.PaneAgent()
 
 		resolvedModel := opts.Model
 		resolvedReasoningEffort := opts.ReasoningEffort
 
-		resolvedAgentCLIs := make(map[agent.Role]string, len(bindings))
-		for _, binding := range bindings {
-			if binding.Role == agent.RoleAgent && opts.Chrome {
-				if err := agent.ValidateChrome(binding.Agent.Name()); err != nil {
-					return StartResult{}, err
-				}
-			}
-			if err := agentavailability.RequireLaunch(s.Store.Root(), binding.Agent.Name()); err != nil {
+		if opts.Chrome {
+			if err := agent.ValidateChrome(provider.Name()); err != nil {
 				return StartResult{}, err
 			}
-			cli, resolvedPath, ok := resolveAgentBinary(binding.Agent, agentPath)
-			if !ok {
-				return StartResult{}, agentBinaryNotFoundError(binding.Agent)
-			}
-			if binding.Role == agent.RoleAgent {
-				if resolvedModel == "" || resolvedReasoningEffort == "" {
-					if def, ok, _ := state.NewRoleDefaultsStore(s.Store.Root()).Get(binding.Agent.Name(), agent.RoleDefaultsKey(agentRole)); ok {
-						if resolvedModel == "" {
-							resolvedModel = def.Model
-						}
-						if resolvedReasoningEffort == "" {
-							resolvedReasoningEffort = def.ReasoningEffort
-						}
-					}
-				}
-				var supportedEfforts []string
-				if resolvedReasoningEffort != "" && strings.TrimSpace(resolvedModel) != "" && s.ReasoningEfforts != nil && agent.SpecOf(binding.Agent.Name()).EffortModel != agent.EffortSourceNone {
-					supportedEfforts = s.ReasoningEfforts(ctx, binding.Agent.Name(), resolvedModel, cli)
-				}
-				if err := agent.ValidateReasoningEffort(binding.Agent.Name(), resolvedModel, resolvedReasoningEffort, supportedEfforts); err != nil {
-					return StartResult{}, err
-				}
-			}
-			agentPath = resolvedPath
-			resolvedAgentCLIs[binding.Role] = cli
 		}
+		if err := agentavailability.RequireLaunch(s.Store.Root(), provider.Name()); err != nil {
+			return StartResult{}, err
+		}
+		cli, resolvedPath, ok := resolveAgentBinary(provider, agentPath)
+		if !ok {
+			return StartResult{}, agentBinaryNotFoundError(provider)
+		}
+		if resolvedModel == "" || resolvedReasoningEffort == "" {
+			if def, ok, _ := state.NewRoleDefaultsStore(s.Store.Root()).Get(provider.Name(), agent.RoleDefaultsKey(agentRole)); ok {
+				if resolvedModel == "" {
+					resolvedModel = def.Model
+				}
+				if resolvedReasoningEffort == "" {
+					resolvedReasoningEffort = def.ReasoningEffort
+				}
+			}
+		}
+		var supportedEfforts []string
+		if resolvedReasoningEffort != "" && strings.TrimSpace(resolvedModel) != "" && s.ReasoningEfforts != nil && agent.SpecOf(provider.Name()).EffortModel != agent.EffortSourceNone {
+			supportedEfforts = s.ReasoningEfforts(ctx, provider.Name(), resolvedModel, cli)
+		}
+		if err := agent.ValidateReasoningEffort(provider.Name(), resolvedModel, resolvedReasoningEffort, supportedEfforts); err != nil {
+			return StartResult{}, err
+		}
+		agentPath = resolvedPath
 
 		if opts.PrepareCwd != nil {
-			if err := s.checkBeforePrepare(ctx, handle, opts, bindings); err != nil {
+			if err := s.checkBeforePrepare(ctx, handle, opts, provider); err != nil {
 				return StartResult{}, err
 			}
 			made, err := opts.PrepareCwd(ctx, cwd)
@@ -206,75 +195,51 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (_ StartResult, sta
 			opts.Class = s.chooseMasterClass(ctx)
 		}
 
-		agentCmds = make(map[agent.Role]string, len(bindings))
-		launchAgents = make(map[agent.Role]agent.Agent, len(bindings))
-		agentResume = make(map[agent.Role]resumeInfo, len(bindings))
-		manifestAgents = make([]state.AgentManifest, 0, len(bindings))
 		masterClass := s.parentMasterClass(opts.MasterID)
 		instructions := s.instructionsFor(agentRole, cwd)
 
-		for _, binding := range bindings {
-			provider := binding.Agent
-			cli := resolvedAgentCLIs[binding.Role]
-			resumeID := resumeMap[provider.Name()]
-			prompt := ""
-			brief := ""
-			model := ""
-			reasoningEffort := ""
-			chrome := false
-			// A worker of a harness that supports it runs headless under a launcher.
-			mode := ""
-			if role == roleWorker && binding.Role == agent.RoleAgent && agent.SpecOf(provider.Name()).Runtime.Headless {
-				mode = state.ModeHeadless
-			}
-			if binding.Role == agent.RoleAgent {
-				prompt = opts.Prompt
-				brief = workerParentBrief(opts.MasterID)
-				model = resolvedModel
-				reasoningEffort = resolvedReasoningEffort
-				chrome = opts.Chrome
-			}
-			launchAgents[binding.Role] = provider
-			agentCmds[binding.Role] = provider.BuildCmd(agent.CmdOpts{
-				Binary:          cli,
-				AgentPath:       agentPath,
-				ResumeID:        resumeID,
-				Prompt:          prompt,
-				SystemBrief:     brief,
-				Title:           opts.Title,
-				Cwd:             cwd,
-				Role:            agentRole,
-				Class:           opts.Class,
-				MasterClass:     masterClass,
-				Instructions:    instructions,
-				StateRoot:       s.Store.Root(),
-				Model:           model,
-				ReasoningEffort: reasoningEffort,
-				Chrome:          chrome,
-				LauncherBinary:  os.Getenv("QUESTMASTER_BIN"),
-				Mode:            mode,
-			})
-			if resumeID != "" {
-				agentResume[binding.Role] = resumeInfo{
-					provider: provider,
-					resumeID: resumeID,
-				}
-			}
-			manifestAgents = append(manifestAgents, state.AgentManifest{
-				Name:            provider.Name(),
-				Role:            string(binding.Role),
-				CLI:             cli,
-				ResumeID:        resumeID,
-				Model:           model,
-				ReasoningEffort: reasoningEffort,
-				Chrome:          chrome,
-				Mode:            mode,
-			})
+		resumeID := resumeMap[provider.Name()]
+		// A worker of a harness that supports it runs headless under a launcher.
+		mode := ""
+		if role == roleWorker && agent.SpecOf(provider.Name()).Runtime.Headless {
+			mode = state.ModeHeadless
 		}
-
-		for i := range manifestAgents {
-			manifestAgents[i].Window = tmux.WindowWorkspace
+		agentCmd = provider.BuildCmd(agent.CmdOpts{
+			Binary:          cli,
+			AgentPath:       agentPath,
+			ResumeID:        resumeID,
+			Prompt:          opts.Prompt,
+			SystemBrief:     workerParentBrief(opts.MasterID),
+			Title:           opts.Title,
+			Cwd:             cwd,
+			Role:            agentRole,
+			Class:           opts.Class,
+			MasterClass:     masterClass,
+			Instructions:    instructions,
+			StateRoot:       s.Store.Root(),
+			Model:           resolvedModel,
+			ReasoningEffort: resolvedReasoningEffort,
+			Chrome:          opts.Chrome,
+			LauncherBinary:  os.Getenv("QUESTMASTER_BIN"),
+			Mode:            mode,
+		})
+		if resumeID != "" {
+			resume = resumeInfo{
+				provider: provider,
+				resumeID: resumeID,
+			}
 		}
+		manifestAgents = []state.AgentManifest{{
+			Name:            provider.Name(),
+			Role:            agent.RoleAgent,
+			CLI:             cli,
+			Window:          tmux.WindowWorkspace,
+			ResumeID:        resumeID,
+			Model:           resolvedModel,
+			ReasoningEffort: resolvedReasoningEffort,
+			Chrome:          opts.Chrome,
+			Mode:            mode,
+		}}
 	}
 	// Atomic create-or-retry: claim an ID via Store.Create (flock-protected).
 	// This eliminates the TOCTOU race between HasSession and NewSession.
@@ -289,7 +254,7 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (_ StartResult, sta
 		m.SessionType = "master"
 	}
 	var result StartResult
-	runtime := launchRuntime(launchAgents)
+	runtime := launchRuntime(provider)
 	launch := func(ctx context.Context, sessionID string) error {
 		runtimeDir := state.NewRuntimeDir(s.Store.Root(), sessionID)
 		// A headless worker's launcher binds a Unix socket in its runtime
@@ -335,12 +300,8 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (_ StartResult, sta
 			if p := opts.Prompt; p != "" {
 				m.SetExtra("initial_prompt", p)
 			}
-			for _, binding := range bindings {
-				resumeID := resumeMap[binding.Agent.Name()]
-				if resumeID == "" {
-					continue
-				}
-				m.SetExtra(binding.Agent.ResumeKey(), resumeID)
+			if resume.resumeID != "" {
+				m.SetExtra(resume.provider.ResumeKey(), resume.resumeID)
 			}
 			if opts.MasterID != "" {
 				m.SetExtra("parent_session", opts.MasterID)
@@ -386,9 +347,9 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (_ StartResult, sta
 			master:      role == roleMaster,
 			worker:      opts.MasterID != "",
 			shell:       opts.Shell,
-			agentCmds:   agentCmds,
-			agents:      launchAgents,
-			agentResume: agentResume,
+			agentCmd:    agentCmd,
+			provider:    provider,
+			resume:      resume,
 			started:     &agentStarted,
 		}); err != nil {
 			return s.startRollbackError(ctx, sessionID, true, handle.Label(), err)
@@ -427,7 +388,7 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (_ StartResult, sta
 
 // checkBeforePrepare runs, ahead of PrepareCwd, the checks launch makes later. It
 // holds no lock, so launch still repeats each one.
-func (s *Service) checkBeforePrepare(ctx context.Context, handle tmuxroute.Handle, opts StartOpts, bindings []*agent.RoleBinding) error {
+func (s *Service) checkBeforePrepare(ctx context.Context, handle tmuxroute.Handle, opts StartOpts, provider agent.Agent) error {
 	if opts.MasterID != "" {
 		if err := s.Store.RequireNoHandoffFor(opts.MasterID, opts.MasterID); err != nil {
 			return err
@@ -437,18 +398,13 @@ func (s *Service) checkBeforePrepare(ctx context.Context, handle tmuxroute.Handl
 		}
 	}
 	runtimeDir := state.NewRuntimeDir(s.Store.Root(), state.NewSessionID(s.Now()))
-	for _, binding := range bindings {
-		if binding.Role != agent.RoleAgent {
-			continue
-		}
-		runtime := agent.SpecOf(binding.Agent.Name()).Runtime
-		if err := runtime.ValidateRuntimeDir(runtimeDir); err != nil {
+	runtime := agent.SpecOf(provider.Name()).Runtime
+	if err := runtime.ValidateRuntimeDir(runtimeDir); err != nil {
+		return err
+	}
+	if opts.MasterID != "" && runtime.Headless {
+		if _, err := launcher.SocketPath(runtimeDir); err != nil {
 			return err
-		}
-		if opts.MasterID != "" && runtime.Headless {
-			if _, err := launcher.SocketPath(runtimeDir); err != nil {
-				return err
-			}
 		}
 	}
 	return s.checkCreationServer(ctx, handle)
@@ -693,9 +649,8 @@ func (s *Service) verifyCreationOwnership(ctx context.Context, handle tmuxroute.
 }
 
 // persistResumeIDs writes resume IDs to the runtime directory.
-func (s *Service) persistResumeIDs(rtDir string, resume map[agent.Role]resumeInfo) error {
-	info, ok := resume[agent.RoleAgent]
-	if !ok || info.resumeID == "" || info.provider == nil {
+func (s *Service) persistResumeIDs(rtDir string, info resumeInfo) error {
+	if info.resumeID == "" || info.provider == nil {
 		return nil
 	}
 	if err := state.WriteRuntimeFile(rtDir, info.provider.ResumeFileName(), []byte(info.resumeID+"\n")); err != nil {
@@ -705,9 +660,8 @@ func (s *Service) persistResumeIDs(rtDir string, resume map[agent.Role]resumeInf
 }
 
 // setResumeEnv sets resume ID env vars in the tmux session.
-func (s *Service) setResumeEnv(ctx context.Context, sessionID string, resume map[agent.Role]resumeInfo) error {
-	info, ok := resume[agent.RoleAgent]
-	if !ok || info.resumeID == "" || info.provider == nil {
+func (s *Service) setResumeEnv(ctx context.Context, sessionID string, info resumeInfo) error {
+	if info.resumeID == "" || info.provider == nil {
 		return nil
 	}
 	if err := s.Client.SetEnvironment(ctx, sessionID, info.provider.EnvVar(), info.resumeID); err != nil {

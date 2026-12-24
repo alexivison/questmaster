@@ -34,12 +34,8 @@ func TestNewRegistry_DefaultConfig(t *testing.T) {
 		t.Fatalf("NewRegistry: %v", err)
 	}
 
-	bindings := registry.Bindings()
-	if len(bindings) != 1 {
-		t.Fatalf("Bindings len: got %d, want 1", len(bindings))
-	}
-	if bindings[0].Role != RoleAgent || bindings[0].Agent.Name() != "claude" {
-		t.Fatalf("agent binding: got %s/%s", bindings[0].Role, bindings[0].Agent.Name())
+	if got := registry.PaneAgent().Name(); got != "claude" {
+		t.Fatalf("pane agent: got %q, want claude", got)
 	}
 }
 
@@ -50,12 +46,8 @@ func TestNewRegistry_CodexAgentFromOverride(t *testing.T) {
 		t.Fatalf("NewRegistry: %v", err)
 	}
 
-	agent, err := registry.ForRole(RoleAgent)
-	if err != nil {
-		t.Fatalf("ForRole(agent): %v", err)
-	}
-	if agent.Agent.Name() != "codex" {
-		t.Fatalf("agent: got %q, want codex", agent.Agent.Name())
+	if got := registry.PaneAgent().Name(); got != "codex" {
+		t.Fatalf("agent: got %q, want codex", got)
 	}
 }
 
@@ -84,7 +76,7 @@ func TestLoadConfig_DefaultConfig(t *testing.T) {
 	}
 }
 
-func TestRegistryGetAndForRole(t *testing.T) {
+func TestRegistryGetAndPaneAgent(t *testing.T) {
 	t.Parallel()
 
 	cfg := DefaultConfig()
@@ -104,12 +96,8 @@ func TestRegistryGetAndForRole(t *testing.T) {
 		t.Fatal("Get(unknown): expected error")
 	}
 
-	agent, err := registry.ForRole(RoleAgent)
-	if err != nil {
-		t.Fatalf("ForRole(agent): %v", err)
-	}
-	if agent.Agent.Name() != "claude" {
-		t.Fatalf("ForRole(agent): got %q, want claude", agent.Agent.Name())
+	if got := registry.PaneAgent().Name(); got != "claude" {
+		t.Fatalf("PaneAgent: got %q, want claude", got)
 	}
 }
 

@@ -50,9 +50,5 @@ func (f sessionAgentFlags) ResolveResumeIDs(registry *agent.Registry, supplied b
 	if strings.Contains(resumeID, "=") {
 		return nil, fmt.Errorf("invalid --resume-agent value %q: pass an ID without a role", f.ResumeAgent)
 	}
-	binding, err := registry.ForRole(agent.RoleAgent)
-	if err != nil {
-		return nil, err
-	}
-	return map[string]string{binding.Agent.Name(): resumeID}, nil
+	return map[string]string{registry.PaneAgent().Name(): resumeID}, nil
 }
