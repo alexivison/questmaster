@@ -127,7 +127,7 @@ func parseReply(output []byte) (reading state.UsageReading, answered bool, err e
 		}
 		if event.Response.Subtype != "success" {
 			if strings.HasPrefix(event.Response.Error, "Unsupported control request") {
-				return reading, true, errors.New("this claude cannot report usage; it may need an update")
+				return reading, true, errors.New("this claude cannot report usage; update it")
 			}
 			return reading, true, errors.New("claude could not read the usage")
 		}

@@ -143,7 +143,7 @@ func TestFetchReadsTheReply(t *testing.T) {
 		{mode: "signed out", wantErr: "claude reports no plan usage; is it signed in?"},
 		{mode: "no windows", wantErr: "claude reported no usage figures"},
 		{mode: "another shape", wantErr: "claude's usage reply could not be read"},
-		{mode: "unsupported", wantErr: "this claude cannot report usage; it may need an update"},
+		{mode: "unsupported", wantErr: "this claude cannot report usage; update it"},
 		{mode: "other error", wantErr: "claude could not read the usage"},
 		{mode: "silent", wantErr: "claude exited without answering; it may need an update"},
 		{mode: "too much", wantErr: "claude exited without answering; it may need an update"},
