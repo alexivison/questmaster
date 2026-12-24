@@ -21,7 +21,8 @@ filled, so tabs have no hover look.
 **One highlight border** (decided 2026-12-17, the user: "The highlight border should be brighter, at least on the selected section so I see it. let's
 do this right; Check the app for which color is used for highlight, and we shall use the same for ALL. (I think it could be the controlBorder, not sure)";
 asked whether only the Battle Report or the whole app, they chose the whole app): every hover outline and every highlight or cursor outline is
-`controlBorder` (#768390), the colour a focused field, a selected tab, a dock frame in focus and a shell cursor already draw. `line` is for resting
+`controlBorder` (#768390), the colour a focused field, a selected tab, a dock frame in focus and a shell cursor already draw (the toast also
+wears it at rest, the user's choice on 2026-12-24; `shadows-and-components.md`). `line` is for resting
 borders, dividers and frames only, never for a mark of hover or cursor; the hover was `line` (#474f59) before, which nearly vanished on the lit
 Battle Report card's panel. A new hover or cursor outline takes it from `RowLook` (never a literal `line`).
 

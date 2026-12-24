@@ -38,7 +38,7 @@ private struct ElevationShadow<S: Shape>: View {
             let path = shape.path(in: CGRect(x: bleed, y: bleed, width: size.width - 2 * bleed, height: size.height - 2 * bleed))
             context.drawLayer { shadow in
                 shadow.fillDropShadow(path, level)
-                // A translucent view (the toast) shows what is under it: cut the shape out of its own shadow.
+                // A translucent view shows what is under it: cut the shape out of its own shadow.
                 shadow.blendMode = .destinationOut
                 shadow.fill(path, with: .color(AppPalette.shadow.swiftUI))
             }

@@ -19,7 +19,8 @@
   its clip, is a `Recess` token in the same file (`portrait`: 3 deep, blur 1, black 20%, the sheets' portrait discs).
   Panel and dock borders are 2pt `lineSoftSubtle` (`ScoopedRectangle.borderWidth`). A dock panel's frame lifts to
   `controlBorder` while it has keyboard focus and no modal is drawn, and only the focused panel's does
-  (`OutlineLook.frame`, `ShellFocusCoordinator.updateRegionKeys`). Pressed is
+  (`OutlineLook.frame`, `ShellFocusCoordinator.updateRegionKeys`). The toast is the one surface that wears `controlBorder` at
+  rest, on an `item` fill (the user's choice, 2026-12-24, so it gets noticed); it marks no hover or focus. Pressed is
   0.8 opacity; disabled is window fill with `item` border and label (the shared
   button styles).
 - Use the shared components: `stateRow` for rows (`ListRow` for the tracker's

@@ -26,6 +26,7 @@ final class ToastPresentationController {
             view.wantsLayer = true
             view.layer?.backgroundColor = NSColor.clear.cgColor
             view.translatesAutoresizingMaskIntoConstraints = false
+            view.isHidden = true
             contentView.addSubview(view)
             NSLayoutConstraint.activate([
                 view.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
@@ -41,13 +42,14 @@ final class ToastPresentationController {
         view.rootView = ToastBanner(message: cleanMessage)
         presentationID += 1
         let currentPresentationID = presentationID
-        let wasHidden = view.isHidden
-        if wasHidden {
+        // Only a toast coming onto the screen slides: one still up, or still fading out, changes where it stands.
+        if view.isHidden {
             view.alphaValue = 0
+            view.isHidden = false
+            slideUp(view, in: contentView)
         }
-        view.isHidden = false
         NSAnimationContext.runAnimationGroup { context in
-            Motion.configure(context, .fast)
+            Motion.configure(context, .standard)
             view.animator().alphaValue = 1
         }
         NSAccessibility.post(
@@ -64,6 +66,22 @@ final class ToastPresentationController {
         }
         dismissWorkItem = workItem
         DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: workItem)
+    }
+
+    /// Raises the toast from the window's bottom edge, its card's top starting on the edge. The layer moves, not the
+    /// layout, so a message replaced on the way doesn't start the slide again.
+    private func slideUp(_ view: NSView, in contentView: NSView) {
+        guard !Motion.reducesMotion() else {
+            return
+        }
+        contentView.layoutSubtreeIfNeeded()
+        let distance = view.bounds.height - 2 * ToastBanner.shadowMargin + ShellMetrics.gap
+        let slide = CABasicAnimation(keyPath: "transform.translation.y")
+        slide.fromValue = contentView.isFlipped ? distance : -distance
+        slide.toValue = 0
+        slide.duration = Motion.duration(.standard)
+        slide.timingFunction = Motion.timingFunction
+        view.layer?.add(slide, forKey: "toast.slide")
     }
 
     private func hideToast(presentationID: Int) {
@@ -92,7 +110,7 @@ private final class ToastHostingView: NSHostingView<ToastBanner> {
 
 struct ToastBanner: View {
     static let maxWidth: CGFloat = 360
-    /// The scoop's reach and its step, sized to a one-line toast (37 high) as the action bar's 13 and 3 are to its 50.
+    /// The scoop's reach and its step, smaller than a panel's to suit a one-line toast (47 high).
     static let scoopRadius: CGFloat = 10
     static let scoopStep: CGFloat = 2
     /// Room the hosting view keeps around the card for its raised shadow (`Elevation.raised.bleed`), which the view's
@@ -106,11 +124,12 @@ struct ToastBanner: View {
             .foregroundStyle(AppPalette.text.swiftUI)
             .lineLimit(2)
             .truncationMode(.tail)
-            .padding(.vertical, Space.item)
+            .padding(.vertical, Space.row + Space.item)
             .padding(.horizontal, Space.section)
         .frame(maxWidth: Self.maxWidth, alignment: .leading)
         .scoopedPanel(
-            fill: AppPalette.panel.withAlphaComponent(0.88),
+            fill: AppPalette.item,
+            border: AppPalette.controlBorder,
             radius: Self.scoopRadius,
             step: Self.scoopStep,
             elevation: .raised
