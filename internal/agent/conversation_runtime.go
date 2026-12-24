@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/alexivison/questmaster/internal/claudeheadless"
 	"github.com/alexivison/questmaster/internal/state"
 )
 
@@ -170,22 +171,7 @@ func claudeTranscriptPath(stateRoot string, m state.Manifest) string {
 			}
 		}
 	}
-	dir := os.Getenv("CLAUDE_CONFIG_DIR")
-	if dir == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return ""
-		}
-		dir = filepath.Join(home, ".claude")
-	}
-	if id == "" {
-		return ""
-	}
-	matches, err := filepath.Glob(filepath.Join(dir, "projects", "*", id+".jsonl"))
-	if err != nil || len(matches) == 0 {
-		return ""
-	}
-	return matches[0]
+	return claudeheadless.TranscriptIn(claudeConfigDir(), id)
 }
 
 // piConversationRuntime reads Pi's session file, which holds a model_change and a

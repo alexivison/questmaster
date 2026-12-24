@@ -84,17 +84,9 @@ func claudeInboundRestricted(cwd string) (bool, error) {
 	return false, nil
 }
 
-// sendClaude delivers through Claude's messaging socket. A headless worker has
-// no terminal to type into, so for it every refusal is a real failure: nothing
-// falls back to the keystrokes a TUI takes, and the error says only why the
-// worker is not taking messages (Runtime.Send has already waited for a Claude
-// that is still starting).
+// sendClaude delivers through Claude's messaging socket.
 func sendClaude(ctx context.Context, msg InboxMessage) error {
-	err := sendClaudeSocket(ctx, msg)
-	if err != nil && errors.Is(err, ErrInboxUnavailable) && msg.Manifest.AgentMode() == state.ModeHeadless {
-		return fmt.Errorf("headless Claude is not accepting messages: %s", strings.TrimPrefix(err.Error(), ErrInboxUnavailable.Error()+": "))
-	}
-	return err
+	return headlessRefusal(msg, "Claude", sendClaudeSocket(ctx, msg))
 }
 
 // claudeInboxReady reports whether the Claude process in the pane has written
@@ -145,32 +137,7 @@ func sendClaudeSocket(ctx context.Context, msg InboxMessage) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, claudeNativeTimeout)
 	defer cancel()
-	conn, err := msg.DialContext(ctx, "unix", record.MessagingSocketPath)
-	if err != nil {
-		if errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED) {
-			return fmt.Errorf("%w: Claude socket: %v", ErrInboxUnavailable, err)
-		}
-		return fmt.Errorf("dial Claude socket: %w", err)
-	}
-	defer conn.Close()
-	if deadline, ok := ctx.Deadline(); ok {
-		if err := conn.SetWriteDeadline(deadline); err != nil {
-			return fmt.Errorf("set Claude socket write deadline: %w", err)
-		}
-	}
-	if msg.BeforeSend != nil {
-		if err := msg.BeforeSend(); err != nil {
-			return err
-		}
-	}
-	n, err := conn.Write(frame)
-	if err != nil {
-		return fmt.Errorf("write Claude socket: %w", err)
-	}
-	if n != len(frame) {
-		return fmt.Errorf("write Claude socket: %w", io.ErrShortWrite)
-	}
-	return nil
+	return sendInboxFrame(ctx, msg, "Claude", record.MessagingSocketPath, frame, nil)
 }
 
 func claudeRecord(pid int, canonical string) (claudeSessionRecord, error) {
@@ -290,7 +257,7 @@ func validateClaudeRecordSocket(record claudeSessionRecord) error {
 	if !filepath.IsAbs(record.MessagingSocketPath) {
 		return fmt.Errorf("Claude messaging socket is not an absolute path")
 	}
-	return validateClaudeSocket(record.MessagingSocketPath)
+	return validateInboxSocket("Claude", record.MessagingSocketPath)
 }
 
 func claudeConfigDir() string {
@@ -320,26 +287,6 @@ func validateClaudeSessionsDir(path string) error {
 	}
 	if info.Mode().Perm()&0o022 != 0 {
 		return fmt.Errorf("Claude sessions directory is group/world writable")
-	}
-	return nil
-}
-
-func validateClaudeSocket(path string) error {
-	info, err := os.Lstat(path)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("%w: Claude messaging socket missing", ErrInboxUnavailable)
-		}
-		return fmt.Errorf("stat Claude messaging socket: %w", err)
-	}
-	if info.Mode()&os.ModeType != os.ModeSocket {
-		return fmt.Errorf("Claude messaging socket is not a Unix socket")
-	}
-	if err := validateUserOwned(info); err != nil {
-		return fmt.Errorf("Claude messaging socket: %w", err)
-	}
-	if info.Mode().Perm() != 0o600 {
-		return fmt.Errorf("Claude messaging socket permissions are %04o, want 0600", info.Mode().Perm())
 	}
 	return nil
 }

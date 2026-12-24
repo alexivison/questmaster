@@ -14,7 +14,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"time"
 
@@ -47,17 +46,9 @@ type piMessageAck struct {
 	Status string `json:"status"`
 }
 
-// sendPi delivers through the Pi extension's messaging socket. A headless worker
-// has no terminal to type into, so for it every refusal is a real failure:
-// nothing falls back to the keystrokes a TUI takes, and the error says only why
-// the worker is not taking messages (Runtime.Send has already waited for a Pi
-// that is still starting).
+// sendPi delivers through the Pi extension's messaging socket.
 func sendPi(ctx context.Context, msg InboxMessage) error {
-	err := sendPiSocket(ctx, msg)
-	if err != nil && errors.Is(err, ErrInboxUnavailable) && msg.Manifest.AgentMode() == state.ModeHeadless {
-		return fmt.Errorf("headless Pi is not accepting messages: %s", strings.TrimPrefix(err.Error(), ErrInboxUnavailable.Error()+": "))
-	}
-	return err
+	return headlessRefusal(msg, "Pi", sendPiSocket(ctx, msg))
 }
 
 // piInboxReady reports whether the Pi extension in the pane has opened its
@@ -101,35 +92,7 @@ func sendPiSocket(ctx context.Context, msg InboxMessage) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, piNativeTimeout)
 	defer cancel()
-	conn, err := msg.DialContext(ctx, "unix", path)
-	if err != nil {
-		if errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED) {
-			return fmt.Errorf("%w: Pi socket: %v", ErrInboxUnavailable, err)
-		}
-		return fmt.Errorf("dial Pi socket: %w", err)
-	}
-	defer conn.Close()
-	if deadline, ok := ctx.Deadline(); ok {
-		if err := conn.SetDeadline(deadline); err != nil {
-			return fmt.Errorf("set Pi socket deadline: %w", err)
-		}
-	}
-	if msg.BeforeSend != nil {
-		if err := msg.BeforeSend(); err != nil {
-			return err
-		}
-	}
-	n, err := conn.Write(frame)
-	if err != nil {
-		return fmt.Errorf("write Pi socket: %w", err)
-	}
-	if n != len(frame) {
-		return fmt.Errorf("write Pi socket: %w", io.ErrShortWrite)
-	}
-	if err := readPiAck(conn, id); err != nil {
-		return err
-	}
-	return nil
+	return sendInboxFrame(ctx, msg, "Pi", path, frame, func(conn net.Conn) error { return readPiAck(conn, id) })
 }
 
 // piSocketPath returns the socket the Pi extension listens on, in the
@@ -163,23 +126,7 @@ func validatePiSocket(path string) error {
 	if runtime.Mode().Perm()&0o022 != 0 {
 		return fmt.Errorf("Pi runtime directory permissions are %04o, must not be group or world writable", runtime.Mode().Perm())
 	}
-	info, err := os.Lstat(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("%w: Pi messaging socket missing", ErrInboxUnavailable)
-	}
-	if err != nil {
-		return fmt.Errorf("stat Pi messaging socket: %w", err)
-	}
-	if info.Mode()&os.ModeType != os.ModeSocket {
-		return errors.New("Pi messaging socket is not a Unix socket")
-	}
-	if err := validateUserOwned(info); err != nil {
-		return fmt.Errorf("Pi messaging socket: %w", err)
-	}
-	if info.Mode().Perm() != 0o600 {
-		return fmt.Errorf("Pi messaging socket permissions are %04o, want 0600", info.Mode().Perm())
-	}
-	return nil
+	return validateInboxSocket("Pi", path)
 }
 
 func piFrame(message string) ([]byte, string, error) {

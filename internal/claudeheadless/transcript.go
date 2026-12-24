@@ -49,12 +49,18 @@ func configDir(env []string) string {
 	return filepath.Join(home, ".claude")
 }
 
-// findTranscript returns the transcript of conversation id,
-// <config>/projects/<project>/<id>.jsonl, or "" when there is none. Claude names
-// the project directory after the working directory by a rule that has changed
-// before, and a conversation ID is unique, so the ID is looked for in every one.
+// findTranscript is TranscriptIn under the config directory of the child's
+// environment.
 func findTranscript(env []string, id string) string {
-	dir := configDir(env)
+	return TranscriptIn(configDir(env), id)
+}
+
+// TranscriptIn returns the transcript of conversation id under Claude's config
+// directory dir, <dir>/projects/<project>/<id>.jsonl, or "" when there is none.
+// Claude names the project directory after the working directory by a rule that
+// has changed before, and a conversation ID is unique, so the ID is looked for in
+// every one.
+func TranscriptIn(dir, id string) string {
 	if dir == "" || id == "" {
 		return ""
 	}
