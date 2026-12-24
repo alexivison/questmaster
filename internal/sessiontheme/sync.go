@@ -52,7 +52,7 @@ func Sync(ctx context.Context, store *state.Store, router *tmuxroute.Router, ses
 		}
 		var errs []error
 		for _, m := range manifests {
-			if m.NeedsTmuxBackfill() || (sessionID != "" && m.SessionID != sessionID) {
+			if m.LacksDedicatedServer() || (sessionID != "" && m.SessionID != sessionID) {
 				continue
 			}
 			if sessionID == "" && !live[string(m.TmuxServer)+"\x00"+m.SessionID] {
@@ -89,7 +89,7 @@ func Sync(ctx context.Context, store *state.Store, router *tmuxroute.Router, ses
 // The theme lock serializes writers. Rename publishes a complete value to the
 // directory watcher; writing the watched file in place would expose truncation.
 func publishAccent(m state.Manifest, name, accent string) error {
-	dir, err := m.RuntimeDirOrLegacy()
+	dir, err := m.RecordedRuntimeDir()
 	if err != nil {
 		return err
 	}

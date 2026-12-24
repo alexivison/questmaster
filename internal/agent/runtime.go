@@ -42,7 +42,6 @@ type Runtime struct {
 	HoldsQuestions bool
 
 	newHookInstaller    func(binary func() string) hooks.Installer
-	checkInstall        func(stateRoot string) error
 	install             func(stateRoot string) error
 	validateRuntimeDir  func(dir string) error
 	recoverResumeID     func(store *state.Store, sessionID string, manifest state.Manifest) (bool, error)
@@ -68,14 +67,6 @@ func NewHookManager(binary func(name string) string) *hooks.Manager {
 		}
 	}
 	return manager
-}
-
-// CheckInstall runs before creating a tmux session.
-func (r Runtime) CheckInstall(stateRoot string) error {
-	if r.checkInstall != nil {
-		return r.checkInstall(stateRoot)
-	}
-	return nil
 }
 
 // Install prepares launch assets before starting or respawning the agent.

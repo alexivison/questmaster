@@ -49,7 +49,7 @@ func offerToOpenQuestion(ctx context.Context, msg InboxMessage) (handled bool, e
 	if text == "" || len(text) > launcher.MaxTextBytes {
 		return false, nil
 	}
-	dir, err := msg.Manifest.RuntimeDirOrLegacy()
+	dir, err := msg.Manifest.RecordedRuntimeDir()
 	if err != nil {
 		return false, nil
 	}

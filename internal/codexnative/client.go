@@ -28,7 +28,11 @@ const (
 	maxMessage = 1 << 20
 )
 
-// Enabled distinguishes managed sessions from older, tmux-only Codex sessions.
+// Enabled reports whether the session's Codex is a managed one, which takes
+// messages over its app-server. Without the marker they are typed into the pane:
+// that covers older tmux-only sessions, and also a Codex run by hand in a shell
+// session, which the hook adopts without writing a marker (captureResumeID in
+// cmd/hook.go).
 // An invalid marker is an error: it must not cause a second send through tmux.
 func Enabled(dir string) (bool, error) {
 	path := filepath.Join(dir, MarkerName)

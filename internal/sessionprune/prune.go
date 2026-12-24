@@ -272,7 +272,7 @@ func pruneRecordedRuntimeDir(result *Result, seen map[string]bool, m state.Manif
 	if readErr != nil || m.SessionID != sessionID {
 		return
 	}
-	dir, err := m.RuntimeDirOrLegacy()
+	dir, err := m.RecordedRuntimeDir()
 	if err != nil {
 		return
 	}

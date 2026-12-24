@@ -429,8 +429,7 @@ func (f *failingConn) Write([]byte) (int, error)   { return 1, errors.New("write
 func (f *failingConn) SetDeadline(time.Time) error { return nil }
 func (f *failingConn) Close() error                { return nil }
 
-// A session that records its runtime directory takes Pi's socket from there,
-// not from /tmp/<id>.
+// A session that records its runtime directory takes Pi's socket from there.
 func TestPiDeliveryUsesTheRecordedRuntimeDir(t *testing.T) {
 	// Not t.TempDir: its path carries the test name and can exceed the
 	// 103-byte socket limit.

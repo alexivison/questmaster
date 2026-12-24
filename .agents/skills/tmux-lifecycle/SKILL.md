@@ -43,7 +43,7 @@ The always-needed tmux rules (name the server and the exact session on every cal
   sources the user and enforced files in one tmux command. Config reload and
   restart refuse running servers with a missing or foreign root marker. A manifest
   without the field gets a directory when Continue relaunches it
-  (`Manifest.RuntimeDirOrLegacy` validates a recorded path and refuses an empty one).
+  (`Manifest.RecordedRuntimeDir` validates a recorded path and refuses an empty one).
 - **Every agent launch goes to tmux as a short command that runs a private
   script**, `launch.sh` in the runtime dir (`stageLaunchCommand`): Start,
   Continue, the restart of an exited agent and handoff, masters and workers,

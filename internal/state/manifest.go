@@ -68,7 +68,7 @@ type Manifest struct {
 	Display       *DisplayMetadata `json:"display,omitempty"`
 	// RuntimeDir is the session's runtime directory (NewRuntimeDir). It is
 	// empty for a session started before it was recorded. Read it through
-	// RuntimeDirOrLegacy, which validates it.
+	// RecordedRuntimeDir, which validates it.
 	RuntimeDir string `json:"runtime_dir,omitempty"`
 
 	// Extra preserves unknown fields written by bash helpers
@@ -78,9 +78,9 @@ type Manifest struct {
 	Extra map[string]json.RawMessage `json:"-"`
 }
 
-// NeedsTmuxBackfill marks historical ownership that cannot name a route.
+// LacksDedicatedServer marks historical ownership that cannot name a route.
 // Aggregates treat these manifests as stopped; targeted actions refuse them.
-func (m Manifest) NeedsTmuxBackfill() bool {
+func (m Manifest) LacksDedicatedServer() bool {
 	return m.TmuxServer == "" || m.TmuxServer == "default"
 }
 

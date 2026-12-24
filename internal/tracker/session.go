@@ -112,7 +112,7 @@ func NewLiveSessionFetcher(tmuxClient *tmux.Client, store *state.Store, projects
 
 		for _, manifest := range manifests {
 			label := ""
-			if !manifest.NeedsTmuxBackfill() {
+			if !manifest.LacksDedicatedServer() {
 				handle, err := router.Route(manifest)
 				if err != nil {
 					return TrackerSnapshot{}, fmt.Errorf("route %s: %w", manifest.SessionID, err)

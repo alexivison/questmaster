@@ -116,7 +116,7 @@ func claudeInboxReady(ctx context.Context, msg InboxMessage) bool {
 func claudeRecordOf(m state.Manifest, pid int, canonical string) (claudeSessionRecord, error) {
 	record, err := claudeRecord(pid, canonical)
 	if errors.Is(err, errClaudeRecordMissing) {
-		if dir, dirErr := m.RuntimeDirOrLegacy(); dirErr == nil {
+		if dir, dirErr := m.RecordedRuntimeDir(); dirErr == nil {
 			if child := launcher.ChildPID(dir); child > 0 && child != pid {
 				return claudeRecord(child, canonical)
 			}

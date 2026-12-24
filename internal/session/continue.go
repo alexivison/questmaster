@@ -145,15 +145,12 @@ func (s *Service) continueLocked(ctx context.Context, sessionID, asMode string) 
 	}
 	s = s.onHandle(creation)
 	runtime := launchRuntime(launch.agents)
-	if err := runtime.CheckInstall(s.Store.Root()); err != nil {
-		return ContinueResult{}, err
-	}
 
 	// A manifest that records no runtime directory gets one, recorded before
 	// launch so every reader finds it.
 	rtDir := state.NewRuntimeDir(s.Store.Root(), sessionID)
 	if m.RuntimeDir != "" {
-		if rtDir, err = m.RuntimeDirOrLegacy(); err != nil {
+		if rtDir, err = m.RecordedRuntimeDir(); err != nil {
 			return ContinueResult{}, err
 		}
 	}
@@ -664,7 +661,7 @@ func (s *Service) reuseRuntimeDir(ctx context.Context, m state.Manifest) error {
 	if m.RuntimeDir == "" {
 		return nil
 	}
-	dir, err := m.RuntimeDirOrLegacy()
+	dir, err := m.RecordedRuntimeDir()
 	if err != nil {
 		return err
 	}

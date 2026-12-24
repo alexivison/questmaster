@@ -115,7 +115,7 @@ func (j *DeadPaneJob) step(ctx context.Context) error {
 	}
 	byID := make(map[string]state.Manifest)
 	for _, m := range manifests {
-		if m.AgentSessionType() != "" && state.IsValidSessionID(m.SessionID) && !m.NeedsTmuxBackfill() {
+		if m.AgentSessionType() != "" && state.IsValidSessionID(m.SessionID) && !m.LacksDedicatedServer() {
 			byID[m.SessionID] = m
 		}
 	}

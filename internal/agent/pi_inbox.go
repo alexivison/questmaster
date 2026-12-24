@@ -135,7 +135,7 @@ func sendPiSocket(ctx context.Context, msg InboxMessage) error {
 // piSocketPath returns the socket the Pi extension listens on, in the
 // session's runtime directory.
 func piSocketPath(m state.Manifest) (string, error) {
-	dir, err := m.RuntimeDirOrLegacy()
+	dir, err := m.RecordedRuntimeDir()
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrInboxUnavailable, err)
 	}

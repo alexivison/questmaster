@@ -150,7 +150,7 @@ func (s *Service) removeRuntimeDir(sessionID string) {
 	if err != nil {
 		return
 	}
-	if dir, err := m.RuntimeDirOrLegacy(); err == nil {
+	if dir, err := m.RecordedRuntimeDir(); err == nil {
 		_ = os.RemoveAll(dir)
 	}
 }
@@ -162,7 +162,7 @@ func (s *Service) removeRuntimeDirIfFree(sessionID string) {
 	if err != nil {
 		return
 	}
-	if dir, err := m.RuntimeDirOrLegacy(); err == nil {
+	if dir, err := m.RecordedRuntimeDir(); err == nil {
 		_, _ = launcher.RemoveDirIfFree(dir)
 	}
 }

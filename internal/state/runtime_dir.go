@@ -36,10 +36,10 @@ func NewRuntimeDir(root, sessionID string) string {
 	return filepath.Join(root, runtimeDirName, sessionID)
 }
 
-// RuntimeDirOrLegacy returns where the session's runtime files are. A recorded
+// RecordedRuntimeDir returns the runtime directory the manifest records. The
 // path must be absolute, clean and named after the session, since lifecycle
 // cleanup removes that directory.
-func (m Manifest) RuntimeDirOrLegacy() (string, error) {
+func (m Manifest) RecordedRuntimeDir() (string, error) {
 	dir := m.RuntimeDir
 	if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir || filepath.Base(dir) != m.SessionID {
 		return "", fmt.Errorf("session %s records runtime_dir %q, which is not an absolute path named after the session", m.SessionID, dir)

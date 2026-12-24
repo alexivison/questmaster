@@ -280,7 +280,7 @@ func headlessQuestion(worker state.Manifest) bool {
 	if worker.AgentMode() != state.ModeHeadless {
 		return false
 	}
-	dir, err := worker.RuntimeDirOrLegacy()
+	dir, err := worker.RecordedRuntimeDir()
 	return err == nil && launcher.QuestionHeld(dir)
 }
 
