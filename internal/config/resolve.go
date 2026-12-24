@@ -9,10 +9,11 @@ import (
 // ResolveQuestmasterCmd returns the shell command string to launch questmaster.
 // Standalone builds resolve only the installed binary; the former development
 // go-run fallback is intentionally not part of the public module.
-func ResolveQuestmasterCmd(repoRoot string) (string, error) {
-	quoted := ShellQuote(repoRoot)
+// Nothing reads the empty PARTY_REPO_ROOT prefix; it stays so the generated tmux
+// session-closed hook line does not change.
+func ResolveQuestmasterCmd() (string, error) {
 	if bin, err := exec.LookPath("questmaster"); err == nil {
-		return fmt.Sprintf("PARTY_REPO_ROOT=%s %s", quoted, ShellQuote(bin)), nil
+		return fmt.Sprintf("PARTY_REPO_ROOT='' %s", ShellQuote(bin)), nil
 	}
 	return "", fmt.Errorf("questmaster: not found on PATH")
 }

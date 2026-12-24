@@ -113,9 +113,8 @@ func newRolloutFixtureFor(t *testing.T, creation func() string, agentName string
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := session.NewService(store, old, "", registry)
+	svc := session.NewService(store, old, registry)
 	svc.Router = router
-	svc.CLIResolver = func(string) (string, error) { return "true", nil }
 	return rolloutFixture{store, legacy, named, old, next, router, svc, cli}
 }
 

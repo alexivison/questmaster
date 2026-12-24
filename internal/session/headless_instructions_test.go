@@ -64,7 +64,7 @@ func headlessInstructionsService(t *testing.T, harness string) (*Service, *mockR
 	}
 	runner := newMockRunner()
 	runner.ownerMarker = tmuxconfig.RootMarker(store.Root(), "questmaster")
-	svc := NewService(store, tmux.NewClient(runner), "/fake/repo")
+	svc := NewService(store, tmux.NewClient(runner))
 	registry, err := agent.NewRegistry(&agent.Config{
 		Agents: map[string]agent.AgentConfig{
 			"claude": {CLI: "/bin/sh"}, "codex": {CLI: "/bin/sh"}, "pi": {CLI: "/bin/sh"},
@@ -75,7 +75,6 @@ func headlessInstructionsService(t *testing.T, harness string) (*Service, *mockR
 		t.Fatalf("NewRegistry: %v", err)
 	}
 	svc.Registry = registry
-	svc.CLIResolver = func(string) (string, error) { return "echo questmaster", nil }
 	return svc, runner
 }
 

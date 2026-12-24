@@ -14,7 +14,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newQuestCmd(store *state.Store, client *tmux.Client, repoRoot string, routers ...*tmuxroute.Router) *cobra.Command {
+func newQuestCmd(store *state.Store, client *tmux.Client, routers ...*tmuxroute.Router) *cobra.Command {
 	var router *tmuxroute.Router
 	if len(routers) > 0 {
 		router = routers[0]
@@ -30,7 +30,7 @@ func newQuestCmd(store *state.Store, client *tmux.Client, repoRoot string, route
 		newQuestListCmd(store),
 		newQuestEditCmd(store),
 		newQuestRemoveCmd(store),
-		newQuestStartCmd(store, client, repoRoot, router),
+		newQuestStartCmd(store, client, router),
 	)
 	return cmd
 }
@@ -246,7 +246,7 @@ func newQuestRemoveCmd(store *state.Store) *cobra.Command {
 	}
 }
 
-func newQuestStartCmd(store *state.Store, client *tmux.Client, repoRoot string, router *tmuxroute.Router) *cobra.Command {
+func newQuestStartCmd(store *state.Store, client *tmux.Client, router *tmuxroute.Router) *cobra.Command {
 	var title string
 	var agentFlags sessionAgentFlags
 	cmd := &cobra.Command{
@@ -270,7 +270,7 @@ func newQuestStartCmd(store *state.Store, client *tmux.Client, repoRoot string, 
 			if err != nil {
 				return err
 			}
-			svc := session.NewService(store, client, repoRoot, registry)
+			svc := session.NewService(store, client, registry)
 			if router != nil {
 				svc.Router = router
 			}

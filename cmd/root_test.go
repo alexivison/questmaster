@@ -228,7 +228,7 @@ func TestVersionReportsLinkTimeStamp(t *testing.T) {
 func TestSpawnReasoningEffortFlag(t *testing.T) {
 	t.Parallel()
 
-	flag := newWorkerSpawnCmd(nil, nil, "").Flags().Lookup("reasoning-effort")
+	flag := newWorkerSpawnCmd(nil, nil).Flags().Lookup("reasoning-effort")
 	if flag == nil {
 		t.Fatal("worker spawn --reasoning-effort flag is not registered")
 	}
@@ -240,7 +240,7 @@ func TestSpawnReasoningEffortFlag(t *testing.T) {
 func TestSessionNewModelAndReasoningEffortFlags(t *testing.T) {
 	t.Parallel()
 
-	flags := newSessionNewCmd(nil, nil, "", nil).Flags()
+	flags := newSessionNewCmd(nil, nil, nil).Flags()
 
 	for _, name := range []string{"model", "color", "class", "shell", "cwd", "prompt", "prompt-file", "agent", "resume-agent"} {
 		if flags.Lookup(name) == nil {

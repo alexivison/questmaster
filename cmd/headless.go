@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newHeadlessCmd(store *state.Store, client *tmux.Client, repoRoot string, router *tmuxroute.Router) *cobra.Command {
+func newHeadlessCmd(store *state.Store, client *tmux.Client, router *tmuxroute.Router) *cobra.Command {
 	return &cobra.Command{
 		Use:   "headless <worker-id>",
 		Short: "Return a TUI worker to headless mode",
@@ -25,7 +25,7 @@ a stopped worker, and a TUI that is working, blocked, still starting, showing a
 dialog or holding typed text are refused, and the refusal says why.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			svc := session.NewService(store, client, repoRoot)
+			svc := session.NewService(store, client)
 			svc.ReasoningEfforts = modelsuggest.ResolveReasoningEfforts
 			if router != nil {
 				svc.Router = router

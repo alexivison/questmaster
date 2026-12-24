@@ -315,11 +315,10 @@ func TestCascadeWorkers_MissingVsCorruptManifest(t *testing.T) {
 	}}
 
 	svc := &Service{
-		Store:       store,
-		Client:      tmux.NewClient(runner),
-		CLIResolver: func(string) (string, error) { return "echo noop", nil },
-		Now:         func() int64 { return 200 },
-		RandSuffix:  func() int64 { return 99 },
+		Store:      store,
+		Client:     tmux.NewClient(runner),
+		Now:        func() int64 { return 200 },
+		RandSuffix: func() int64 { return 99 },
 	}
 
 	_, failed := svc.cascadeWorkers(t.Context(), masterID)

@@ -154,7 +154,7 @@ func TestIntegrationSessionClosedHookCleansTheClosedSession(t *testing.T) {
 	t.Setenv("SHELL", "/bin/sh")
 	store, runner := privateCleanupServer(t, filepath.Join(shortTempDir(t), `a b'c"d$e#Sf\g`))
 	client := tmux.NewClient(runner)
-	svc := NewService(store, client, "")
+	svc := NewService(store, client)
 	svc.Router = tmuxroute.New(store, map[string]*tmux.Client{"test_named": client}, func() string { return "test_named" }, nil)
 	start := func(now int64) StartResult {
 		t.Helper()
@@ -214,8 +214,7 @@ func fakeAgentService(t *testing.T, runner tmux.Runner, script string) *Service 
 	if _, err := runner.Run(t.Context(), "set-option", "-g", "@questmaster_root", tmuxconfig.RootMarker(store.Root(), "questmaster")); err != nil {
 		t.Fatal(err)
 	}
-	svc := NewService(store, tmux.NewClient(runner), "", registry)
-	svc.CLIResolver = func(string) (string, error) { return "true", nil }
+	svc := NewService(store, tmux.NewClient(runner), registry)
 	return svc
 }
 

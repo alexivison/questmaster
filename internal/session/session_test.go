@@ -421,7 +421,7 @@ func setupService(t *testing.T) (*Service, *mockRunner) {
 	runner := newMockRunner()
 	runner.ownerMarker = tmuxconfig.RootMarker(store.Root(), "questmaster")
 	client := tmux.NewClient(runner)
-	svc := NewService(store, client, "/fake/repo")
+	svc := NewService(store, client)
 	registry, err := agent.NewRegistry(&agent.Config{
 		Agents: map[string]agent.AgentConfig{
 			"claude": {CLI: "/bin/sh"},
@@ -435,7 +435,6 @@ func setupService(t *testing.T) (*Service, *mockRunner) {
 		t.Fatalf("NewRegistry: %v", err)
 	}
 	svc.Registry = registry
-	svc.CLIResolver = func(_ string) (string, error) { return "echo questmaster", nil }
 	return svc, runner
 }
 
@@ -3348,7 +3347,7 @@ func TestNewService_Defaults(t *testing.T) {
 	runner := newMockRunner()
 	runner.ownerMarker = tmuxconfig.RootMarker(store.Root(), "questmaster")
 	client := tmux.NewClient(runner)
-	svc := NewService(store, client, "/fake")
+	svc := NewService(store, client)
 
 	if svc.Store != store {
 		t.Error("Store not set")
@@ -3356,17 +3355,11 @@ func TestNewService_Defaults(t *testing.T) {
 	if svc.Client != client {
 		t.Error("Client not set")
 	}
-	if svc.RepoRoot != "/fake" {
-		t.Error("RepoRoot not set")
-	}
 	if svc.Now == nil {
 		t.Error("Now should have default")
 	}
 	if svc.RandSuffix == nil {
 		t.Error("RandSuffix should have default")
-	}
-	if svc.CLIResolver == nil {
-		t.Error("CLIResolver should have default")
 	}
 }
 

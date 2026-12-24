@@ -17,7 +17,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newWorkerSpawnCmd(store *state.Store, client *tmux.Client, repoRoot string, routers ...*tmuxroute.Router) *cobra.Command {
+func newWorkerSpawnCmd(store *state.Store, client *tmux.Client, routers ...*tmuxroute.Router) *cobra.Command {
 	var router *tmuxroute.Router
 	if len(routers) > 0 {
 		router = routers[0]
@@ -107,7 +107,7 @@ Example:
 			if err != nil {
 				return err
 			}
-			svc := session.NewService(store, client, repoRoot, registry)
+			svc := session.NewService(store, client, registry)
 			if router != nil {
 				svc.Router = router
 			}

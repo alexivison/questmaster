@@ -52,10 +52,9 @@ func newCLITmuxClient(root string) *tmux.Client {
 type Option func(*rootOpts)
 
 type rootOpts struct {
-	store    *state.Store
-	client   *tmux.Client
-	router   *tmuxroute.Router
-	repoRoot string
+	store  *state.Store
+	client *tmux.Client
+	router *tmuxroute.Router
 }
 
 // WithDeps injects the state store and tmux client (used in tests).
@@ -92,9 +91,6 @@ func NewRootCmd(opts ...Option) *cobra.Command {
 	if o.client == nil {
 		o.client = newCLITmuxClient(o.store.Root())
 	}
-	if o.repoRoot == "" {
-		o.repoRoot = os.Getenv("PARTY_REPO_ROOT")
-	}
 	router, routerErr := o.router, error(nil)
 	if router == nil {
 		router, routerErr = tmuxroute.NewProduction(o.store, o.client)
@@ -128,8 +124,8 @@ When invoked with no subcommand, this CLI shows help.`,
 		}
 	}
 
-	sessionCmd := newSessionCmd(o.store, o.client, o.repoRoot, router, routerErr)
-	workerCmd := newWorkerCmd(o.store, o.client, o.repoRoot, router)
+	sessionCmd := newSessionCmd(o.store, o.client, router, routerErr)
+	workerCmd := newWorkerCmd(o.store, o.client, router)
 	sendCmd := newSendCmd(o.store, o.client, router)
 	ensureDaemonOnHandoffGate(o.store, subcommand(sessionCmd, "continue"), subcommand(sessionCmd, "delete"),
 		subcommand(workerCmd, "spawn"), subcommand(workerCmd, "tui"), subcommand(workerCmd, "headless"), sendCmd)
@@ -137,7 +133,7 @@ When invoked with no subcommand, this CLI shows help.`,
 	root.AddCommand(sendCmd)
 	root.AddCommand(sessionCmd)
 	root.AddCommand(workerCmd)
-	root.AddCommand(newQuestCmd(o.store, o.client, o.repoRoot, router))
+	root.AddCommand(newQuestCmd(o.store, o.client, router))
 	root.AddCommand(newArtifactCmd(o.store, o.client))
 	root.AddCommand(newPRCmd(o.store, o.client))
 	root.AddCommand(newGuardCmd(o.store, o.client, router))

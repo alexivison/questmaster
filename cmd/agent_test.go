@@ -26,29 +26,6 @@ func TestAgentQuery_DefaultConfig(t *testing.T) {
 	}
 }
 
-func TestAgentQuery_NamesIgnoreRepoRoot(t *testing.T) {
-	repoRoot := t.TempDir()
-
-	otherDir := t.TempDir()
-	previous, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("Getwd: %v", err)
-	}
-	if err := os.Chdir(otherDir); err != nil {
-		t.Fatalf("Chdir(%s): %v", otherDir, err)
-	}
-	defer func() {
-		if chdirErr := os.Chdir(previous); chdirErr != nil {
-			t.Fatalf("restore cwd: %v", chdirErr)
-		}
-	}()
-
-	t.Setenv("PARTY_REPO_ROOT", repoRoot)
-	if got := runAgentQuery(t, otherDir, "agent", "ls"); got != "claude\ncodex\npi\n" {
-		t.Fatalf("names used PARTY_REPO_ROOT unexpectedly: got %q", got)
-	}
-}
-
 func TestAgentQueryIsGone(t *testing.T) {
 	root := newAgentTestRoot(t)
 	root.SetErr(&bytes.Buffer{})

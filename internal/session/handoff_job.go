@@ -26,7 +26,7 @@ type HandoffJob struct {
 }
 
 func NewHandoffJob(store *state.Store, client *tmux.Client, router *tmuxroute.Router) *HandoffJob {
-	service := NewService(store, client, "")
+	service := NewService(store, client)
 	service.Router = router
 	return &HandoffJob{service: service}
 }
