@@ -33,7 +33,7 @@ func TestArtifactAddListRemove(t *testing.T) {
 	if !strings.Contains(out, "qm-artifacts") || !strings.Contains(out, planPath) {
 		t.Fatalf("add output = %q, want session and absolute path", out)
 	}
-	first, err := state.LoadArtifacts("qm-artifacts")
+	first, err := loadSessionArtifacts(state.StateRoot(), "qm-artifacts")
 	if err != nil {
 		t.Fatalf("load artifacts after add: %v", err)
 	}
@@ -49,7 +49,7 @@ func TestArtifactAddListRemove(t *testing.T) {
 	}
 
 	runCmd(t, store, sessionsRunner(), "artifact", "add", "docs/plan.html", "--label", "Plan v2")
-	afterUpsert, err := state.LoadArtifacts("qm-artifacts")
+	afterUpsert, err := loadSessionArtifacts(state.StateRoot(), "qm-artifacts")
 	if err != nil {
 		t.Fatalf("load artifacts after upsert: %v", err)
 	}
@@ -83,7 +83,7 @@ func TestArtifactAddListRemove(t *testing.T) {
 	}
 
 	runCmd(t, store, sessionsRunner(), "artifact", "unlink", "1", "--session", "qm-artifacts")
-	afterIndexRemove, err := state.LoadArtifacts("qm-artifacts")
+	afterIndexRemove, err := loadSessionArtifacts(state.StateRoot(), "qm-artifacts")
 	if err != nil {
 		t.Fatalf("load artifacts after index remove: %v", err)
 	}
@@ -92,7 +92,7 @@ func TestArtifactAddListRemove(t *testing.T) {
 	}
 
 	runCmd(t, store, sessionsRunner(), "artifact", "unlink", "docs/plan.html", "--session", "qm-artifacts")
-	afterPathRemove, err := state.LoadArtifacts("qm-artifacts")
+	afterPathRemove, err := loadSessionArtifacts(state.StateRoot(), "qm-artifacts")
 	if err != nil {
 		t.Fatalf("load artifacts after path remove: %v", err)
 	}
@@ -155,7 +155,7 @@ func TestArtifactAddAcceptsRelativeFileStartingWithArt(t *testing.T) {
 		t.Fatal(err)
 	}
 	runCmd(t, store, sessionsRunner(), "artifact", "add", "art-report.md")
-	artifacts, err := state.LoadArtifactsAt(store.Root(), "qm-art-prefix")
+	artifacts, err := loadSessionArtifacts(store.Root(), "qm-art-prefix")
 	if err != nil || len(artifacts) != 1 {
 		t.Fatalf("registered = %#v, %v", artifacts, err)
 	}
@@ -232,7 +232,7 @@ func TestArtifactAddInfersAndOverridesKind(t *testing.T) {
 	runCmd(t, store, sessionsRunner(), "artifact", "add", "report.md")
 	runCmd(t, store, sessionsRunner(), "artifact", "add", "diagram.png", "--kind", "html")
 
-	artifacts, err := state.LoadArtifacts("qm-artifact-kind")
+	artifacts, err := loadSessionArtifacts(state.StateRoot(), "qm-artifact-kind")
 	if err != nil {
 		t.Fatalf("load artifacts: %v", err)
 	}
@@ -409,4 +409,10 @@ func loadArtifactSidecar(t *testing.T, root, sessionID string) []state.Artifact 
 		t.Fatalf("decode sidecar: %v", err)
 	}
 	return payload.Artifacts
+}
+
+// loadSessionArtifacts is the registry narrowed to one session's artifacts.
+func loadSessionArtifacts(root, id string) ([]state.Artifact, error) {
+	artifacts, err := state.LoadArtifactsGlobal(root)
+	return state.FilterArtifacts(artifacts, state.ArtifactScopeSession, id, ""), err
 }

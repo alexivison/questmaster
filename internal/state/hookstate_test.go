@@ -26,6 +26,12 @@ func setStateRoot(t *testing.T) string {
 	return root
 }
 
+// loadSessionArtifacts is the registry narrowed to one session's artifacts.
+func loadSessionArtifacts(root, id string) ([]Artifact, error) {
+	artifacts, err := LoadArtifactsGlobal(root)
+	return FilterArtifacts(artifacts, ArtifactScopeSession, id, ""), err
+}
+
 func TestSaveLoadRoundtrip(t *testing.T) {
 	setStateRoot(t)
 	id := "qm-test-roundtrip"
@@ -715,7 +721,7 @@ func TestArtifactRefsSurviveStateRewriteWithoutArtifacts(t *testing.T) {
 	setStateRoot(t)
 	id := "qm-artifacts-sidecar"
 	addedAt := time.Date(2026, 6, 19, 4, 20, 0, 0, time.UTC).Format(time.RFC3339)
-	if err := UpsertArtifact(id, Artifact{
+	if err := UpsertArtifactAt(StateRoot(), id, Artifact{
 		Kind:    "html",
 		Path:    "/tmp/plan.html",
 		Label:   "Plan",
@@ -732,7 +738,7 @@ func TestArtifactRefsSurviveStateRewriteWithoutArtifacts(t *testing.T) {
 		t.Fatalf("old hook rewrite: %v", err)
 	}
 
-	artifacts, err := LoadArtifacts(id)
+	artifacts, err := loadSessionArtifacts(StateRoot(), id)
 	if err != nil {
 		t.Fatalf("load artifacts: %v", err)
 	}
@@ -749,7 +755,7 @@ func TestArtifactRegistrySurvivesSessionStateDirRemoval(t *testing.T) {
 	root := setStateRoot(t)
 	id := "qm-artifacts-global"
 
-	if err := UpsertArtifact(id, Artifact{
+	if err := UpsertArtifactAt(StateRoot(), id, Artifact{
 		Path:  "/tmp/global-plan.html",
 		Label: "Plan",
 	}); err != nil {
@@ -759,7 +765,7 @@ func TestArtifactRegistrySurvivesSessionStateDirRemoval(t *testing.T) {
 		t.Fatalf("remove session state dir: %v", err)
 	}
 
-	artifacts, err := LoadArtifacts(id)
+	artifacts, err := loadSessionArtifacts(StateRoot(), id)
 	if err != nil {
 		t.Fatalf("load artifacts: %v", err)
 	}
@@ -780,14 +786,14 @@ func TestRemoveArtifactDoesNotRecreateDeletedSessionStateDir(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("create session state dir: %v", err)
 	}
-	if err := UpsertArtifact(id, Artifact{Path: path, Label: "Plan"}); err != nil {
+	if err := UpsertArtifactAt(StateRoot(), id, Artifact{Path: path, Label: "Plan"}); err != nil {
 		t.Fatalf("upsert artifact: %v", err)
 	}
 	if err := os.RemoveAll(SessionStateDir(root, id)); err != nil {
 		t.Fatalf("remove session state dir: %v", err)
 	}
 
-	removed, err := RemoveArtifact(id, path)
+	removed, err := RemoveArtifactAt(StateRoot(), id, path)
 	if err != nil {
 		t.Fatalf("remove artifact: %v", err)
 	}
@@ -819,7 +825,7 @@ func TestUpsertArtifactDoesNotRecreateAbsentPreviousOwnerSidecar(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("create old session state dir: %v", err)
 	}
-	if err := UpsertArtifact(oldID, Artifact{Path: path, Label: "Old"}); err != nil {
+	if err := UpsertArtifactAt(StateRoot(), oldID, Artifact{Path: path, Label: "Old"}); err != nil {
 		t.Fatalf("upsert old artifact: %v", err)
 	}
 	if err := os.RemoveAll(SessionStateDir(root, oldID)); err != nil {
@@ -833,7 +839,7 @@ func TestUpsertArtifactDoesNotRecreateAbsentPreviousOwnerSidecar(t *testing.T) {
 		t.Fatalf("create new session state dir: %v", err)
 	}
 
-	if err := UpsertArtifact(newID, Artifact{Path: path, Label: "New"}); err != nil {
+	if err := UpsertArtifactAt(StateRoot(), newID, Artifact{Path: path, Label: "New"}); err != nil {
 		t.Fatalf("move artifact to new session: %v", err)
 	}
 
@@ -884,7 +890,7 @@ func TestLoadArtifactsGlobalMigratesSidecarAndLegacyState(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("save legacy state: %v", err)
 	}
-	if err := writeArtifactsLocked(root, sessionID, []Artifact{{
+	if err := writeArtifactsSidecarLocked(root, sessionID, []Artifact{{
 		Path:    "/tmp/migrated.html",
 		Label:   "Sidecar",
 		AddedAt: newer,
@@ -948,7 +954,7 @@ func TestArtifactWrapperSyncsSessionSidecar(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("create session state dir: %v", err)
 	}
-	if err := UpsertArtifact(id, Artifact{Path: "/tmp/sync.html"}); err != nil {
+	if err := UpsertArtifactAt(StateRoot(), id, Artifact{Path: "/tmp/sync.html"}); err != nil {
 		t.Fatalf("upsert artifact: %v", err)
 	}
 	sidecar, _, err := loadArtifactsSidecarAt(root, id)
@@ -959,7 +965,7 @@ func TestArtifactWrapperSyncsSessionSidecar(t *testing.T) {
 		t.Fatalf("sidecar after add = %#v", sidecar)
 	}
 
-	removed, err := RemoveArtifact(id, "/tmp/sync.html")
+	removed, err := RemoveArtifactAt(StateRoot(), id, "/tmp/sync.html")
 	if err != nil {
 		t.Fatalf("remove artifact: %v", err)
 	}
@@ -979,14 +985,14 @@ func TestUpsertArtifactDedupesCleanEquivalentAbsolutePaths(t *testing.T) {
 	setStateRoot(t)
 	id := "qm-artifacts-clean"
 
-	if err := UpsertArtifact(id, Artifact{
+	if err := UpsertArtifactAt(StateRoot(), id, Artifact{
 		Kind:  "html",
 		Path:  "/tmp/questmaster-artifacts/../plan.html",
 		Label: "Plan",
 	}); err != nil {
 		t.Fatalf("upsert first artifact: %v", err)
 	}
-	if err := UpsertArtifact(id, Artifact{
+	if err := UpsertArtifactAt(StateRoot(), id, Artifact{
 		Kind:  "html",
 		Path:  "/tmp/plan.html",
 		Label: "Plan v2",
@@ -994,7 +1000,7 @@ func TestUpsertArtifactDedupesCleanEquivalentAbsolutePaths(t *testing.T) {
 		t.Fatalf("upsert equivalent artifact: %v", err)
 	}
 
-	artifacts, err := LoadArtifacts(id)
+	artifacts, err := loadSessionArtifacts(StateRoot(), id)
 	if err != nil {
 		t.Fatalf("load artifacts: %v", err)
 	}
@@ -1006,11 +1012,11 @@ func TestUpsertArtifactDedupesCleanEquivalentAbsolutePaths(t *testing.T) {
 	}
 }
 
-func TestLoadArtifactsAtMissingSessionDoesNotCreateSessionDir(t *testing.T) {
+func TestLoadArtifactsMissingSessionDoesNotCreateSessionDir(t *testing.T) {
 	root := t.TempDir()
 	id := "qm-artifacts-missing"
 
-	artifacts, err := LoadArtifactsAt(root, id)
+	artifacts, err := LoadArtifactsGlobal(root)
 	if err != nil {
 		t.Fatalf("load artifacts: %v", err)
 	}

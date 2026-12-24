@@ -77,7 +77,7 @@ func TestDeleteArtifactRemovesFileAndEveryLink(t *testing.T) {
 		t.Fatalf("registry = %#v, %v", artifacts, err)
 	}
 	for _, id := range []string{"qm-a", "qm-b"} {
-		linked, err := LoadArtifactsAt(root, id)
+		linked, err := loadSessionArtifacts(root, id)
 		if err != nil || len(linked) != 0 {
 			t.Fatalf("sidecar %s = %#v, %v", id, linked, err)
 		}
@@ -210,26 +210,6 @@ func TestDeleteArtifactSidecarWriteFailureRestoresFileAndLinks(t *testing.T) {
 	}
 }
 
-func TestArtifactGlobalUpsertKeepsSessionLinks(t *testing.T) {
-	root := setStateRoot(t)
-	path := filepath.Join(t.TempDir(), "report.html")
-	for _, id := range []string{"qm-a", "qm-b"} {
-		if err := UpsertArtifactAt(root, id, Artifact{Path: path}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := UpsertArtifactGlobal(root, Artifact{Path: path, Label: "Renamed"}); err != nil {
-		t.Fatal(err)
-	}
-	artifacts, err := LoadArtifactsGlobal(root)
-	if err != nil || len(artifacts) != 1 {
-		t.Fatalf("load: %#v, %v", artifacts, err)
-	}
-	if !reflect.DeepEqual(artifacts[0].SessionIDs, []string{"qm-a", "qm-b"}) {
-		t.Fatalf("global upsert lost links: %#v", artifacts[0])
-	}
-}
-
 func TestArtifactConcurrentLinks(t *testing.T) {
 	root := setStateRoot(t)
 	path := filepath.Join(t.TempDir(), "shared.md")
@@ -317,7 +297,10 @@ func TestArtifactLegacyRegistryAndSidecarMigration(t *testing.T) {
 		root := setStateRoot(t)
 		path := filepath.Join(t.TempDir(), "shared.html")
 		for _, id := range []string{"qm-a", "qm-b"} {
-			if err := writeArtifactsLocked(root, id, []Artifact{{Path: path, Label: "Shared", SessionID: id, AddedAt: "2026-06-19T04:20:00Z"}}); err != nil {
+			if err := ensureSessionStateDir(root, id); err != nil {
+				t.Fatal(err)
+			}
+			if err := writeArtifactsSidecarLocked(root, id, []Artifact{{Path: path, Label: "Shared", SessionID: id, AddedAt: "2026-06-19T04:20:00Z"}}); err != nil {
 				t.Fatal(err)
 			}
 		}

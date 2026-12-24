@@ -618,26 +618,6 @@ func ArtifactsRegistryLockPath(root string) string {
 	return filepath.Join(root, "artifacts.json.lock")
 }
 
-// LoadArtifacts reads runtime artifact references for one session.
-func LoadArtifacts(sessionID string) ([]Artifact, error) {
-	return LoadArtifactsAt(StateRoot(), sessionID)
-}
-
-// LoadArtifactsAt is LoadArtifacts with an explicit state root.
-func LoadArtifactsAt(root, sessionID string) ([]Artifact, error) {
-	if !IsValidSessionID(sessionID) {
-		return nil, fmt.Errorf("invalid session id: %q", sessionID)
-	}
-	if root == "" {
-		return nil, nil
-	}
-	artifacts, err := LoadArtifactsGlobal(root)
-	if err != nil {
-		return nil, err
-	}
-	return FilterArtifacts(artifacts, ArtifactScopeSession, sessionID, ""), nil
-}
-
 // LoadArtifactsGlobal reads the root-level artifact registry, lazily migrating
 // existing per-session sidecars and legacy state.json artifacts when absent.
 func LoadArtifactsGlobal(root string) ([]Artifact, error) {
@@ -659,11 +639,8 @@ func LoadArtifactsGlobal(root string) ([]Artifact, error) {
 	return artifacts, err
 }
 
-func UpsertArtifact(sessionID string, artifact Artifact) error {
-	return UpsertArtifactAt(StateRoot(), sessionID, artifact)
-}
-
-// UpsertArtifactAt is UpsertArtifact with an explicit state root.
+// UpsertArtifactAt adds an artifact to the registry, or links the session to the
+// one already at its path.
 func UpsertArtifactAt(root, sessionID string, artifact Artifact) error {
 	rawLabel, rawKind := artifact.Label, artifact.Kind
 	artifact = normalizeArtifact(artifact)
@@ -723,54 +700,8 @@ func UpsertArtifactAt(root, sessionID string, artifact Artifact) error {
 	})
 }
 
-// UpsertArtifactGlobal upserts an artifact by its path in the root registry.
-func UpsertArtifactGlobal(root string, artifact Artifact) error {
-	artifact = normalizeArtifact(artifact)
-	if artifact.Path == "" {
-		return errors.New("artifact path is required")
-	}
-	if !filepath.IsAbs(artifact.Path) {
-		return fmt.Errorf("artifact path must be absolute: %s", artifact.Path)
-	}
-	if artifact.SessionID != "" && !IsValidSessionID(artifact.SessionID) {
-		return fmt.Errorf("invalid session id: %q", artifact.SessionID)
-	}
-	if root == "" {
-		return errors.New("no state root resolved")
-	}
-	return withArtifactsRegistryLock(root, func() error {
-		artifacts, err := loadArtifactsGlobalLocked(root)
-		if err != nil {
-			return err
-		}
-		for i := range artifacts {
-			if artifacts[i].Path == artifact.Path {
-				current := artifacts[i]
-				artifact.ID = current.ID
-				artifact.SessionIDs = append(artifact.SessionIDs, current.SessionIDs...)
-				if artifact.CreatedBySessionID == "" {
-					artifact.CreatedBySessionID = current.CreatedBySessionID
-				}
-				if artifact.ProjectID == "" {
-					artifact.ProjectID = current.ProjectID
-				}
-				artifact = normalizeArtifact(artifact)
-				artifacts[i] = artifact
-				if err := writeArtifactsRegistryLocked(root, artifacts); err != nil {
-					return err
-				}
-				return syncArtifactSidecarsLocked(root, artifacts, artifact.SessionIDs...)
-			}
-		}
-		return writeArtifactsRegistryLocked(root, append(artifacts, artifact))
-	})
-}
-
-func RemoveArtifact(sessionID, path string) (bool, error) {
-	return RemoveArtifactAt(StateRoot(), sessionID, path)
-}
-
-// RemoveArtifactAt is RemoveArtifact with an explicit state root.
+// RemoveArtifactAt unlinks the artifact at path from the session, dropping it
+// once no session is linked.
 func RemoveArtifactAt(root, sessionID, path string) (bool, error) {
 	if path == "" {
 		return false, errors.New("artifact path is required")
@@ -1083,13 +1014,6 @@ func loadArtifactsSidecarAt(root, sessionID string) ([]Artifact, bool, error) {
 		return nil, false, err
 	}
 	return nil, false, nil
-}
-
-func writeArtifactsLocked(root, sessionID string, artifacts []Artifact) error {
-	if err := ensureSessionStateDir(root, sessionID); err != nil {
-		return err
-	}
-	return writeArtifactsSidecarLocked(root, sessionID, artifacts)
 }
 
 func writeArtifactsSidecarLocked(root, sessionID string, artifacts []Artifact) error {

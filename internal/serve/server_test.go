@@ -203,7 +203,7 @@ func TestSnapshotterTrackerSessionChangeProjectsArtifacts(t *testing.T) {
 		t.Fatalf("write artifact: %v", err)
 	}
 	missingPath := filepath.Join(env.worktree, "docs", "missing.html")
-	if err := state.UpsertArtifact("qm-demo", state.Artifact{
+	if err := state.UpsertArtifactAt(state.StateRoot(), "qm-demo", state.Artifact{
 		Kind:    "html",
 		Path:    planPath,
 		Label:   "Plan",
@@ -211,7 +211,7 @@ func TestSnapshotterTrackerSessionChangeProjectsArtifacts(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("upsert plan artifact: %v", err)
 	}
-	if err := state.UpsertArtifact("qm-demo", state.Artifact{
+	if err := state.UpsertArtifactAt(state.StateRoot(), "qm-demo", state.Artifact{
 		Kind:    "html",
 		Path:    missingPath,
 		AddedAt: "2026-06-19T04:21:00Z",
@@ -339,7 +339,7 @@ func TestSnapshotterProjectsUseDurableRepoSourcesWithoutManifests(t *testing.T) 
 	if err := state.NewRepoColorStore(root).Set(colorID, "green"); err != nil {
 		t.Fatalf("set repo color: %v", err)
 	}
-	if err := state.UpsertArtifactGlobal(root, state.Artifact{
+	if err := state.UpsertArtifactAt(root, "qm-gone", state.Artifact{
 		Kind:      "html",
 		Path:      filepath.Join(artifactRoot, "plan.html"),
 		ProjectID: artifactID,
@@ -347,7 +347,7 @@ func TestSnapshotterProjectsUseDurableRepoSourcesWithoutManifests(t *testing.T) 
 	}); err != nil {
 		t.Fatalf("upsert repo artifact: %v", err)
 	}
-	if err := state.UpsertArtifactGlobal(root, state.Artifact{
+	if err := state.UpsertArtifactAt(root, "qm-gone", state.Artifact{
 		Kind:      "html",
 		Path:      filepath.Join(colorRoot, "weekly.html"),
 		ProjectID: "_weekly",
@@ -404,7 +404,7 @@ func TestSnapshotterSessionChangeRefreshesArtifactsFromRegistry(t *testing.T) {
 	}
 
 	path := filepath.Join(env.worktree, "docs", "plan.html")
-	if err := state.UpsertArtifact("qm-demo", state.Artifact{
+	if err := state.UpsertArtifactAt(state.StateRoot(), "qm-demo", state.Artifact{
 		Kind:    "html",
 		Path:    path,
 		Label:   "Plan",
@@ -1597,7 +1597,7 @@ func TestArtifactDeleteMutationRemovesSessionAndGlobalArtifacts(t *testing.T) {
 			name:     "global artifact",
 			mutation: map[string]string{"path": "/tmp/global-report.html"},
 			seed: func() error {
-				return state.UpsertArtifactGlobal(store.Root(), state.Artifact{Path: "/tmp/global-report.html"})
+				return state.UpsertArtifactAt(store.Root(), "qm-other", state.Artifact{Path: "/tmp/global-report.html"})
 			},
 			wantPath: "/tmp/global-report.html",
 		},
