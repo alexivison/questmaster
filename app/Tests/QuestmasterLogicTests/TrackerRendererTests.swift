@@ -101,19 +101,6 @@ struct TrackerRendererTests {
         expect(RepoListSelection.nextSelectionID(currentID: "missing", ids: ids, delta: 1) == "one", "missing + 1 did not start at first")
     }
 
-    @Test static func jumpToNextNeedsInputCyclesInOrder() {
-        let rows = [
-            trackerSession(id: "one"),
-            trackerSession(id: "two", state: "needs-input"),
-            trackerSession(id: "three"),
-            trackerSession(id: "four", lastKind: "waiting_for_user"),
-        ]
-
-        expect(TrackerSelection.nextNeedsInputID(currentID: "one", sessions: rows) == "two", "jump from one did not select two")
-        expect(TrackerSelection.nextNeedsInputID(currentID: "two", sessions: rows) == "four", "jump from two did not select four")
-        expect(TrackerSelection.nextNeedsInputID(currentID: "four", sessions: rows) == "two", "jump from four did not wrap to two")
-    }
-
     @Test static func nextActiveAfterDeletePrefersActiveThenStoppedThenNone() {
         let rows = [
             trackerSession(id: "qm-master", role: "master"),
@@ -178,27 +165,27 @@ struct TrackerRendererTests {
         ]
 
         expect(
-            TrackerSelection.switchBeforeDeleteID(
+            TrackerSelection.switchBeforeDeleteTarget(
                 deleted: rows[0],
                 sessions: rows,
                 currentTerminalSessionID: " qm-worker "
-            ) == "qm-next",
+            )?.sessionID == "qm-next",
             "deleting a master should hand off when the app-tracked terminal is on a deleted worker"
         )
         expect(
-            TrackerSelection.switchBeforeDeleteID(
+            TrackerSelection.switchBeforeDeleteTarget(
                 deleted: rows[2],
                 sessions: rows,
                 currentTerminalSessionID: "qm-worker"
-            ) == nil,
+            )?.sessionID == nil,
             "deleting a non-attached session should not move the terminal"
         )
         expect(
-            TrackerSelection.switchBeforeDeleteID(
+            TrackerSelection.switchBeforeDeleteTarget(
                 deleted: rows[0],
                 sessions: rows,
                 currentTerminalSessionID: nil
-            ) == nil,
+            )?.sessionID == nil,
             "missing app-side current session should not rely on serve snapshot current"
         )
 
@@ -299,33 +286,6 @@ struct TrackerRendererTests {
                 sessions: rows
             )?.id == "clicked-active",
             "missing opened id should fall back to stored selection"
-        )
-    }
-
-    @Test static func terminalSessionActivationDecisionUsesEmbeddedTerminalState() {
-        expect(
-            TerminalSessionActivationDecision.action(
-                disableTmux: false,
-                embeddedTmuxSessionID: nil,
-                targetSessionID: " qm-new "
-            ) == .attachEmbeddedTerminal,
-            "missing embedded tmux session should activate embedded terminal before switching"
-        )
-        expect(
-            TerminalSessionActivationDecision.action(
-                disableTmux: false,
-                embeddedTmuxSessionID: "qm-new",
-                targetSessionID: " qm-new "
-            ) == .focusAttachedTerminal,
-            "already attached embedded tmux session should focus"
-        )
-        expect(
-            TerminalSessionActivationDecision.action(
-                disableTmux: true,
-                embeddedTmuxSessionID: "qm-new",
-                targetSessionID: "qm-new"
-            ) == .tmuxDisabled,
-            "disabled tmux should not switch externally"
         )
     }
 

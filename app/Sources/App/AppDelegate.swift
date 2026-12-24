@@ -594,9 +594,6 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             focusTerminal: { [weak self] in
                 self?.sessionCoordinator?.focusCurrentSession()
             },
-            focusTracker: { [weak self] in
-                self?.focusCoordinator.focus(.tracker)
-            },
             focusDirection: { [weak self] direction in
                 self?.focusCoordinator.handleNativeControlDirection(direction) ?? false
             },
@@ -617,7 +614,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
 
     private func showTrackerStatus(_ status: String) {
         let lowercased = status.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if lowercased.contains("mutation") || lowercased.contains("no color target") {
+        if lowercased.contains("mutation") {
             errorPresenter.showTransientError(status)
         }
         renderSnapshot()

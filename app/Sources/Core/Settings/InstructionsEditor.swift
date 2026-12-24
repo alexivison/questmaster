@@ -213,14 +213,6 @@ public struct InstructionsEditorState: Equatable {
         return "\(used) / \(limitBytes / 1024) KiB"
     }
 
-    /// The word after the slot's state: what is pending on the text.
-    public var pendingLabel: String? {
-        if isConflicted {
-            return "conflict"
-        }
-        return isDirty ? "unsaved" : nil
-    }
-
     /// The row's parts, in the order they are drawn and the keys visit them: the field, then the buttons the state offers.
     /// Revert and Save show once the text differs, Save only while it can be saved; a conflict offers its two choices instead;
     /// Clear or Reset shows with a file; Open in editor shows when an editor can open.

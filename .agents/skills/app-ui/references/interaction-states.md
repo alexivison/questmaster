@@ -72,7 +72,7 @@ again where it was when the keys come back.
 | | under the pointer | border steps up to `controlBorder`; fill, glyph and icon unchanged |
 | | toggle on (caffeinate) | raised, as active, but the filled glyph in `accent` (the one gold; on toggles only, never active or pointed-at) and the on look (`OnLook`): a 2pt `brassActive` inner glow at 15% and the working spinner (`SpinnerRingView`) turning round the 1pt border; under the pointer the border steps up as above |
 | Dock title (the top bar's title) | rest / refresh running (`PullRequestStore.isRefreshing`) | `accent` text on the bar's `panel` fill, no border or fill; refresh running: the working spinner (`SpinnerRingView`) beside it, not the on look |
-| Tracker plate | cursor, while the tracker has the keys (`PlateBand.showsCursor`) / under the pointer / recolouring | `textSelected` / `controlBorder` / `accent` band; no band otherwise |
+| Tracker plate | cursor, while the tracker has the keys (`PlateBand.showsCursor`) / under the pointer | `textSelected` / `controlBorder` band; no band otherwise |
 | | attached: the session open in the terminal (`TrackerAttachedDot`) | a 5pt dot (`Space.row`) in the project colour (`TrackerNameplateColor.barLightness`, the project name's and side diamonds'), its centre `Space.item` left of the disc's left edge and level with the disc's centre; no shadow, no band, hit shape, layout or number change |
 | Shell row (the tracker's shell rows) | rest (`RowLook.shellRest`) | no fill, title and glyph `textMeta`, glyph disc `item` rim (a filled row's disc takes the look's own rim) |
 | | under the pointer | the hover look (1pt `controlBorder` outline), on a resting row only |

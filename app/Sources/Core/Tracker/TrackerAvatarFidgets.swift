@@ -32,11 +32,6 @@ public struct TrackerAvatarFidgetFrame: Equatable {
         self.art = art
         self.nextChange = nextChange
     }
-
-    /// The figure's frame, while he fidgets.
-    public var artFrame: Int? {
-        art?.frame
-    }
 }
 
 /// The idle fidgets, decided here. While idle he waits a random gap (`TrackerAvatarFidgetTiming.gapSeconds`), then plays one

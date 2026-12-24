@@ -263,10 +263,8 @@ public enum PlateBand {
         highlighted && areaFocused
     }
 
-    /// The recolour hint has its own accent band, so the plate being edited never reads as hovered or selected. The
-    /// hover band is one step below the cursor's.
-    public static func color(showsCursor: Bool, pointerOver: Bool, recoloring: Bool) -> StateColor? {
-        if recoloring { return .accent }
+    /// The hover band is one step below the cursor's.
+    public static func color(showsCursor: Bool, pointerOver: Bool) -> StateColor? {
         if showsCursor { return .textSelected }
         return pointerOver ? .controlBorder : nil
     }

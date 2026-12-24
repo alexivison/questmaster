@@ -34,27 +34,8 @@ struct DisplayClassificationTests {
         expect(SessionRoleKind(role: "freeform") == .shell, "unknown role should default to shell")
     }
 
-    @Test static func sessionActivityStatusKindParsesKnownStatuses() {
-        expect(SessionActivityStatusKind(status: "working") == .working, "working mismatch")
-        expect(SessionActivityStatusKind(status: "starting") == .working, "starting should map to working")
-        expect(SessionActivityStatusKind(status: "checking") == .working, "checking should map to working")
-        expect(SessionActivityStatusKind(status: "blocked") == .blocked, "blocked mismatch")
-        expect(SessionActivityStatusKind(status: "error") == .blocked, "error should map to blocked")
-        expect(SessionActivityStatusKind(status: "failed") == .blocked, "failed should map to blocked")
-        expect(SessionActivityStatusKind(status: "fail") == .blocked, "fail should map to blocked")
-        expect(SessionActivityStatusKind(status: "done") == .done, "done mismatch")
-        expect(SessionActivityStatusKind(status: "pass") == .done, "pass should map to done")
-        expect(SessionActivityStatusKind(status: "passed") == .done, "passed should map to done")
-        expect(SessionActivityStatusKind(status: "ok") == .done, "ok should map to done")
-        expect(SessionActivityStatusKind(status: "stopped") == .stopped, "stopped mismatch")
-        expect(SessionActivityStatusKind(status: "idle") == .other, "unknown status should be other")
-        expect(SessionActivityStatusKind(status: "") == .other, "empty status should be other")
-        expect(SessionActivityStatusKind(status: " Working ") == .working, "status should trim and lowercase")
-    }
-
     @Test static func classificationIsCaseAndWhitespaceInsensitive() {
         expect(AgentKind(name: "  Claude ") == .claude, "agent should trim and lowercase")
         expect(SessionRoleKind(role: "WORKER") == .worker, "role should lowercase")
-        expect(SessionActivityStatusKind(status: " Working ") == .working, "status should trim and lowercase")
     }
 }

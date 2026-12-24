@@ -29,7 +29,6 @@ struct TrackerRenderedSession: Equatable {
     let session: TrackerSession
     let status: TrackerStatusStyle
     let groupColor: NSColor
-    let recolorEditHint: String?
 }
 
 struct TrackerRenderGroup: Equatable {
@@ -93,15 +92,14 @@ struct TrackerRenderProjection {
 enum TrackerRenderer {
     private static let leadingDateRegex = try! NSRegularExpression(pattern: #"^\d{4}-\d{2}-\d{2}"#)
 
-    static func tracker(_ snapshot: RuntimeSnapshot, recolorPreview: TrackerInlineRecolorState? = nil) -> TrackerRenderedTracker {
+    static func tracker(_ snapshot: RuntimeSnapshot) -> TrackerRenderedTracker {
         let snapshotRepos = snapshot.tracker.repos
         let repos = snapshotRepos.compactMap { repo -> TrackerRenderedRepo? in
-            let repoColor = color(for: repo, recolorPreview: recolorPreview)
+            let repoColor = color(for: repo)
             let groups = renderGroups(
                 TrackerShellSection.plateSessions(in: repo),
                 repoColor: repoColor,
-                repoIsUngrouped: isUngrouped(repo),
-                recolorPreview: recolorPreview
+                repoIsUngrouped: isUngrouped(repo)
             )
             return groups.isEmpty ? nil : TrackerRenderedRepo(repo: repo, color: repoColor, groups: groups)
         }
@@ -112,8 +110,7 @@ enum TrackerRenderer {
                     status: status(for: row.session),
                     // The panel's project bar colour when the shell is attached: its own colour, else the shell grey. A shell
                     // never takes its repo's colour.
-                    groupColor: shellTint(for: row.session) ?? AppPalette.muted,
-                    recolorEditHint: nil
+                    groupColor: shellTint(for: row.session) ?? AppPalette.muted
                 ),
                 repoName: row.repoName
             )
@@ -173,8 +170,7 @@ enum TrackerRenderer {
     private static func renderGroups(
         _ sessions: [TrackerSession],
         repoColor: NSColor,
-        repoIsUngrouped: Bool,
-        recolorPreview: TrackerInlineRecolorState?
+        repoIsUngrouped: Bool
     ) -> [TrackerRenderGroup] {
         let parentIDs = Set(sessions.map(\.id))
         var workersByParent: [String: [TrackerSession]] = [:]
@@ -191,8 +187,7 @@ enum TrackerRenderer {
                 session,
                 workers: workersByParent[session.id] ?? [],
                 repoColor: repoColor,
-                repoIsUngrouped: repoIsUngrouped,
-                recolorPreview: recolorPreview
+                repoIsUngrouped: repoIsUngrouped
             ))
         }
         return groups
@@ -202,47 +197,28 @@ enum TrackerRenderer {
         _ session: TrackerSession,
         workers: [TrackerSession],
         repoColor: NSColor,
-        repoIsUngrouped: Bool,
-        recolorPreview: TrackerInlineRecolorState?
+        repoIsUngrouped: Bool
     ) -> TrackerRenderGroup {
         let groupColor = displayColor(
             for: session,
             repoColor: repoColor,
-            repoIsUngrouped: repoIsUngrouped,
-            recolorPreview: recolorPreview
+            repoIsUngrouped: repoIsUngrouped
         )
         let renderedWorkers = workers.map { worker in
             TrackerRenderedSession(
                 session: worker,
                 status: status(for: worker),
-                groupColor: groupColor,
-                recolorEditHint: recolorEditHint(for: worker, recolorPreview: recolorPreview)
+                groupColor: groupColor
             )
         }
         return TrackerRenderGroup(
             root: TrackerRenderedSession(
                 session: session,
                 status: status(for: session),
-                groupColor: groupColor,
-                recolorEditHint: recolorEditHint(for: session, recolorPreview: recolorPreview)
+                groupColor: groupColor
             ),
             workers: renderedWorkers
         )
-    }
-
-    private static func recolorEditHint(
-        for session: TrackerSession,
-        recolorPreview: TrackerInlineRecolorState?
-    ) -> String? {
-        guard let recolorPreview, session.id == recolorPreview.target.sessionID else {
-            return nil
-        }
-        switch recolorPreview.scope {
-        case .session:
-            return "color edit: h/l cycle, enter set, esc cancel"
-        case .repo:
-            return "repo color: h/l cycle, enter set, esc cancel"
-        }
     }
 
     /// A session's colour: its own, else its project's. With neither, or ungrouped, it is the text grey, as Settings
@@ -250,12 +226,8 @@ enum TrackerRenderer {
     private static func displayColor(
         for session: TrackerSession,
         repoColor: NSColor,
-        repoIsUngrouped: Bool,
-        recolorPreview: TrackerInlineRecolorState?
+        repoIsUngrouped: Bool
     ) -> NSColor {
-        if let color = previewColor(for: session, recolorPreview: recolorPreview) {
-            return color
-        }
         if let color = AppPalette.displayColor(session.displayColor) {
             return color
         }
@@ -271,7 +243,7 @@ enum TrackerRenderer {
         return AppPalette.muted
     }
 
-    /// A group's colour as `displayColor(for:repoColor:repoIsUngrouped:recolorPreview:)` chooses it with no recolour preview, from the names a
+    /// A group's colour as `displayColor(for:repoColor:repoIsUngrouped:)` chooses it, from the names a
     /// Battle Report row holds (`DashboardGroupColor`), so the page needs no tracker render. The two must agree.
     static func groupColor(_ inputs: DashboardGroupColor) -> NSColor {
         if let color = AppPalette.displayColor(inputs.sessionColor) {
@@ -289,46 +261,11 @@ enum TrackerRenderer {
         return AppPalette.muted
     }
 
-    private static func color(
-        for repo: TrackerRepo,
-        recolorPreview: TrackerInlineRecolorState?
-    ) -> NSColor {
-        if let recolorPreview,
-           recolorPreview.scope == .repo,
-           repoMatchesPreview(repo, recolorPreview: recolorPreview),
-           let color = AppPalette.displayColor(recolorPreview.previewColor) {
-            return color
-        }
+    private static func color(for repo: TrackerRepo) -> NSColor {
         guard !isUngrouped(repo), let color = AppPalette.displayColor(repo.color) else {
             return AppPalette.muted
         }
         return color
-    }
-
-    private static func previewColor(
-        for session: TrackerSession,
-        recolorPreview: TrackerInlineRecolorState?
-    ) -> NSColor? {
-        guard let recolorPreview else {
-            return nil
-        }
-        switch recolorPreview.scope {
-        case .session:
-            guard session.id == recolorPreview.target.sessionID else {
-                return nil
-            }
-        case .repo:
-            guard session.repoIdentity == recolorPreview.target.repoIdentity,
-                  session.displayColor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                return nil
-            }
-        }
-        return AppPalette.displayColor(recolorPreview.previewColor)
-    }
-
-    private static func repoMatchesPreview(_ repo: TrackerRepo, recolorPreview: TrackerInlineRecolorState) -> Bool {
-        repo.id == recolorPreview.target.repoIdentity
-            || repo.sessions.contains { $0.repoIdentity == recolorPreview.target.repoIdentity }
     }
 
     private static func isUngrouped(_ repo: TrackerRepo) -> Bool {

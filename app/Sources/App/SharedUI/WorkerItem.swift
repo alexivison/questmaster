@@ -140,7 +140,6 @@ struct WorkerItemView: View {
                     rowHeight: WorkerPlateDesign.height,
                     color: AppPalette.line,
                     showsCursor: false,
-                    isRecoloring: false,
                     statusColor: status.color,
                     ring: status.ring,
                     finishColor: status.finishColor,

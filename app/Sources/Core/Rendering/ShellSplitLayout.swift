@@ -95,10 +95,6 @@ public struct ShellSplitRect: Equatable {
     public var maxY: Double {
         y + height
     }
-
-    public var isWholePoint: Bool {
-        [x, y, width, height].allSatisfy { $0.rounded() == $0 }
-    }
 }
 
 public struct ShellSplitLayout: Equatable {

@@ -52,12 +52,6 @@ public struct TrackerCast: Decodable, Equatable {
         case .other: "cast-other-spanner"
         }
     }
-
-    /// Whether this is the same tool call as `other`: the same tool started at the same time. A new learned duration
-    /// for the call only re-targets its fill.
-    public func isSameCall(as other: TrackerCast?) -> Bool {
-        tool == other?.tool && startedAt == other?.startedAt
-    }
 }
 
 /// What a tool does, by the names Claude, Codex and Pi give their tools. The cast's symbol and the class

@@ -184,7 +184,7 @@ struct ContractFixtureTests {
         expect(workerFeed.hasMore["qm-worker"] == true, "worker_feed has_more did not decode")
         expect(workerFeed.errors?["qm-other"] == "permission denied", "worker_feed errors did not decode")
 
-        let pulls = try decodeFixture(PullRequestsResponse.self, "pull_requests_response_envelope.json")
+        let pulls = try decodeFixture(PullRequestsEnvelopeFixture.self, "pull_requests_response_envelope.json")
         expect(pulls.data.first?.key == "github.com/owner/repo#42", "pull_requests key did not decode")
         expect(pulls.data.first?.host == "github.com" && pulls.data.first?.owner == "Owner" && pulls.data.first?.repo == "Repo" && pulls.data.first?.number == 42, "pull_requests display fields did not decode")
         expect(pulls.data.first?.watchers.first?.sessionID == "qm-demo" && pulls.data.first?.watchers.first?.addedAt == "2026-06-19T04:20:00Z", "pull_requests watcher did not decode")
@@ -539,6 +539,10 @@ private struct DashboardTerminalEnvelopeFixture: Decodable {
     let ok: Bool
     let topic: String
     let data: TmuxRoute
+}
+
+private struct PullRequestsEnvelopeFixture: Decodable {
+    let data: [PullRequestRow]
 }
 
 private struct ProjectDeleteEnvelopeFixture: Decodable {

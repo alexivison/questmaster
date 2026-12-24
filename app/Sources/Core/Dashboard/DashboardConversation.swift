@@ -109,7 +109,6 @@ public struct ConversationPayload: Decodable, Equatable {
 public struct DashboardConversationCache {
     private struct Held {
         let entries: [ConversationEntry]
-        let truncated: Bool
         let at: Date
     }
 
@@ -137,11 +136,6 @@ public struct DashboardConversationCache {
         held[session.id]?.entries ?? []
     }
 
-    /// Whether older entries were left out of what is held.
-    public func isTruncated(for session: TrackerSession) -> Bool {
-        held[session.id]?.truncated ?? false
-    }
-
     /// Whether what is held was read for `session`'s current `conversation_at`.
     public func isCurrent(_ session: TrackerSession) -> Bool {
         guard let held = held[session.id], let at = session.conversationAt else {
@@ -158,7 +152,7 @@ public struct DashboardConversationCache {
     }
 
     public mutating func receive(_ payload: ConversationPayload, for request: ConversationRequest) {
-        held[payload.sessionID] = Held(entries: payload.entries, truncated: payload.truncated, at: request.at)
+        held[payload.sessionID] = Held(entries: payload.entries, at: request.at)
         pending.remove(payload.sessionID)
     }
 

@@ -188,8 +188,6 @@ struct NewSessionLogicTests {
         model.startModelSearch(.editCurrent)
         model.typeModel("claude-opus-5-")
         expect(model.showsModelSuggestions, "typing again should bring the dropdown back")
-        model.dismissModelSuggestions()
-        expect(!model.showsModelSuggestions, "the dropdown can be put away")
     }
 
     @Test static func modelSearchStartsOnAKeyAndEndsOnEscOrLeaving() {
@@ -443,7 +441,6 @@ struct NewSessionLogicTests {
     @Test static func defaultColorSelectIncludesNone() {
         var model = NewSessionFormModel(initialPath: "/tmp/project")
         expect(model.selectedColor == NewSessionFormModel.noColor, "default color should be no color")
-        expect(model.selectedColorLabel == "none", "no-color label should render as none")
 
         let payload = model.submitPayload()
         expect(payload?.color == NewSessionFormModel.noColor, "no-color payload should use empty color")

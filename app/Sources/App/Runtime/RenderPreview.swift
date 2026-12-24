@@ -2519,17 +2519,16 @@ enum RenderPreview {
 
     /// One master plate per state, 80 points apart from y 20: idle, the cursor (the tracker focused, or the plate under the
     /// pointer), the cursor in an unfocused tracker away from the pointer (no band), the cursor on a working plate,
-    /// working, being recoloured, recoloured under the cursor, blocked. The plates are drawn directly, with their logos.
+    /// working, blocked. The plates are drawn directly, with their logos.
     @MainActor
     private static func plateBandsView() -> some View {
         func status(_ state: String) -> NSColor {
             TrackerRenderer.status(for: TrackerSession(id: "s", title: "", repoName: "", agent: "codex", role: "master", state: state)).color
         }
-        let states: [(highlighted: Bool, focused: Bool, recoloring: Bool, status: NSColor?)] = [
-            (false, true, false, nil), (true, true, false, nil), (true, false, false, nil),
-            (true, true, false, status("working")), (false, true, false, status("working")),
-            (false, true, true, nil), (true, true, true, nil),
-            (false, true, false, status("blocked")),
+        let states: [(highlighted: Bool, focused: Bool, status: NSColor?)] = [
+            (false, true, nil), (true, true, nil), (true, false, nil),
+            (true, true, status("working")), (false, true, status("working")),
+            (false, true, status("blocked")),
         ]
         let rowYs = states.indices.map { 20 + CGFloat($0) * 80 }
         return ZStack(alignment: .topLeading) {
@@ -2540,7 +2539,6 @@ enum RenderPreview {
                         rowHeight: TrackerMasterPlate.canvasSize.height,
                         color: AppPalette.displayColor("lime") ?? AppPalette.accent,
                         showsCursor: PlateBand.showsCursor(highlighted: state.highlighted, areaFocused: state.focused),
-                        isRecoloring: state.recoloring,
                         statusColor: state.status,
                         ring: state.status == nil ? .none : (state.status == status("blocked") ? .steady : .spinning),
                         text: EmptyView()
@@ -2610,7 +2608,6 @@ enum RenderPreview {
                         color: AppPalette.displayColor("lime") ?? AppPalette.accent,
                         showsCursor: showsCursor,
                         pointerOver: state.pointerOver,
-                        isRecoloring: false,
                         statusColor: nil,
                         ring: .none,
                         text: EmptyView()
@@ -2834,7 +2831,6 @@ enum RenderPreview {
                 rowHeight: Plate.canvasSize.height,
                 color: rendered.groupColor,
                 showsCursor: false,
-                isRecoloring: false,
                 statusColor: nil,
                 ring: .none,
                 portrait: portrait,
@@ -2961,7 +2957,7 @@ enum RenderPreview {
             ForEach(Array(states.enumerated()), id: \.offset) { _, state in
                 let session = TrackerSession(id: "qm-\(state.name)", title: "Shell", repoName: "", displayColor: state.color, agent: "")
                 TrackerShellRow(
-                    rendered: TrackerRenderedSession(session: session, status: TrackerRenderer.status(for: session), groupColor: AppPalette.muted, recolorEditHint: nil),
+                    rendered: TrackerRenderedSession(session: session, status: TrackerRenderer.status(for: session), groupColor: AppPalette.muted),
                     isViewed: state.viewed,
                     isSelected: state.cursor,
                     areaFocused: true,
@@ -3150,7 +3146,7 @@ enum RenderPreview {
         return VStack(alignment: .leading, spacing: 0) {
             TrackerNameplateBackground(
                 artwork: TrackerMasterPlate.artwork, rowHeight: TrackerMasterPlate.canvasSize.height,
-                color: AppPalette.inert, showsCursor: false, isRecoloring: false,
+                color: AppPalette.inert, showsCursor: false,
                 statusColor: nil, ring: .none, text: EmptyView()
             )
             TrackerAvatarSlot(pose: .callingOut, sprites: sprites)

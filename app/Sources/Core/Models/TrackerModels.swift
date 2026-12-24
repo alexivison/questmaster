@@ -45,7 +45,6 @@ public struct TrackerSnapshot: Decodable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case repos
         case sessions
         case projects
         case unlistedFolders = "unlisted_folders"
@@ -69,10 +68,6 @@ public struct TrackerSnapshot: Decodable, Equatable {
         quests = try container.decodeIfPresent([QuestItem].self, forKey: .quests) ?? []
         projects = try container.decodeIfPresent([TrackerProject].self, forKey: .projects) ?? []
         unlistedFolders = try container.decodeIfPresent([TrackerUnlistedFolder].self, forKey: .unlistedFolders) ?? []
-        if let repos = try container.decodeIfPresent([TrackerRepo].self, forKey: .repos) {
-            self.repos = repos
-            return
-        }
         let sessions = try container.decodeIfPresent([TrackerSession].self, forKey: .sessions) ?? []
         self.repos = TrackerRepo.grouping(sessions)
     }
@@ -103,7 +98,6 @@ public struct TrackerProject: Decodable, Equatable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case id
-        case identity
         case name
         case defaultName = "default_name"
         case path
@@ -114,9 +108,7 @@ public struct TrackerProject: Decodable, Equatable, Identifiable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decodeIfPresent(String.self, forKey: .id)
-            ?? container.decodeIfPresent(String.self, forKey: .identity)
-            ?? ""
+        id = try container.decodeIfPresent(String.self, forKey: .id) ?? ""
         name = try container.decodeIfPresent(String.self, forKey: .name) ?? id
         defaultName = try container.decodeIfPresent(String.self, forKey: .defaultName) ?? name
         path = try container.decodeIfPresent(String.self, forKey: .path) ?? ""
@@ -151,7 +143,7 @@ public struct TrackerUnlistedFolder: Decodable, Equatable, Identifiable {
     }
 }
 
-public struct TrackerRepo: Decodable, Equatable {
+public struct TrackerRepo: Equatable {
     public var id: String
     public var name: String
     public var path: String
@@ -164,41 +156,6 @@ public struct TrackerRepo: Decodable, Equatable {
         self.path = path
         self.color = color
         self.sessions = sessions
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case id
-        case name
-        case repo
-        case path
-        case color
-        case sessions
-        case rows
-        case groups
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        let repoRef = try? container.decode(RepoReference.self, forKey: .repo)
-        let repoString = try? container.decode(String.self, forKey: .repo)
-        id = try container.decodeIfPresent(String.self, forKey: .id)
-            ?? repoString
-            ?? repoRef?.identity
-            ?? ""
-        name = try container.decodeIfPresent(String.self, forKey: .name)
-            ?? repoString
-            ?? repoRef?.name
-            ?? id
-        path = try container.decodeIfPresent(String.self, forKey: .path) ?? repoRef?.path ?? ""
-        color = try container.decodeIfPresent(String.self, forKey: .color)
-            ?? repoRef?.color
-            ?? ""
-        sessions = try container.decodeIfPresent([TrackerSession].self, forKey: .sessions)
-            ?? container.decodeIfPresent([TrackerSession].self, forKey: .rows)
-            ?? []
-        if sessions.isEmpty, let groups = try container.decodeIfPresent([TrackerSessionGroup].self, forKey: .groups) {
-            sessions = groups.flatMap(\.sessions)
-        }
     }
 
     /// Groups the daemon's sessions by project. The daemon sends them in the user's project order, so the groups keep
@@ -228,27 +185,6 @@ public struct TrackerRepo: Decodable, Equatable {
                 sessions: rows
             )
         }
-    }
-}
-
-public struct TrackerSessionGroup: Decodable, Equatable {
-    public var sessions: [TrackerSession]
-
-    private enum CodingKeys: String, CodingKey {
-        case master
-        case workers
-        case sessions
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        var rows: [TrackerSession] = []
-        if let master = try container.decodeIfPresent(TrackerSession.self, forKey: .master) {
-            rows.append(master)
-        }
-        rows.append(contentsOf: try container.decodeIfPresent([TrackerSession].self, forKey: .workers) ?? [])
-        rows.append(contentsOf: try container.decodeIfPresent([TrackerSession].self, forKey: .sessions) ?? [])
-        sessions = rows
     }
 }
 

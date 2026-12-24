@@ -259,106 +259,8 @@ struct TrackerCommandStateTests {
         }
     }
 
-    @Test static func beginRecolorSelectsTargetAndReportsStatus() {
-        let rows = [
-            trackerSession(id: "qm-one", displayColor: "magenta", repoColor: "green"),
-            trackerSession(id: "qm-two"),
-        ]
-        var state = TrackerCommandState(selectedID: "qm-one")
-
-        let status = state.beginRecolor(scope: .session, rows: rows, currentTerminalSessionID: nil)
-
-        expect(status == "recolor session qm-one: magenta", "begin recolor status was \(String(describing: status))")
-        expect(state.selectedID == "qm-one", "begin recolor should keep selected target")
-        expect(state.recolorEdit?.target.sessionID == "qm-one", "begin recolor should install inline edit")
-        expect(state.recolorEdit?.previewColor == "magenta", "begin recolor should preview current session color")
-    }
-
-    @Test static func recolorCommandsEmitStatusAndMutationEffects() throws {
-        let rows = [
-            trackerSession(id: "qm-one", repoIdentity: "/repo/.git", displayColor: "magenta", repoColor: "green"),
-        ]
-        var state = TrackerCommandState(selectedID: "qm-one")
-
-        guard let beginEffects = state.effects(
-            for: .beginRecolor(.session),
-            rows: rows,
-            currentTerminalSessionID: nil
-        ) else {
-            return fail("begin recolor produced no effects")
-        }
-        guard case .showStatus(let beginStatus) = try onlyEffect(beginEffects) else {
-            return fail("begin recolor effect was \(beginEffects)")
-        }
-        expect(beginStatus == "recolor session qm-one: magenta", "begin status was \(beginStatus)")
-
-        guard let previewEffects = state.effects(
-            for: .applyInlineRecolor(.right),
-            rows: rows,
-            currentTerminalSessionID: nil
-        ) else {
-            return fail("preview recolor produced no effects")
-        }
-        guard case .showStatus(let previewStatus) = try onlyEffect(previewEffects) else {
-            return fail("preview recolor effect was \(previewEffects)")
-        }
-        expect(previewStatus == "recolor session qm-one: cyan", "preview status was \(previewStatus)")
-
-        guard let confirmEffects = state.effects(
-            for: .applyInlineRecolor(.confirm),
-            rows: rows,
-            currentTerminalSessionID: nil
-        ) else {
-            return fail("confirm recolor produced no effects")
-        }
-        guard case .sendMutation(let mutation) = try onlyEffect(confirmEffects) else {
-            return fail("confirm recolor effect was \(confirmEffects)")
-        }
-        expect(mutation.label == "recolor session qm-one", "confirm label was \(mutation.label)")
-        assertRequest(mutation.request, method: "recolor", data: [
-            "scope": "session",
-            "session_id": "qm-one",
-            "color": "cyan",
-        ])
-    }
-
-    @Test static func inlineRecolorPreviewsConfirmsAndCancels() {
-        let rows = [
-            trackerSession(id: "qm-one", repoIdentity: "/repo/.git", displayColor: "magenta", repoColor: "green"),
-        ]
-        var state = TrackerCommandState(selectedID: "qm-one")
-        _ = state.beginRecolor(scope: .session, rows: rows, currentTerminalSessionID: nil)
-
-        guard case .status(let preview)? = state.applyInlineRecolorCommand(.right) else {
-            return fail("right did not produce preview status")
-        }
-        expect(preview == "recolor session qm-one: cyan", "right preview status was \(preview)")
-        expect(state.recolorEdit?.previewColor == "cyan", "right should update preview color")
-
-        guard case .mutation(let mutation)? = state.applyInlineRecolorCommand(.confirm) else {
-            return fail("confirm did not produce mutation")
-        }
-        expect(state.recolorEdit == nil, "confirm should clear inline edit")
-        expect(mutation.label == "recolor session qm-one", "confirm label was \(mutation.label)")
-        assertRequest(mutation.request, method: "recolor", data: [
-            "scope": "session",
-            "session_id": "qm-one",
-            "color": "cyan",
-        ])
-
-        _ = state.beginRecolor(scope: .repo, rows: rows, currentTerminalSessionID: nil)
-        guard case .status(let cancel)? = state.applyInlineRecolorCommand(.cancel) else {
-            return fail("cancel did not produce status")
-        }
-        expect(cancel == "recolor cancelled", "cancel status was \(cancel)")
-        expect(state.recolorEdit == nil, "cancel should clear inline edit")
-    }
-
     private static func trackerSession(
         id: String,
-        repoIdentity: String = "/repo/.git",
-        displayColor: String = "",
-        repoColor: String = "",
         role: String = "master",
         state: String = "idle",
         lifecycle: String = "active",
@@ -367,10 +269,8 @@ struct TrackerCommandStateTests {
         TrackerSession(
             id: id,
             title: id,
-            repoIdentity: repoIdentity,
+            repoIdentity: "/repo/.git",
             repoName: "repo",
-            repoColor: repoColor,
-            displayColor: displayColor,
             agent: "codex",
             role: role,
             state: state,

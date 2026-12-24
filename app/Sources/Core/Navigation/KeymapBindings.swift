@@ -31,15 +31,13 @@ extension Keymap {
 
         // Screen-specific: no meaning shared with another screen
         case editRepo
-        // Settings: K and J step up and down through the sidebar's sections.
+        // Settings: K and J step up and down through the sidebar's sections, and move the highlighted row while the
+        // Projects list is arranging (not ⌥k/⌥j: window managers such as AeroSpace take those system-wide)
         case previousSection
         case nextSection
-        // Settings' Projects list: r arranges, n adds, and K/J move the highlighted row while arranging
-        // (not ⌥k/⌥j: window managers such as AeroSpace take those system-wide)
+        // Settings' Projects list: r arranges and n adds
         case arrangeProjects
         case addProject
-        case moveRowUp
-        case moveRowDown
         case startQuest
         case toggleFilterMenu
         /// The Battle Report's message field: `i` puts the keys in it, as vim's insert does.
@@ -125,8 +123,6 @@ extension Keymap {
         case .nextSection: return [.character("J")]
         case .arrangeProjects: return [.character("r")]
         case .addProject: return [.character("n")]
-        case .moveRowUp: return [.character("K")]
-        case .moveRowDown: return [.character("J")]
         case .startQuest: return [.character("s")]
         case .toggleFilterMenu: return [.character("f")]
         case .composeMessage: return [.character("i")]

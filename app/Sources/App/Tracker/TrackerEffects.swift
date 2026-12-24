@@ -7,7 +7,6 @@ final class TrackerEffectExecutor {
         let switchSession: (String) -> Void
         let switchToTUI: (String) -> Void
         let focusTerminal: () -> Void
-        let focusTracker: () -> Void
         let focusDirection: (NavigationDirection) -> Bool
         let copySessionID: (String) -> Void
         let showStatus: (String) -> Void
@@ -18,7 +17,6 @@ final class TrackerEffectExecutor {
             switchSession: @escaping (String) -> Void,
             switchToTUI: @escaping (String) -> Void,
             focusTerminal: @escaping () -> Void,
-            focusTracker: @escaping () -> Void,
             focusDirection: @escaping (NavigationDirection) -> Bool,
             copySessionID: @escaping (String) -> Void,
             showStatus: @escaping (String) -> Void,
@@ -28,7 +26,6 @@ final class TrackerEffectExecutor {
             self.switchSession = switchSession
             self.switchToTUI = switchToTUI
             self.focusTerminal = focusTerminal
-            self.focusTracker = focusTracker
             self.focusDirection = focusDirection
             self.copySessionID = copySessionID
             self.showStatus = showStatus
@@ -78,14 +75,8 @@ final class TrackerEffectExecutor {
         case .focusCurrentTerminal:
             dependencies.focusTerminal()
             return true
-        case .focusTracker:
-            dependencies.focusTracker()
-            return true
         case .focusDirection(let direction):
             return dependencies.focusDirection(direction)
-        case .showStatus(let status):
-            dependencies.showStatus(status)
-            return true
         }
     }
 

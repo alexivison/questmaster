@@ -50,19 +50,18 @@ struct InteractionLookTests {
         expect([recessed, button(false, false, true), raised, button(true, false, true)].allSatisfy { $0.icon != .accent }, "the gold icon is for an on toggle only, never active or under the pointer")
         expect(on.on.spins && on.on.glowOpacity > 0, "a toggle that is on glows and spins")
         expect(OnLook.of(true) == .on && OnLook.of(false) == .off, "a toggle that is on takes the on look")
-        expect(PlateBand.color(showsCursor: false, pointerOver: false, recoloring: false) == nil, "a plain plate has no band")
-        expect(PlateBand.color(showsCursor: true, pointerOver: true, recoloring: true) == .accent, "the recolour band wins over the cursor and hover")
+        expect(PlateBand.color(showsCursor: false, pointerOver: false) == nil, "a plain plate has no band")
         expect(PlateBand.showsCursor(highlighted: true, areaFocused: true), "the cursor shows while the tracker has keys")
         expect(!PlateBand.showsCursor(highlighted: true, areaFocused: false), "the cursor hides when the tracker loses them")
-        expect(PlateBand.color(showsCursor: false, pointerOver: true, recoloring: false) == .controlBorder, "the plate under the pointer shows the hover band")
-        expect(PlateBand.color(showsCursor: true, pointerOver: true, recoloring: false) == .textSelected, "the cursor's band wins over hover")
+        expect(PlateBand.color(showsCursor: false, pointerOver: true) == .controlBorder, "the plate under the pointer shows the hover band")
+        expect(PlateBand.color(showsCursor: true, pointerOver: true) == .textSelected, "the cursor's band wins over hover")
         expect(RowLook.cursor(highlighted: true, areaFocused: true) == .highlighted, "a pure cursor row shows the highlight while its area has the keys")
         expect(RowLook.cursor(highlighted: true, areaFocused: false) == .rest, "and hides it (no unfocused look) when they leave")
         expect(RowLook.cursor(highlighted: false, areaFocused: true) == .rest && RowLook.cursor(highlighted: false, areaFocused: false) == .rest, "a row that isn't the cursor rests")
     }
 
     /// The hover look reads apart from rest, from the cursor and highlight (focused or not) and from a lasting
-    /// selection; the plate's hover band apart from the cursor's and the recolour hint's.
+    /// selection; the plate's hover band apart from the cursor's.
     @Test static func hoverNeverEqualsAnotherState() {
         // Not by the icon, which some rows lack: by the outline against rest, and by the fill against every lit look.
         expect(RowLook.hovered.outline == .controlBorder && RowLook.rest.outline == nil, "hover adds an outline to the resting row")
@@ -76,10 +75,9 @@ struct InteractionLookTests {
         expect(RowLook.shownCursor.outline == RowLook.hovered.outline, "the Battle Report's shown cursor wears the hover outline")
         expect(RowLook.shellCursor.fill == nil && RowLook.shellSelectedCursor.fill == .item && RowLook.shellSelectedCursor.outline == .controlBorder, "only the viewed shell under the cursor is filled and outlined")
         let bands = [
-            PlateBand.color(showsCursor: true, pointerOver: false, recoloring: false),
-            PlateBand.color(showsCursor: false, pointerOver: true, recoloring: false),
-            PlateBand.color(showsCursor: false, pointerOver: false, recoloring: true),
-            PlateBand.color(showsCursor: false, pointerOver: false, recoloring: false),
+            PlateBand.color(showsCursor: true, pointerOver: false),
+            PlateBand.color(showsCursor: false, pointerOver: true),
+            PlateBand.color(showsCursor: false, pointerOver: false),
         ]
         expect(Set(bands.map { $0?.rawValue ?? 0 }).count == bands.count, "every plate band state should differ: \(bands)")
         expect(OutlineLook.fieldFocused != .fieldRest, "a focused field should not look at rest")
@@ -106,12 +104,12 @@ struct InteractionLookTests {
         expectBrighter([button(true, false), button(true, true)].map { [$0.border.luminance] }, "action-bar borders: raised rest, then under the pointer")
         expectBrighter([button(false, false), button(false, true)].map { [$0.icon.luminance] }, "action-bar icons: recessed rest, then under the pointer")
         expectBrighter([button(false, false), button(true, false)].map { [$0.icon.luminance] }, "action-bar icons: recessed rest, then active")
-        let band = { (cursor: Bool, pointer: Bool) in PlateBand.color(showsCursor: cursor, pointerOver: pointer, recoloring: false)?.luminance ?? 0 }
+        let band = { (cursor: Bool, pointer: Bool) in PlateBand.color(showsCursor: cursor, pointerOver: pointer)?.luminance ?? 0 }
         expectBrighter([[0], [band(false, true)], [band(true, false)]], "plate bands: none, hover, cursor")
         expectBrighter([StateColor.textMeta, .textMetaHighlighted, .textBody, .textSelected].map { [$0.luminance] }, "text steps")
     }
 
-    /// Bold means selected, so only a lasting selection is bold. Gold marks the recolour band only; brass means a
+    /// Bold means selected, so only a lasting selection is bold. Rows, tabs and fields carry no gold; brass means a
     /// toggle is on and nothing else.
     @Test static func boldGoldAndBrassStayInTheirPlace() {
         let rows = [RowLook.rest, .hovered, .highlighted, .highlightedUnfocused, .selected, .shellRest, .shellCursor, .shellSelectedCursor]
