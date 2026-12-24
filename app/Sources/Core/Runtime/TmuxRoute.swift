@@ -125,7 +125,6 @@ public enum TmuxRouteError: LocalizedError {
     case invalidConfigPath
     case invalidResponse
     case missingSession(String)
-    case unsupportedDaemon
 
     public var errorDescription: String? {
         switch self {
@@ -134,7 +133,6 @@ public enum TmuxRouteError: LocalizedError {
         case .invalidConfigPath: "tmux route has a non-absolute config path"
         case .invalidResponse: "invalid tmux.routes response"
         case .missingSession(let sessionID): "Session \(sessionID) is unavailable"
-        case .unsupportedDaemon: "Cannot attach: this daemon does not support tmux.routes. Update the backend."
         }
     }
 }

@@ -266,11 +266,6 @@ enum RenderPreview {
         render(dashboardPreviewView(cursorRowID: "qm-22345678", designChat: true, designRows: true, v10: true, part: .pane), size: settleSize, to: "\(outputDir)/dashboard-pane-settle-master-settled.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678-w3", designChat: true, designRows: true, v10: true, part: .pane), size: settleSize, to: "\(outputDir)/dashboard-pane-settle-worker-settled.png")
         render(dashboardPreviewView(cursorRowID: "qm-22345678", designChat: true, designRows: true, v10: true, paneLogPhase: .awaitingConversation, part: .pane), size: settleSize, to: "\(outputDir)/dashboard-pane-settle-master-awaiting.png")
-        // The page opened on a row far down a long list: the selected group stands whole in the viewport.
-        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.split(separator: ",").contains("dashboard-v10-reopen") == true {
-            let shown = try? DashboardScrollFixture.reopen(groups: 16, workers: 4, rows: [59, 43], snapshotTo: "\(outputDir)/dashboard-v10-reopen.png")
-            print("RenderPreview: reopen shows the whole group: \(String(describing: shown))")
-        }
         render(dashboardPreviewView(pageWidth: 1500), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard.png")
         render(dashboardPreviewView(pageWidth: 1500, cursorRowID: "qm-22345678"), size: CGSize(width: 1500, height: 1100), to: "\(outputDir)/dashboard-master.png")
         // The v8 design frames (scale 1): the pane alone, 480 wide and as tall as the master (1155) and worker (970) frames, and the list's rows alone.

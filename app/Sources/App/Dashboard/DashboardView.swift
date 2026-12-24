@@ -987,7 +987,7 @@ struct DashboardListView: View {
     var onShowArtifacts: (String) -> Void = { _ in }
 
     @State private var ownScroller = DashboardListScroller()
-    /// The render fixtures read the list's geometry through their own scroller.
+    /// The shell's scroller, which the page switch moves too; nil takes the list's own.
     var injectedScroller: DashboardListScroller?
     private var scroller: DashboardListScroller { injectedScroller ?? ownScroller }
 

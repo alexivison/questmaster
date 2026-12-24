@@ -539,10 +539,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
                                 finishStartup(selected?.sessionID)
                             }
                         }
-                    case .failure(let error):
-                        if case TmuxRouteError.unsupportedDaemon = error {
-                            self.errorPresenter.showMutationFailure(label: "terminal start", error: error)
-                        }
+                    case .failure:
                         finishStartup(nil)
                     }
                 }
