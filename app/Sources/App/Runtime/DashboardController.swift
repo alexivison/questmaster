@@ -21,8 +21,11 @@ final class DashboardController {
         }
     }
 
-    func sync(repos: [TrackerRepo], projects: [TrackerProject], quests: [QuestItem], isVisible: Bool, attachedSessionID: String?) {
-        let requests = store.sync(repos: repos, projects: projects, quests: quests, isVisible: isVisible, attachedSessionID: attachedSessionID)
+    func sync(tracker: TrackerSnapshot, isVisible: Bool, attachedSessionID: String?) {
+        let requests = store.sync(
+            repos: tracker.repos, projects: tracker.projects, quests: tracker.quests, usageLimits: tracker.usageLimits, isVisible: isVisible,
+            attachedSessionID: attachedSessionID
+        )
         requests.feeds.forEach(pull)
         requests.pullRequests.forEach(pull)
     }

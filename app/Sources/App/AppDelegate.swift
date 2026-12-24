@@ -639,9 +639,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         let isVisible = navigation.isDashboardMode
         dashboardStore.setConnection(runtimeStore.snapshot.connection)
         dashboardController.sync(
-            repos: runtimeStore.snapshot.tracker.repos,
-            projects: runtimeStore.snapshot.tracker.projects,
-            quests: runtimeStore.snapshot.tracker.quests,
+            tracker: runtimeStore.snapshot.tracker,
             isVisible: isVisible,
             attachedSessionID: runtimeStore.currentTerminalSessionID
         )

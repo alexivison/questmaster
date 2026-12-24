@@ -226,6 +226,19 @@ enum DashboardLayout {
     static let questIconSide: CGFloat = 15
     static let questIconColumn: CGFloat = 12
 
+    /// The Limits section at the sidebar's foot: an account's row, and across it the logo, then each window's label, pips, percent and reset.
+    /// A stale row dims to `limitStaleOpacity`.
+    static let limitRowHeight: CGFloat = 50
+    static let limitLineHeight: CGFloat = 17
+    static let limitLogoSide: CGFloat = 15
+    static let limitLabelWidth: CGFloat = 20
+    static let limitPipsWidth: CGFloat = 100
+    static let limitPipHeight: CGFloat = 10
+    static let limitPipRadius: CGFloat = 2
+    static let limitPercentWidth: CGFloat = 35
+    static let limitResetWidth: CGFloat = 40
+    static let limitStaleOpacity = 0.55
+
     /// The page's bar above the list (the pane keeps its own top): the session summary at its left, the Action chip and the funnel at its
     /// right, ending where the pull request column does. Its top edge is the pane frame's, so the bar is as tall as the Action chip
     /// (the design's: the chip's outline runs from the frame's top edge down).

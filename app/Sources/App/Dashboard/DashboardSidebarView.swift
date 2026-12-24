@@ -228,7 +228,7 @@ private struct DashboardSidebarRowSurface: View {
 }
 
 /// The sidebar: Project (every listed project, in Settings' order, with its live masters), Status (the four buckets with their sessions), Attention (the masters that are blocked, need input, failed or are low
-/// on health) and Unrated Quests (the oldest quests with no size and no type), each under the section header the pane uses. It reads the store itself and is never redrawn for the page's other changes
+/// on health) and Unrated Quests (the oldest quests with no size and no type), each under the section header the pane uses, with the Limits section pinned under the scroll. It reads the store itself and is never redrawn for the page's other changes
 /// (`==` says it is unchanged), so the list's rows are not touched by it.
 struct DashboardSidebarView: View, Equatable {
     let store: DashboardStore
@@ -247,59 +247,62 @@ struct DashboardSidebarView: View, Equatable {
         let cursor = focused ? navigator.sidebarCursor : nil
         let filter = store.projectFilter
         let statusFilter = store.statusFilter
-        ScrollViewReader { proxy in
-            ListScrollView(indicators: .never, fadesTopWhileScrolled: true) {
-                VStack(alignment: .leading, spacing: DashboardLayout.sidebarSpacing) {
-                    if sidebar.showsProjects {
-                        DashboardSectionHeader(title: "Project", trailing: "\(sidebar.projects.count)", titleColor: AppPalette.textBody)
+        VStack(alignment: .leading, spacing: 0) {
+            ScrollViewReader { proxy in
+                ListScrollView(indicators: .never, fadesTopWhileScrolled: true) {
+                    VStack(alignment: .leading, spacing: DashboardLayout.sidebarSpacing) {
+                        if sidebar.showsProjects {
+                            DashboardSectionHeader(title: "Project", trailing: "\(sidebar.projects.count)", titleColor: AppPalette.textBody)
+                        }
+                        ForEach(sidebar.projects) { row in
+                            DashboardProjectRowView(
+                                row: row, isActive: filter.contains(row.id), isCursor: cursor == .project(row.id), areaFocused: focused,
+                                onClick: { click(.project(row.id), count: 1) }
+                            )
+                            .equatable()
+                            .id(DashboardSidebarStop.project(row.id))
+                        }
+                        if sidebar.showsStatuses {
+                            DashboardSectionHeader(title: "Status", titleColor: AppPalette.textBody)
+                        }
+                        ForEach(sidebar.statuses) { row in
+                            DashboardStatusRowView(
+                                row: row, isActive: statusFilter.contains(row.bucket), isCursor: cursor == .status(row.bucket), areaFocused: focused,
+                                onClick: { click(.status(row.bucket), count: 1) }
+                            )
+                            .equatable()
+                            .id(DashboardSidebarStop.status(row.bucket))
+                        }
+                        if sidebar.showsAttention {
+                            DashboardSectionHeader(title: "Attention", trailing: "\(sidebar.attention.count)", titleColor: AppPalette.textBody)
+                        }
+                        ForEach(sidebar.attention) { row in
+                            DashboardAttentionRowView(
+                                row: row, isCursor: cursor == .attention(row.id), areaFocused: focused, onClick: { click(.attention(row.id), count: $0) }
+                            )
+                            .equatable()
+                            .id(DashboardSidebarStop.attention(row.id))
+                        }
+                        if sidebar.showsUnrated {
+                            DashboardSectionHeader(title: "Unrated Quests", trailing: "\(sidebar.unratedTotal)", titleColor: AppPalette.textBody)
+                        }
+                        ForEach(sidebar.unrated) { row in
+                            DashboardQuestRowView(
+                                row: row, isCursor: cursor == .quest(row.id), areaFocused: focused, onClick: { click(.quest(row.id), count: 1) }
+                            )
+                            .equatable()
+                            .id(DashboardSidebarStop.quest(row.id))
+                        }
                     }
-                    ForEach(sidebar.projects) { row in
-                        DashboardProjectRowView(
-                            row: row, isActive: filter.contains(row.id), isCursor: cursor == .project(row.id), areaFocused: focused,
-                            onClick: { click(.project(row.id), count: 1) }
-                        )
-                        .equatable()
-                        .id(DashboardSidebarStop.project(row.id))
-                    }
-                    if sidebar.showsStatuses {
-                        DashboardSectionHeader(title: "Status", titleColor: AppPalette.textBody)
-                    }
-                    ForEach(sidebar.statuses) { row in
-                        DashboardStatusRowView(
-                            row: row, isActive: statusFilter.contains(row.bucket), isCursor: cursor == .status(row.bucket), areaFocused: focused,
-                            onClick: { click(.status(row.bucket), count: 1) }
-                        )
-                        .equatable()
-                        .id(DashboardSidebarStop.status(row.bucket))
-                    }
-                    if sidebar.showsAttention {
-                        DashboardSectionHeader(title: "Attention", trailing: "\(sidebar.attention.count)", titleColor: AppPalette.textBody)
-                    }
-                    ForEach(sidebar.attention) { row in
-                        DashboardAttentionRowView(
-                            row: row, isCursor: cursor == .attention(row.id), areaFocused: focused, onClick: { click(.attention(row.id), count: $0) }
-                        )
-                        .equatable()
-                        .id(DashboardSidebarStop.attention(row.id))
-                    }
-                    if sidebar.showsUnrated {
-                        DashboardSectionHeader(title: "Unrated Quests", trailing: "\(sidebar.unratedTotal)", titleColor: AppPalette.textBody)
-                    }
-                    ForEach(sidebar.unrated) { row in
-                        DashboardQuestRowView(
-                            row: row, isCursor: cursor == .quest(row.id), areaFocused: focused, onClick: { click(.quest(row.id), count: 1) }
-                        )
-                        .equatable()
-                        .id(DashboardSidebarStop.quest(row.id))
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+                .onChange(of: cursor) { _, stop in
+                    if let stop {
+                        proxy.scrollTo(stop)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
-            .onChange(of: cursor) { _, stop in
-                if let stop {
-                    proxy.scrollTo(stop)
-                }
-            }
+            DashboardLimitsSection(store: store)
         }
         .frame(width: DashboardLayout.sidebarWidth)
     }

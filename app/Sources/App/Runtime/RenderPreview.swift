@@ -23,6 +23,11 @@ enum RenderPreview {
             TrackerListMetrics.avatarBannerGapOverride = CGFloat(gap)
         }
 
+        // RENDER_ONLY=dashboard-limits-normal,... (each file stem), RENDER_SCALE=2: the sidebar's Limits section in each of its states.
+        if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-limits") == true {
+            renderDashboardLimits(to: outputDir) { render($0, size: $1, to: $2) }
+            return true
+        }
         // RENDER_ONLY=dashboard-motion: one height change of the list, frame by frame (dashboard-motion-NN.png), the times on stdout.
         if ProcessInfo.processInfo.environment["RENDER_ONLY"]?.contains("dashboard-motion") == true {
             print("dashboard-motion frames at ms: \(recordDashboardHeightChange(to: outputDir))")
