@@ -43,10 +43,6 @@ func NewRoleDefaultsStore(root string) *RoleDefaultsStore {
 // Load reads every persisted role default. A missing file is not an error —
 // it returns an empty map so callers degrade to "no defaults configured".
 func (s *RoleDefaultsStore) Load() (map[string]RoleDefault, error) {
-	return s.loadFrom()
-}
-
-func (s *RoleDefaultsStore) loadFrom() (map[string]RoleDefault, error) {
 	data, err := os.ReadFile(s.path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -90,7 +86,7 @@ func (s *RoleDefaultsStore) Set(agent, role string, def RoleDefault) error {
 		return fmt.Errorf("role default requires a model or reasoning effort")
 	}
 	return withStoreLock(s.path, 0o644, "role defaults", func() error {
-		m, err := s.loadFrom()
+		m, err := s.Load()
 		if err != nil {
 			if !isJSONDecodeError(err) {
 				return err
