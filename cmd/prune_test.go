@@ -6,8 +6,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -55,21 +57,7 @@ type pruneRunner struct {
 
 func (r *pruneRunner) Run(_ context.Context, args ...string) (string, error) {
 	if len(args) >= 1 && args[0] == "list-sessions" {
-		var names []string
-		for s := range r.sessions {
-			names = append(names, s)
-		}
-		if len(names) == 0 {
-			return "", &tmux.ExitError{Code: 1, Stderr: "no server running"}
-		}
-		result := ""
-		for i, s := range names {
-			if i > 0 {
-				result += "\n"
-			}
-			result += s
-		}
-		return result, nil
+		return answerListSessions(slices.Collect(maps.Keys(r.sessions)))
 	}
 	return "", &tmux.ExitError{Code: 1}
 }

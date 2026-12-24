@@ -6,12 +6,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/alexivison/questmaster/internal/state"
+	"github.com/alexivison/questmaster/internal/state/statetest"
 	"github.com/alexivison/questmaster/internal/tmux"
 	"github.com/alexivison/questmaster/internal/tmuxroute"
 )
@@ -256,11 +256,7 @@ func (f *jobFixture) addTUIWorker(t *testing.T) string {
 		t.Fatalf("Start second worker: %v", err)
 	}
 	id := result.SessionID
-	root, err := os.MkdirTemp("/tmp", "qm-tui-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(root) })
+	root := statetest.ShortDir(t, "qm-tui-")
 	dir := filepath.Join(root, id)
 	if err := state.EnsureRuntimeDir(dir); err != nil {
 		t.Fatal(err)
