@@ -162,7 +162,7 @@ func (s *Service) handoffMembers(ctx context.Context, master state.Manifest, not
 		if err != nil {
 			return nil, err
 		}
-		runtime := launchRuntime(launch.agents)
+		runtime := launchRuntime(launch.provider)
 		dir, err := s.handoffRuntimeDir(m)
 		if err != nil {
 			return nil, err
@@ -346,7 +346,7 @@ func (s *Service) advanceHandoffMember(ctx context.Context, h state.Handoff, mem
 		if err != nil {
 			return fail(err)
 		}
-		runtime := launchRuntime(launch.agents)
+		runtime := launchRuntime(launch.provider)
 		dir, err := s.handoffRuntimeDir(m)
 		if err != nil {
 			return fail(err)
@@ -464,7 +464,7 @@ func (s *Service) handoffRuntimeDir(m state.Manifest) (string, error) {
 }
 
 func (s *Service) respawnHandoffAgent(ctx context.Context, m state.Manifest, pane, launchID, previousID string, launch continueLaunch) error {
-	runtime := launchRuntime(launch.agents)
+	runtime := launchRuntime(launch.provider)
 	if err := runtime.Install(s.Store.Root()); err != nil {
 		return err
 	}
@@ -478,12 +478,12 @@ func (s *Service) respawnHandoffAgent(ctx context.Context, m state.Manifest, pan
 	if err := runtime.MarkLaunch(dir); err != nil {
 		return err
 	}
-	agentCmd, err := stageLaunchCommand(dir, launch.agentCmds[agent.RoleAgent])
+	agentCmd, err := stageLaunchCommand(dir, launch.agentCmd)
 	if err != nil {
 		return err
 	}
 	m.RuntimeDir = dir
-	provider := launch.agents[agent.RoleAgent]
+	provider := launch.provider
 	if err := provider.PreLaunchSetup(ctx, s.Client, m.SessionID); err != nil {
 		return err
 	}

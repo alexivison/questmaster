@@ -21,17 +21,17 @@ type launchConfig struct {
 	sessionID   string
 	serverLabel string
 	// pane is the ID of the session's one pane, as new-session reported it.
-	pane        string
-	cwd         string
-	runtimeDir  string
-	launchID    string
-	agentPath   string
-	master      bool
-	worker      bool
-	shell       bool
-	agentCmds   map[agent.Role]string
-	agents      map[agent.Role]agent.Agent
-	agentResume map[agent.Role]resumeInfo
+	pane       string
+	cwd        string
+	runtimeDir string
+	launchID   string
+	agentPath  string
+	master     bool
+	worker     bool
+	shell      bool
+	agentCmd   string
+	provider   agent.Agent // nil for a shell
+	resume     resumeInfo
 	// started, when set, is told that the agent may be running: its command
 	// reached the pane, or an interrupted call may have put it there.
 	started *bool
@@ -49,15 +49,13 @@ func (s *Service) launchSession(ctx context.Context, lc launchConfig) error {
 	if err := tmux.ValidateNamedLabel(lc.serverLabel); err != nil {
 		return err
 	}
-	runtime := launchRuntime(lc.agents)
+	runtime := launchRuntime(lc.provider)
 	if err := runtime.Install(s.Store.Root()); err != nil {
 		return err
 	}
-	if provider, ok := lc.agents[agent.RoleAgent]; ok {
-		if _, hasCmd := lc.agentCmds[agent.RoleAgent]; hasCmd {
-			if err := provider.PreLaunchSetup(ctx, s.Client, lc.sessionID); err != nil {
-				return err
-			}
+	if lc.provider != nil {
+		if err := lc.provider.PreLaunchSetup(ctx, s.Client, lc.sessionID); err != nil {
+			return err
 		}
 	}
 
@@ -100,21 +98,21 @@ func (s *Service) launchSession(ctx context.Context, lc launchConfig) error {
 		return err
 	}
 
-	if lc.agentCmds[agent.RoleAgent] == "" {
+	if lc.agentCmd == "" {
 		return fmt.Errorf("agent command not configured")
 	}
-	if err := s.persistResumeIDs(lc.runtimeDir, lc.agentResume); err != nil {
+	if err := s.persistResumeIDs(lc.runtimeDir, lc.resume); err != nil {
 		return err
 	}
-	if err := s.setResumeEnv(ctx, lc.sessionID, lc.agentResume); err != nil {
+	if err := s.setResumeEnv(ctx, lc.sessionID, lc.resume); err != nil {
 		return err
 	}
 
-	agentCmd, err := stageLaunchCommand(lc.runtimeDir, lc.agentCmds[agent.RoleAgent])
+	agentCmd, err := stageLaunchCommand(lc.runtimeDir, lc.agentCmd)
 	if err != nil {
 		return err
 	}
-	err = s.launchAppWorkspace(ctx, lc.pane, lc.cwd, lc.master, lc.worker, map[agent.Role]string{agent.RoleAgent: agentCmd})
+	err = s.launchAppWorkspace(ctx, lc.pane, lc.cwd, lc.master, lc.worker, agentCmd)
 	if lc.started != nil {
 		*lc.started = err == nil || (errors.Is(err, errRespawnAgent) && ctx.Err() != nil)
 	}
@@ -185,8 +183,8 @@ func (s *Service) syncLaunchedPaneTitle(ctx context.Context, sessionID, pane str
 	return nil
 }
 
-func launchRuntime(agents map[agent.Role]agent.Agent) agent.Runtime {
-	if provider := agents[agent.RoleAgent]; provider != nil {
+func launchRuntime(provider agent.Agent) agent.Runtime {
+	if provider != nil {
 		return agent.SpecOf(provider.Name()).Runtime
 	}
 	return agent.Runtime{}

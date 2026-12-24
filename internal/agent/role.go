@@ -1,14 +1,5 @@
 package agent
 
-// Role identifies a logical agent slot in a session.
-type Role string
-
-const (
-	RoleAgent Role = "agent"
-)
-
-// RoleBinding maps a role to an agent.
-type RoleBinding struct {
-	Role  Role
-	Agent Agent
-}
+// RoleAgent is the role a manifest records for a session's agent pane. It is not
+// a SessionRole (master or worker).
+const RoleAgent = "agent"

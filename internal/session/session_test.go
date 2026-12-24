@@ -428,9 +428,7 @@ func setupService(t *testing.T) (*Service, *mockRunner) {
 			"claude": {CLI: "/bin/sh"},
 			"codex":  {CLI: "/bin/sh"},
 		},
-		Roles: agent.RolesConfig{
-			Agent: &agent.RoleConfig{Agent: "claude", Window: -1},
-		},
+		Agent: "claude",
 	})
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
@@ -447,12 +445,6 @@ func uniqueRuntimeSessionID(t *testing.T, prefix string) string {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	return filepath.Base(dir)
-}
-
-func launchCmds(command string) map[agent.Role]string {
-	return map[agent.Role]string{
-		agent.RoleAgent: command,
-	}
 }
 
 func findLaunchArgContaining(runner *mockRunner, needle string) string {
@@ -896,7 +888,7 @@ func TestStart_CodexReasoningEffortValidatesAgainstPersistedModel(t *testing.T) 
 
 	registry, err := agent.NewRegistry(&agent.Config{
 		Agents: map[string]agent.AgentConfig{"codex": {CLI: "/bin/sh"}},
-		Roles:  agent.RolesConfig{Agent: &agent.RoleConfig{Agent: "codex", Window: 0}},
+		Agent:  "codex",
 	})
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
@@ -937,7 +929,7 @@ func TestStartSkipsHelpOnlyEffortValidation(t *testing.T) {
 			svc, _ := setupService(t)
 			registry, err := agent.NewRegistry(&agent.Config{
 				Agents: map[string]agent.AgentConfig{agentName: {CLI: "/bin/sh"}},
-				Roles:  agent.RolesConfig{Agent: &agent.RoleConfig{Agent: agentName, Window: 0}},
+				Agent:  agentName,
 			})
 			if err != nil {
 				t.Fatalf("NewRegistry: %v", err)
@@ -968,7 +960,7 @@ func TestStartSkipsDefaultModelEffortValidationWhenModelIsEmpty(t *testing.T) {
 	svc, runner := setupService(t)
 	registry, err := agent.NewRegistry(&agent.Config{
 		Agents: map[string]agent.AgentConfig{"codex": {CLI: "/bin/sh"}},
-		Roles:  agent.RolesConfig{Agent: &agent.RoleConfig{Agent: "codex", Window: 0}},
+		Agent:  "codex",
 	})
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
@@ -2528,11 +2520,9 @@ func TestPersistResumeIDs(t *testing.T) {
 	svc, _ := setupService(t)
 
 	dir := t.TempDir()
-	resume := map[agent.Role]resumeInfo{
-		agent.RoleAgent: {
-			provider: agent.NewClaude(agent.AgentConfig{}),
-			resumeID: "claude-id",
-		},
+	resume := resumeInfo{
+		provider: agent.NewClaude(agent.AgentConfig{}),
+		resumeID: "claude-id",
 	}
 	if err := svc.persistResumeIDs(dir, resume); err != nil {
 		t.Fatalf("persistResumeIDs: %v", err)
@@ -2556,7 +2546,7 @@ func TestPersistResumeIDs_Empty(t *testing.T) {
 	svc, _ := setupService(t)
 
 	dir := t.TempDir()
-	if err := svc.persistResumeIDs(dir, map[agent.Role]resumeInfo{}); err != nil {
+	if err := svc.persistResumeIDs(dir, resumeInfo{}); err != nil {
 		t.Fatalf("persistResumeIDs: %v", err)
 	}
 
@@ -2621,9 +2611,7 @@ func TestStart_PiAgentInstallsExtensionAndIdentity(t *testing.T) {
 		Agents: map[string]agent.AgentConfig{
 			"pi": {CLI: piCLI},
 		},
-		Roles: agent.RolesConfig{
-			Agent: &agent.RoleConfig{Agent: "pi", Window: 0},
-		},
+		Agent: "pi",
 	})
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
@@ -2692,9 +2680,7 @@ func TestStart_CodexAgentRegistry(t *testing.T) {
 			"claude": {CLI: claudeCLI},
 			"codex":  {CLI: codexCLI},
 		},
-		Roles: agent.RolesConfig{
-			Agent: &agent.RoleConfig{Agent: "codex", Window: 0},
-		},
+		Agent: "codex",
 	})
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
@@ -2746,9 +2732,7 @@ func TestStart_CodexAgentMasterUsesDeveloperInstructions(t *testing.T) {
 		Agents: map[string]agent.AgentConfig{
 			"codex": {CLI: codexCLI},
 		},
-		Roles: agent.RolesConfig{
-			Agent: &agent.RoleConfig{Agent: "codex", Window: 0},
-		},
+		Agent: "codex",
 	})
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
@@ -2904,9 +2888,7 @@ func TestStart_WorkerPromptStaysFirstTurn_CodexAgent(t *testing.T) {
 		Agents: map[string]agent.AgentConfig{
 			"codex": {CLI: codexCLI},
 		},
-		Roles: agent.RolesConfig{
-			Agent: &agent.RoleConfig{Agent: "codex", Window: 0},
-		},
+		Agent: "codex",
 	})
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
@@ -2961,9 +2943,7 @@ func TestStart_CodexReasoningEffortUsesEffectiveModel(t *testing.T) {
 		Agents: map[string]agent.AgentConfig{
 			"codex": {CLI: "/bin/sh"},
 		},
-		Roles: agent.RolesConfig{
-			Agent: &agent.RoleConfig{Agent: "codex", Window: 0},
-		},
+		Agent: "codex",
 	})
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
@@ -3051,9 +3031,7 @@ func TestStart_AgentOnlyRegistry(t *testing.T) {
 		Agents: map[string]agent.AgentConfig{
 			"claude": {CLI: claudeCLI},
 		},
-		Roles: agent.RolesConfig{
-			Agent: &agent.RoleConfig{Agent: "claude", Window: 0},
-		},
+		Agent: "claude",
 	})
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
@@ -3226,9 +3204,7 @@ func TestContinue_UsesManifestAgentsNotCurrentRegistry(t *testing.T) {
 			"claude": {CLI: claudeCLI},
 			"codex":  {CLI: codexCLI},
 		},
-		Roles: agent.RolesConfig{
-			Agent: &agent.RoleConfig{Agent: "claude", Window: -1},
-		},
+		Agent: "claude",
 	})
 	if err != nil {
 		t.Fatalf("NewRegistry(swapped): %v", err)
@@ -3370,7 +3346,7 @@ func TestLaunchWorkspace_Success(t *testing.T) {
 	svc, runner := setupService(t)
 	pane := runner.addSession("qm-lw")
 
-	if err := svc.launchAppWorkspace(t.Context(), pane, "/tmp", false, false, launchCmds("echo claude")); err != nil {
+	if err := svc.launchAppWorkspace(t.Context(), pane, "/tmp", false, false, "echo claude"); err != nil {
 		t.Fatalf("launch workspace: %v", err)
 	}
 	assertAgentOnlyLayout(t, runner, "qm-lw")
@@ -3382,7 +3358,7 @@ func TestLaunchWorkspace_AgentStartsAfterRoleAssignment(t *testing.T) {
 	pane := runner.addSession("qm-lw3")
 
 	agentCmd := "echo claude"
-	if err := svc.launchAppWorkspace(t.Context(), pane, "/tmp", false, false, launchCmds(agentCmd)); err != nil {
+	if err := svc.launchAppWorkspace(t.Context(), pane, "/tmp", false, false, agentCmd); err != nil {
 		t.Fatalf("launch workspace: %v", err)
 	}
 
@@ -3429,11 +3405,9 @@ func TestSetResumeEnv(t *testing.T) {
 
 	runner.sessions["qm-env"] = true
 
-	resume := map[agent.Role]resumeInfo{
-		agent.RoleAgent: {
-			provider: agent.NewClaude(agent.AgentConfig{}),
-			resumeID: "claude-1",
-		},
+	resume := resumeInfo{
+		provider: agent.NewClaude(agent.AgentConfig{}),
+		resumeID: "claude-1",
 	}
 	if err := svc.setResumeEnv(t.Context(), "qm-env", resume); err != nil {
 		t.Fatalf("setResumeEnv: %v", err)
@@ -3450,7 +3424,7 @@ func TestSetResumeEnv_Empty(t *testing.T) {
 
 	runner.sessions["qm-env2"] = true
 
-	if err := svc.setResumeEnv(t.Context(), "qm-env2", map[agent.Role]resumeInfo{}); err != nil {
+	if err := svc.setResumeEnv(t.Context(), "qm-env2", resumeInfo{}); err != nil {
 		t.Fatalf("setResumeEnv: %v", err)
 	}
 
@@ -3477,7 +3451,7 @@ func TestLaunchWorkspace_ErrorOnRespawn(t *testing.T) {
 
 	pane := runner.addSession("qm-werr")
 
-	err := svc.launchAppWorkspace(t.Context(), pane, "/tmp", false, false, launchCmds("claude"))
+	err := svc.launchAppWorkspace(t.Context(), pane, "/tmp", false, false, "claude")
 	if err == nil {
 		t.Fatal("expected error from launch workspace")
 	}
@@ -3495,7 +3469,7 @@ func TestLaunchWorkspace_ErrorOnAgentRespawn(t *testing.T) {
 		return runner.defaultHandler(ctx, args...)
 	}
 
-	err := svc.launchAppWorkspace(t.Context(), pane, "/tmp", false, false, launchCmds("claude"))
+	err := svc.launchAppWorkspace(t.Context(), pane, "/tmp", false, false, "claude")
 	if err == nil {
 		t.Fatal("expected error from launch workspace agent respawn")
 	}
@@ -3505,10 +3479,10 @@ func TestLaunchWorkspace_ErrorOnAgentRespawn(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// orderedManifestAgents
+// savedAgent
 // ---------------------------------------------------------------------------
 
-func TestOrderedManifestAgents_RejectsLegacyOnlyManifest(t *testing.T) {
+func TestSavedAgent_RejectsLegacyOnlyManifest(t *testing.T) {
 	t.Parallel()
 
 	// A pre-agent-agnostic-rename manifest: bash wrote only the per-provider
@@ -3526,7 +3500,7 @@ func TestOrderedManifestAgents_RejectsLegacyOnlyManifest(t *testing.T) {
 		t.Fatalf("expected empty Agents after Pass 2 migration removal, got %+v", m.Agents)
 	}
 
-	_, err := orderedManifestAgents(m)
+	_, err := savedAgent(m)
 	if err == nil {
 		t.Fatal("expected error for manifest missing an agent, got nil")
 	}

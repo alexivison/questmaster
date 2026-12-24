@@ -97,9 +97,7 @@ func setMissingAgentRegistry(t *testing.T, svc *Service) {
 		Agents: map[string]agent.AgentConfig{
 			"claude": {CLI: missing},
 		},
-		Roles: agent.RolesConfig{
-			Agent: &agent.RoleConfig{Agent: "claude", Window: -1},
-		},
+		Agent: "claude",
 	})
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
@@ -262,9 +260,7 @@ func TestStart_RetriesOnIDCollision(t *testing.T) {
 			"claude": {CLI: "/bin/sh"},
 			"codex":  {CLI: "/bin/sh"},
 		},
-		Roles: agent.RolesConfig{
-			Agent: &agent.RoleConfig{Agent: "claude", Window: -1},
-		},
+		Agent: "claude",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -456,9 +452,7 @@ func TestStart_ResolvesAgentFromInteractiveLoginShellPath(t *testing.T) {
 		Agents: map[string]agent.AgentConfig{
 			"pi": {CLI: "pi"},
 		},
-		Roles: agent.RolesConfig{
-			Agent: &agent.RoleConfig{Agent: "pi", Window: -1},
-		},
+		Agent: "pi",
 	})
 	if err != nil {
 		t.Fatal(err)

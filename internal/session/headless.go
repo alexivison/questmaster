@@ -166,7 +166,7 @@ func (s *Service) headlessPrecheck(m state.Manifest) error {
 // headlessResumeID is the conversation a headless launch resumes.
 func headlessResumeID(m state.Manifest) string {
 	for _, spec := range m.Agents {
-		if spec.Role == string(agent.RoleAgent) && spec.ResumeID != "" {
+		if spec.Role == agent.RoleAgent && spec.ResumeID != "" {
 			return spec.ResumeID
 		}
 	}
@@ -266,7 +266,7 @@ func (s *Service) withConversationRuntime(ctx context.Context, m state.Manifest)
 	} else if s.ReasoningEfforts != nil && model != "" && agent.SpecOf(name).Efforts != agent.EffortSourceNone {
 		cli := ""
 		for _, spec := range m.Agents {
-			if spec.Role == string(agent.RoleAgent) {
+			if spec.Role == agent.RoleAgent {
 				cli = spec.CLI
 			}
 		}
@@ -276,7 +276,7 @@ func (s *Service) withConversationRuntime(ctx context.Context, m state.Manifest)
 	}
 	m.Agents = append([]state.AgentManifest(nil), m.Agents...)
 	for i := range m.Agents {
-		if m.Agents[i].Role == string(agent.RoleAgent) {
+		if m.Agents[i].Role == agent.RoleAgent {
 			m.Agents[i].Model, m.Agents[i].ReasoningEffort = model, effort
 		}
 	}

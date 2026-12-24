@@ -206,7 +206,7 @@ func TestStartRefusesAPiSessionWhoseSocketPathIsTooLong(t *testing.T) {
 	svc, runner := setupService(t)
 	registry, err := agent.NewRegistry(&agent.Config{
 		Agents: map[string]agent.AgentConfig{"pi": {CLI: "/bin/sh"}},
-		Roles:  agent.RolesConfig{Agent: &agent.RoleConfig{Agent: "pi", Window: -1}},
+		Agent:  "pi",
 	})
 	if err != nil {
 		t.Fatal(err)

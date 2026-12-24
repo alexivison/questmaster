@@ -4,10 +4,10 @@ import (
 	"fmt"
 )
 
-// Registry resolves configured role bindings to built-in agent providers.
+// Registry holds the configured agent providers.
 type Registry struct {
-	agents   map[string]Agent
-	bindings map[Role]*RoleBinding
+	agents    map[string]Agent
+	paneAgent Agent
 }
 
 // providerConstructors is derived from providerDefs (the single source of
@@ -29,8 +29,7 @@ func NewRegistry(cfg *Config) (*Registry, error) {
 	}
 
 	r := &Registry{
-		agents:   make(map[string]Agent, len(cfg.Agents)),
-		bindings: make(map[Role]*RoleBinding, 1),
+		agents: make(map[string]Agent, len(cfg.Agents)),
 	}
 
 	for name, agentCfg := range cfg.Agents {
@@ -41,29 +40,16 @@ func NewRegistry(cfg *Config) (*Registry, error) {
 		r.agents[name] = constructor(agentCfg)
 	}
 
-	if cfg.Roles.Agent == nil || cfg.Roles.Agent.Agent == "" {
+	if cfg.Agent == "" {
 		return nil, fmt.Errorf("agent role is not configured")
 	}
-	if err := r.bindRole(RoleAgent, cfg.Roles.Agent); err != nil {
-		return nil, err
+	paneAgent, ok := r.agents[cfg.Agent]
+	if !ok {
+		return nil, fmt.Errorf("role %s references unknown agent %q", RoleAgent, cfg.Agent)
 	}
+	r.paneAgent = paneAgent
 
 	return r, nil
-}
-
-func (r *Registry) bindRole(role Role, cfg *RoleConfig) error {
-	if cfg == nil || cfg.Agent == "" {
-		return nil
-	}
-	agent, ok := r.agents[cfg.Agent]
-	if !ok {
-		return fmt.Errorf("role %s references unknown agent %q", role, cfg.Agent)
-	}
-	r.bindings[role] = &RoleBinding{
-		Role:  role,
-		Agent: agent,
-	}
-	return nil
 }
 
 // Get returns a configured agent provider by name.
@@ -75,28 +61,13 @@ func (r *Registry) Get(name string) (Agent, error) {
 	return agent, nil
 }
 
-// ForRole returns the binding for a configured role.
-func (r *Registry) ForRole(role Role) (*RoleBinding, error) {
-	binding, ok := r.bindings[role]
-	if !ok {
-		return nil, fmt.Errorf("role %s is not configured", role)
-	}
-	return binding, nil
-}
-
-// Bindings returns configured role bindings in agent-first order.
-func (r *Registry) Bindings() []*RoleBinding {
-	out := make([]*RoleBinding, 0, 1)
-	for _, role := range []Role{RoleAgent} {
-		if binding, ok := r.bindings[role]; ok {
-			out = append(out, binding)
-		}
-	}
-	return out
+// PaneAgent returns the agent a new session's agent pane runs.
+func (r *Registry) PaneAgent() Agent {
+	return r.paneAgent
 }
 
 // Resolve returns an agent by name, preferring the configured registry and
-// falling back to built-in providers when the current config does not bind it.
+// falling back to built-in providers when the current config does not have it.
 func Resolve(name string, registry *Registry) (Agent, error) {
 	if registry != nil {
 		if agent, err := registry.Get(name); err == nil {

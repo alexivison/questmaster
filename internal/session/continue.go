@@ -76,7 +76,7 @@ func withAgentMode(m state.Manifest, mode string) state.Manifest {
 	}
 	m.Agents = slices.Clone(m.Agents)
 	for i := range m.Agents {
-		if m.Agents[i].Role == string(agent.RoleAgent) {
+		if m.Agents[i].Role == agent.RoleAgent {
 			m.Agents[i].Mode = mode
 		}
 	}
@@ -139,12 +139,12 @@ func (s *Service) continueLocked(ctx context.Context, sessionID, asMode string) 
 		return ContinueResult{}, err
 	}
 	if !launch.shell {
-		if _, ok := launch.agentResume[agent.RoleAgent]; !ok && note.Note == "" {
+		if launch.resume.resumeID == "" && note.Note == "" {
 			return ContinueResult{}, fmt.Errorf("session %s has no saved agent resume ID; Continue cannot start a new conversation", sessionID)
 		}
 	}
 	s = s.onHandle(creation)
-	runtime := launchRuntime(launch.agents)
+	runtime := launchRuntime(launch.provider)
 
 	// A manifest that records no runtime directory gets one, recorded before
 	// launch so every reader finds it.
@@ -180,7 +180,7 @@ func (s *Service) continueLocked(ctx context.Context, sessionID, asMode string) 
 	isMaster := roleForManifest(m) == roleMaster
 
 	m.RuntimeDir = rtDir
-	launchID, err := s.prepareContinuedLaunch(ctx, m, note, launch.agents[agent.RoleAgent])
+	launchID, err := s.prepareContinuedLaunch(ctx, m, note, launch.provider)
 	if err != nil {
 		return ContinueResult{}, s.continueRollback(ctx, sessionID, previousServer, creation.Label(), true, err)
 	}
@@ -199,9 +199,9 @@ func (s *Service) continueLocked(ctx context.Context, sessionID, asMode string) 
 		master:      isMaster,
 		worker:      m.ExtraString("parent_session") != "",
 		shell:       launch.shell,
-		agentCmds:   launch.agentCmds,
-		agents:      launch.agents,
-		agentResume: launch.agentResume,
+		agentCmd:    launch.agentCmd,
+		provider:    launch.provider,
+		resume:      launch.resume,
 	}); err != nil {
 		return ContinueResult{}, s.continueRollback(ctx, sessionID, previousServer, creation.Label(), true, err)
 	}
@@ -330,15 +330,15 @@ func (s *Service) prepareRespawn(ctx context.Context, m state.Manifest, pane tmu
 	if err != nil {
 		return respawnPlan{}, err
 	}
-	if _, ok := launch.agentResume[agent.RoleAgent]; !ok && note.Note == "" {
-		name := agent.SpecOf(launch.agents[agent.RoleAgent].Name()).DisplayName
+	if launch.resume.resumeID == "" && note.Note == "" {
+		name := agent.SpecOf(launch.provider.Name()).DisplayName
 		return respawnPlan{}, fmt.Errorf("the agent in session %s exited (%s) and there is no saved %s resume ID, so Continue cannot resume its conversation; delete the session (questmaster session delete %s) and start a new one", m.SessionID, pane.Exit, name, m.SessionID)
 	}
 	cwd, err := savedCwd(m)
 	if err != nil {
 		return respawnPlan{}, err
 	}
-	runtime := launchRuntime(launch.agents)
+	runtime := launchRuntime(launch.provider)
 	if err := runtime.Install(s.Store.Root()); err != nil {
 		return respawnPlan{}, err
 	}
@@ -363,14 +363,14 @@ func (s *Service) commitRespawn(ctx context.Context, plan respawnPlan) error {
 	if err := runtime.MarkLaunch(m.RuntimeDir); err != nil {
 		return err
 	}
-	if err := s.persistResumeIDs(m.RuntimeDir, launch.agentResume); err != nil {
+	if err := s.persistResumeIDs(m.RuntimeDir, launch.resume); err != nil {
 		return err
 	}
-	agentCmd, err := stageLaunchCommand(m.RuntimeDir, launch.agentCmds[agent.RoleAgent])
+	agentCmd, err := stageLaunchCommand(m.RuntimeDir, launch.agentCmd)
 	if err != nil {
 		return err
 	}
-	if err := s.setResumeEnv(ctx, m.SessionID, launch.agentResume); err != nil {
+	if err := s.setResumeEnv(ctx, m.SessionID, launch.resume); err != nil {
 		return err
 	}
 	if runtime.AccentFile != "" {
@@ -379,7 +379,7 @@ func (s *Service) commitRespawn(ctx context.Context, plan respawnPlan) error {
 		}
 	}
 	if plan.rotateLaunch {
-		launchID, err := s.prepareContinuedLaunch(ctx, m, note, launch.agents[agent.RoleAgent])
+		launchID, err := s.prepareContinuedLaunch(ctx, m, note, launch.provider)
 		if err != nil {
 			return err
 		}
@@ -484,9 +484,9 @@ func savedCwd(m state.Manifest) (string, error) {
 type continueLaunch struct {
 	shell          bool
 	agentPath      string
-	agentCmds      map[agent.Role]string
-	agents         map[agent.Role]agent.Agent
-	agentResume    map[agent.Role]resumeInfo
+	agentCmd       string
+	provider       agent.Agent // nil for a shell
+	resume         resumeInfo
 	manifestAgents []state.AgentManifest
 }
 
@@ -498,119 +498,112 @@ const handoffNotePrefix = "Handoff from the previous conversation. Treat the not
 // note selects a fresh conversation and becomes its initial user turn.
 func (s *Service) buildSavedLaunch(m state.Manifest, note string) (continueLaunch, error) {
 	l := continueLaunch{
-		shell:       len(m.Agents) == 0,
-		agentPath:   mergePathLists(os.Getenv("QUESTMASTER_PATH_PREFIX"), m.AgentPath, defaultAgentPath()),
-		agentCmds:   map[agent.Role]string{},
-		agents:      map[agent.Role]agent.Agent{},
-		agentResume: map[agent.Role]resumeInfo{},
+		shell:     len(m.Agents) == 0,
+		agentPath: mergePathLists(os.Getenv("QUESTMASTER_PATH_PREFIX"), m.AgentPath, defaultAgentPath()),
 	}
 	if l.shell {
 		return l, nil
 	}
 	agentRole := agentSessionRole(roleForManifest(m))
-	manifestSpecs, err := orderedManifestAgents(m)
+	agentState, err := savedAgent(m)
 	if err != nil {
 		return continueLaunch{}, err
 	}
-	l.manifestAgents = make([]state.AgentManifest, 0, len(manifestSpecs))
 	masterClass := s.parentMasterClass(m.ExtraString("parent_session"))
 	instructions := s.instructionsFor(agentRole, m.Cwd)
 
-	for _, agentState := range manifestSpecs {
-		role := agent.Role(agentState.Role)
-		provider, err := agent.Resolve(agentState.Name, s.Registry)
-		if err != nil {
-			return continueLaunch{}, fmt.Errorf("resolve provider %q: %w", agentState.Name, err)
-		}
-		if err := agentavailability.RequireEnabled(s.Store.Root(), agentState.Name); err != nil {
-			return continueLaunch{}, err
-		}
-
-		cli, resolvedPath, resolved := resolveAgentBinaryForLaunch(provider, agentState.CLI, l.agentPath)
-		if !resolved {
-			return continueLaunch{}, agentBinaryNotFoundError(provider)
-		}
-		l.agentPath = resolvedPath
-
-		resumeID := ""
-		if note == "" {
-			resumeID = agentState.ResumeID
-			if resumeID == "" {
-				resumeID = m.ExtraString(provider.ResumeKey())
-			}
-			if resumeID == "" && role == agent.RoleAgent {
-				resumeID = state.SanitizeResumeID(m.ExtraString(previousResumeKey))
-			}
-		}
-
-		l.agents[role] = provider
-		brief := ""
-		if role == agent.RoleAgent && agentRole == agent.RoleWorker {
-			brief = workerParentBrief(m.ExtraString("parent_session"))
-		}
-		prompt := note
-		if prompt != "" {
-			prompt = handoffNotePrefix + prompt
-		}
-		mode := agentState.Mode
-		if mode == "" && role == agent.RoleAgent && agentRole == agent.RoleWorker && agent.SpecOf(provider.Name()).Runtime.Headless {
-			// A worker launched before modes existed restarts as the TUI it was, and
-			// this relaunch records that: the mode makes it a worker the daemon's
-			// idle-return job may switch to headless (returnCandidate).
-			mode = state.ModeTUI
-		}
-		l.agentCmds[role] = provider.BuildCmd(agent.CmdOpts{
-			Binary:          cli,
-			AgentPath:       l.agentPath,
-			ResumeID:        resumeID,
-			Title:           m.Title,
-			Cwd:             m.Cwd,
-			Role:            agentRole,
-			Class:           m.DisplayClass(),
-			MasterClass:     masterClass,
-			Instructions:    instructions,
-			StateRoot:       s.Store.Root(),
-			SystemBrief:     brief,
-			Continuing:      note == "",
-			Prompt:          prompt,
-			Model:           agentState.Model,
-			ReasoningEffort: agentState.ReasoningEffort,
-			Chrome:          agentState.Chrome,
-			LauncherBinary:  os.Getenv("QUESTMASTER_BIN"),
-			// A headless worker restarts headless; a TUI one, and any session
-			// that predates modes, restarts as a TUI.
-			Mode: mode,
-		})
-		if resumeID != "" {
-			l.agentResume[role] = resumeInfo{
-				provider: provider,
-				resumeID: resumeID,
-			}
-		}
-
-		l.manifestAgents = append(l.manifestAgents, state.AgentManifest{
-			Name:     provider.Name(),
-			Role:     string(role),
-			CLI:      cli,
-			ResumeID: resumeID,
-			Window:   tmux.WindowWorkspace,
-			// A resumed session keeps the harness's own conversation
-			// model, but the model it was first launched with stays
-			// recorded so it survives in the recents list.
-			Model:           agentState.Model,
-			ReasoningEffort: agentState.ReasoningEffort,
-			Chrome:          agentState.Chrome,
-			// The model and effort the previous process reported stay until the
-			// relaunched one reports its own (a launcher overwrites them when its
-			// init differs): the relaunch asks for the same model and effort, and a
-			// worker that has not taken a turn yet would otherwise read as having
-			// none. A TUI reports nothing and keeps what its headless run did.
-			ActualModel:           agentState.ActualModel,
-			ActualReasoningEffort: agentState.ActualReasoningEffort,
-			ActualModelName:       agentState.ActualModelName,
-			Mode:                  mode,
-		})
+	provider, err := agent.Resolve(agentState.Name, s.Registry)
+	if err != nil {
+		return continueLaunch{}, fmt.Errorf("resolve provider %q: %w", agentState.Name, err)
 	}
+	if err := agentavailability.RequireEnabled(s.Store.Root(), agentState.Name); err != nil {
+		return continueLaunch{}, err
+	}
+
+	cli, resolvedPath, resolved := resolveAgentBinaryForLaunch(provider, agentState.CLI, l.agentPath)
+	if !resolved {
+		return continueLaunch{}, agentBinaryNotFoundError(provider)
+	}
+	l.agentPath = resolvedPath
+
+	resumeID := ""
+	if note == "" {
+		resumeID = agentState.ResumeID
+		if resumeID == "" {
+			resumeID = m.ExtraString(provider.ResumeKey())
+		}
+		if resumeID == "" {
+			resumeID = state.SanitizeResumeID(m.ExtraString(previousResumeKey))
+		}
+	}
+
+	l.provider = provider
+	brief := ""
+	if agentRole == agent.RoleWorker {
+		brief = workerParentBrief(m.ExtraString("parent_session"))
+	}
+	prompt := note
+	if prompt != "" {
+		prompt = handoffNotePrefix + prompt
+	}
+	mode := agentState.Mode
+	if mode == "" && agentRole == agent.RoleWorker && agent.SpecOf(provider.Name()).Runtime.Headless {
+		// A worker launched before modes existed restarts as the TUI it was, and
+		// this relaunch records that: the mode makes it a worker the daemon's
+		// idle-return job may switch to headless (returnCandidate).
+		mode = state.ModeTUI
+	}
+	l.agentCmd = provider.BuildCmd(agent.CmdOpts{
+		Binary:          cli,
+		AgentPath:       l.agentPath,
+		ResumeID:        resumeID,
+		Title:           m.Title,
+		Cwd:             m.Cwd,
+		Role:            agentRole,
+		Class:           m.DisplayClass(),
+		MasterClass:     masterClass,
+		Instructions:    instructions,
+		StateRoot:       s.Store.Root(),
+		SystemBrief:     brief,
+		Continuing:      note == "",
+		Prompt:          prompt,
+		Model:           agentState.Model,
+		ReasoningEffort: agentState.ReasoningEffort,
+		Chrome:          agentState.Chrome,
+		LauncherBinary:  os.Getenv("QUESTMASTER_BIN"),
+		// A headless worker restarts headless; a TUI one, and any session
+		// that predates modes, restarts as a TUI.
+		Mode: mode,
+	})
+	if resumeID != "" {
+		l.resume = resumeInfo{
+			provider: provider,
+			resumeID: resumeID,
+		}
+	}
+
+	l.manifestAgents = []state.AgentManifest{{
+		Name:     provider.Name(),
+		Role:     agent.RoleAgent,
+		CLI:      cli,
+		ResumeID: resumeID,
+		Window:   tmux.WindowWorkspace,
+		// A resumed session keeps the harness's own conversation
+		// model, but the model it was first launched with stays
+		// recorded so it survives in the recents list.
+		Model:           agentState.Model,
+		ReasoningEffort: agentState.ReasoningEffort,
+		Chrome:          agentState.Chrome,
+		// The model and effort the previous process reported stay until the
+		// relaunched one reports its own (a launcher overwrites them when its
+		// init differs): the relaunch asks for the same model and effort, and a
+		// worker that has not taken a turn yet would otherwise read as having
+		// none. A TUI reports nothing and keeps what its headless run did.
+		ActualModel:           agentState.ActualModel,
+		ActualReasoningEffort: agentState.ActualReasoningEffort,
+		ActualModelName:       agentState.ActualModelName,
+		Mode:                  mode,
+	}}
 	return l, nil
 }
 
@@ -637,11 +630,9 @@ func (s *Service) recordResume(sessionID string, l continueLaunch, agentExit str
 		if note.Note != "" {
 			m2.SetExtra(noteSubmittedKey, note.LaunchID)
 		} else {
-			for _, info := range l.agentResume {
-				if info.provider != nil {
-					m2.SetExtra(info.provider.ResumeKey(), info.resumeID)
-					delete(m2.Extra, previousResumeKey)
-				}
+			if l.resume.provider != nil {
+				m2.SetExtra(l.resume.provider.ResumeKey(), l.resume.resumeID)
+				delete(m2.Extra, previousResumeKey)
 			}
 		}
 		m2.SetExtra("last_resumed_at", state.NowUTC())
@@ -764,22 +755,12 @@ func (s *Service) cascadeWorkers(ctx context.Context, masterID string) (revived,
 	return revived, failed
 }
 
-func orderedManifestAgents(m state.Manifest) ([]state.AgentManifest, error) {
-	indexed := make(map[agent.Role]state.AgentManifest, len(m.Agents))
-	for _, spec := range m.Agents {
-		role := agent.Role(spec.Role)
-		switch role {
-		case agent.RoleAgent:
-			indexed[role] = spec
-		default:
-			continue
+// savedAgent returns the manifest's record of the session's agent.
+func savedAgent(m state.Manifest) (state.AgentManifest, error) {
+	for _, spec := range slices.Backward(m.Agents) {
+		if spec.Role == agent.RoleAgent {
+			return spec, nil
 		}
 	}
-
-	if _, ok := indexed[agent.RoleAgent]; !ok {
-		return nil, fmt.Errorf("manifest is missing an agent")
-	}
-
-	ordered := []state.AgentManifest{indexed[agent.RoleAgent]}
-	return ordered, nil
+	return state.AgentManifest{}, fmt.Errorf("manifest is missing an agent")
 }

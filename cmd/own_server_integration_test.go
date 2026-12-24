@@ -108,7 +108,7 @@ func newRolloutFixtureFor(t *testing.T, creation func() string, agentName string
 	}
 	registry, err := agent.NewRegistry(&agent.Config{
 		Agents: map[string]agent.AgentConfig{agentName: {CLI: cli}},
-		Roles:  agent.RolesConfig{Agent: &agent.RoleConfig{Agent: agentName, Window: -1}},
+		Agent:  agentName,
 	})
 	if err != nil {
 		t.Fatal(err)

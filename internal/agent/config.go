@@ -2,27 +2,17 @@ package agent
 
 // Config is the resolved questmaster agent configuration.
 type Config struct {
-	Agents map[string]AgentConfig `toml:"agents"`
-	Roles  RolesConfig            `toml:"roles"`
+	Agents map[string]AgentConfig
+	// Agent names the harness a new session's agent pane runs.
+	Agent string
 }
 
 // AgentConfig describes one configured agent provider.
 type AgentConfig struct {
-	CLI string `toml:"cli"`
+	CLI string
 }
 
-// RolesConfig maps abstract roles to concrete agents.
-type RolesConfig struct {
-	Agent *RoleConfig `toml:"agent"`
-}
-
-// RoleConfig configures a single role binding.
-type RoleConfig struct {
-	Agent  string `toml:"agent"`
-	Window int    `toml:"window"`
-}
-
-// ConfigOverrides are per-session role overrides.
+// ConfigOverrides are per-session overrides.
 type ConfigOverrides struct {
 	Agent string
 }
@@ -31,15 +21,9 @@ type ConfigOverrides struct {
 // derived from providerDefs so a new built-in harness is picked up here
 // automatically.
 func DefaultConfig() *Config {
-	agents := make(map[string]AgentConfig, len(providerDefs))
-	for _, d := range providerDefs {
-		agents[d.spec.Name] = d.defaultConfig()
-	}
 	return &Config{
-		Agents: agents,
-		Roles: RolesConfig{
-			Agent: &RoleConfig{Agent: "claude", Window: -1},
-		},
+		Agents: buildDefaultConfigAgents(),
+		Agent:  "claude",
 	}
 }
 
@@ -56,23 +40,12 @@ func buildDefaultConfigAgents() map[string]AgentConfig {
 	return agents
 }
 
-// LoadConfig returns the built-in config with optional per-session role
-// overrides applied.
-func LoadConfig(overrides *ConfigOverrides) (*Config, error) {
+// LoadConfig returns the built-in config with optional per-session overrides
+// applied.
+func LoadConfig(overrides *ConfigOverrides) *Config {
 	cfg := DefaultConfig()
-	applyOverrides(cfg, overrides)
-	return cfg, nil
-}
-
-func applyOverrides(cfg *Config, overrides *ConfigOverrides) {
-	if cfg == nil || overrides == nil {
-		return
+	if overrides != nil && overrides.Agent != "" {
+		cfg.Agent = overrides.Agent
 	}
-	if cfg.Roles.Agent == nil {
-		agent := *DefaultConfig().Roles.Agent
-		cfg.Roles.Agent = &agent
-	}
-	if overrides.Agent != "" {
-		cfg.Roles.Agent.Agent = overrides.Agent
-	}
+	return cfg
 }

@@ -206,7 +206,7 @@ func fakeAgentService(t *testing.T, runner tmux.Runner, script string) *Service 
 	}
 	registry, err := agent.NewRegistry(&agent.Config{
 		Agents: map[string]agent.AgentConfig{"claude": {CLI: cli}},
-		Roles:  agent.RolesConfig{Agent: &agent.RoleConfig{Agent: "claude", Window: -1}},
+		Agent:  "claude",
 	})
 	if err != nil {
 		t.Fatal(err)

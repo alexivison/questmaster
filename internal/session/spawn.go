@@ -103,10 +103,7 @@ func WorkerSpawnRegistryWithBase(master state.Manifest, base *agent.Registry, ov
 	effective := &agent.ConfigOverrides{
 		Agent: agentName,
 	}
-	cfg, err := agent.LoadConfig(effective)
-	if err != nil {
-		return nil, err
-	}
+	cfg := agent.LoadConfig(effective)
 	if base != nil {
 		for name := range cfg.Agents {
 			if provider, err := base.Get(name); err == nil && provider.Binary() != "" {
@@ -121,7 +118,7 @@ func WorkerSpawnRegistryWithBase(master state.Manifest, base *agent.Registry, ov
 
 func masterAgent(master state.Manifest) string {
 	for _, spec := range master.Agents {
-		if spec.Role == string(agent.RoleAgent) && spec.Name != "" {
+		if spec.Role == agent.RoleAgent && spec.Name != "" {
 			return spec.Name
 		}
 	}
