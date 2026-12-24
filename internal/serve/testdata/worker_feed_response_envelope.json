@@ -34,14 +34,33 @@
         "worker_id": "qm-worker",
         "worker_title": "Worker",
         "kind": "summon",
-        "text": "Explore"
+        "text": "Explore",
+        "subagent_id": "a1"
+      },
+      {
+        "timestamp": "2026-06-19T04:20:02Z",
+        "worker_id": "qm-worker",
+        "worker_title": "Worker",
+        "kind": "task",
+        "text": "Find the callers of sortKey",
+        "subagent_id": "a1"
       },
       {
         "timestamp": "2026-06-19T04:20:03Z",
         "worker_id": "qm-worker",
         "worker_title": "Worker",
         "kind": "dismiss",
-        "text": "Explore"
+        "text": "Explore",
+        "subagent_id": "a1"
+      },
+      {
+        "timestamp": "2026-06-19T04:20:03Z",
+        "worker_id": "qm-worker",
+        "worker_title": "Worker",
+        "kind": "summon",
+        "text": "Plan",
+        "summary": "Draft the steps",
+        "subagent_id": "p1"
       },
       {
         "timestamp": "2026-06-19T04:20:04Z",

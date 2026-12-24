@@ -95,6 +95,21 @@ struct WorkerLogCompactTests {
         expect(bare.kind == .uncut && !bare.opensOnClick(fullTranscript: false), "a bare tag is never cut")
     }
 
+    @Test static func aSummonWithATaskIsCutLikeACast() throws {
+        let store = makeStore()
+        feed(store, [
+            entry(0, "w1", "summon", "Explore", summary: "Find the callers of sortKey"),
+            entry(1, "w2", "summon", "Explore"),
+        ])
+        let told = try store.lines.at(0)
+        expect(told.kind == .summon && told.action == .cast, "it files under Cast with a kind of its own")
+        expect(try limit(store, 0) == 1 && told.opensOnClick(fullTranscript: false), "compact cuts it to 1 line and a click opens it")
+        store.toggleLineOpen(told.id)
+        expect(try limit(store, 0) == nil, "an opened line draws in full")
+        let bare = try store.lines.at(1)
+        expect(bare.kind == .uncut && !bare.opensOnClick(fullTranscript: false), "a summon with no task is never cut")
+    }
+
     @Test static func aCallsWholeDetailDraws() throws {
         let store = makeStore()
         let command = "echo " + String(repeating: "é", count: 195)

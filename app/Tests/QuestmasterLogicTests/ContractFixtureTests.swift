@@ -142,17 +142,20 @@ struct ContractFixtureTests {
         let workerFeed = try decodeFixture(WorkerFeedEnvelopeFixture.self, "worker_feed_response_envelope.json").data
         expect(workerFeed.entries.first?.workerID == "qm-worker", "worker_feed worker id did not decode")
         expect(workerFeed.entries.first?.kind == "status" && workerFeed.entries.first?.text == "working", "worker_feed entry did not decode")
-        expect(try workerFeed.entries.count == 10 && workerFeed.entries.at(1).kind == "action" && workerFeed.entries.at(1).text == "Bash", "worker_feed action did not decode")
+        expect(try workerFeed.entries.count == 12 && workerFeed.entries.at(1).kind == "action" && workerFeed.entries.at(1).text == "Bash", "worker_feed action did not decode")
         expect(try workerFeed.entries.at(1).summary == "Bash: go test ./..." && workerFeed.entries.at(0).summary == nil, "worker_feed action summary did not decode")
         expect(try workerFeed.entries.at(2).kind == "status" && workerFeed.entries.at(2).text == "blocked" && workerFeed.entries.at(2).reason == "Question: Which branch should this target?", "worker_feed blocked reason did not decode")
         expect(try workerFeed.entries.at(3).kind == "summon" && workerFeed.entries.at(3).text == "Explore", "worker_feed summon did not decode")
-        expect(try workerFeed.entries.at(4).kind == "dismiss" && workerFeed.entries.at(4).text == "Explore", "worker_feed dismiss did not decode")
-        expect(try workerFeed.entries.at(5).kind == "mode" && workerFeed.entries.at(5).text == "tui" && workerFeed.entries.at(5).reason == "jump", "worker_feed jump mode entry did not decode")
-        expect(try workerFeed.entries.at(6).kind == "mode" && workerFeed.entries.at(6).text == "headless" && workerFeed.entries.at(6).reason == "idle", "worker_feed idle mode entry did not decode")
-        expect(try workerFeed.entries.at(0).reason == nil && workerFeed.entries.at(4).reason == nil, "worker_feed reason should be absent on other kinds")
-        expect(try workerFeed.entries.at(7).kind == "guard" && workerFeed.entries.at(7).text == "git push --force origin main" && workerFeed.entries.at(7).reason == "git-force-push", "worker_feed guard entry did not decode")
-        expect(try workerFeed.entries.at(8).kind == "compact" && workerFeed.entries.at(8).text == "compacting" && workerFeed.entries.at(8).reason == "auto" && workerFeed.entries.at(8).durationMS == nil, "worker_feed compaction start did not decode")
-        expect(try workerFeed.entries.at(9).kind == "compact" && workerFeed.entries.at(9).text == "compacted" && workerFeed.entries.at(9).reason == "auto" && workerFeed.entries.at(9).durationMS == 30_000, "worker_feed compaction finish did not decode, duration_ms included")
+        expect(try workerFeed.entries.at(4).kind == "task" && workerFeed.entries.at(4).text == "Find the callers of sortKey" && workerFeed.entries.at(4).subagentID == "a1", "worker_feed sub-agent task did not decode")
+        expect(try workerFeed.entries.at(3).subagentID == "a1" && workerFeed.entries.at(5).subagentID == "a1" && workerFeed.entries.at(0).subagentID == nil, "worker_feed subagent_id did not decode")
+        expect(try workerFeed.entries.at(6).summary == "Draft the steps" && workerFeed.entries.at(6).subagentID == "p1", "worker_feed summon with its task did not decode")
+        expect(try workerFeed.entries.at(5).kind == "dismiss" && workerFeed.entries.at(5).text == "Explore", "worker_feed dismiss did not decode")
+        expect(try workerFeed.entries.at(7).kind == "mode" && workerFeed.entries.at(7).text == "tui" && workerFeed.entries.at(7).reason == "jump", "worker_feed jump mode entry did not decode")
+        expect(try workerFeed.entries.at(8).kind == "mode" && workerFeed.entries.at(8).text == "headless" && workerFeed.entries.at(8).reason == "idle", "worker_feed idle mode entry did not decode")
+        expect(try workerFeed.entries.at(0).reason == nil && workerFeed.entries.at(5).reason == nil, "worker_feed reason should be absent on other kinds")
+        expect(try workerFeed.entries.at(9).kind == "guard" && workerFeed.entries.at(9).text == "git push --force origin main" && workerFeed.entries.at(9).reason == "git-force-push", "worker_feed guard entry did not decode")
+        expect(try workerFeed.entries.at(10).kind == "compact" && workerFeed.entries.at(10).text == "compacting" && workerFeed.entries.at(10).reason == "auto" && workerFeed.entries.at(10).durationMS == nil, "worker_feed compaction start did not decode")
+        expect(try workerFeed.entries.at(11).kind == "compact" && workerFeed.entries.at(11).text == "compacted" && workerFeed.entries.at(11).reason == "auto" && workerFeed.entries.at(11).durationMS == 30_000, "worker_feed compaction finish did not decode, duration_ms included")
         // The store draws a line for each golden entry of a kind it knows, the guard entry included.
         let feedStore = WorkerChatStore()
         let feedTracker = [
@@ -162,16 +165,16 @@ struct ContractFixtureTests {
         if let request = feedStore.sync(selectedSessionID: "qm-master", sessions: feedTracker, isVisible: true) {
             _ = feedStore.receive(workerFeed, for: request)
         }
-        // The dismiss folds into its summon and the compaction's end into its start.
+        // The task and the dismiss fold into their summon, and the compaction's end into its start.
         let drawn = feedStore.lines.map { $0.segments.dropFirst().map(\.text).joined() }
         expect(
             drawn == [
-                " [Awoken]", " [Bash] go test ./...", " [Blocked] Question: Which branch should this target?", " [Summon] Explore 1s", " [Possessed]", " [Released] idle",
+                " [Awoken]", " [Bash] go test ./...", " [Blocked] Question: Which branch should this target?", " [Summon] Explore 1s · Find the callers of sortKey", " [Summon] Plan · Draft the steps", " [Possessed]", " [Released] idle",
                 " [Ward] git push --force origin main (git-force-push)", " [Compacting] auto, 30s",
             ],
             "the golden's entries should read in the short form, got \(drawn)"
         )
-        expect(feedStore.lines.map(\.action) == [.status, .cast, .status, .cast, .status, .status, .status, .status], "the golden's lines should file under their boxes, got \(feedStore.lines.map(\.action))")
+        expect(feedStore.lines.map(\.action) == [.status, .cast, .status, .cast, .cast, .status, .status, .status, .status], "the golden's lines should file under their boxes, got \(feedStore.lines.map(\.action))")
         expect(workerFeed.cursors["qm-worker"]?.offset == 128, "worker_feed cursor did not decode")
         expect(workerFeed.cursors["qm-worker"]?.fileID == "1:42", "worker_feed file identity did not decode")
         expect(workerFeed.hasMore["qm-worker"] == true, "worker_feed has_more did not decode")

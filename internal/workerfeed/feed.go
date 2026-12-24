@@ -51,6 +51,11 @@ const KindGuard = "guard"
 // "auto"; DurationMS, on "compacted" and "failed", is how long it ran.
 const KindCompact = "compact"
 
+// KindTask is the chat_kind of a sub-agent's task learned apart from its summon
+// (see cmd/hook_subagent_task.go). Its text is the task and its subagent_id the
+// summon it belongs to. It draws no line of its own.
+const KindTask = "task"
+
 // Why a worker changed mode.
 const (
 	// ReasonJump is a switch to the TUI: qm worker tui, the tui mutation or the app.
@@ -84,9 +89,12 @@ type Entry struct {
 	Kind        string    `json:"kind"`
 	Text        string    `json:"text"`
 	// Summary is what an action entry's call was doing, "Word: detail": the entry's
-	// own detail, else the activity of the event that recorded it. Other kinds leave
-	// it empty.
+	// own detail, else the activity of the event that recorded it. On a summon entry
+	// it is the sub-agent's task, when the start event said it. Other kinds leave it
+	// empty.
 	Summary string `json:"summary,omitempty"`
+	// SubagentID ties a summon, its dismiss and its task entry together.
+	SubagentID string `json:"subagent_id,omitempty"`
 	// Reason says what a blocked status entry waits on, why a mode entry's switch
 	// happened (ReasonJump, ReasonManual or ReasonIdle), which rule blocked a guard
 	// entry or what started a compaction. Other kinds leave it empty.
@@ -451,7 +459,7 @@ func storeRecordableEntries(entries []Entry) []Entry {
 			continue
 		}
 		switch entry.Kind {
-		case "action", "say", "message", "report", "instructions", "summon", "dismiss", KindMode, KindGuard, KindCompact, KindThinking:
+		case "action", "say", "message", "report", "instructions", "summon", "dismiss", KindTask, KindMode, KindGuard, KindCompact, KindThinking:
 			kept = append(kept, entry)
 		case "status":
 			switch strings.ToLower(strings.TrimSpace(entry.Text)) {
@@ -1125,6 +1133,12 @@ func deriveWorkerEvent(worker worker, fileID string, offset int64, event state.S
 				entry.Summary = summary
 			}
 		}
+		if kind == "summon" {
+			entry.Summary, _ = fields["chat_summary"].(string)
+		}
+		if kind == "summon" || kind == "dismiss" || kind == KindTask {
+			entry.SubagentID, _ = fields["chat_subagent"].(string)
+		}
 		if kind == "status" || kind == KindMode || kind == KindGuard || kind == KindCompact {
 			entry.Reason, _ = fields["chat_reason"].(string)
 		}
@@ -1143,7 +1157,7 @@ func deriveWorkerEvent(worker worker, fileID string, offset int64, event state.S
 
 func validChatKind(kind string) bool {
 	switch kind {
-	case "status", "action", "message", "report", "say", "instructions", "summon", "dismiss", KindMode, KindGuard, KindCompact, KindThinking:
+	case "status", "action", "message", "report", "say", "instructions", "summon", "dismiss", KindTask, KindMode, KindGuard, KindCompact, KindThinking:
 		return true
 	default:
 		return false
@@ -1247,6 +1261,7 @@ func RenderText(entries []Entry, expandTools bool) string {
 		}
 		fmt.Fprintf(&out, "%s: %s\n", displayName(entry), text)
 	}
+	entries = foldTasks(entries)
 	for i := 0; i < len(entries); {
 		entry := entries[i]
 		if entry.Kind == "action" && !expandTools {
@@ -1289,6 +1304,11 @@ func renderEntry(entry Entry, expandTools bool) string {
 	case "status":
 		label := map[string]string{"working": "Working", "done": "Done", "blocked": "Blocked"}[entry.Text]
 		return "Received status [" + label + "]"
+	case "summon":
+		if entry.Summary != "" {
+			return entry.Text + " — " + entry.Summary
+		}
+		return entry.Text
 	case "report":
 		return "[Report] " + entry.Text
 	case "instructions":
@@ -1306,6 +1326,30 @@ func renderEntry(entry Entry, expandTools bool) string {
 	default:
 		return entry.Text
 	}
+}
+
+// foldTasks puts each task entry on its sub-agent's summon and drops it, so it
+// prints no line of its own. It leaves entries as they are.
+func foldTasks(entries []Entry) []Entry {
+	tasks := make(map[[2]string]string)
+	for _, entry := range entries {
+		if entry.Kind == KindTask {
+			tasks[[2]string{entry.WorkerID, entry.SubagentID}] = entry.Text
+		}
+	}
+	folded := make([]Entry, 0, len(entries))
+	for _, entry := range entries {
+		switch entry.Kind {
+		case KindTask:
+			continue
+		case "summon":
+			if task := tasks[[2]string{entry.WorkerID, entry.SubagentID}]; task != "" && entry.Summary == "" {
+				entry.Summary = task
+			}
+		}
+		folded = append(folded, entry)
+	}
+	return folded
 }
 
 // modeText is how a mode entry reads: "Switched to TUI", "Returned to headless

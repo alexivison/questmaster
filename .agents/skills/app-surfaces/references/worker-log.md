@@ -95,11 +95,17 @@
   line files under Status and is cut as speech is (2 lines), a bare one is never cut. So a Message-only filter hides the
   closing words with their Done.
 - **A sub-agent is one line.** A summon is "[Summon] Imp" (common tag, the name in the speech style). Its dismiss folds into
-  the same worker's newest summon of that name still out, which keeps its place and gains the muted time between the two:
-  "[Summon] Imp 2m05s". A dismiss with no summon held draws "[Banish] Imp". Both file under Cast.
-- **These three folds are decided before the filter** (`WorkerChatPairs.folding`, over all the records), so a line reads the
-  same whatever is ticked. The absorbed record draws no line, so it cuts no Cast run; the line lists both records as its
-  sources. Durations read `<1s`, `41s`, `1m05s`, `1h02m` (`WorkerChatLineBuilder.durationText`) for turns, sub-agents and
+  the summon with its `subagent_id`, which keeps its place and gains the muted time between the two: "[Summon] Imp 2m05s".
+  Entries without an id pair as the same worker's newest summon of that name still out. A dismiss with no summon held draws
+  "[Banish] Imp". Both file under Cast.
+- **A summon says its task** when one is known: "[Summon] Explore · Find the callers of sortKey" while it runs, "[Summon]
+  Explore 2m00s · Find the callers of sortKey" once dismissed (the time and the " ·" muted, as on a Rest line). It comes from
+  the summon's own `summary`, or from a `task` entry with the same `subagent_id`, which may arrive before or after the
+  summon and draws no line. The line is then cut to 1 line, as a Cast run is (`WorkerChatLineKind.summon`), and opened by a
+  click. Where the task comes from: `tmux-lifecycle` `references/subagent-tasks.md`.
+- **These folds are decided before the filter** (`WorkerChatPairs.folding`, over all the records), so a line reads the
+  same whatever is ticked. The absorbed record draws no line, so it cuts no Cast run; the line lists what it absorbed
+  as its sources. Durations read `<1s`, `41s`, `1m05s`, `1h02m` (`WorkerChatLineBuilder.durationText`) for turns, sub-agents and
   compactions alike: one style inside the log, which is not the plates' turn time.
 - **A Blocked says why**: "[Blocked] <reason>", the reason in the speech style, from the status entry's `reason`: what the
   harness is waiting on, worded as the activity is ("Question: …", "Permission: …", "Notification: …", "Error: …", or a
@@ -306,7 +312,7 @@
   The button enters from above with a fade and leaves the same way, like the tracker's PR chips,
   over `MotionStep.standard`; startup and Reduce Motion skip the transition.
 - The log opens compact. Each line kind has a limit in lines (`WorkerChatLineKind.compactLimit`, read through
-  `WorkerChatLine.visibleLineLimit`, which the view applies): thinking and a Cast run 1; a say or a closing message (a
+  `WorkerChatLine.visibleLineLimit`, which the view applies): thinking, a Cast run and a summon with its task 1; a say or a closing message (a
   Done with words included), a report, an order and a Blocked with its reason 2. Bare status, sub-agent, mode, guard and compaction lines are never
   cut. A cut line ends in a tail ellipsis.
 - The Full transcript switch draws every line in full (`WorkerChatStore.isFullTranscript`, `toggleFullTranscript`). It is

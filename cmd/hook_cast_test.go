@@ -98,7 +98,7 @@ func TestSubagentChatRequiresIDAndPublicType(t *testing.T) {
 			t.Parallel()
 			pane := state.PaneState{}
 			event := state.StateEvent{Ts: time.Unix(1, 0)}
-			if updateSubagentChat(&pane, &event, "subagent_start", tc.id, tc.familiar) {
+			if updateSubagentChat(&pane, &event, "subagent_start", tc.id, tc.familiar, "") {
 				t.Fatal("invalid subagent start was recorded")
 			}
 			if len(chatEntries(event)) != 0 || len(pane.ActiveSubagents) != 0 {
@@ -117,7 +117,7 @@ func TestUpdateSubagentChatPrunesAndCapsActiveChildren(t *testing.T) {
 		ActiveSubagentStartedAt: map[string]time.Time{"expired": old},
 	}
 	event := state.StateEvent{Ts: base}
-	if !updateSubagentChat(&pane, &event, "subagent_start", "current", "Codex") {
+	if !updateSubagentChat(&pane, &event, "subagent_start", "current", "Codex", "") {
 		t.Fatal("fresh subagent start was not recorded after pruning")
 	}
 	if len(pane.ActiveSubagents) != 1 || pane.ActiveSubagents["current"] != "Codex" {
@@ -134,7 +134,7 @@ func TestUpdateSubagentChatPrunesAndCapsActiveChildren(t *testing.T) {
 		pane.ActiveSubagentStartedAt[id] = base
 	}
 	event = state.StateEvent{Ts: base}
-	if updateSubagentChat(&pane, &event, "subagent_start", "overflow", "Codex") {
+	if updateSubagentChat(&pane, &event, "subagent_start", "overflow", "Codex", "") {
 		t.Fatal("start beyond the active-child cap was recorded")
 	}
 	if len(pane.ActiveSubagents) != maxActiveSubagents || len(chatEntries(event)) != 0 {

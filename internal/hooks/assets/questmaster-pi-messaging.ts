@@ -914,7 +914,9 @@ export default function (pi: ExtensionAPI) {
 		const id = cleanString(fields.id, maxIDBytes);
 		const type = cleanString(fields.type, 80);
 		if (!id || !type) return;
-		void emitHook(action, { subagent_id: id, agent_type: type }, true);
+		// The task the sub-agent was given, for its summon line. Its stop says nothing new.
+		const description = action === "subagent_start" ? boundedString(fields.description, 1_024) : undefined;
+		void emitHook(action, { subagent_id: id, agent_type: type, description }, true);
 	};
 	subagentEvents?.on?.("subagents:started", forwardSubagent("subagent_start"));
 	subagentEvents?.on?.("subagents:completed", forwardSubagent("subagent_stop"));

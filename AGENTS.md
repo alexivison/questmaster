@@ -127,8 +127,9 @@ Building, installing and branch-running the app bundle, and what CI runs: `app-b
   master messages a worker or a worker reports back. The class avatar diffs it for its cues
   (`TrackerAvatarEventDetector`; additive).
 
-  The row also carries `active_subagents`, the count of running sub-agents (Claude only: `SubagentStart` adds an id,
-  `SubagentStop` removes it, `starting` and `stopped` clear the set); omitted at zero (additive).
+  The row also carries `active_subagents` (omitted at zero; additive).
+  Feed entries `summon`, `dismiss` and `task` carry `subagent_id` (additive; `tmux-lifecycle`
+  `references/subagent-tasks.md`).
   Quest rows may carry `attachments` (id, name, stored path, size in bytes). Files are private copies in
   `quest-files`, capped at 20 per quest, 25 MiB each; add/edit take `attach_paths`, edit takes `detach_ids`.
   Removing either removes the copy (additive).
