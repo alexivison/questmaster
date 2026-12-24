@@ -128,35 +128,6 @@ func TestArtifactCreateRejectsInvalidNameAndCleansFailure(t *testing.T) {
 	}
 }
 
-func TestArtifactCreateRollsBackAfterSidecarFailure(t *testing.T) {
-	store := setupStore(t)
-	t.Setenv(state.StateRootEnv, store.Root())
-	t.Setenv(state.SessionEnv, "qm-sidecar-fail")
-	if err := state.SaveSessionState("qm-sidecar-fail", &state.SessionState{SessionID: "qm-sidecar-fail", Version: state.SchemaVersion, Panes: map[string]state.PaneState{}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(state.SessionArtifactsPath(store.Root(), "qm-sidecar-fail")+".tmp", 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := runCmdInputErr(t, store, sessionsRunner(), strings.NewReader("content"), "artifact", "create", "report.md"); err == nil {
-		t.Fatal("sidecar failure was ignored")
-	}
-	artifacts, err := state.LoadArtifactsGlobal(store.Root())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(artifacts) != 0 {
-		t.Fatalf("failed create left registration: %#v", artifacts)
-	}
-	entries, err := os.ReadDir(filepath.Join(store.Root(), "artifact-files"))
-	if err != nil && !os.IsNotExist(err) {
-		t.Fatal(err)
-	}
-	if len(entries) != 0 {
-		t.Fatalf("failed create left files: %#v", entries)
-	}
-}
-
 func TestArtifactAddLinksIDWithoutCopy(t *testing.T) {
 	store := setupStore(t)
 	t.Setenv(state.StateRootEnv, store.Root())

@@ -79,7 +79,7 @@ func TestDeleteArtifactRemovesFileAndEveryLink(t *testing.T) {
 	for _, id := range []string{"qm-a", "qm-b"} {
 		linked, err := loadSessionArtifacts(root, id)
 		if err != nil || len(linked) != 0 {
-			t.Fatalf("sidecar %s = %#v, %v", id, linked, err)
+			t.Fatalf("session %s = %#v, %v", id, linked, err)
 		}
 	}
 }
@@ -174,42 +174,6 @@ func TestDeleteArtifactRegistryWriteFailureKeepsFile(t *testing.T) {
 	}
 }
 
-func TestDeleteArtifactSidecarWriteFailureRestoresFileAndLinks(t *testing.T) {
-	root := setStateRoot(t)
-	path := filepath.Join(t.TempDir(), "shared.md")
-	if err := os.WriteFile(path, []byte("keep"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range []string{"qm-a", "qm-b"} {
-		if err := os.MkdirAll(SessionStateDir(root, id), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := UpsertArtifactAt(root, id, Artifact{Path: path}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.Mkdir(SessionArtifactsPath(root, "qm-b")+".tmp", 0o700); err != nil {
-		t.Fatal(err)
-	}
-	removed, err := DeleteArtifactAt(root, path)
-	if err == nil || removed {
-		t.Fatalf("delete = %v, %v; want failure without deletion", removed, err)
-	}
-	if data, err := os.ReadFile(path); err != nil || string(data) != "keep" {
-		t.Fatalf("file = %q, %v", data, err)
-	}
-	artifacts, err := LoadArtifactsGlobal(root)
-	if err != nil || len(artifacts) != 1 || !reflect.DeepEqual(artifacts[0].SessionIDs, []string{"qm-a", "qm-b"}) {
-		t.Fatalf("registry = %#v, %v", artifacts, err)
-	}
-	for _, id := range []string{"qm-a", "qm-b"} {
-		sidecar, exists, err := loadArtifactsSidecarAt(root, id)
-		if err != nil || !exists || len(sidecar) != 1 || sidecar[0].Path != path {
-			t.Fatalf("sidecar %s = %#v, %v, %v", id, sidecar, exists, err)
-		}
-	}
-}
-
 func TestArtifactConcurrentLinks(t *testing.T) {
 	root := setStateRoot(t)
 	path := filepath.Join(t.TempDir(), "shared.md")
@@ -243,9 +207,6 @@ func TestArtifactUnlinkPreservesOtherSessions(t *testing.T) {
 	root := setStateRoot(t)
 	path := filepath.Join(t.TempDir(), "shared.png")
 	for _, id := range []string{"qm-a", "qm-b"} {
-		if err := SaveSessionState(id, &SessionState{SessionID: id, Version: SchemaVersion, Panes: map[string]PaneState{}}); err != nil {
-			t.Fatal(err)
-		}
 		if err := UpsertArtifactAt(root, id, Artifact{Path: path}); err != nil {
 			t.Fatal(err)
 		}
@@ -261,55 +222,28 @@ func TestArtifactUnlinkPreservesOtherSessions(t *testing.T) {
 	if !reflect.DeepEqual(artifacts[0].SessionIDs, []string{"qm-b"}) {
 		t.Fatalf("links = %#v", artifacts[0].SessionIDs)
 	}
-	for id, want := range map[string]int{"qm-a": 0, "qm-b": 1} {
-		sidecar, _, err := loadArtifactsSidecarAt(root, id)
-		if err != nil || len(sidecar) != want {
-			t.Fatalf("%s sidecar: %#v, %v", id, sidecar, err)
-		}
-	}
 }
 
-func TestArtifactLegacyRegistryAndSidecarMigration(t *testing.T) {
-	t.Run("root registry", func(t *testing.T) {
-		root := setStateRoot(t)
-		path := filepath.Join(t.TempDir(), "legacy.html")
-		data, err := json.Marshal(artifactSidecar{Artifacts: []Artifact{{Path: path, SessionID: "qm-old", Label: "Legacy", ProjectID: "repo-a", AddedAt: "2026-06-19T04:20:00Z"}}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(ArtifactsRegistryPath(root), data, 0o600); err != nil {
-			t.Fatal(err)
-		}
-		first, err := LoadArtifactsGlobal(root)
-		if err != nil || len(first) != 1 {
-			t.Fatalf("load: %#v, %v", first, err)
-		}
-		second, err := LoadArtifactsGlobal(root)
-		if err != nil || len(second) != 1 {
-			t.Fatalf("reload: %#v, %v", second, err)
-		}
-		got := first[0]
-		if got.ID == "" || second[0].ID != got.ID || !reflect.DeepEqual(got.SessionIDs, []string{"qm-old"}) || got.Label != "Legacy" || got.ProjectID != "repo-a" || got.Path != path {
-			t.Fatalf("migrated = %#v, second = %#v", got, second[0])
-		}
-	})
-	t.Run("two sidecars", func(t *testing.T) {
-		root := setStateRoot(t)
-		path := filepath.Join(t.TempDir(), "shared.html")
-		for _, id := range []string{"qm-a", "qm-b"} {
-			if err := ensureSessionStateDir(root, id); err != nil {
-				t.Fatal(err)
-			}
-			if err := writeArtifactsSidecarLocked(root, id, []Artifact{{Path: path, Label: "Shared", SessionID: id, AddedAt: "2026-06-19T04:20:00Z"}}); err != nil {
-				t.Fatal(err)
-			}
-		}
-		got, err := LoadArtifactsGlobal(root)
-		if err != nil || len(got) != 1 {
-			t.Fatalf("migration: %#v, %v", got, err)
-		}
-		if !reflect.DeepEqual(got[0].SessionIDs, []string{"qm-a", "qm-b"}) {
-			t.Fatalf("migrated links = %#v", got[0].SessionIDs)
-		}
-	})
+func TestArtifactLegacyRegistryRead(t *testing.T) {
+	root := setStateRoot(t)
+	path := filepath.Join(t.TempDir(), "legacy.html")
+	data, err := json.Marshal(artifactRegistry{Artifacts: []Artifact{{Path: path, SessionID: "qm-old", Label: "Legacy", ProjectID: "repo-a", AddedAt: "2026-06-19T04:20:00Z"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ArtifactsRegistryPath(root), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	first, err := LoadArtifactsGlobal(root)
+	if err != nil || len(first) != 1 {
+		t.Fatalf("load: %#v, %v", first, err)
+	}
+	second, err := LoadArtifactsGlobal(root)
+	if err != nil || len(second) != 1 {
+		t.Fatalf("reload: %#v, %v", second, err)
+	}
+	got := first[0]
+	if got.ID == "" || second[0].ID != got.ID || !reflect.DeepEqual(got.SessionIDs, []string{"qm-old"}) || got.Label != "Legacy" || got.ProjectID != "repo-a" || got.Path != path {
+		t.Fatalf("first = %#v, second = %#v", got, second[0])
+	}
 }

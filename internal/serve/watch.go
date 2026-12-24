@@ -502,7 +502,7 @@ func (s *FileChangeSource) classify(path string) Change {
 		return Change{}
 	}
 	switch base {
-	case "state.json", "state.jsonl", "state.jsonl.1", "artifacts.json":
+	case "state.json", "state.jsonl", "state.jsonl.1":
 		return s.sessionChange(sessionID)
 	default:
 		return Change{}

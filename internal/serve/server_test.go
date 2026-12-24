@@ -748,7 +748,7 @@ func TestServerClockChangeWithoutStateTransitionProducesNoWirePush(t *testing.T)
 	assertNoEvent(t, conn, dec, 250*time.Millisecond)
 }
 
-func TestFileChangeSourceClassifiesArtifactsJSONAsSessionChange(t *testing.T) {
+func TestFileChangeSourceClassifiesManifestAndRegistryWrites(t *testing.T) {
 	env := seedServeFixture(t)
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
@@ -762,16 +762,7 @@ func TestFileChangeSourceClassifiesArtifactsJSONAsSessionChange(t *testing.T) {
 		watched:     map[string]struct{}{},
 	}
 
-	change := source.classify(filepath.Join(env.store.Root(), "qm-demo", "artifacts.json"))
-
-	if !reflect.DeepEqual(change.Topics, []string{topicTracker}) {
-		t.Fatalf("topics = %v, want tracker", change.Topics)
-	}
-	if !reflect.DeepEqual(change.SessionIDs, []string{"qm-demo"}) {
-		t.Fatalf("session ids = %v, want qm-demo", change.SessionIDs)
-	}
-
-	change = source.classify(filepath.Join(env.store.Root(), "qm-demo.json"))
+	change := source.classify(filepath.Join(env.store.Root(), "qm-demo.json"))
 	if !reflect.DeepEqual(change.Topics, []string{topicTracker}) || !reflect.DeepEqual(change.SessionIDs, []string{"qm-demo"}) ||
 		!change.BroadTracker || !change.Lifecycle {
 		t.Fatalf("manifest change = %#v, want broad lifecycle tracker change for qm-demo", change)
