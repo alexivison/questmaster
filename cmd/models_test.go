@@ -196,11 +196,9 @@ func TestModelsCmdRejectsInvalidRole(t *testing.T) {
 func TestModelsCmdPiUsesAuthorizedNativeInventory(t *testing.T) {
 	binary := filepath.Join(t.TempDir(), "pi")
 	script := `#!/bin/sh
-[ "$#" = 2 ] && [ "$1" = --list-models ] && [ "$2" = --offline ] || exit 19
+[ "$*" = "--mode rpc --no-session --offline" ] || exit 19
 cat <<'MODELS'
-provider model context max-out thinking images
-anthropic claude-example 1M 128K yes yes
-custom-host vendor/custom-model 64K 8K no no
+{"type":"response","command":"get_available_models","success":true,"data":{"models":[{"id":"claude-example","name":"Claude Example","provider":"anthropic"},{"id":"vendor/custom-model","provider":"custom-host"}]}}
 MODELS
 `
 	if err := os.WriteFile(binary, []byte(script), 0o700); err != nil {
@@ -219,7 +217,7 @@ MODELS
 		if err := json.Unmarshal([]byte(out), &got); err != nil {
 			t.Fatal(err)
 		}
-		if got.Source != modelsuggest.SourceHarness || len(got.Models) != 1 || got.Models[0].ID != "anthropic/claude-example" {
+		if got.Source != modelsuggest.SourceHarness || len(got.Models) != 1 || got.Models[0].ID != "anthropic/claude-example" || got.Models[0].Name != "Claude Example" {
 			t.Fatalf("Pi %s models = %+v", role, got)
 		}
 	}

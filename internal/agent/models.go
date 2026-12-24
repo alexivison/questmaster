@@ -18,7 +18,7 @@ type ModelPolicy struct {
 // ModelListSource identifies a harness-owned model listing command.
 type ModelListSource string
 
-const ModelListPi ModelListSource = "pi-list-models"
+const ModelListPi ModelListSource = "pi-available-models"
 
 // EffortSource identifies a harness-owned input used to resolve reasoning-
 // effort choices and the model they apply to. modelsuggest reads it at runtime.

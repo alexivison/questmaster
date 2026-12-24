@@ -171,6 +171,9 @@
           "name": "questmaster",
           "color": "green"
         },
+        "mode": "headless",
+        "model": "example-provider/example-model-2",
+        "model_name": "Example Model 2",
         "requested_model": "example-model"
       }
     ],

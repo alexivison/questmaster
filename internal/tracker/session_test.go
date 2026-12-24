@@ -37,7 +37,7 @@ func TestManifestToSessionRowCarriesTheRequestedAndTheReportedRuntime(t *testing
 	}{
 		{
 			name:           "a headless run reports its own and keeps the request",
-			agent:          state.AgentManifest{Model: "sonnet", ReasoningEffort: "high", ActualModel: "claude-sonnet-5-5", ActualReasoningEffort: "medium"},
+			agent:          state.AgentManifest{Model: "sonnet", ReasoningEffort: "high", ActualModel: "claude-sonnet-5-5", ActualReasoningEffort: "medium", ActualModelName: "Sonnet"},
 			model:          "claude-sonnet-5-5",
 			effort:         "medium",
 			requestedModel: "sonnet",
@@ -60,6 +60,9 @@ func TestManifestToSessionRowCarriesTheRequestedAndTheReportedRuntime(t *testing
 			row := ManifestToSessionRow("qm-worker", manifest(tt.agent), true)
 			if row.Model != tt.model || row.ReasoningEffort != tt.effort {
 				t.Errorf("reported runtime = %q/%q, want %q/%q", row.Model, row.ReasoningEffort, tt.model, tt.effort)
+			}
+			if row.ModelName != tt.agent.ActualModelName {
+				t.Errorf("model name = %q, want %q", row.ModelName, tt.agent.ActualModelName)
 			}
 			if row.RequestedModel != tt.requestedModel || row.RequestedReasoningEffort != tt.requestedEf {
 				t.Errorf("requested runtime = %q/%q, want %q/%q", row.RequestedModel, row.RequestedReasoningEffort, tt.requestedModel, tt.requestedEf)

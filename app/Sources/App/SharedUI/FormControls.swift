@@ -82,6 +82,32 @@ extension EnvironmentValues {
     }
 }
 
+/// A name with its raw value dimmed at the right end, on one line: a model and its id, in a dropdown row and in the field that
+/// holds the pick. The name is drawn whole and the detail gives way, cut in its middle.
+struct NameDetailText: View {
+    let name: String
+    let detail: String?
+    let nameColor: NSColor
+    let detailColor: NSColor
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: FormFieldMetrics.segmentSpacing) {
+            Text(name)
+                .foregroundStyle(nameColor.swiftUI)
+                .layoutPriority(1)
+            if let detail {
+                Spacer(minLength: 0)
+                Text(detail)
+                    .foregroundStyle(detailColor.swiftUI)
+            }
+        }
+        .font(AppFonts.questLogBody.swiftUI)
+        .lineLimit(1)
+        .truncationMode(.middle)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 /// A one-line form field: placeholder only, no label. `trailing` sits at its right end (the model
 /// field's effort segment).
 struct FormTextField<Trailing: View>: View {
@@ -90,6 +116,8 @@ struct FormTextField<Trailing: View>: View {
     /// A change focuses the field (`CommandTextField`).
     let focusNonce: Int
     let focused: Bool
+    /// The chosen model, drawn by name with its id in place of `text` while nothing edits the field.
+    var resting: SessionModelOption?
     var onFocusChanged: (Bool) -> Void = { _ in }
     @ViewBuilder var trailing: () -> Trailing
     @Environment(\.formFieldHeight) private var height
@@ -98,8 +126,9 @@ struct FormTextField<Trailing: View>: View {
         let baseline = FormFieldMetrics.baseline(forHeight: height)
         HStack(spacing: 0) {
             CommandTextField(
-                text: $text,
-                placeholder: placeholder,
+                // The editor stays under the resting text, empty, so a click still lands in it and starts the edit.
+                text: resting == nil ? $text : Binding(get: { "" }, set: { text = $0 }),
+                placeholder: resting == nil ? placeholder : "",
                 focusNonce: focusNonce,
                 onCommand: { _ in false },
                 onEndEditing: {},
@@ -111,6 +140,15 @@ struct FormTextField<Trailing: View>: View {
             .alignmentGuide(.top) { _ in FormFieldMetrics.editorBaseline - baseline }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .padding(.leading, FormFieldMetrics.textInset - FormFieldMetrics.editorLead)
+            .overlay {
+                if let resting {
+                    NameDetailText(name: resting.label, detail: resting.detail, nameColor: AppPalette.textBody, detailColor: AppPalette.textMeta)
+                        .alignmentGuide(.top) { $0[.firstTextBaseline] - baseline }
+                        .padding(.horizontal, FormFieldMetrics.textInset)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .allowsHitTesting(false)
+                }
+            }
             trailing()
         }
         .frame(height: height)
@@ -119,20 +157,25 @@ struct FormTextField<Trailing: View>: View {
 }
 
 extension FormTextField where Trailing == EmptyView {
-    init(text: Binding<String>, placeholder: String, focusNonce: Int, focused: Bool, onFocusChanged: @escaping (Bool) -> Void = { _ in }) {
-        self.init(text: text, placeholder: placeholder, focusNonce: focusNonce, focused: focused, onFocusChanged: onFocusChanged, trailing: { EmptyView() })
+    init(
+        text: Binding<String>, placeholder: String, focusNonce: Int, focused: Bool, resting: SessionModelOption? = nil,
+        onFocusChanged: @escaping (Bool) -> Void = { _ in }
+    ) {
+        self.init(text: text, placeholder: placeholder, focusNonce: focusNonce, focused: focused, resting: resting, onFocusChanged: onFocusChanged, trailing: { EmptyView() })
     }
 }
 
 /// The one dropdown: under a path, model or colour field, under the filter fields, and under the tags field. It overlays
 /// the fields below it rather than pushing them. Its rows are pick-to-open rows; it only shows while its field has
 /// focus, so a highlighted row has the focused look. `accessory` draws at a row's right end (the colour rows' swatches,
-/// a project's path), 10 in. `checkedRows` makes it a multi-select list: each row starts with a checkbox, ticked for the
+/// a project's path), 10 in. `details` puts a dimmed value at each row's end, which gives way to the row's text
+/// (`NameDetailText`: a model's id). `checkedRows` makes it a multi-select list: each row starts with a checkbox, ticked for the
 /// rows in the set, and a click on a row toggles it while the dropdown stays open.
 struct SuggestionDropdown: View {
     let rows: [String]
     let highlightedIndex: Int?
     var onSelect: (Int) -> Void
+    var details: [String?]?
     var accessory: ((Int, RowLook) -> AnyView)?
     var checkedRows: Set<Int>?
 
@@ -140,11 +183,7 @@ struct SuggestionDropdown: View {
         VStack(spacing: FormFieldMetrics.suggestionRowSpacing) {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 let look = RowLook.pick(highlighted: index == highlightedIndex, areaFocused: true)
-                Text(row)
-                    .font(AppFonts.questLogBody.swiftUI)
-                    .foregroundStyle(look.text.color.swiftUI)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                NameDetailText(name: row, detail: details?[index], nameColor: look.text.color, detailColor: look.meta.color)
                     .alignmentGuide(.top) { $0[.firstTextBaseline] - FormFieldMetrics.suggestionBaseline }
                     .padding(.leading, textLeadingInset)
                     .padding(.trailing, FormFieldMetrics.suggestionTextInset)
@@ -220,6 +259,11 @@ extension View {
 }
 
 extension SuggestionDropdown {
+    /// A model field's suggestions: each model's name, with its id at the row's right end.
+    init(models: [SessionModelOption], highlightedIndex: Int?, onSelect: @escaping (Int) -> Void) {
+        self.init(rows: models.map(\.label), highlightedIndex: highlightedIndex, onSelect: onSelect, details: models.map(\.detail))
+    }
+
     /// A filter field's suggestions (the Quest Log's and the artifact dock's): each title, with a value's detail (its
     /// count) at the row's right end. A command ("@project:") needs none: its title says what it is.
     init(

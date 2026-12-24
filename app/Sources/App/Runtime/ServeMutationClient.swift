@@ -316,10 +316,9 @@ extension UnixSocketMutationClient: ServeModelSuggesting {
                   !id.isEmpty else {
                 return nil
             }
-            let rawLabel = (row["label"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return SessionModelOption(
-                id: id,
-                label: rawLabel.isEmpty ? id : rawLabel,
+                modelID: id,
+                reportedName: row["name"] as? String ?? "",
                 note: row["note"] as? String ?? ""
             )
         }

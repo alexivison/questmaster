@@ -266,6 +266,9 @@ type SessionSnapshot struct {
 	// a relaunch drops them. They are omitted for a session that never ran headless.
 	Model           string `json:"model,omitempty"`
 	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	// ModelName is the harness's own display name for Model, as it gave it;
+	// omitted when it gave none (only Pi does).
+	ModelName string `json:"model_name,omitempty"`
 	// RequestedModel and RequestedReasoningEffort are what the agent was
 	// launched with on request (the manifest's, whatever its mode), so a
 	// client can show them when the harness reported nothing. Each is omitted
@@ -861,6 +864,7 @@ func (s *Snapshotter) sessionSnapshots(rows []tracker.SessionRow, observedAt tim
 			Mode:            row.Mode,
 			Model:           row.Model,
 			ReasoningEffort: row.ReasoningEffort,
+			ModelName:       row.ModelName,
 
 			RequestedModel:           row.RequestedModel,
 			RequestedReasoningEffort: row.RequestedReasoningEffort,
