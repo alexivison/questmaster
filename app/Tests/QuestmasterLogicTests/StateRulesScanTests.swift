@@ -12,12 +12,6 @@ struct StateRulesScanTests {
     }
 
     static let tokenLayer = "SharedUI/Theme.swift"
-    /// Render fixtures, not views.
-    static let exempt = [
-        "Runtime/RenderPreview.swift", "Runtime/DockPreview.swift", "Runtime/FormsPreview.swift", "Runtime/ShellPreview.swift",
-        "Runtime/TrackerAvatarPreview.swift", "Runtime/TrackerPlatePreview.swift", "Runtime/TrackerPreview.swift", "Runtime/WorkerLogPreview.swift",
-    ]
-
     static let rules = [
         Rule(
             name: "raw-colour",
@@ -102,7 +96,7 @@ struct StateRulesScanTests {
 
     @Test static func appSourcesFollowTheRules() throws {
         var failures: [String] = []
-        for (file, source) in try appSources(except: exempt) {
+        for (file, source) in try appSources() {
             for (rule, count) in violations(in: source, file: file).sorted(by: { $0.key < $1.key }) {
                 failures.append("\(rule) \(file): \(count) break(s) of the interaction-state rules")
             }
@@ -111,7 +105,7 @@ struct StateRulesScanTests {
     }
 
     /// Every Swift file under app/Sources/App, by its path there, with its source.
-    static func appSources(except exempt: [String]) throws -> [(file: String, source: String)] {
+    static func appSources(except exempt: [String] = []) throws -> [(file: String, source: String)] {
         let root = TestFiles.repositoryRoot.appendingPathComponent("app/Sources/App")
         guard let files = FileManager.default.enumerator(atPath: root.path)?.compactMap({ $0 as? String }) else {
             throw TestFailure("could not list \(root.path)")

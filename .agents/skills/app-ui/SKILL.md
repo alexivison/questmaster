@@ -53,7 +53,7 @@ The named display colours (a session's or project's colour) are 14 hues, each wi
 picker order (hues, then every bright, then every dark); Go's validation and the Swift pickers (`NewSessionFormModel.defaultColors`)
 all read that one list. A new name needs a hex in `display` and a place in the order
 only. Tracker bars and project text draw a colour at 80% brightness (`TrackerNameplateColor`), so a dark version has to stay
-above about 2:1 against the window after that step. `RENDER_ONLY=display-colors` renders every colour on the window.
+above about 2:1 against the window after that step.
 
 ## Before you commit a view
 
@@ -74,4 +74,4 @@ above about 2:1 against the window after that step. `RENDER_ONLY=display-colors`
 
 Decided behaviour of one surface (tracker, Worker Log, Watcher, dock, action bar, Quest Log, Dashboard (Battle Report) page) is in `app-surfaces`.
 
-Testing detail: `Questmaster --render-preview <dir>` (DEBUG; `RENDER_ONLY=name,...`, `RENDER_SCALE=2`) renders the fixtures off-screen. `Questmaster --run-benchmarks` runs the benchmark its `QUESTMASTER_*_BENCHMARK=1` variable names. Renders and benchmarks are DEBUG-only and a build without DEBUG refuses their flags (it would open the real app instead), and in a DEBUG build `main` exits after the headless runners whatever they return, so a render path that returns instead of calling `exit` never falls through into the real app; an optimised run adds `-c release -Xswiftc -DDEBUG`. `RenderPreview.renderView` hosts each in a frame-based container, not as the window's content view: a content view's constraints give the window a minimum size, and a hosting view nested in them (a dock panel's body) reports its content's minimum, wrapped text at zero width, so a render came out taller than asked.
+Testing detail: `Questmaster --run-benchmarks` runs the benchmark its `QUESTMASTER_*_BENCHMARK=1` variable names. Benchmarks are DEBUG-only and a build without DEBUG refuses the flag (it would open the real app instead), and in a DEBUG build `main` exits after the benchmark runner whatever it returns, so a benchmark that returns instead of calling `exit` never falls through into the real app; an optimised run adds `-c release -Xswiftc -DDEBUG`. No view is rendered off-screen for checking: `--render-preview` and `--render-ring-preview` are removed and refused, and the look of a change is checked by a person in the rebuilt app.

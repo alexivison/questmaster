@@ -23,7 +23,7 @@ import Testing
 /// also reads the numbers of an NSSize/CGSize assigned to an inset, padding, margin or gap. The scan reads lines, so it can't see other CGPoint/CGSize/CGRect
 /// literals, constants built from arithmetic, or numbers passed through a helper's parameter. The rule still applies there.
 struct SpacingRulesScanTests {
-    static let exempt = StateRulesScanTests.exempt + ["Runtime/RingPreview.swift", "SharedUI/DesignTokens.swift"]
+    static let exempt = ["SharedUI/DesignTokens.swift"]
 
     /// A number other than 0 and 1.
     private static let number = #"(?<![\w.])-?(?!0(?![\d.])|1(?:\.0+)?(?![\d.]))(?:0\.\d*[1-9]\d*|[1-9]\d*(?:\.\d+)?)(?![\w.])"#

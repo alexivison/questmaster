@@ -100,14 +100,16 @@ enum DashboardPaneBenchmark {
             let owners = [master] + (workerIDs[master] ?? [])
             return owners.enumerated().map { offset, owner in
                 let number = Int(master.dropFirst(3))! * 100 + offset
-                return PreviewSamples.pullRequest(
-                    number, host: "github.com", watchers: [["session_id": owner, "added_at": "2026-12-01T10:00:00Z"]],
-                    status: [
+                let object: [String: Any] = [
+                    "key": "github.com/owner/repo#\(number)", "host": "github.com", "owner": "owner", "repo": "repo", "number": number,
+                    "watchers": [["session_id": owner, "added_at": "2026-12-01T10:00:00Z"]],
+                    "status": [
                         "state": "open", "draft": false, "additions": 120, "deletions": 40, "stale": false,
                         "title": "Keep the selected row in view while the list is sorted", "updated_at": "2026-12-01T00:00:00Z",
                         "review": "approved", "ci": "success",
-                    ]
-                )
+                    ],
+                ]
+                return try! JSONDecoder().decode(PullRequestRow.self, from: JSONSerialization.data(withJSONObject: object))
             }
         }
 

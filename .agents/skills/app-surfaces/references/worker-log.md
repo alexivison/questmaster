@@ -233,7 +233,7 @@
   resting familiar at the tab size (its resting box; a bubble and idle effects draw past it and do not count), or the master's marker
   (`WorkerLogTabMetrics.markerHeight`, 40) when that is higher; on All with no art no band. The feed's last line stands
   `WorkerChatMetrics.inset` (20, the feed's own bottom padding) above the feed's bottom edge, so with the band as tall as its highest thing it is
-  exactly 20 from that line's bottom to that thing's top (measured in the renders). The tab row stays
+  exactly 20 from that line's bottom to that thing's top. The tab row stays
   where it is, so the feed's bottom edge moves when the selection moves between All and a worker; the filter dropdown's room
   (`blockHeight(band:)`) and the feed's bottom fade follow it, and a master with a lone worker has the band and the tag but no tabs.
 - **Familiars draw past the band's top**. The band is as tall as the resting figures, so a bubble, idle effects or an entrance frame rise past it,
@@ -256,8 +256,7 @@
   behave alike). The click area is the figure's resting box only (`WorkerLogSprite.takesClick`, Core; the view puts the target on the box, standing on the slot's bottom,
   only while the familiar stands on its tab and its tab is not fading out), never the headroom above it, so a click on the feed through the
   overflow reaches the feed. The familiar beside the plate takes no click. The agent stack over the All tab selects All.
-  Neither changes the cursor on hover (app-ui). SwiftUI takes no synthetic click in an off-screen window (it is not key), so the
-  click itself is not driven headless; the decision is Core's and its test, the placement is the render.
+  Neither changes the cursor on hover (app-ui). The decision is Core's and its test.
 - **The slide.** Going from the All tab to a worker's tab slides that worker's familiar from its tab to its place beside the tag over
   `MotionStep.fast` (quick, since the feed switches to the worker's lines at once), easing out, snapped to the device grid. It steps through the designed sizes along the way (1x, 1.25x, 1.5x in equal
   shares of the slide's progress: `Slide.artIndex`), so no size pops in. **Nothing slides the other way:** returning to All puts every
@@ -295,8 +294,7 @@
   fade: it was already there), or beside the plate if its tab is selected; if the others leave, a survivor still entering plays the rest beside
   the plate. A settled entrance never replays: a worker leaving so one remains, a log shown again, or a master switched to with its lone worker already
   there play nothing. The block's `TimelineView` redraws on every frame while the stage reports an entrance (`isAnimatingTabs`). Its tall frames draw over
-  the feed like any familiar's (the plate's familiar is a plain view in the block): checked in the renders
-  (`worker-log-lone-entrance-<class>-<start|tall|mid|end|rest>`, `RENDER_ONLY`, `RENDER_SCALE=2`) and in `WorkerLogSpritesTests`.
+  the feed like any familiar's (the plate's familiar is a plain view in the block): checked in `WorkerLogSpritesTests`.
 - With the Worker Log focused and its Action dropdown closed, Return or keypad Enter attaches the only worker or the
   selected worker tab's session and focuses the terminal, using the tracker's activation path (including continue for a
   stopped session, and the switch of a headless worker to its TUI under the attach veil). The All tab has no attachment target. With the dropdown open, Return ticks its Action row.

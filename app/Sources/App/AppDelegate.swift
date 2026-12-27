@@ -1915,37 +1915,34 @@ private enum QuestmasterMain {
             fputs("Questmaster: the app self-tests were removed; use swift test --package-path app, or --run-benchmarks for the benchmarks\n", stderr)
             exit(64)
         }
-        let headlessModes = ["--run-benchmarks", "--render-preview", "--render-ring-preview"]
-        let headlessMode = CommandLine.arguments.first(where: headlessModes.contains)
+        // The render modes are removed and refused the same way.
+        let removedModes = ["--render-preview", "--render-ring-preview"]
+        if let removedMode = CommandLine.arguments.first(where: removedModes.contains) {
+            fputs("Questmaster: \(removedMode) was removed with the render previews\n", stderr)
+            exit(64)
+        }
+        let runsBenchmarks = CommandLine.arguments.contains("--run-benchmarks")
         #if !DEBUG
-        // The benchmarks and renders are DEBUG-only. A build without them stops here: carrying on would open the
-        // real app, on the real state root, for a caller that asked for a headless run.
-        if let headlessMode {
-            fputs("Questmaster: \(headlessMode) needs a DEBUG build (swift build, or -c release -Xswiftc -DDEBUG)\n", stderr)
+        // The benchmarks are DEBUG-only. A build without them stops here: carrying on would open the real app, on
+        // the real state root, for a caller that asked for a headless run.
+        if runsBenchmarks {
+            fputs("Questmaster: --run-benchmarks needs a DEBUG build (swift build, or -c release -Xswiftc -DDEBUG)\n", stderr)
             exit(64)
         }
         #endif
         preloadLoginShellEnvironment()
         UserDefaults.standard.register(defaults: ["ApplePressAndHoldEnabled": false])
-        // The shared application first, on every path: the headless runners below host SwiftUI views.
+        // The shared application first, on every path: the benchmark runner below hosts SwiftUI views.
         let app = NSApplication.shared
         #if DEBUG
-        // A benchmark measures the same widths on every machine, whatever Ghostty config it reads: the system mono.
-        if headlessMode == "--run-benchmarks" {
+        if runsBenchmarks {
+            // A benchmark measures the same widths on every machine, whatever Ghostty config it reads: the system mono.
             GhosttyFontFamily.pinnedForBenchmarks = .init(family: nil)
-        }
-        // Benchmarks and renders draw in off-screen HeadlessWindows: no Dock icon, never the active app.
-        if headlessMode != nil {
+            // Benchmarks draw in off-screen HeadlessWindows: no Dock icon, never the active app.
             app.setActivationPolicy(.prohibited)
-        }
-        #endif
-        #if DEBUG
-        BenchmarkRunner.runIfRequested()
-        _ = RenderPreview.runIfRequested()
-        _ = RingPreview.runIfRequested()
-        // A headless run ends here, whatever its runner returned: going on would open the real app, as a regular app on the real
-        // state root, in front of the user. A runner that returns has finished its work.
-        if headlessMode != nil {
+            BenchmarkRunner.runIfRequested()
+            // A benchmark run ends here, whatever the runner returned: going on would open the real app, as a regular app
+            // on the real state root, in front of the user. A runner that returns has finished its work.
             exit(0)
         }
         #endif

@@ -46,7 +46,7 @@ breaks:
   spacing are exempt (`baseline`, `lineHeight`, `radius`, `stroke`, `border`,
   `ring`, `glow`, `pointSize`, `font`, a `glyph` nudge, and `svg` coordinates).
 
-The scan reads lines, so check in a render what it can't see:
+The scan reads lines, so check in the rebuilt app what it can't see:
 the artifact cards' 55pt pitch, their 40pt icon tiles, and a form's fields 20 under the modal header and
 20 apart. Under a panel header: the
 Artifacts tabs' filter 10 under the tabs and the first card 20 under the filter, the Watcher's first row 20 under the

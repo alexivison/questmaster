@@ -53,8 +53,7 @@ left edge through the PR badge column's right edge (`TrackerListMetrics.columnWi
 (`TrackerListMetrics.sidePadding`; the disc starts there, only a plate's agent badge hangs `badgeOverhang` outside), and its top and
 bottom edges are level with the action bar header's: the pane and the header both start `ShellMetrics.sideCardInset` below the
 window's top, and the tracker root ignores the safe area (`.ignoresSafeArea()`) as the header does, because under the window's
-full-size-content titlebar the hosting view gets a 12pt top safe area that pushes the banner 12pt below the header
-(the headless renders have no titlebar and cannot show it).
+full-size-content titlebar the hosting view gets a 12pt top safe area that pushes the banner 12pt below the header.
 It has no keys and no hover look, does not scroll with the plates or dim with a dropped connection, and goes with the pane when
 the tracker hides. The frame is the action bar header's scooped panel (`scoopedPanel`, `ActionBarMetrics.scoopRadius`, raised
 elevation, the panel fill and `lineSoftSubtle` border), not the SVG's own frame; the SVG is 354 wide, wider than the 290 column,
