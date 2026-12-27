@@ -44,7 +44,7 @@ struct TrackerAvatarSizing: Equatable {
     var displayScale: CGFloat = 2
 }
 
-/// The defaults used by the standard 2x Tracker and the standalone avatar previews.
+/// The defaults used by the standard 2x Tracker.
 enum TrackerAvatarDesign {
     static let pixelPoints = TrackerSpriteSize.standard.pixelPoints(for: .master, displayScale: 2)
     static let familiarPixelPoints = TrackerSpriteSize.standard.pixelPoints(for: .worker, displayScale: 2)
@@ -479,14 +479,6 @@ final class TrackerAvatarView: NSView {
             return nil
         }
         return rig
-    }
-
-    /// Shows the eyelids over the eyes of an idle that has them, for the render previews; a blink does the same for a moment.
-    func showEyelids(_ shown: Bool) {
-        guard shownKey == .pose(.idle), let rig = self.shown as? TrackerAvatarIdleRig else {
-            return
-        }
-        rig.setLids(shown: shown)
     }
 
     private func startBlinking() {

@@ -64,7 +64,7 @@ public enum WorkerChatLineKind: Equatable, Sendable {
 }
 
 /// One feed entry: its HH:MM time, the agent whose logo it shows (unless `showsName` is off), and its text runs. `workerID` and `action` are what
-/// the log filter matches, and `kind` is what the compact view cuts by; a line drawn outside the store (a fixture) leaves
+/// the log filter matches, and `kind` is what the compact view cuts by; a line built outside the store (a test) leaves
 /// them at their defaults.
 public struct WorkerChatLine: Identifiable, Equatable {
     public let id: String

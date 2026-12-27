@@ -75,7 +75,7 @@ public struct DashboardPagePlan: Equatable, Sendable {
 }
 
 extension DashboardPageGeometry {
-    /// The page's columns, in one place: the view, its menus' shadow layout and the preview read the same plan. `sidebarWanted` is the user's choice
+    /// The page's columns, in one place: the view and its menus' shadow layout read the same plan. `sidebarWanted` is the user's choice
     /// (`DashboardSidebarPreference`); a page too narrow hides the sidebar all the same. A closed column leaves its room to the list.
     ///
     /// Unless it stands beside a terminal, an artifact open in the column's viewer (`viewerOpen`) widens the column to `viewerColumnFraction` of the page, whole points, never

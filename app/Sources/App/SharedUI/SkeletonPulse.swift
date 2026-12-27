@@ -10,8 +10,7 @@ enum SkeletonMotion {
 /// The skeletons' one shimmer: the content breathing between two opacities, in Core Animation only. SwiftUI draws the content
 /// once, in a hosting view whose layer Core Animation fades, so nothing redraws while it breathes, which the terminal, sharing the
 /// main thread, needs. It breathes only while in a window, and holds still under Reduce Motion, which it reads where every
-/// animation does (`Motion.reducesMotion`), not from SwiftUI's environment, which asks the system and so ignores a render's
-/// override. It fills the space it is given and takes no clicks.
+/// animation does (`Motion.reducesMotion`), not from SwiftUI's environment. It fills the space it is given and takes no clicks.
 struct SkeletonPulse<Content: View>: NSViewRepresentable {
     /// The opacity the breath starts from and the one it rests at under Reduce Motion.
     let from: Double

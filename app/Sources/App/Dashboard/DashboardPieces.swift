@@ -491,8 +491,7 @@ extension DashboardSectionHeader where Accessory == EmptyView {
 }
 
 /// The `+N`: how many artifacts there are beyond the ones listed. Meta text with the standard hover (the outline); a click shows all of them (the right
-/// column's Artifacts panel, `DashboardNavigator.showArtifacts`). It is a stop of the pane's cursor (`isCursor`), but the card's has none. `previewHovered`
-/// draws the pointer's outline for the renders.
+/// column's Artifacts panel, `DashboardNavigator.showArtifacts`). It is a stop of the pane's cursor (`isCursor`), but the card's has none.
 /// One component in two shapes: the `chip` beside the pane's Artifacts header count (a small box, 5 of padding each side), and the `line` of a card, the
 /// last line of its column, which takes an artifact line's box (`DashboardArtifactRow(shape: .group)`: its height and
 /// padding) with the text where an artifact's title starts.
@@ -504,12 +503,11 @@ struct DashboardMoreArtifacts: View {
     let hidden: Int
     let onShow: () -> Void
     var shape: Shape = .chip
-    var previewHovered = false
     /// The pane's cursor is on it (`DashboardPaneStop.moreArtifacts`): the cursor outline.
     var isCursor = false
 
     var body: some View {
-        let look = DashboardLook.paneItem(isCursor: isCursor, areaFocused: true).underPointer(previewHovered)
+        let look = DashboardLook.paneItem(isCursor: isCursor, areaFocused: true)
         Group {
             switch shape {
             case .chip:
@@ -700,7 +698,7 @@ final class DashboardPaneScrollerView: NSView {
 }
 
 /// What the message field needs from the page: the compose store, whether the field has the keys, and what a press, a send, leaving and a
-/// change of keyboard do. The page builds it from the store; a render builds a still one.
+/// change of keyboard do. The page builds it from the store.
 struct DashboardComposeBinding {
     let compose: DashboardCompose
     /// The field has the keys (`DashboardArea.compose`): its border takes the focused look.

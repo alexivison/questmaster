@@ -145,11 +145,6 @@ struct SettingsSheetView: View {
         _model = StateObject(wrappedValue: SettingsSheetModel(presentation: presentation, dismiss: dismiss))
     }
 
-    /// For the render previews, which open the sheet already in a state (a section, arrange mode).
-    init(model: SettingsSheetModel) {
-        _model = StateObject(wrappedValue: model)
-    }
-
     var body: some View {
         let layout = SettingsSheetLayout(room: room)
         ModalSheetScaffold(

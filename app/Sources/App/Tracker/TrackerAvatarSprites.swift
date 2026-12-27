@@ -318,11 +318,6 @@ final class TrackerAvatarSprites {
     /// parts carry the outline, and its effect layers stand bare, as the frames do.
     func entranceImage(_ file: String) -> CGImage? {
         let name = URL(fileURLWithPath: file).deletingPathExtension().lastPathComponent
-        #if DEBUG
-        if entranceImages[name] == nil, Self.decodesOnDemandForTesting {
-            loadEntranceNow()
-        }
-        #endif
         return entranceImages[name] ?? (Self.pose(forFrameNamed: name) == nil ? nil : cachedImage(named: name))
     }
 
@@ -338,11 +333,6 @@ final class TrackerAvatarSprites {
 
     /// Whether an entrance can be built now: its own files are loaded and the idle still it stands on is ready.
     var isEntranceReady: Bool {
-        #if DEBUG
-        if Self.decodesOnDemandForTesting {
-            loadEntranceNow()
-        }
-        #endif
         return animation.entrance != nil && entranceFileNames.allSatisfy { entranceImages[$0] != nil } && isReadyToDraw(.idle)
     }
 
@@ -390,13 +380,6 @@ final class TrackerAvatarSprites {
     func releaseEntrance() {
         entranceImages = [:]
     }
-
-    #if DEBUG
-    private func loadEntranceNow() {
-        guard animation.entrance != nil, awaitsEntrance else { return }
-        adoptEntrance(Self.decodeEntrance(entranceFileNames.map { folder.appendingPathComponent("\($0).png") }, outline: outline))
-    }
-    #endif
 
     /// The authored breathing PNG, named independently of the fidget frame sequence.
     func idleBreathingFrame(_ file: String) -> CGImage? {
@@ -545,16 +528,7 @@ final class TrackerAvatarSprites {
 
     /// The decoded PNG `name`, from the cache; nil while it has not been prefetched or has been evicted. Never reads a file.
     private func cachedImage(named name: String) -> CGImage? {
-        if let cached = TrackerAvatarFrameCache.shared.image(ownerID: cacheID, name: name) {
-            return cached
-        }
-        #if DEBUG
-        if Self.decodesOnDemandForTesting {
-            // The frame comes back even when a full cache evicts it at once, so a case need not depend on what an earlier one left cached.
-            return decodeForTesting(frameNamed: name)
-        }
-        #endif
-        return nil
+        TrackerAvatarFrameCache.shared.image(ownerID: cacheID, name: name)
     }
 
     func hasPreparedPose(_ pose: TrackerAvatarPose) -> Bool {
@@ -563,12 +537,7 @@ final class TrackerAvatarSprites {
 
     /// Whether a rig can be built for `pose` now: all its frames are in the cache.
     func isReadyToDraw(_ pose: TrackerAvatarPose) -> Bool {
-        #if DEBUG
-        if Self.decodesOnDemandForTesting {
-            prepareForTesting(poses: [pose])
-        }
-        #endif
-        return hasPreparedPose(pose)
+        hasPreparedPose(pose)
     }
 
     /// Whether `pose` has art that is still on its way: the animation names it, it is not in the cache, and no prefetch has given it up.
@@ -705,23 +674,14 @@ final class TrackerAvatarSprites {
         let outline: TrackerAvatarOutlineInk?
         let candidate: TrackerCompanyCrop?
         let masks: Data?
-        /// The most a pose may decode to; decoding on demand (the render previews) lifts it so a full-canvas reference pose can be read.
-        let byteLimit: Int
     }
 
     private func decodeJob(for pose: TrackerAvatarPose, wantsBubble: Bool) -> PoseDecodeJob {
         PoseDecodeJob(
             pose: pose, folder: folder,
             bubbleURL: wantsBubble ? bubbleFolder.appendingPathComponent("bubble.png") : nil,
-            outline: outline, candidate: cropCandidates[pose.resourceName], masks: outlineMasks, byteLimit: byteLimit
+            outline: outline, candidate: cropCandidates[pose.resourceName], masks: outlineMasks
         )
-    }
-
-    private var byteLimit: Int {
-        #if DEBUG
-        if Self.decodesOnDemandForTesting { return .max }
-        #endif
-        return Self.maximumPrefetchPoseBytes
     }
 
     /// Whether this pose's decode should also load the shared bubble: only a calling-out pose draws it. Its height is known from launch
@@ -739,10 +699,10 @@ final class TrackerAvatarSprites {
         let matching = files.filter { $0.lastPathComponent.hasPrefix(prefix) }
         let crop = job.candidate.flatMap { $0.valid(for: matching) ? $0 : nil }
         let estimatedBytes = crop.map { $0.decodedBytesPerFrame * matching.count } ?? matching.reduce(into: 0) { total, url in
-            total += estimatedDecodedByteCount(at: url) ?? job.byteLimit &+ 1
+            total += estimatedDecodedByteCount(at: url) ?? maximumPrefetchPoseBytes &+ 1
         }
         var frames: [(name: String, image: CGImage)]?
-        if estimatedBytes <= job.byteLimit {
+        if estimatedBytes <= maximumPrefetchPoseBytes {
             let decoded = matching.compactMap { url in
                 decodedFrame(at: url, outline: outlinesFrame(named: url.lastPathComponent) ? job.outline : nil, crop: crop, masks: job.masks)
                     .map { (url.deletingPathExtension().lastPathComponent, $0) }
@@ -780,32 +740,6 @@ final class TrackerAvatarSprites {
             skipPrefetch(pose)
         }
     }
-
-    #if DEBUG
-    /// Whether a frame the cache lacks is decoded where it is asked for, on the calling thread, through the same decode the prefetch runs. The
-    /// render previews turn it on so they need not wait on the queue.
-    static var decodesOnDemandForTesting = false
-
-    private func decodeForTesting(frameNamed name: String) -> CGImage? {
-        let pose: TrackerAvatarPose = name == "bubble" ? .callingOut : Self.pose(forFrameNamed: name) ?? .idle
-        guard animation.animation(for: pose) != nil else { return nil }
-        guard !hasPreparedPose(pose) else { return TrackerAvatarFrameCache.shared.image(ownerID: cacheID, name: name) }
-        demandedPoses.insert(pose)
-        let decoded = Self.decodePose(decodeJob(for: pose, wantsBubble: wantsBubble(for: pose)))
-        apply(decoded, for: pose)
-        return TrackerAvatarFrameCache.shared.image(ownerID: cacheID, name: name)
-            ?? (name == "bubble" ? decoded.bubble : decoded.frames?.first { $0.name == name }?.image)
-    }
-
-    /// Decodes `poses` (every pose the animation names when nil) on the calling thread and publishes them as a prefetch would.
-    func prepareForTesting(poses: [TrackerAvatarPose]? = nil) {
-        for pose in poses ?? TrackerAvatarPose.allCases where animation.animation(for: pose) != nil {
-            guard !hasPreparedPose(pose) else { continue }
-            demandedPoses.insert(pose)
-            apply(Self.decodePose(decodeJob(for: pose, wantsBubble: wantsBubble(for: pose))), for: pose)
-        }
-    }
-    #endif
 
     private func adopt(_ frames: [(name: String, image: CGImage)], for pose: TrackerAvatarPose) {
         guard demandedPoses.contains(pose) else { return }

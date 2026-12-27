@@ -54,8 +54,6 @@ struct ArtifactDockView: View {
     var onArtifactMenu: (ArtifactMenuAction, String) -> Void = { _, _ in }
     /// Whether the dock has keyboard focus: an unfocused dock shows its selection one step dimmer.
     var areaFocused: Bool
-    /// Renders the filter as focused (RenderPreview).
-    var previewFilterFocused = false
     /// The Session/All tabs (and, under All, the filter) show. The Battle Report's Artifacts panel lists one fixed scope and has neither.
     var showsScope = true
     /// The rows can be marked and deleted, which their menus offer; the Battle Report's Artifacts panel does neither.
@@ -153,7 +151,6 @@ struct ArtifactDockView: View {
             suggestions: model.filterSuggestionsVisible ? model.filterSuggestions : [],
             highlightedSuggestionID: model.selectedFilterSuggestionID,
             accessibilityLabel: "Filter artifacts",
-            previewFocused: previewFilterFocused,
             onCommand: onFilterCommand,
             onEndEditing: onFilterEndEditing,
             onRemoveToken: onRemoveFilterToken,
@@ -343,7 +340,6 @@ struct ArtifactViewerPane: View {
     var displayState: ArtifactViewerDisplayState
     var reloadNonce: Int
     var onOpenExternal: (URL) -> Void
-    var ruleListCompiler: any ArtifactRuleListCompiling = WebKitRuleListCompiler()
 
     @State private var htmlLoading = true
     /// Set when the remote-content blocker failed to compile: the page is not loaded, and this says why.
@@ -392,8 +388,7 @@ struct ArtifactViewerPane: View {
                         decideNavigation: ArtifactNavigationPolicy.decide,
                         openExternal: onOpenExternal,
                         onLoadingChange: { htmlLoading = $0 },
-                        onRuleListFailure: { htmlBlockedDetail = $0 },
-                        ruleListCompiler: ruleListCompiler
+                        onRuleListFailure: { htmlBlockedDetail = $0 }
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     // The page starts `contentGap` under the title, as a dock's list does (the band above it is the viewer's background).

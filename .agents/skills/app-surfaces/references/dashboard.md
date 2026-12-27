@@ -18,7 +18,7 @@ left, a list of groups beside it, the page's own terminal while its column is op
   resized, so tmux does not reflow. The tracker, the dock and the terminal pane are hidden while it shows (hidden, never removed: the
   Ghostty surface and its tmux client stay). Every page switch goes through `MainSplitView.show(_:)`, which tells the terminal first
   (`onTerminalWillShow`: un-occlude and draw) and, once the pane is hidden, `onTerminalDidHide` (occlude). With the shell's `dashboardMotion` the switch is
-  the transition below, and `onTerminalDidHide` runs when it lands; without it (a fixture, a render) the switch is immediate.
+  the transition below, and `onTerminalDidHide` runs when it lands; without it the switch is immediate.
   The same switch sets `ShellPages` (Core), one `PageVisibility` flag per page: a hidden `NSHostingView` keeps updating and its views never get
   `onDisappear`, so the 1 Hz duration clock (`TrackerPulseSubscription`) runs only for a page that shows, and a hidden page's live times read no
   tick. Showing a page redraws its times from the instant of that redraw, so the first frame has the current time. While the Battle Report shows, the
@@ -37,7 +37,7 @@ left, a list of groups beside it, the page's own terminal while its column is op
   - *Two phases.* Prepare: `pages.show`, `onDashboardWillShow` (the app syncs the page, so its rows exist; closing it is `onTerminalWillShow` first, so the terminal is un-occluded and has drawn),
     both pages laid out in one forced pass with the old one still on screen. Start: the fades, slides and rise. Landing: the panes that left are hidden
     (`apply`), `onTerminalDidHide` runs (opening only) and the rise is taken off. A running switch owns the panes' visibility: layout passes only set frames.
-  - *Reduce Motion* swaps the pages at once. The shell animates a switch only with its `dashboardMotion` (the slide state and the list's scroller); without it (a fixture, a render) the switch is immediate.
+  - *Reduce Motion* swaps the pages at once. The shell animates a switch only with its `dashboardMotion` (the slide state and the list's scroller); without it the switch is immediate.
   - *Cut short.* A second toggle, a resize, a switch of session (`attachSession`) and Zen Mode land the running switch in its final state at once
     (`MainSplitView.cutTransitionShort`); a second toggle then starts the switch back from there. `PageTransition` (idle, preparing, running, landed) owns these decisions and is tested.
   - *Not measured headless:* the Ghostty terminal's first frame on close (the terminal pane fades in; it must have drawn before) and the window server's cost.
@@ -398,7 +398,7 @@ left, a list of groups beside it, the page's own terminal while its column is op
   state tag, age clock), so a view cannot read a field that is not in `Drawn`; adding one is a step through `Drawn` and that list. A view that needs the whole session
   (a click, a store call) takes the id and resolves it with `DashboardStore.session(for:)` at use time.
 - **Column plan.** Which columns show at a page width and how wide each is comes from one pure function, `DashboardPageGeometry.plan` (Core, tested in `DashboardPagePlanTests`): sidebar, list, terminal, right column, left to right.
-  The view, its menus' shadow layout and `DashboardPreview` read the same plan, so a change of the page's columns goes there. The preview has no terminal and passes `terminalOpen: false`.
+  The view and its menus' shadow layout read the same plan, so a change of the page's columns goes there.
 - **Geometry** is `DashboardLayout`; pieces in `DashboardPieces.swift`. The design frames are the v6 set (full view, master and worker items,
   master and worker detail views); the visuals are still being polished, so change numbers in `DashboardLayout` only.
 - **Summary bar** (`DashboardSummaryBar`, over the sessions list only; the pane keeps its own top). At the left the **filter chips**, one for each

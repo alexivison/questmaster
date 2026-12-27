@@ -144,7 +144,7 @@ final class TrackerAvatarIdleRig: TrackerAvatarPoseRig {
             return
         }
         let images = breathingArt.map(\.image)
-        let durations = breathingArt.map { $0.definition.seconds * Motion.slowdown }
+        let durations = breathingArt.map { $0.definition.seconds }
         guard let frames = TrackerAvatarIdleFramesAnimation.make(images: images, durations: durations) else {
             return
         }

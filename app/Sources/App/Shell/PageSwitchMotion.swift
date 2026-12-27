@@ -56,7 +56,7 @@ enum PageRise {
 }
 
 /// What a page switch moves on the Battle Report's side: the sidebar and pane slide (`slide`) and the list rises (`scroller`'s scroll view).
-/// `MainSplitView` animates a switch only with it; without it (a fixture, a render) a page switch is immediate.
+/// `MainSplitView` animates a switch only with it; without it a page switch is immediate.
 @MainActor
 struct PageSwitchDashboard {
     let slide: DashboardSlideState

@@ -6,7 +6,6 @@ import SwiftUI
 /// page's clock, so its times and ages redraw nothing else. It is no stop of the sidebar's keys; a click on Claude's row reads its usage again.
 struct DashboardLimitsSection: View {
     let store: DashboardStore
-    var previewHovered = false
     @Environment(\.pageVisibility) private var page
 
     var body: some View {
@@ -21,7 +20,7 @@ struct DashboardLimitsSection: View {
                     DashboardSectionHeader(title: "Limits", titleColor: AppPalette.textBody)
                     ForEach(rows) { row in
                         DashboardLimitsRowView(
-                            row: row, isRefreshing: row.canRefresh && store.usageRefresh.isRunning, previewHovered: previewHovered,
+                            row: row, isRefreshing: row.canRefresh && store.usageRefresh.isRunning,
                             onClick: { store.usageRefresh.start(row) }
                         )
                     }
@@ -39,7 +38,6 @@ struct DashboardLimitsSection: View {
 private struct DashboardLimitsRowView: View {
     let row: DashboardLimits.Row
     let isRefreshing: Bool
-    let previewHovered: Bool
     let onClick: () -> Void
 
     private var opacity: Double { row.isDimmed ? DashboardLayout.limitStaleOpacity : 1 }
@@ -59,7 +57,7 @@ private struct DashboardLimitsRowView: View {
         .background {
             if row.canRefresh {
                 DashboardSidebarRowSurface(
-                    look: DashboardLook.sidebarRow(isActive: false, isCursor: false, areaFocused: false), previewHovered: previewHovered,
+                    look: DashboardLook.sidebarRow(isActive: false, isCursor: false, areaFocused: false),
                     fillOpacity: opacity
                 )
             } else {
