@@ -9,7 +9,9 @@ worker, shell or other session returns at once with no decision. There is no CLI
 command that answers. That is a **guardrail, not a security boundary**: every
 process of the same user can reach the socket and the files.
 
-Only Claude questions are built so far.
+Only Claude questions are built so far. MCP elicitation is left out: Claude
+sends it to a separate `Elicitation` hook with a JSON schema form or a URL, which
+needs a prompt kind of its own (read in the hooks docs, not probed).
 
 ## Wire
 
