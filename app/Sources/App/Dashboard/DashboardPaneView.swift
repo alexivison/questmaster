@@ -29,8 +29,6 @@ struct DashboardPaneView: View {
     var onArtifactMenu: (ArtifactMenuAction, String) -> Void = { _, _ in }
     /// A click on the Artifacts section's `+N`: the Artifacts panel opens on the list of the shown session's artifacts.
     var onShowArtifacts: (String) -> Void = { _ in }
-    /// The `+N` drawn with the pointer over it, for the renders.
-    var previewHoveredMore = false
     /// The right column's width (`DashboardPagePlan.columnWidth`).
     var width = DashboardLayout.paneWidth
     @Environment(\.displayScale) private var displayScale
@@ -162,7 +160,7 @@ struct DashboardPaneView: View {
                 DashboardSectionHeader(title: "Artifacts", trailing: "\(pane.artifacts.total)") {
                     if pane.artifacts.hidden > 0 {
                         DashboardMoreArtifacts(
-                            hidden: pane.artifacts.hidden, onShow: { onShowArtifacts(pane.entry.id) }, previewHovered: previewHoveredMore,
+                            hidden: pane.artifacts.hidden, onShow: { onShowArtifacts(pane.entry.id) },
                             isCursor: isCursor(.moreArtifacts)
                         )
                         .paneStop(.moreArtifacts)

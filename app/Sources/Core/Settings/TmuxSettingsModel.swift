@@ -12,20 +12,6 @@ public struct TmuxConfigStatus: Decodable, Equatable {
     public var templateVersion: Int
     public var builtinTemplateVersion: Int
 
-    public init(config: String, enforced: String, effectiveLabel: String, running: Bool, startedUnix: Int64, sessions: Int,
-                editedSinceStart: Bool, enforcedPending: Bool, templateVersion: Int, builtinTemplateVersion: Int) {
-        self.config = config
-        self.enforced = enforced
-        self.effectiveLabel = effectiveLabel
-        self.running = running
-        self.startedUnix = startedUnix
-        self.sessions = sessions
-        self.editedSinceStart = editedSinceStart
-        self.enforcedPending = enforcedPending
-        self.templateVersion = templateVersion
-        self.builtinTemplateVersion = builtinTemplateVersion
-    }
-
     enum CodingKeys: String, CodingKey {
         case config, enforced, running, sessions
         case effectiveLabel = "effective_label"

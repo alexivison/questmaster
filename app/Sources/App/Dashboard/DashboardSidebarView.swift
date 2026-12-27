@@ -199,7 +199,6 @@ private extension View {
 /// has the keys (an outline), a project filter's selection (the fill and bold), and the hover outline under the pointer.
 struct DashboardSidebarRowSurface: View {
     let look: RowLook
-    var previewHovered = false
     /// Dims the fill alone (a stale Limits row), never the outline.
     var fillOpacity = 1.0
 
@@ -209,7 +208,7 @@ struct DashboardSidebarRowSurface: View {
             .opacity(fillOpacity)
             .overlay {
                 Color.clear
-                    .stateRow(look.underPointer(previewHovered), cornerRadius: DashboardLayout.rowRadius)
+                    .stateRow(look, cornerRadius: DashboardLayout.rowRadius)
             }
     }
 }
@@ -222,8 +221,6 @@ struct DashboardSidebarView: View, Equatable {
     let navigation: NavigationStore
     let onJump: (String) -> Void
     var onEditQuest: (String) -> Void = { _ in }
-    /// Draws the Limits row as if the pointer were over it, for renders.
-    var previewLimitsHovered = false
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.store === rhs.store && lhs.navigation === rhs.navigation
@@ -291,7 +288,7 @@ struct DashboardSidebarView: View, Equatable {
                     }
                 }
             }
-            DashboardLimitsSection(store: store, previewHovered: previewLimitsHovered)
+            DashboardLimitsSection(store: store)
         }
         .frame(width: DashboardLayout.sidebarWidth)
     }

@@ -46,6 +46,11 @@ func TestHealthScore(t *testing.T) {
 		{name: "a big window does not raise the limit", conv: ConversationHealth{Size: size(90_000, 1_000_000)}, wantScore: 0.91, wantBudget: 1_000_000, wantSpent: 90_000, wantReason: "0.3 of 4 contexts spent, context 90K of 250K"},
 		{name: "Pi estimate and window", conv: ConversationHealth{ContextUsage: ContextUsage{Tokens: 60_000, Window: 200_000, ObservedAt: now}}, wantScore: 0.88, wantBudget: 480_000, wantSpent: 60_000, wantReason: "0.5 of 4 contexts spent, context 60K of 120K"},
 		{name: "invalid settings use the defaults", conv: ConversationHealth{Size: size(100_000, 0)}, settings: HealthSettings{ContextLimitTokens: -1, BudgetContexts: 11}, wantScore: 0.9, wantBudget: 1_000_000, wantSpent: 100_000, wantReason: "0.4 of 4 contexts spent, context 100K of 250K"},
+		{name: "the first request costs nothing", conv: ConversationHealth{StartTokens: 60_000, Size: size(60_000, 0)}, wantScore: 1, wantBudget: 1_000_000, wantSpent: 60_000, wantReason: "0.2 of 4 contexts spent, context 60K of 250K"},
+		{name: "health is measured from the start", conv: ConversationHealth{StartTokens: 60_000, Size: size(154_000, 0)}, wantScore: 0.9, wantBudget: 1_000_000, wantSpent: 154_000, wantReason: "0.6 of 4 contexts spent, context 154K of 250K"},
+		{name: "a start leaves the end of the budget where it was", conv: ConversationHealth{StartTokens: 60_000, Compactions: 4, SizedCompactions: 4, SummarisedTokens: 940_000, Size: size(60_000, 0)}, wantScore: 0, wantBudget: 1_000_000, wantSpent: 1_000_000, wantReason: "hand off: 4 of 4 contexts spent"},
+		{name: "a huge start is capped at a share of the limit", conv: ConversationHealth{StartTokens: 240_000, Size: size(240_000, 0)}, wantScore: 0.84, wantBudget: 1_000_000, wantSpent: 240_000, wantReason: "compact soon: context 240K of 250K"},
+		{name: "a window caps the start too", conv: ConversationHealth{StartTokens: 90_000, Size: size(90_000, 200_000)}, wantScore: 0.9, wantBudget: 480_000, wantSpent: 90_000, wantReason: "0.7 of 4 contexts spent, context 90K of 120K"},
 		{name: "nothing measured", conv: ConversationHealth{}, wantNone: true},
 		{name: "requests but no context yet", conv: ConversationHealth{Size: SessionSize{Requests: 1}}, wantNone: true},
 	} {
@@ -78,12 +83,30 @@ func TestHealthScoreNeverRisesOnCompaction(t *testing.T) {
 		ss := &SessionState{Health: ConversationState{Agent: "claude", ID: "c", ConversationHealth: c}}
 		return *SessionHealthFromState("claude", "", ss, HealthScoring{}).Score
 	}
-	c := ConversationHealth{Size: SessionSize{Requests: 1, ContextTokens: 240_000}}
-	before := scoreOf(c)
-	c.NoteCompaction(240_000)
-	c.Size.ContextTokens = 20_000 // the summary the next request reports
-	if after := scoreOf(c); after > before {
-		t.Fatalf("score rose from %v to %v on a compaction", before, after)
+	for _, start := range []int64{0, 60_000} {
+		c := ConversationHealth{StartTokens: start, Size: SessionSize{Requests: 1, ContextTokens: 240_000}}
+		before := scoreOf(c)
+		c.NoteCompaction(240_000)
+		c.Size.ContextTokens = 20_000 // the summary the next request reports
+		if after := scoreOf(c); after > before {
+			t.Fatalf("start %d: score rose from %v to %v on a compaction", start, before, after)
+		}
+	}
+}
+
+func TestNoteStart(t *testing.T) {
+	t.Parallel()
+	var c ConversationHealth
+	for _, step := range []struct{ tokens, want int64 }{{0, 0}, {60_000, 60_000}, {90_000, 60_000}, {50_000, 50_000}} {
+		c.NoteStart(step.tokens)
+		if c.StartTokens != step.want {
+			t.Fatalf("start after %d = %d, want %d", step.tokens, c.StartTokens, step.want)
+		}
+	}
+	compacted := ConversationHealth{Compactions: 1}
+	compacted.NoteStart(60_000)
+	if compacted.StartTokens != 0 {
+		t.Fatalf("start = %d after a compaction, want none", compacted.StartTokens)
 	}
 }
 

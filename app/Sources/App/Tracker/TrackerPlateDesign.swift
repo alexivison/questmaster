@@ -63,7 +63,6 @@ enum TrackerPlateDesign {
     /// left and the same below it, on the master's disc and the worker's alike, so its frame starts on whole points.
     static let badgeDiameter = workerCircleDiameter
     static let badgeOverhang = Space.row
-    static let badgeLogoSide = badgeDiameter * logoShare
     /// How much of its own colour a class portrait or familiar keeps; the rest is washed toward the panel's colour, so the
     /// art sits in the theme and the plate's text leads. The disc behind the figure is `discFill`.
     static let portraitStrength = 0.8

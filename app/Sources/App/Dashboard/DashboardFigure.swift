@@ -45,13 +45,6 @@ enum DashboardFigureLibrary {
 
     private static func extent(for key: TrackerAvatarArtKey) -> DashboardFigureExtent? {
         warm()
-        #if DEBUG
-        // The render previews read the slot without waiting for the background measurement.
-        if measured.extents[key] == nil, TrackerAvatarSprites.decodesOnDemandForTesting, let source = TrackerAvatarLibrary.sprites[key]?.figureMeasurementSource,
-           let extent = TrackerAvatarSprites.measureFigureExtent(animation: source.animation, folder: source.folder) {
-            measured.extents[key] = extent
-        }
-        #endif
         return measured.extents[key]
     }
 

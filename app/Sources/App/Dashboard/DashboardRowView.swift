@@ -32,9 +32,7 @@ struct DashboardRowView: View, Equatable {
     /// The surface the row's card draws on (`DashboardLook.groupSurface`): the fills of the row's pieces take their greys from it, so they keep their step above the lit
     /// card's raised background. An input of the row, so a card lighting or unlighting redraws it.
     let surface: SurfaceLevel
-    /// The pointer drawn over the row, for the renders.
-    var previewHovered = false
-    /// Tells the list where the row stands, so it can bring the cursor's into view or show a group; nil in a render.
+    /// Tells the list where the row stands, so it can bring the cursor's into view or show a group.
     var scroller: DashboardListScroller?
     /// A click on the row with its count (1, or 2 on the second click of a double click).
     let onClick: (String, Int) -> Void
@@ -52,7 +50,6 @@ struct DashboardRowView: View, Equatable {
             && lhs.itemWidth == rhs.itemWidth
             && lhs.flushBottom == rhs.flushBottom
             && lhs.surface == rhs.surface
-            && lhs.previewHovered == rhs.previewHovered
     }
 
     private var row: DashboardRow { entry.row }
@@ -96,7 +93,7 @@ struct DashboardRowView: View, Equatable {
     private var look: RowLook {
         isMaster
             ? .rest
-            : DashboardLook.row(isCursor: isCursor, isShown: isShown, areaFocused: areaFocused).underPointer(pointerOver || previewHovered)
+            : DashboardLook.row(isCursor: isCursor, isShown: isShown, areaFocused: areaFocused).underPointer(pointerOver)
     }
 
     /// The surface the row's content stands on: its own fill when it has one (the shown row's highlight fill), else the card's.

@@ -196,12 +196,10 @@ struct ActionBarButtonSpec {
 /// tracks the pointer; the look decides what each state shows.
 struct ActionBarButton: View {
     let spec: ActionBarButtonSpec
-    @State private var isHovered: Bool
+    @State private var isHovered = false
 
-    /// `startsHovered` lets a render fixture draw a button under the pointer without a mouse.
-    init(spec: ActionBarButtonSpec, startsHovered: Bool = false) {
+    init(spec: ActionBarButtonSpec) {
         self.spec = spec
-        _isHovered = State(initialValue: startsHovered)
     }
 
     var body: some View {

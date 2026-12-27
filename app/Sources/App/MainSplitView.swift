@@ -56,7 +56,7 @@ final class MainSplitView: NSView {
     private var dockWidthMode: RightDockWidthMode = .standard
     private var dockDragStartWidth: CGFloat = 0
     private var currentDockWidth: CGFloat = 0
-    /// What a page switch moves on the Battle Report's side. Without it (a fixture, a render) a page switch is immediate.
+    /// What a page switch moves on the Battle Report's side. Without it a page switch is immediate.
     var dashboardMotion: PageSwitchDashboard?
     /// Brings the Battle Report's data up to date once it is about to show, before its row frames are read.
     var onDashboardWillShow: (() -> Void)?

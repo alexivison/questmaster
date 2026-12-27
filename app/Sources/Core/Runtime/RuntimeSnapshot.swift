@@ -7,7 +7,7 @@ public struct RuntimeSnapshot {
     public var sourceLabel: String
     public var tick: Int
 
-    /// A snapshot starts connected: a store fed directly (a preview, a test) has no backend to wait for. The app's
+    /// A snapshot starts connected: a store fed directly (a test, a benchmark) has no backend to wait for. The app's
     /// runtime connection reports `.connecting` as it starts.
     public static func empty(sourceLabel: String) -> RuntimeSnapshot {
         RuntimeSnapshot(

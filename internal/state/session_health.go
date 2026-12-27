@@ -41,6 +41,10 @@ type ConversationHealth struct {
 	LastAutomaticCompactionAt time.Time    `json:"last_automatic_compaction_at,omitzero"`
 	ContextUsage              ContextUsage `json:"context_usage,omitzero"`
 	Size                      SessionSize  `json:"size,omitzero"`
+	// StartTokens is the context size of the conversation's first request (Pi: its
+	// first sample): the system prompt, tools, instructions and first message that
+	// a fresh conversation would carry too. Zero when the start was not seen.
+	StartTokens int64 `json:"start_tokens,omitempty"`
 	// SummarisedTokens is the size of the context each compaction summarised,
 	// summed over the compactions whose size was recorded (SizedCompactions of
 	// the Compactions). Each compaction summarises the previous summary again,

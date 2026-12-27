@@ -112,8 +112,6 @@ struct QuestLogView: View {
     let filter: QuestLogFilter
     let layout: QuestLogLayout
     var pageScroll = QuestLogPageScroll()
-    /// Offscreen renders can't focus the field; this draws it as focused (its border, its suggestions).
-    var previewFocused = false
     var onCommand: (ListCommand) -> Void
     /// What a click on a file or an item of a context menu asked for.
     var onEffect: (QuestLogEffect) -> Void = { _ in }
@@ -140,7 +138,6 @@ struct QuestLogView: View {
                 suggestions: filter.suggestions,
                 highlightedSuggestionID: filter.selectedSuggestionID,
                 accessibilityLabel: "Filter quests",
-                previewFocused: previewFocused,
                 onCommand: { filter.handleCommand($0) },
                 onRemoveToken: { filter.removeToken($0) },
                 onSelectSuggestion: { filter.acceptSuggestion($0) }
@@ -690,8 +687,6 @@ final class QuestLogPageScroll {
     private(set) var moreAbove = false
     @ObservationIgnored private weak var scrollView: NSScrollView?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
-    /// DEBUG renders: open the page scrolled this far down.
-    @ObservationIgnored var previewOffset: CGFloat?
 
     func attach(_ scrollView: NSScrollView) {
         guard scrollView !== self.scrollView else {
@@ -709,9 +704,6 @@ final class QuestLogPageScroll {
             view.map { NotificationCenter.default.addObserver(forName: name, object: $0, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.refresh() }
             } }
-        }
-        if let previewOffset {
-            scroll(to: previewOffset, glides: false)
         }
         refresh()
     }

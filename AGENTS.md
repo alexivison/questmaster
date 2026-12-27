@@ -164,7 +164,7 @@ Building, installing and branch-running the app bundle, and what CI runs: `app-b
   An active master's row may carry `pending_prompt`, answered by `prompt.answer` (additive; `tmux-lifecycle`
   `references/pending-prompt.md`).
   Managed rows and `qm session status` may carry `health`: a budget of `health_budget_contexts` full contexts of
-  `health_limit_tokens` (both set by `health.settings`), spent by compactions and the current context; additive, see
+  `health_limit_tokens` (both set by `health.settings`), spent by compactions and the context past its start; additive, see
   [session health](docs/session-health-research.md).
 - **No model or reasoning-effort list is hardcoded.** Each harness declares its
   native model listing, optional catalog sources and effort source in `agent.Spec`;

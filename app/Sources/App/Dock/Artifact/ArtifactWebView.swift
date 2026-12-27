@@ -2,7 +2,7 @@ import QuestmasterCore
 import SwiftUI
 import WebKit
 
-/// Compiles the remote-content blocker. The app uses WebKit's store; a render preview injects one that fails.
+/// Compiles the remote-content blocker, with WebKit's store.
 protocol ArtifactRuleListCompiling {
     func compileRuleList(
         identifier: String,
@@ -33,7 +33,6 @@ struct ArtifactWebView: NSViewRepresentable {
     var onLoadingChange: (Bool) -> Void
     /// Called with the compile error when the remote-content blocker fails; the page is then not loaded.
     var onRuleListFailure: (String) -> Void
-    var ruleListCompiler: any ArtifactRuleListCompiling = WebKitRuleListCompiler()
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
@@ -41,7 +40,7 @@ struct ArtifactWebView: NSViewRepresentable {
             openExternal: openExternal,
             onLoadingChange: onLoadingChange,
             onRuleListFailure: onRuleListFailure,
-            ruleListCompiler: ruleListCompiler
+            ruleListCompiler: WebKitRuleListCompiler()
         )
     }
 
