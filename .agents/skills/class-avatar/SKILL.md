@@ -26,10 +26,4 @@ Every bundled class must have all its frames, stand with its feet on the baselin
 is held to the same: its frames, its bubble, its sole on the baseline, and its figure inside the slot's width and height.
 `TrackerAvatarAnimationTests.swift` reads the classes' `animation.json` (a new or changed class needs its expected
 values updated there) and `TrackerAvatarFamiliarTests.swift` covers a familiar's file, its poses and the worker's choice
-of art. Neither decodes the PNGs, so check new art in a render.
-
-Recording what a class does, off-screen (DEBUG): `RENDER_ONLY=tracker-avatar-idle-motion` records the selected class's
-  authored idle and a forced blink as a class-specific GIF (`AVATAR_CLASS=wizard`, for example). The avatar recordings (`RENDER_ONLY=avatar-report-catch`, `avatar-message-release`, ...; `AVATAR_CLASS=cleric`
-  picks the class) record the slot at real speed into `<name>-frames/`.
-  `RENDER_ONLY=master-scale-sheet` (about four minutes) samples every master's poses in the shell and writes each one's widest effect
-  frame and `master-scale-sheet.png`.
+of art. Neither decodes the PNGs, so new art is checked in the rebuilt app.

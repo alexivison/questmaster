@@ -1,10 +1,10 @@
 import AppKit
 
 #if DEBUG
-/// Dev-only: the window every render and benchmark draws in. Borderless and far off-screen, and never
+/// Dev-only: the window every benchmark draws in. Borderless and far off-screen, and never
 /// constrained back onto a screen, so nothing shows up on the user's display; it can still become key, so
-/// views draw their first-responder looks. `--run-benchmarks` and the render modes also run with the
-/// `.prohibited` activation policy (QuestmasterMain), so they get no Dock icon and never take focus.
+/// views draw their first-responder looks. `--run-benchmarks` also runs with the `.prohibited` activation
+/// policy (QuestmasterMain), so it gets no Dock icon and never takes focus.
 final class HeadlessWindow: ShellWindow {
     private static let origin = CGPoint(x: -20000, y: -20000)
 

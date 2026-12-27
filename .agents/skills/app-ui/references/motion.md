@@ -91,6 +91,3 @@ header's selection pill.
   (`Tracker/TrackerAvatarRigs.swift`), whose loops are frames held in turn already.
 
 The scan reads lines, so a duration passed through a helper's parameter isn't seen.
-
-To record the Quest Log's unroll frame by frame:
-`RENDER_ONLY=quest-log-open-gif QUESTMASTER_ANIMATION_SLOWDOWN=6 … --render-preview <dir>` (`QUESTMASTER_ANIMATION_SLOWDOWN` stretches every step in DEBUG builds so the recorder can sample it).
