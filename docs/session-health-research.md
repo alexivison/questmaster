@@ -44,19 +44,21 @@ Claude Code and Codex write every model request's token usage to their own trans
 
 ## Health score
 
-`score` is what is left of a conversation's budget, from 1 (fresh) to 0 (hand this conversation off now). The research (the "Session health: when to hand off" artifact) found that context size is the best-supported signal, that a compaction is lossy and probably compounds because each summary re-summarises the previous one, and that no fixed compaction count has evidence behind it. So the score spends tokens, not compactions: every compaction adds the whole context it summarised, and the bar never rises.
+`score` is what is left of a conversation's budget, from 1 (its first request) to 0 (hand this conversation off now). The research (the "Session health: when to hand off" artifact) found that context size is the best-supported signal, that a compaction is lossy and probably compounds because each summary re-summarises the previous one, and that no fixed compaction count has evidence behind it. So the score spends tokens, not compactions: every compaction adds the whole context it summarised, and the bar never rises.
 
 ```
 L        = the hand-off limit, the size of one full context; min(limit, 0.6 × window) when the agent reports a context window
 K        = the budget in full contexts (1 to 10, default 4)
 summarised = the size of the context each compaction summarised, summed (the previous summary included)
 context  = the current context size, what the next compaction would summarise
-score    = clamp(1 − (summarised + context) / (K × L), 0, 1)     rounded to 2 decimals
+start    = the context size of the conversation's first request, at most 0.4 × L
+score    = clamp(1 − (summarised + context − start) / (K × L − start), 0, 1)     rounded to 2 decimals
 ```
 
-A compaction leaves the score where it was: `context` moves into `summarised`, and the next request's compacted context (the summary) is added on top. With the defaults (L 250,000, K 4) a fresh conversation at 150K scores 0.85; with L 300,000 it scores 0.88. A conversation that has already spent four full contexts across its compactions scores 0 whatever its current context.
+A compaction leaves the score where it was: `context` moves into `summarised`, and the next request's compacted context (the summary) is added on top. With the defaults (L 250,000, K 4) a conversation that started at 60K scores 1 there and 0.9 at 150K. A conversation that has already spent four full contexts across its compactions scores 0 whatever its current context.
 
 - `context` is `size.context_tokens`, or Pi's `context_usage.tokens` when there is no `size`. `compactions` is the current conversation's count, so a handoff's fresh conversation scores 1 again.
+- **Start** (`conversation.start_tokens`). The system prompt, tools, instructions and first message fill part of the context before any work is done: about 53K for a Claude Code worker and 59K to 67K for most masters in this repository (2026-12-28). A handoff's fresh conversation carries them again, so they cost no health, and the budget still runs out at K × L. It is the first request in the transcript for Claude Code and Codex, and the first sample above 0 for Pi. The 0.4 cap keeps a huge first message, or a Pi conversation first seen when already long, from passing as free. The smallest start seen is kept and none is taken after a compaction, so the score never rises. A conversation whose first request was read before starts were recorded has none and scores as if it were 0. `score_reason`, `spent_tokens` and `budget_tokens` count the start.
 - **Size at a compaction** (`conversation.summarised_tokens`, over `sized_compactions` of the `compactions`). The first figure that exists is used:
   1. Pi: `compactionEntry.tokensBefore` of `session_compact`, which the extension sends as `tokens_before`. Pi computes it from the context it is about to replace.
   2. The last context size recorded before the compaction: the latest transcript request for Claude Code and Codex (Codex's `last_token_usage.input_tokens`), or Pi's last `context_usage` sample. Claude Code does write `compactMetadata.preTokens` in a `compact_boundary` transcript entry, but only after `PostCompact` has run (observed: hook 01:57:57.360Z, entry 01:57:57.368Z), so the hook cannot read it. In that session the last recorded context was 112,084 against a `preTokens` of 114,047, 2% lower. The record can lag one hook behind, since Claude Code flushes its transcript after `Stop`. Codex's `PostCompact` and its rollout's `compacted` item carry no size.
@@ -78,7 +80,7 @@ The optional `health` object is available in `qm session status <session-id>` an
 - `created_at` is the Questmaster manifest's creation time.
 - `conversation.observed_since` marks when Questmaster began observing the current native conversation. `last_started_at` is the latest start or resume observed for it, when available.
 - `compactions` and `automatic_compactions` are counts for that conversation. `last_compaction_at` and `last_automatic_compaction_at` are present once the corresponding event has been observed.
-- `context_usage` is an optional Pi sample with `tokens`, `context_window`, and `observed_at`. `summarised_tokens` and `sized_compactions` are the size of the context the compactions summarised and how many of the `compactions` that total covers (see Health score); both are omitted at zero.
+- `context_usage` is an optional Pi sample with `tokens`, `context_window`, and `observed_at`. `start_tokens` is the context size of the first request (see Health score), omitted when unknown. `summarised_tokens` and `sized_compactions` are the size of the context the compactions summarised and how many of the `compactions` that total covers (see Health score); both are omitted at zero.
 - `score`, `score_reason`, `budget_tokens` (the whole budget, K × the limit used), `spent_tokens` (what the conversation has spent of it) and `cache_cold` sit beside `conversation`, not inside it. They are optional, computed at read time from the measurements (see Health score), and carry no thresholds or states. `qm session status` carries the same object.
 - `size` is the optional transcript-based measurement for Claude Code and Codex: `requests`, `context_tokens`, `context_window`, `totals` (`input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`; input excludes cached tokens) and `observed_at`, the time of the latest request. `context_tokens` and `context_window` are omitted when unknown. Totals count tokens, not money, and carry no thresholds.
 

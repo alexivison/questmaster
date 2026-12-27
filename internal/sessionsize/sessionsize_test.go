@@ -328,3 +328,45 @@ func TestUpdateCodexIgnoresTheZeroContextWrittenAfterACompaction(t *testing.T) {
 		t.Fatalf("size = %+v, want the next request's context", conv.Size)
 	}
 }
+
+func TestUpdateRecordsTheFirstRequestAsTheStart(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		agent string
+		first []string
+		later string
+	}{
+		{"claude", []string{
+			claudeEntry("msg_1", "req_1", 3, 100, 1000, 200, ""),
+			claudeEntry("msg_1", "req_1", 3, 100, 1000, 200, ""),
+			claudeEntry("msg_2", "req_2", 4, 50, 1300, 20, ""),
+		}, claudeEntry("msg_3", "req_3", 4, 50, 2300, 20, "")},
+		{"codex", []string{
+			`{"type":"event_msg","payload":{"type":"token_count","info":null}}`,
+			codexEvent(1203, 0, 50, 1253, 1203, 100000),
+			codexEvent(3000, 1200, 130, 3130, 2000, 100000),
+		}, codexEvent(6000, 2200, 200, 6200, 2500, 100000)},
+	} {
+		t.Run(tc.agent, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "conv.jsonl")
+			writeLines(t, path, tc.first...)
+			var conv state.ConversationState
+			Update(tc.agent, path, &conv)
+			appendText(t, path, tc.later+"\n")
+			Update(tc.agent, path, &conv)
+			if conv.StartTokens != 1203 || conv.Size.Requests != 3 {
+				t.Fatalf("start = %d after %d requests, want 1203 after 3", conv.StartTokens, conv.Size.Requests)
+			}
+
+			// A record from before starts were kept has already read its first request.
+			old := conv
+			old.StartTokens = 0
+			appendText(t, path, strings.NewReplacer("msg_3", "msg_4", "req_3", "req_4", "6200", "7200").Replace(tc.later)+"\n")
+			Update(tc.agent, path, &old)
+			if old.StartTokens != 0 || old.Size.Requests != 4 {
+				t.Fatalf("start = %d after %d requests, want none after 4", old.StartTokens, old.Size.Requests)
+			}
+		})
+	}
+}
