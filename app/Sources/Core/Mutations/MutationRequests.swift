@@ -26,6 +26,8 @@ public struct ServeMutationRequest: Equatable {
     public let numbers: [String: Int]
     /// Text fields sent exactly as given, with no trimming: a document's text keeps its leading and trailing whitespace.
     public let verbatim: [String: String]
+    /// `prompt.answer`'s answers, one per question, sent exactly as given: a label must match the prompt's own.
+    public let answers: [PromptQuestionAnswer]
 
     public init(
         method: String,
@@ -33,7 +35,8 @@ public struct ServeMutationRequest: Equatable {
         lists: [String: [String]] = [:],
         flags: [String: Bool] = [:],
         numbers: [String: Int] = [:],
-        verbatim: [String: String] = [:]
+        verbatim: [String: String] = [:],
+        answers: [PromptQuestionAnswer] = []
     ) {
         self.method = method
         self.data = data.mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -44,6 +47,7 @@ public struct ServeMutationRequest: Equatable {
         self.flags = flags
         self.numbers = numbers
         self.verbatim = verbatim
+        self.answers = answers
     }
 
     /// How long to wait for this request's reply.
@@ -68,6 +72,9 @@ public struct ServeMutationRequest: Equatable {
         }
         for (key, text) in verbatim {
             payload[key] = text
+        }
+        if !answers.isEmpty {
+            payload["answers"] = answers.map(\.jsonObject)
         }
         if !payload.isEmpty {
             object["data"] = payload
@@ -339,6 +346,12 @@ public enum ServeMutationRequests {
     /// that is not running; a screen that is not at its prompt is a reply that says so, not an error.
     public static func sessionSend(sessionID: String, text: String) throws -> ServeMutationRequest {
         ServeMutationRequest(method: "session.send", data: ["session_id": try required("session_id", sessionID), "text": try required("text", text)])
+    }
+
+    /// Answers the prompt a master is blocked on: `prompt.answer`, with one answer per question in the prompt's order. A prompt
+    /// that is gone or already answered is a reply that says so (`PromptAnswerPayload`), not an error.
+    public static func promptAnswer(sessionID: String, promptID: String, answers: [PromptQuestionAnswer]) throws -> ServeMutationRequest {
+        ServeMutationRequest(method: "prompt.answer", data: ["session_id": try required("session_id", sessionID), "prompt_id": try required("prompt_id", promptID)], answers: answers)
     }
 
     /// Asks the daemon to read Claude's plan usage from the account: `usage.refresh`. The figures come with the next snapshot; a read

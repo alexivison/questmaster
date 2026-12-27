@@ -48,6 +48,9 @@ var ScriptTemplate string
 //go:embed assets/questmaster-guard.sh
 var GuardScriptTemplate string
 
+//go:embed assets/questmaster-prompt.sh
+var PromptScriptTemplate string
+
 // Status enumerates the per-agent installation states reported by
 // `questmaster hooks status`.
 type Status string
@@ -206,6 +209,11 @@ func (m *Manager) selection(agents []string) []string {
 // for installer implementations (and tests).
 func RenderScript(agent string) string {
 	return strings.ReplaceAll(ScriptTemplate, "__AGENT__", agent)
+}
+
+// RenderPromptScript fills the embedded prompt script for a given agent.
+func RenderPromptScript(agent string) string {
+	return strings.ReplaceAll(PromptScriptTemplate, "__AGENT__", agent)
 }
 
 // RenderGuardScript fills the embedded guard script for a given agent.

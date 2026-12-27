@@ -202,10 +202,17 @@ func (s *Snapshotter) clockTracker() (TrackerSnapshot, error) {
 }
 
 func (s *Snapshotter) reconcileClockTrackerRow(row *SessionSnapshot, observedAt time.Time, typicalCache *toolTypicalDurationCache) (bool, error) {
+	// A killed prompt hook leaves no file event behind.
+	prompted := false
+	if row.PendingPrompt != nil {
+		prompt := s.pendingPrompt(row.ID, row.Status, row.SessionType)
+		prompted = !samePrompt(row.PendingPrompt, prompt)
+		row.PendingPrompt = prompt
+	}
 	// Completed turns and SessionStart with no following prompt become idle
 	// after their grace periods. Other states are driven by fsnotify.
 	if row.State != "done" && row.State != "starting" {
-		return false, nil
+		return prompted, nil
 	}
 	before := *row
 	_, _ = state.MarkSessionObservedAt(s.StateRoot(), row.ID, observedAt)
@@ -214,12 +221,12 @@ func (s *Snapshotter) reconcileClockTrackerRow(row *SessionSnapshot, observedAt 
 		return false, err
 	}
 	if ss == nil {
-		return false, nil
+		return prompted, nil
 	}
 	s.applySessionState(row, ss, observedAt, typicalCache)
 	if sameClockTrackerRow(before, *row) {
 		*row = before
-		return false, nil
+		return prompted, nil
 	}
 	return true, nil
 }
@@ -234,6 +241,7 @@ func sameClockTrackerRow(a, b SessionSnapshot) bool {
 		sameTime(a.ConversationAt, b.ConversationAt) &&
 		sameCompacting(a.Compacting, b.Compacting) &&
 		a.PiProgress == b.PiProgress &&
+		samePrompt(a.PendingPrompt, b.PendingPrompt) &&
 		sameCast(a.Cast, b.Cast) &&
 		a.LastKind == b.LastKind &&
 		sameTime(a.LastChatAt, b.LastChatAt) &&

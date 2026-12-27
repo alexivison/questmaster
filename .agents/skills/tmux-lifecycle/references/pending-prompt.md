@@ -1,0 +1,60 @@
+# A master's pending prompt
+
+Read this before changing `internal/pendingprompt`, `cmd/hook_prompt.go`, the
+`PermissionRequest` hook or `prompt.answer`.
+
+A master's blocking prompt is published so the app can answer it while the dialog
+in its terminal keeps working; the first answer wins. Masters only: the hook of a
+worker, shell or other session returns at once with no decision. There is no CLI
+command that answers. That is a **guardrail, not a security boundary**: every
+process of the same user can reach the socket and the files.
+
+Only Claude questions are built so far.
+
+## Wire
+
+- The row of an active master may carry `pending_prompt` `{id, kind, asked_at,
+  answerable, reason?, questions: [{header?, text, description?, multi, free_text,
+  options: [{label, description?}]}]}`, the oldest open one.
+- `prompt.answer` `{session_id, prompt_id, answers: [{selected?, text?}]}`, one
+  answer per question in order. A single-select takes one pick or text; a
+  multi-select any picks and text. Reply `{session_id, prompt_id, delivery,
+  reason?}`: `accepted` means the waiting hook took the answer and wrote it to the
+  harness, never that the agent received it. A gone or already answered prompt is a
+  reply with a reason; an answer that does not fit the prompt is an error.
+- Content is never cut: over `MaxContentBytes`, or in a form the adapter cannot
+  answer faithfully, the prompt is published with `answerable: false` and a reason.
+
+## Store
+
+Files in the session's state directory, 0600, removed when the prompt ends; content
+never goes to `state.jsonl` or a log. The waiter holds a flock on its record, so a
+reader drops the prompt of a killed hook (the watcher sees the record come and go;
+the clock tick notices a kill). `prompt.lock` serializes taking, withdrawing and
+ending, so of two answers one is delivered.
+
+## Claude (read on Claude Code 2.1.358)
+
+`PermissionRequest` runs `questmaster-prompt.sh` (matcher `AskUserQuestion`,
+timeout 24 h), which execs `questmaster hook claude prompt`. It must never exit
+non-zero: exit 2 denies the call. An allow is printed only for an app answer.
+
+- The dialog is shown while the hook runs, and Claude does not stop the hook when
+  the terminal answers. The wait ends on any of: a signal (Esc, exit and a killed
+  pane send TERM; so does the hook timeout); the Claude process gone (SIGKILL sends
+  nothing); `PostToolUse` of the same call, `Stop`, `StopFailure`, `Interrupt`,
+  `SessionEnd`, or a new `UserPromptSubmit` while idle, of the same conversation;
+  Claude's session record.
+- `<config dir>/sessions/<pid>.json` is **undocumented**, so it is one signal of
+  several. Only `waiting` followed by `busy` or `idle` ends a prompt; a missing or
+  unreadable file, an unknown field or status means nothing.
+- **No sub-agent's prompt is published** (`agent_id` set). Claude awaits a
+  background sub-agent's hook before showing the dialog, so waiting would hide it
+  (probed). A foreground sub-agent's dialog shows while the hook runs (probed with
+  background tasks disabled), but the payload does not tell the two apart.
+- A `claude` run by the master's own tools has no terminal and is not published.
+- Answer format, as Claude's dialog writes it: `updatedInput` is the tool input plus
+  `answers` keyed by exact question text; a multi-select value is the picks in option
+  order then the free text, joined by `, `, each JSON-quoted if it holds `, ` or `"`.
+  Claude accepts a missing answer silently, so every question must have one.
+  Option `preview` is refused by the TUI and not carried.

@@ -1,0 +1,260 @@
+package cmd
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/alexivison/questmaster/internal/pendingprompt"
+	"github.com/alexivison/questmaster/internal/state"
+)
+
+const promptSession = "qm-prompt-master"
+
+const promptPayload = `{"session_id":"conv-1","prompt_id":"turn-1","hook_event_name":"PermissionRequest","tool_name":"AskUserQuestion",` +
+	`"tool_input":{"questions":[{"question":"Which?","header":"Pick","options":[{"label":"a","description":""},{"label":"b","description":""}],"multiSelect":false}]}}`
+
+func promptStore(t *testing.T, m state.Manifest) (string, *state.Store) {
+	t.Helper()
+	root := setTestStateRoot(t)
+	t.Setenv(state.AgentLaunchEnv, "")
+	store := state.OpenStore(root)
+	m.TmuxServer = "dev_previous"
+	storeManifest(t, store, m)
+	return root, store
+}
+
+func masterManifest() state.Manifest {
+	return state.Manifest{SessionID: promptSession, Agents: []state.AgentManifest{{Name: "claude", Role: "agent"}}}
+}
+
+func testPromptHook(root string, store *state.Store) promptHook {
+	return promptHook{
+		store:    store,
+		root:     root,
+		harness:  func(context.Context) (int, bool, error) { return 1, true, nil },
+		closed:   func(int, string, time.Time) func() bool { return func() bool { return false } },
+		poll:     time.Millisecond,
+		logError: func(string, string) error { return nil },
+	}
+}
+
+type promptRun struct {
+	out, stderr bytes.Buffer
+	done        chan struct{}
+}
+
+func startPrompt(ctx context.Context, hook promptHook, payload string) *promptRun {
+	r := &promptRun{done: make(chan struct{})}
+	go func() {
+		defer close(r.done)
+		hook.run(ctx, promptSession, strings.NewReader(payload), &r.out, &r.stderr)
+	}()
+	return r
+}
+
+func (r *promptRun) wait(t *testing.T) {
+	t.Helper()
+	select {
+	case <-r.done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the hook did not return")
+	}
+}
+
+func (r *promptRun) published(t *testing.T, root string) pendingprompt.Prompt {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		if open := pendingprompt.Open(root, promptSession); len(open) == 1 {
+			return open[0]
+		}
+		select {
+		case <-r.done:
+			t.Fatalf("the hook returned without publishing: %s", r.stderr.String())
+		default:
+		}
+	}
+	t.Fatal("no prompt published")
+	return pendingprompt.Prompt{}
+}
+
+func leftPromptFiles(t *testing.T, root string) []string {
+	t.Helper()
+	left, err := filepath.Glob(filepath.Join(root, promptSession, "prompt-*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return left
+}
+
+func TestPromptHookAnswered(t *testing.T) {
+	root, store := promptStore(t, masterManifest())
+	run := startPrompt(context.Background(), testPromptHook(root, store), promptPayload)
+	prompt := run.published(t, root)
+
+	reason, err := pendingprompt.Send(context.Background(), root, promptSession, prompt.ID,
+		pendingprompt.Answer{Answers: []pendingprompt.QuestionAnswer{{Selected: []string{"b"}}}})
+	if err != nil || reason != "" {
+		t.Fatalf("Send() = %q, %v", reason, err)
+	}
+	run.wait(t)
+	if !strings.Contains(run.out.String(), `"answers":{"Which?":"b"}`) || !strings.Contains(run.out.String(), `"behavior":"allow"`) {
+		t.Fatalf("output = %s", run.out.String())
+	}
+	if left := leftPromptFiles(t, root); len(left) != 0 {
+		t.Fatalf("left %v", left)
+	}
+}
+
+// The terminal answers first: Claude leaves the hook running, and the events it
+// fires end it.
+func TestPromptHookEndsOnStateHooks(t *testing.T) {
+	tests := []struct{ name, action, payload string }{
+		{name: "answered in the terminal", action: "tool_end", payload: `{"session_id":"conv-1","prompt_id":"turn-1","tool_name":"AskUserQuestion","tool_use_id":"call-1","tool_input":{"answers":{"Which?":"a"},"annotations":{},"questions":[{"question":"Which?","header":"Pick","options":[{"label":"a","description":""},{"label":"b","description":""}],"multiSelect":false}]}}`},
+		{name: "interrupted", action: "interrupted", payload: `{"session_id":"conv-1","prompt_id":"turn-1"}`},
+		{name: "session ended", action: "stopped", payload: `{"session_id":"conv-1"}`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			root, store := promptStore(t, masterManifest())
+			run := startPrompt(context.Background(), testPromptHook(root, store), promptPayload)
+			run.published(t, root)
+
+			var stderr bytes.Buffer
+			runHook(productionHookRunner(t, root), hookOptions{agent: "claude", action: tc.action, session: promptSession, stdin: []byte(tc.payload)}, &stderr)
+			run.wait(t)
+			if run.out.Len() != 0 {
+				t.Fatalf("output = %s", run.out.String())
+			}
+			if left := leftPromptFiles(t, root); len(left) != 0 {
+				t.Fatalf("left %v (%s)", left, stderr.String())
+			}
+		})
+	}
+}
+
+// A message typed while the dialog is open fires UserPromptSubmit and leaves the
+// dialog alone.
+func TestPromptHookOutlivesQueuedPrompt(t *testing.T) {
+	root, store := promptStore(t, masterManifest())
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	run := startPrompt(ctx, testPromptHook(root, store), promptPayload)
+	run.published(t, root)
+
+	var stderr bytes.Buffer
+	runner := productionHookRunner(t, root)
+	for _, hook := range []struct{ action, payload string }{
+		{"tool_start", `{"session_id":"conv-1","prompt_id":"turn-1","tool_name":"AskUserQuestion","tool_use_id":"call-1","tool_input":{}}`},
+		{"working", `{"session_id":"conv-1","prompt_id":"turn-2","prompt":"and this"}`},
+		{"tool_end", `{"session_id":"conv-1","prompt_id":"turn-1","agent_id":"sub-1","tool_name":"Read","tool_input":{}}`},
+		{"done", `{"session_id":"nested-run"}`},
+	} {
+		runHook(runner, hookOptions{agent: "claude", action: hook.action, session: promptSession, stdin: []byte(hook.payload)}, &stderr)
+	}
+	if open := pendingprompt.Open(root, promptSession); len(open) != 1 {
+		t.Fatalf("open = %d, want the prompt still there (%s)", len(open), stderr.String())
+	}
+
+	cancel() // the signal Claude sends the hook
+	run.wait(t)
+	if run.out.Len() != 0 || len(leftPromptFiles(t, root)) != 0 {
+		t.Fatalf("output %q, left %v", run.out.String(), leftPromptFiles(t, root))
+	}
+}
+
+func TestPromptHookPassesThrough(t *testing.T) {
+	worker := masterManifest()
+	worker.SetExtra("parent_session", "qm-parent")
+	shell := state.Manifest{SessionID: promptSession}
+	codex := state.Manifest{SessionID: promptSession, Agents: []state.AgentManifest{{Name: "codex", Role: "agent"}}}
+	staleLaunch := masterManifest()
+	staleLaunch.AgentLaunchID = "launch-2"
+
+	tests := []struct {
+		name       string
+		manifest   state.Manifest
+		payload    string
+		foreground bool
+	}{
+		{name: "worker", manifest: worker, payload: promptPayload, foreground: true},
+		{name: "shell", manifest: shell, payload: promptPayload, foreground: true},
+		{name: "another harness's session", manifest: codex, payload: promptPayload, foreground: true},
+		{name: "stale launch", manifest: staleLaunch, payload: promptPayload, foreground: true},
+		{name: "sub-agent", manifest: masterManifest(), payload: `{"agent_id":"sub-1",` + promptPayload[1:], foreground: true},
+		{name: "claude run by a tool", manifest: masterManifest(), payload: promptPayload},
+		{name: "bad input", manifest: masterManifest(), payload: `{`, foreground: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			root, store := promptStore(t, tc.manifest)
+			hook := testPromptHook(root, store)
+			hook.harness = func(context.Context) (int, bool, error) { return 1, tc.foreground, nil }
+			run := startPrompt(context.Background(), hook, tc.payload)
+			run.wait(t)
+			if run.out.Len() != 0 || len(leftPromptFiles(t, root)) != 0 {
+				t.Fatalf("output %q, left %v", run.out.String(), leftPromptFiles(t, root))
+			}
+		})
+	}
+}
+
+// Outside a Questmaster session, and outside a master, the hook leaves nothing
+// behind at all.
+func TestExecutePromptHookWithoutSession(t *testing.T) {
+	root := setTestStateRoot(t)
+	t.Setenv("QUESTMASTER_SESSION", "")
+	var out, stderr bytes.Buffer
+	for _, args := range [][]string{{"claude", "prompt"}, {"--session", "qm-none", "claude", "prompt"}} {
+		if !executePromptHook(args, strings.NewReader(promptPayload), &out, &stderr) {
+			t.Fatalf("%v not handled", args)
+		}
+	}
+	if executePromptHook([]string{"--session", "qm-none", "claude", "tool_end"}, io.MultiReader(), &out, &stderr) {
+		t.Fatal("a state hook was taken for the prompt hook")
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil || len(entries) != 0 || out.Len() != 0 {
+		t.Fatalf("entries %v, output %q, %v", entries, out.String(), err)
+	}
+}
+
+func TestFindHarness(t *testing.T) {
+	t.Parallel()
+	table := map[int]string{
+		10: "  20  10  10 ttys001  /bin/zsh",
+		20: "   1  20  20 ttys001  claude",
+		30: "  20  30  20 ttys001  claude",
+		40: "   1  40   0 ??       2.1.358",
+		50: "   1  50  -1 ?        node",
+	}
+	lookup := func(pid int) (processInfo, error) { return parseProcessInfo(table[pid]) }
+	tests := []struct {
+		name       string
+		pid, want  int
+		foreground bool
+	}{
+		{name: "through the shell", pid: 10, want: 20, foreground: true},
+		{name: "direct", pid: 20, want: 20, foreground: true},
+		{name: "background job", pid: 30, want: 30},
+		{name: "no terminal", pid: 40, want: 40},
+		{name: "no terminal on Linux", pid: 50, want: 50},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			pid, foreground, err := findHarness(tc.pid, lookup)
+			if err != nil || pid != tc.want || foreground != tc.foreground {
+				t.Fatalf("findHarness() = %d, %v, %v", pid, foreground, err)
+			}
+		})
+	}
+	if _, _, err := findHarness(99, lookup); err == nil {
+		t.Fatal("findHarness() of an unknown pid succeeded")
+	}
+}

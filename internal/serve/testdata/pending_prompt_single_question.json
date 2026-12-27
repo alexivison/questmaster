@@ -1,0 +1,24 @@
+{
+  "id": "3b71d09e8a4f2c15",
+  "kind": "question",
+  "asked_at": "2026-06-19T04:19:30Z",
+  "answerable": true,
+  "questions": [
+    {
+      "header": "Color",
+      "text": "Which color should the button be?",
+      "multi": false,
+      "free_text": true,
+      "options": [
+        {
+          "label": "Red",
+          "description": "Matches the warning style"
+        },
+        {
+          "label": "Blue",
+          "description": "Matches the rest of the page"
+        }
+      ]
+    }
+  ]
+}

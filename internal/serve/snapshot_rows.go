@@ -31,7 +31,11 @@ func (s *Snapshotter) healthScoring(now time.Time) state.HealthScoring {
 }
 
 func (s *Snapshotter) applySessionState(row *SessionSnapshot, ss *state.SessionState, observedAt time.Time, typicalCache *toolTypicalDurationCache) {
-	if row == nil || ss == nil {
+	if row == nil {
+		return
+	}
+	row.PendingPrompt = s.pendingPrompt(row.ID, row.Status, row.SessionType)
+	if ss == nil {
 		return
 	}
 	row.Health = state.SessionHealthFromState(row.Agent, row.Health.CreatedAt, ss, s.healthScoring(observedAt))
@@ -154,6 +158,7 @@ func (s *Snapshotter) sessionSnapshots(rows []tracker.SessionRow, observedAt tim
 			ConversationAt:    timePtr(result.ConversationAt),
 			Compacting:        result.Compacting(),
 			PiProgress:        result.PiProgress,
+			PendingPrompt:     s.pendingPrompt(row.ID, row.Status, row.SessionType),
 			Cast:              castSnapshot(result, row.Agent, typicals),
 			LatestActivity:    result.Activity,
 			LastKind:          result.LastKind,

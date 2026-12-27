@@ -86,6 +86,9 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 	if isSubagent && (opts.action == "interrupted" || opts.action == "failed") {
 		return // only the main agent's turn moves the row
 	}
+	if !isSubagent {
+		r.endClaudePrompts(sessionID, opts.action, payload, stderr)
+	}
 
 	ev := state.StateEvent{
 		Ts:        now,

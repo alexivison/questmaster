@@ -74,6 +74,8 @@ struct DashboardRowDrawnTests {
         "lastChatAt": Field { $0.lastChatAt = epoch.addingTimeInterval(30) },
         "conversationAt": Field { $0.conversationAt = epoch.addingTimeInterval(30) },
         "activeSubagents": Field { $0.activeSubagents = 2 },
+        // No view reads it yet: the Dashboard change that shows the prompt moves it to `Drawn`.
+        "pendingPrompt": Field { $0.pendingPrompt = PendingPrompt(id: "9f2c4a1be07d5c36", askedAt: epoch) },
         "healthScoreReason": Field { $0.healthScoreReason = "context 180K of 250K" },
     ]
 

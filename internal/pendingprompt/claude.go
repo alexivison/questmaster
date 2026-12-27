@@ -1,0 +1,270 @@
+//go:build linux || darwin
+
+package pendingprompt
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Claude asks through its PermissionRequest hook: the terminal dialog is shown
+// while the hook runs, and the first answer wins. The hook is not stopped when
+// the terminal wins, so ClaudeClosed and ClaudeEnded tell the waiter.
+
+const (
+	claudeQuestionTool = "AskUserQuestion"
+
+	reasonTooLarge    = "the prompt is too large to show in full"
+	reasonUnknownForm = "the prompt has a form the app does not know"
+)
+
+type claudeInput struct {
+	SessionID string          `json:"session_id"`
+	PromptID  string          `json:"prompt_id"`
+	AgentID   string          `json:"agent_id"`
+	ToolName  string          `json:"tool_name"`
+	ToolInput json.RawMessage `json:"tool_input"`
+}
+
+type claudeQuestion struct {
+	Question string `json:"question"`
+	Header   string `json:"header"`
+	Kind     string `json:"kind"`
+	Options  []struct {
+		Label       string `json:"label"`
+		Description string `json:"description"`
+	} `json:"options"`
+	MultiSelect bool `json:"multiSelect"`
+}
+
+// ClaudeRequest is one PermissionRequest hook payload.
+type ClaudeRequest struct{ in claudeInput }
+
+// ParseClaude reads a PermissionRequest payload.
+func ParseClaude(payload []byte) (ClaudeRequest, error) {
+	var in claudeInput
+	if err := json.Unmarshal(payload, &in); err != nil {
+		return ClaudeRequest{}, fmt.Errorf("parse permission request: %w", err)
+	}
+	return ClaudeRequest{in: in}, nil
+}
+
+// Prompt is what to publish. It reports false for a request the app does not
+// take part in, among them every sub-agent's: Claude awaits a background
+// sub-agent's hook before it shows the dialog, so waiting would hide it, and
+// the payload does not say which sub-agents run in the background.
+func (r ClaudeRequest) Prompt() (Prompt, bool) {
+	if r.in.AgentID != "" || r.in.ToolName != claudeQuestionTool {
+		return Prompt{}, false
+	}
+	p := Prompt{Kind: KindQuestion}
+	if len(r.in.ToolInput) > MaxContentBytes {
+		p.Reason = reasonTooLarge
+		return p, true
+	}
+	questions, known := r.questions()
+	p.Questions = questions
+	if !known {
+		p.Reason = reasonUnknownForm
+		return p, true
+	}
+	p.Answerable = true
+	return p, true
+}
+
+// questions reads the tool input. known is false when an answer could not be
+// given faithfully: Claude names questions and options by their text.
+func (r ClaudeRequest) questions() (questions []Question, known bool) {
+	var input struct {
+		Questions []claudeQuestion `json:"questions"`
+	}
+	if err := json.Unmarshal(r.in.ToolInput, &input); err != nil || len(input.Questions) == 0 {
+		return nil, false
+	}
+	known = true
+	asked := map[string]bool{}
+	for _, in := range input.Questions {
+		q := Question{Header: in.Header, Text: in.Question, Multi: in.MultiSelect, FreeText: true, Options: []Option{}}
+		if q.Text == "" || asked[q.Text] || (in.Kind != "" && in.Kind != "choice") {
+			known = false
+		}
+		asked[q.Text] = true
+		labels := map[string]bool{}
+		for _, option := range in.Options {
+			if option.Label == "" || labels[option.Label] {
+				known = false
+			}
+			labels[option.Label] = true
+			q.Options = append(q.Options, Option{Label: option.Label, Description: option.Description})
+		}
+		questions = append(questions, q)
+	}
+	return questions, known
+}
+
+// Match identifies the request among the harness's later events.
+func (r ClaudeRequest) Match() Match {
+	return Match{Conversation: r.in.SessionID, Turn: r.in.PromptID, Call: claudeCall(r.in.ToolName, r.in.ToolInput)}
+}
+
+// Output is what the hook prints to give Claude an answer already checked
+// against the prompt.
+func (r ClaudeRequest) Output(a Answer) ([]byte, error) {
+	var input map[string]json.RawMessage
+	if err := json.Unmarshal(r.in.ToolInput, &input); err != nil {
+		return nil, fmt.Errorf("answer %s: %w", r.in.ToolName, err)
+	}
+	questions, known := r.questions()
+	if !known || len(questions) != len(a.Answers) {
+		return nil, fmt.Errorf("answer %s: %d answers for %d questions", r.in.ToolName, len(a.Answers), len(questions))
+	}
+	answers := make(map[string]string, len(questions))
+	for i, q := range questions {
+		value, err := claudeAnswer(q, a.Answers[i])
+		if err != nil {
+			return nil, err
+		}
+		answers[q.Text] = value
+	}
+	encoded, err := marshalPlain(answers)
+	if err != nil {
+		return nil, err
+	}
+	input["answers"] = encoded
+	return marshalPlain(map[string]any{"hookSpecificOutput": map[string]any{
+		"hookEventName": "PermissionRequest",
+		"decision":      map[string]any{"behavior": "allow", "updatedInput": input},
+	}})
+}
+
+// claudeAnswer writes an answer as Claude Code 2.1.358's own dialog does: one
+// string, and for a question that takes several, the picks and then the free
+// text joined by ", ", each quoted if it holds that separator or a quote.
+func claudeAnswer(q Question, a QuestionAnswer) (string, error) {
+	items := a.Selected
+	if a.Text != "" {
+		items = append(append([]string{}, items...), a.Text)
+	}
+	if len(items) == 0 {
+		return "", fmt.Errorf("answer %s: no answer to %q", claudeQuestionTool, q.Header)
+	}
+	if !q.Multi {
+		return items[0], nil
+	}
+	joined := make([]string, len(items))
+	for i, item := range items {
+		if strings.Contains(item, ", ") || strings.Contains(item, `"`) {
+			quoted, err := marshalPlain(item)
+			if err != nil {
+				return "", err
+			}
+			item = string(quoted)
+		}
+		joined[i] = item
+	}
+	return strings.Join(joined, ", "), nil
+}
+
+// marshalPlain is json.Marshal without HTML escaping, so that < > and & reach
+// the agent as written.
+func marshalPlain(v any) ([]byte, error) {
+	var out bytes.Buffer
+	encoder := json.NewEncoder(&out)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(out.Bytes(), []byte("\n")), nil
+}
+
+// claudeCall identifies a tool call: the request carries no tool_use_id. An
+// answered question's input gains the answers, so only the questions count.
+func claudeCall(tool string, input json.RawMessage) string {
+	var fields map[string]any
+	if err := json.Unmarshal(input, &fields); err != nil {
+		return tool
+	}
+	var identity any = fields
+	if tool == claudeQuestionTool {
+		identity = fields["questions"]
+	}
+	canonical, err := json.Marshal(identity)
+	if err != nil {
+		return tool
+	}
+	sum := sha256.Sum256(canonical)
+	return tool + ":" + hex.EncodeToString(sum[:8])
+}
+
+// ClaudeEvent is a state hook's event from the master's own Claude agent.
+type ClaudeEvent struct {
+	// Action is the hook action, as `questmaster hook` takes it.
+	Action       string
+	Conversation string
+	Turn         string
+	Tool         string
+	ToolInput    json.RawMessage
+	// Busy is whether the agent was mid-turn before the event.
+	Busy bool
+}
+
+// ClaudeEnded reports which prompts the event shows are closed. It returns nil
+// for an event that closes none. Events of another conversation, such as a
+// nested claude run's, close none.
+func ClaudeEnded(e ClaudeEvent) func(Prompt, Match) bool {
+	same := func(m Match) bool { return m.Conversation == e.Conversation }
+	switch e.Action {
+	case "tool_end":
+		call := claudeCall(e.Tool, e.ToolInput)
+		return func(_ Prompt, m Match) bool { return same(m) && m.Call == call }
+	case "done", "interrupted", "failed", "stopped":
+		return func(_ Prompt, m Match) bool { return same(m) }
+	case "working":
+		// UserPromptSubmit also fires when a prompt typed mid-turn is queued,
+		// while the dialog is still open.
+		if e.Busy {
+			return nil
+		}
+		return func(_ Prompt, m Match) bool { return same(m) && m.Turn != e.Turn }
+	}
+	return nil
+}
+
+// ClaudeClosed watches Claude's record of its own state for the dialog closing.
+// The record, <config dir>/sessions/<pid>.json, is undocumented (read on Claude
+// Code 2.1.358), so it is one signal of several: only a change from "waiting"
+// to a status known to follow a dialog closes the prompt. A missing or
+// unreadable record, an unknown field or status, means no signal.
+func ClaudeClosed(configDir string, pid int, conversation string, since time.Time) func() bool {
+	path := filepath.Join(configDir, "sessions", strconv.Itoa(pid)+".json")
+	var waiting int64
+	return func() bool {
+		var record struct {
+			SessionID       string `json:"sessionId"`
+			Status          string `json:"status"`
+			StatusUpdatedAt int64  `json:"statusUpdatedAt"`
+		}
+		data, err := os.ReadFile(path)
+		if err != nil || json.Unmarshal(data, &record) != nil || record.SessionID != conversation {
+			return false
+		}
+		switch record.Status {
+		case "waiting":
+			// An older stamp is an earlier dialog's.
+			if waiting == 0 && record.StatusUpdatedAt >= since.Add(-2*time.Second).UnixMilli() {
+				waiting = record.StatusUpdatedAt
+			}
+		case "busy", "idle":
+			return waiting != 0 && record.StatusUpdatedAt > waiting
+		}
+		return false
+	}
+}
