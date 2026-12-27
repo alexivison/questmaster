@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// Health score constants. The score is 1 for a fresh conversation and reaches 0
+// Health score constants. The score is 1 at a conversation's first request and reaches 0
 // when the conversation has spent its budget: BudgetContexts full contexts of
 // the hand-off limit, counting the context that compactions have already
 // summarised and the context now. It never rises on a compaction.
@@ -26,6 +26,10 @@ const (
 	DefaultBudgetContexts = 4
 	MinBudgetContexts     = 1
 	MaxBudgetContexts     = 10
+	// StartShareOfLimit caps the starting context the score leaves out at this
+	// share of the limit, so a huge first message, or a conversation first seen
+	// when it was already long, still costs health.
+	StartShareOfLimit = 0.4
 	// CompactSoonShare and HandOffSoonShare are the shares of the limit and of
 	// the budget from which the reason says to compact or hand off soon.
 	CompactSoonShare = 0.8
@@ -152,12 +156,24 @@ func (c *ConversationHealth) NoteCompaction(contextTokens int64) {
 	}
 }
 
+// NoteStart records the context size of the conversation's first request. The
+// smallest start seen is kept, and none is taken after a compaction, so
+// measuring a transcript again never raises the score.
+func (c *ConversationHealth) NoteStart(contextTokens int64) {
+	if contextTokens <= 0 || c.Compactions > 0 || (c.StartTokens > 0 && c.StartTokens <= contextTokens) {
+		return
+	}
+	c.StartTokens = contextTokens
+}
+
 // applyScore fills the score fields and cache_cold from the measurements.
 // It leaves the score out when nothing was measured: no context figure and no
 // compaction.
 //
-//	health = clamp(1 - (summarised + context) / (K * L), 0, 1)
+//	health = clamp(1 - (summarised + context - start) / (K * L - start), 0, 1)
 //
+// Start is StartTokens, at most StartShareOfLimit of L: a handoff cannot win it
+// back, so it costs no health. The budget still runs out at K * L.
 // L is the limit, capped at ContextLimitShareOfWindow of a reported window; K is
 // the budget in contexts. Summarised is the size of the context each compaction
 // summarised, the previous summary included; a compaction whose size was never
@@ -188,7 +204,8 @@ func (h *SessionHealth) applyScore(scoring HealthScoring) {
 	}
 	spent := float64(c.SummarisedTokens) + float64(unsized)*float64(limit) + float64(tokens)
 	budget := float64(settings.BudgetContexts) * float64(limit)
-	score := math.Round(min(max(1-spent/budget, 0), 1)*100) / 100
+	start := min(float64(c.StartTokens), StartShareOfLimit*float64(limit))
+	score := math.Round(min(max(1-(spent-start)/(budget-start), 0), 1)*100) / 100
 	h.Score = &score
 	h.BudgetTokens = int64(math.Round(budget))
 	h.SpentTokens = int64(math.Round(spent))

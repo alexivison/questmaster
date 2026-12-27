@@ -79,6 +79,9 @@ func (o healthObservation) apply(ss *state.SessionState) bool {
 		}
 	}
 	if o.sampleUsage && !overtaken(o.at, current.LastCompactionAt) && !overtaken(o.at, current.ContextUsage.ObservedAt) {
+		if current.ContextUsage.Tokens == 0 {
+			current.NoteStart(o.usage.Tokens)
+		}
 		current.ContextUsage = o.usage
 	}
 	return *current != previous

@@ -166,6 +166,30 @@ func TestPiBatchedSessionHealth(t *testing.T) {
 	}
 }
 
+func TestPiFirstSampleIsTheStart(t *testing.T) {
+	runner, rec := newTestRunner(t)
+	sample := func(action string, tokens interface{}) {
+		t.Helper()
+		events := []map[string]interface{}{{"action": action, "payload": map[string]interface{}{
+			"pi_session_id": "pi-start", "context": map[string]interface{}{"tokens": tokens, "context_window": 200000},
+		}}}
+		if stderr := runHookWithStdin(runner, "pi", "batch", "qm-health", map[string]interface{}{"events": events}); stderr != "" {
+			t.Fatalf("Pi batch: %s", stderr)
+		}
+	}
+	// A fresh session has no size until its first response.
+	sample("session_start", 0)
+	if start := rec.lastState.Health.StartTokens; start != 0 {
+		t.Fatalf("start = %d before any response, want none", start)
+	}
+	sample("turn_end", 15000)
+	sample("turn_end", nil)
+	sample("turn_end", 42000)
+	if health := rec.lastState.Health; health.StartTokens != 15000 || health.ContextUsage.Tokens != 42000 {
+		t.Fatalf("start = %d with context %d, want 15000 with 42000", health.StartTokens, health.ContextUsage.Tokens)
+	}
+}
+
 func TestSessionHealthSizeFollowsTranscript(t *testing.T) {
 	claudeLine := func(id string, context, output int64) string {
 		return `{"type":"assistant","requestId":"req-` + id + `","message":{"id":"msg-` + id + `","model":"claude-example","usage":{"input_tokens":2,"output_tokens":` +

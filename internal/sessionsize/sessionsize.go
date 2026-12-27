@@ -169,6 +169,9 @@ func parseClaudeLine(line []byte, conv *state.ConversationState) {
 	}
 	size.Totals = addUsage(size.Totals, usage)
 	size.ContextTokens = usage.InputTokens + usage.CacheReadTokens + usage.CacheWriteTokens
+	if size.Requests == 1 {
+		conv.NoteStart(size.ContextTokens)
+	}
 	cursor.LastKey, cursor.LastRequest = key, usage
 	if at := parseTime(entry.Timestamp); !at.IsZero() {
 		size.ObservedAt = at
@@ -242,6 +245,9 @@ func parseCodexLine(line []byte, conv *state.ConversationState) {
 		// compaction. Ignoring it keeps the size the compaction summarised until
 		// PostCompact has recorded it; the next request reports the new size.
 		size.ContextTokens = last.Input
+		if size.Requests == 1 {
+			conv.NoteStart(last.Input)
+		}
 	}
 	if info.Window > 0 {
 		size.ContextWindow = info.Window

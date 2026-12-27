@@ -163,7 +163,7 @@ Building, installing and branch-running the app bundle, and what CI runs: `app-b
   is pasted into as the user; other sends try the native socket first. Typing reads the screen first; a held
   send says why (`tmux-lifecycle` `references/keystroke-send.md`; additive).
   Managed rows and `qm session status` may carry `health`: a budget of `health_budget_contexts` full contexts of
-  `health_limit_tokens` (both set by `health.settings`), spent by compactions and the current context; additive, see
+  `health_limit_tokens` (both set by `health.settings`), spent by compactions and the context past its start; additive, see
   [session health](docs/session-health-research.md).
 - **No model or reasoning-effort list is hardcoded.** Each harness declares its
   native model listing, optional catalog sources and effort source in `agent.Spec`;
