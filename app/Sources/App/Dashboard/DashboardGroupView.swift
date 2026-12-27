@@ -28,8 +28,6 @@ struct DashboardGroupView: View, Equatable {
     var cardContent: Set<DashboardCardContent> = DashboardCardContent.all
     /// The form the card takes, expanded or collapsed (`DashboardCardForms.form(of:)`).
     var cardForm: DashboardCardForm = .expanded
-    /// The pointer drawn over a row, for the renders.
-    var hoveredRow: String?
     /// The empty gap above the card when it opens a group after the first (`DashboardLayout.groupGap`).
     var topGap: CGFloat = 0
     var scroller: DashboardListScroller?
@@ -42,8 +40,6 @@ struct DashboardGroupView: View, Equatable {
     var onArtifactMenu: (ArtifactMenuAction, String) -> Void = { _, _ in }
     /// A click on the card's `+N` (its last cell or line), with the card's master: the right column's Artifacts panel opens on the group's artifacts, the master shown.
     var onShowArtifacts: (String) -> Void = { _ in }
-    /// The `+N` drawn with the pointer over it, for the renders.
-    var hoveredMore = false
 
     /// The pointer is over the card, over the workers' frames, or over the right column's lines; the master's outline lights over the card alone.
     @State private var overCard = false
@@ -57,7 +53,7 @@ struct DashboardGroupView: View, Equatable {
     /// The master's look: the fill belongs to its row (`DashboardLook.masterRow`), the outline (the cursor's, or the pointer's over the card's own part) to the card.
     private var masterLook: RowLook {
         DashboardLook.row(isCursor: cursorRow == group.id, isShown: shownRow == group.id, areaFocused: areaFocused)
-            .underPointer(hoveredRow == group.id || (overCard && !overWorkers && !overColumn))
+            .underPointer(overCard && !overWorkers && !overColumn)
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
@@ -69,7 +65,6 @@ struct DashboardGroupView: View, Equatable {
             && lhs.listWidth == rhs.listWidth
             && lhs.cardContent == rhs.cardContent
             && lhs.cardForm == rhs.cardForm
-            && lhs.hoveredRow == rhs.hoveredRow
             && lhs.topGap == rhs.topGap
     }
 
@@ -117,7 +112,6 @@ struct DashboardGroupView: View, Equatable {
             itemWidth: itemWidth,
             flushBottom: flushBottom,
             surface: surface,
-            previewHovered: entry.id == hoveredRow,
             scroller: scroller,
             onClick: onClick,
             onRowMenu: onRowMenu
@@ -196,7 +190,7 @@ struct DashboardGroupView: View, Equatable {
         let side = DashboardGroupSide(
             group: group, columns: columns, width: CGFloat(width),
             showsArtifactMeta: DashboardArtifactLine.showsMeta(lineWidth: width, metaWidth: Double(Self.metaWidth(of: shown))),
-            hoveredMore: hoveredMore, onOpenPullRequest: onOpenPullRequest, onPullRequestMenu: onPullRequestMenu, onOpenArtifact: onOpenArtifact,
+            onOpenPullRequest: onOpenPullRequest, onPullRequestMenu: onPullRequestMenu, onOpenArtifact: onOpenArtifact,
             onArtifactMenu: onArtifactMenu, onShowArtifacts: onShowArtifacts, onHover: { overColumn = $0 }
         )
         return DashboardGroupRightColumn(side: side)

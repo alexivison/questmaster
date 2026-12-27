@@ -11,7 +11,7 @@ public enum ShellPage: Equatable {
 /// `onDisappear`, so a page's views that do recurring or per-push work follow this flag instead of their own appearance.
 @Observable
 public final class PageVisibility {
-    /// For a view built outside the shell (a preview, a fixture): it always shows.
+    /// For a view built outside the shell (a benchmark, a test): it always shows.
     public static let alwaysShowing = PageVisibility(isShowing: true)
 
     public private(set) var isShowing: Bool

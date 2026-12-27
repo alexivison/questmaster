@@ -47,23 +47,21 @@ final class WorkerLogSpriteStage {
     @ObservationIgnored private var directors: [String: TrackerAvatarDirector] = [:]
     @ObservationIgnored private var workers: [TrackerSession] = []
     @ObservationIgnored private var selectedID: String?
-    @ObservationIgnored private let clock: () -> TimeInterval
     @ObservationIgnored private var wakeTimer: Timer?
     /// The workers that left, as they stood: they are drawn until their tab has faded out.
     @ObservationIgnored private var departed: [String: Entry] = [:]
 
-    init(clock: @escaping () -> TimeInterval = { Date().timeIntervalSince1970 }) {
+    init() {
         catalog = TrackerAvatarLibrary.catalog
-        self.clock = clock
     }
 
     /// The time the stage reads, which the moving familiar's slide is counted on.
-    var now: TimeInterval { clock() }
+    var now: TimeInterval { Date().timeIntervalSince1970 }
 
     /// Feeds the attached master (nil with none), its worker rows and their tabs, and the selected tab (nil for All). Each worker with a
     /// familiar gets a director fed its own row.
     func observe(master: String?, workers: [TrackerSession], tabs names: [WorkerLogWorker], selectedID: String?) {
-        let now = clock()
+        let now = self.now
         let gone = Set(tabs.map(\.id)).subtracting(workers.map(\.id))
         for worker in tabs where gone.contains(worker.id) {
             departed[worker.id] = Entry(worker: worker, familiar: familiars.first { $0.id == worker.id }, isLeaving: true)
@@ -223,11 +221,11 @@ final class WorkerLogSpriteStage {
         guard let change else {
             return
         }
-        let wait = max(0, change - clock())
+        let wait = max(0, change - self.now)
         wakeTimer = Timer.scheduledTimer(withTimeInterval: wait, repeats: false) { [weak self] _ in
             // A run-loop timer fires on the main thread, which is the stage's actor.
             MainActor.assumeIsolated {
-                self?.refresh(at: self?.clock() ?? 0)
+                self?.refresh(at: self?.now ?? 0)
             }
         }
     }

@@ -9,7 +9,6 @@ struct DashboardGroupSide {
     let width: CGFloat
     /// Whether the artifact lines show their project and date: a narrow column drops them to keep the title (`DashboardArtifactLine.showsMeta`).
     let showsArtifactMeta: Bool
-    var hoveredMore = false
     var onOpenPullRequest: (URL) -> Void = { _ in }
     var onPullRequestMenu: (PullRequestMenuAction, String, URL?) -> Void = { _, _, _ in }
     var onOpenArtifact: (String) -> Void = { _ in }
@@ -60,7 +59,7 @@ struct DashboardGroupMoreCell: View {
     var body: some View {
         if side.columns.hiddenArtifacts > 0 {
             DashboardMoreArtifacts(
-                hidden: side.columns.hiddenArtifacts, onShow: { side.onShowArtifacts(side.group.id) }, shape: .line, previewHovered: side.hoveredMore
+                hidden: side.columns.hiddenArtifacts, onShow: { side.onShowArtifacts(side.group.id) }, shape: .line
             )
             .transition(.opacity)
         }

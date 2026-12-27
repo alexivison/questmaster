@@ -93,20 +93,18 @@ struct WorkerChatDockView: View {
     @State private var positions = WorkerLogTabPositions()
     @Environment(\.displayScale) private var displayScale
 
-    /// `stage` is the sprites' stage; a render hands in one with its own clock.
     @MainActor
     init(
         store: WorkerChatStore,
         areaFocused: Bool,
         onSessionAction: @escaping (WorkerLogSessionAction, String) -> Bool = { _, _ in false },
-        onAttachSession: @escaping (String) -> Void = { _ in },
-        stage: WorkerLogSpriteStage? = nil
+        onAttachSession: @escaping (String) -> Void = { _ in }
     ) {
         self.store = store
         self.areaFocused = areaFocused
         self.onSessionAction = onSessionAction
         self.onAttachSession = onAttachSession
-        _stage = State(initialValue: stage ?? WorkerLogSpriteStage())
+        _stage = State(initialValue: WorkerLogSpriteStage())
     }
 
     var body: some View {
@@ -618,7 +616,7 @@ struct WorkerChatLineStyle: Equatable {
 struct WorkerChatRows: View {
     let lines: [WorkerChatLine]
     var style = WorkerChatLineStyle.dock
-    /// Draws every line in full. The dock passes its store's mode; the design renders keep the default.
+    /// Draws every line in full. The dock passes its store's mode; the Battle Report's log keeps the default.
     var fullTranscript = true
     var openedLineIDs: Set<String> = []
     var onToggleLine: (String) -> Void = { _ in }

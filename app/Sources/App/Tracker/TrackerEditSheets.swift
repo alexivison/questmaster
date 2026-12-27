@@ -36,19 +36,15 @@ struct TrackerEditSessionSheet: View {
     @State private var errorMessage: String?
     private let initialColor: String
 
-    /// `colorSearch`: opens with the colour input searching (the renders' open dropdown).
-    init(session: TrackerEditSession, initialFocus: TrackerEditField = .title, colorSearch: PickerFieldMode.SearchStart? = nil, dismiss: @escaping () -> Void, save: @escaping (String, String, EditSessionPortrait) -> Bool) {
+    init(session: TrackerEditSession, dismiss: @escaping () -> Void, save: @escaping (String, String, EditSessionPortrait) -> Bool) {
         self.dismiss = dismiss
         self.save = save
         allowsColor = session.allowsColor
         _title = State(initialValue: session.title)
         _portrait = State(initialValue: session.portrait)
-        var color = ColorFieldModel(selected: session.color)
-        if let colorSearch {
-            color.startSearch(colorSearch)
-        }
+        let color = ColorFieldModel(selected: session.color)
         _color = State(initialValue: color)
-        _focus = State(initialValue: session.allowsColor ? initialFocus : .title)
+        _focus = State(initialValue: .title)
         initialColor = session.color
     }
 
@@ -194,14 +190,11 @@ struct TrackerEditRepoSheet: View {
     @State private var errorMessage: String?
     private let initialColor: String
 
-    init(repo: TrackerEditRepo, colorSearch: PickerFieldMode.SearchStart? = nil, dismiss: @escaping () -> Void, save: @escaping (String) -> Bool) {
+    init(repo: TrackerEditRepo, dismiss: @escaping () -> Void, save: @escaping (String) -> Bool) {
         self.repo = repo
         self.dismiss = dismiss
         self.save = save
-        var color = ColorFieldModel(selected: repo.color)
-        if let colorSearch {
-            color.startSearch(colorSearch)
-        }
+        let color = ColorFieldModel(selected: repo.color)
         _color = State(initialValue: color)
         initialColor = repo.color
     }

@@ -59,8 +59,6 @@ struct TrackerShellRow: View {
     let areaFocused: Bool
     let shortcutNumber: Int?
     let commandLongPressIsActive: Bool
-    /// Draws the hover look, for the renders.
-    var previewHovered = false
     var onHighlight: () -> Void
     var onActivate: () -> Void
     var onMenu: (SessionMenuAction) -> Void
@@ -69,8 +67,7 @@ struct TrackerShellRow: View {
 
     private var look: RowLook {
         let cursor = PlateBand.showsCursor(highlighted: isSelected, areaFocused: areaFocused)
-        let base = ShellRowStyle.look(viewed: isViewed, cursor: cursor)
-        return previewHovered ? base.underPointer(true) : base
+        return ShellRowStyle.look(viewed: isViewed, cursor: cursor)
     }
 
     private var title: String {

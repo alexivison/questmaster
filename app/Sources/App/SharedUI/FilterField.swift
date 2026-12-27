@@ -62,7 +62,7 @@ struct FilterBar: View {
     let suggestions: [ArtifactFilterSuggestion]
     let highlightedSuggestionID: String?
     let accessibilityLabel: String
-    /// Draws the field focused for a host that keeps its own focus state (RenderPreview, the Edit Quest sheet).
+    /// Draws the field focused for a host that keeps its own focus state (the Edit Quest sheet).
     var previewFocused = false
     var onCommand: (Keymap.KeyPress) -> Bool
     var onEndEditing: () -> Void = {}

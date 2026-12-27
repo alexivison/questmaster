@@ -82,18 +82,8 @@ enum ControlHeight {
 /// animations (spinners, the cast bar, status glows) keep their own periods.
 @MainActor
 enum Motion {
-    /// The one place the system's Reduce Motion setting is read. A var so a render or a benchmark can set it.
-    static var reducesMotion: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-
-    /// Stretches every step: 1 in the app. DEBUG renders set QUESTMASTER_ANIMATION_SLOWDOWN so an animation
-    /// recording can sample each frame (its GIF then plays the frames back at real speed).
-    nonisolated static let slowdown: Double = {
-        #if DEBUG
-        return ProcessInfo.processInfo.environment["QUESTMASTER_ANIMATION_SLOWDOWN"].flatMap(Double.init) ?? 1
-        #else
-        return 1
-        #endif
-    }()
+    /// The one place the system's Reduce Motion setting is read.
+    static let reducesMotion: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     /// The Core Animation and AppKit form of the one-shot easing.
     static let timingFunction = makeTimingFunction(MotionEasing.controlPoints)
@@ -151,7 +141,7 @@ enum Motion {
     /// How long `step` runs, in seconds: 0 under Reduce Motion. A Core Animation animation must not take this as its
     /// duration (0 means the default there); it skips itself when `reducesMotion()`.
     static func duration(_ step: MotionStep) -> TimeInterval {
-        step.duration(reduceMotion: reducesMotion()) * slowdown
+        step.duration(reduceMotion: reducesMotion())
     }
 
     /// The SwiftUI form: the shared easing over `step`, started `delay` late. nil under Reduce Motion, so the change

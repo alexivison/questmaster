@@ -39,8 +39,6 @@ struct WorkerLogFilterPanel: View {
     let filter: WorkerLogFilter
     let cursor: Int
     var maxHeight: CGFloat = .infinity
-    /// The row drawn under the pointer, for the renders.
-    var previewHoveredRow: Int?
     let onToggle: (Int) -> Void
 
     var body: some View {
@@ -50,7 +48,6 @@ struct WorkerLogFilterPanel: View {
             items: WorkerLogAction.allCases.map { TickMenuItem(title: $0.title, isChecked: filter.actions.contains($0)) },
             cursor: cursor,
             maxHeight: maxHeight,
-            previewHoveredRow: previewHoveredRow,
             onToggle: onToggle
         )
     }
@@ -82,8 +79,6 @@ struct TickMenuPanel: View {
     let items: [TickMenuItem]
     let cursor: Int
     var maxHeight: CGFloat = .infinity
-    /// The row drawn under the pointer, for the renders.
-    var previewHoveredRow: Int?
     let onToggle: (Int) -> Void
 
     var body: some View {
@@ -134,7 +129,7 @@ struct TickMenuPanel: View {
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                 TickMenuRow(
                     item: item,
-                    look: RowLook.raisedPick(highlighted: index == cursor).underPointer(index == previewHoveredRow),
+                    look: RowLook.raisedPick(highlighted: index == cursor),
                     onToggle: { onToggle(index) }
                 )
                 .id(index)

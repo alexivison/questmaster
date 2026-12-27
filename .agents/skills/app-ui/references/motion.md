@@ -37,7 +37,7 @@ header's selection pill.
   pulse): ease in and out, the Bézier (0.42, 0, 0.58, 1), the system's `.easeInEaseOut` (numbers in
   `MotionEasing.breathingControlPoints`). `Motion.breath` is its Core Animation form, drawn in steps (below). A one-shot
   never takes it, and a pulse takes no other curve; a new continuous animation (a skeleton's breath) uses it too.
-- **Reduce Motion is read once**, in `Motion.reducesMotion` (a var, so a render or a benchmark can set it). Under it every step is 0:
+- **Reduce Motion is read once**, in `Motion.reducesMotion`. Under it every step is 0:
   `Motion.animation` returns nil (the change lands at once), `Motion.configure` gives an AppKit context no duration, and
   Core Animation code checks `Motion.reducesMotion()` and adds no animation (a duration of 0 means "the default" there). A
   transition is skipped, not shortened; a fade is skipped too. A Core Animation view that already gets `reduceMotion`

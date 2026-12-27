@@ -1,4 +1,4 @@
-/// Geometry shared by the avatar slot and the standalone selected-session-tag preview.
+/// Geometry shared by the avatar slot and the Battle Report's figure slot.
 public enum TrackerTagLayout {
     /// The idle figure's height in sprite pixels above its sole, from the foot row (the row of its lowest boot pixel) to its top
     /// opaque row. Row `r` spans `[foot - r, foot - r + 1)` pixels above the sole, so its top edge is `footRow - topRow + 1` up.
