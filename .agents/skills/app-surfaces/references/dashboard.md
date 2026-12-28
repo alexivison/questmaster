@@ -148,6 +148,7 @@ left, a list of groups beside it, the page's own terminal while its column is op
     `requested` (`Pause requested for <names>: <reason>`). A message of `Paused` lines alone is a toast; any other, a failed call and an older
     daemon's unknown method included, is the mutation error banner. For a pause both show up to 6 lines for 5 s (other toasts: 2 lines, 2 s; other
     errors: 2 lines).
+    The message field has the same two as buttons (below), for the session the pane shows.
   - *Context menu*: right-click on a row (the click target's layer) gives what the row's keys do (`RowMenu.dashboardRow`): Open Session, Message
     Session, Pause Session (while the row's turn runs), Pause Session And Workers (a master with workers, while it or one of them runs), Edit Session…, Edit Repo… (a session in a repo), Copy Session ID, Collapse or Expand Card, Delete Session…. An item selects the row as a first click does, then does
     what its key does (`DashboardStore.runRowMenu`). Message Session opens the detail pane when it is not on screen, where `i` does nothing. An artifact line (a card's, the pane's
@@ -192,6 +193,9 @@ left, a list of groups beside it, the page's own terminal while its column is op
   frame's sides (the pane's padding) and 25 above its bottom edge (`composeBottomInset` on top of the padding), as the design draws it, and 10 under the Log's bottom (the pane's spacing). The design draws attachment chips (`filename.png x`) in the field; they need a backend and are not built. It sends to the session the pane shows
   through `session.send` `{session_id, text}` (`ServeMutationRequests.sessionSend`; reply `{session_id, delivery, reason?}`, the contract fixtures
   `session_send_*.json`; the backend reads each TUI's screen before typing, `tmux-lifecycle` `references/keystroke-send.md`).
+  *Pause buttons* (decided 2026-12-28; Core `DashboardComposeButtons`, `DashboardStore.pauseShown`): while the shown session's turn runs, Pause (`composePause`) stands in the quill's place. Text in the field
+  brings the quill back, so a click meant to send never stops the turn; Return sends either way. While one of a master's workers runs, `composePauseAll` stands to the left of whichever of the two shows and pauses the
+  master and its workers, also when the master is idle. A click moves no cursor. They do what `s` and `S` do. A prompt in the field's place has neither.
   *The figure* (*inside the field's box*, so the figure and the input read as one; `DashboardFigure` in `DashboardFigure.swift`, placed by `DashboardComposeView`; Core `DashboardFigureSlot`, `DashboardComposeField`).
   The selected session's figure stands at the left of the field, inside its border: its soles on the bottom padding (`DashboardLayout.composeFigurePadding`, 10 as the design draws it; the same on the left; the field stays one height for every class), whatever its height. The text area runs to its right and starts `composeFigureGap` (20) after the slot
   (`FormTextArea.leadingInset`, Core `DashboardComposeField.textLeadingInset`; the quill stays at the bottom right, the placeholder at the top of the text area). The slot's width therefore sets where the text starts, per class, and an empty slot (no art, or not decoded yet) leaves the text where it always began.

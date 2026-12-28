@@ -11,11 +11,28 @@ public struct DashboardPauseOptions: Equatable, Sendable {
     public let group: Bool
     /// The row is a master with workers: its menu offers the group as well as the session.
     public let hasWorkers: Bool
+    /// The row is a master, and a worker's turn is running.
+    public let workersRunning: Bool
 
-    public init(session: Bool = false, group: Bool = false, hasWorkers: Bool = false) {
+    public init(session: Bool = false, group: Bool = false, hasWorkers: Bool = false, workersRunning: Bool = false) {
         self.session = session
         self.group = group
         self.hasWorkers = hasWorkers
+        self.workersRunning = workersRunning
+    }
+}
+
+/// The buttons in the message field's corner.
+public struct DashboardComposeButtons: Equatable, Sendable {
+    /// Pause stands in the quill's place: the session's turn is running and there is no text to send. A draft brings the quill back, so a click
+    /// meant to send never stops the turn.
+    public let pausesSession: Bool
+    /// A second button, before the first, pauses the master and its workers: one of the workers is running.
+    public let pausesGroup: Bool
+
+    public init(pause: DashboardPauseOptions, draft: String) {
+        pausesSession = pause.session && draft.allSatisfy(\.isWhitespace)
+        pausesGroup = pause.workersRunning
     }
 }
 
@@ -34,8 +51,9 @@ extension DashboardGroup {
             return DashboardPauseOptions(session: row.isTurnRunning)
         }
         let members = workers + hiddenWorkers
+        let workersRunning = members.contains(where: \.isTurnRunning)
         return DashboardPauseOptions(
-            session: row.isTurnRunning, group: row.isTurnRunning || members.contains(where: \.isTurnRunning), hasWorkers: !members.isEmpty
+            session: row.isTurnRunning, group: row.isTurnRunning || workersRunning, hasWorkers: !members.isEmpty, workersRunning: workersRunning
         )
     }
 }

@@ -163,6 +163,45 @@ struct DashboardPauseTests {
         expect(fixture.requests == [asked("w1"), asked("m1", group: true)], "\(fixture.requests)")
     }
 
+    // MARK: - The message field's buttons
+
+    @Test static func pauseTakesTheQuillsPlaceWhileTheShownTurnRuns() throws {
+        func buttons(_ sessions: [TrackerSession], on id: String, draft: String = "") throws -> DashboardComposeButtons {
+            let fixture = Fixture(sessions)
+            fixture.store.navigator.select(id)
+            let pane = try #require(fixture.store.pane)
+            expect(pane.entry.id == id, "the pane shows \(id)")
+            return DashboardComposeButtons(pause: pane.pause, draft: draft)
+        }
+        let running = [session("m1"), session("w1", of: "m1")]
+        let master = try buttons(running, on: "m1")
+        expect(master.pausesSession && master.pausesGroup, "both run")
+        let worker = try buttons(running, on: "w1")
+        expect(worker.pausesSession && !worker.pausesGroup, "a worker has no group")
+        let written = try buttons(running, on: "m1", draft: "hello")
+        expect(!written.pausesSession && written.pausesGroup, "text to send brings the quill back")
+        let blank = try buttons(running, on: "m1", draft: " \n")
+        expect(blank.pausesSession, "blank text is nothing to send")
+        let alone = try buttons([session("m1"), session("w1", of: "m1", state: "idle")], on: "m1")
+        expect(alone.pausesSession && !alone.pausesGroup, "no worker runs")
+        let workerOnly = try buttons([session("m1", state: "idle"), session("w1", of: "m1")], on: "m1")
+        expect(!workerOnly.pausesSession && workerOnly.pausesGroup, "only a worker runs")
+    }
+
+    @Test static func theButtonsFollowTheTurnAndPauseTheShownSession() throws {
+        let fixture = Fixture([session("m1"), session("w1", of: "m1")])
+        fixture.store.navigator.select("m1")
+        fixture.store.pauseShown(includeWorkers: false)
+        fixture.store.pauseShown(includeWorkers: true)
+        expect(fixture.requests == [asked("m1"), asked("m1", group: true)], "\(fixture.requests)")
+        fixture.sync([session("m1", state: "idle"), session("w1", of: "m1", state: "idle")])
+        let pane = try #require(fixture.store.pane)
+        expect(!pane.pause.session && !pane.pause.workersRunning, "both turns ended")
+        fixture.store.pauseShown(includeWorkers: false)
+        fixture.store.pauseShown(includeWorkers: true)
+        expect(fixture.requests.count == 2, "nothing left to stop")
+    }
+
     // MARK: - The wire
 
     @Test static func theRequestNamesTheSessionAndAsksForWorkersOnlyForTheGroup() throws {

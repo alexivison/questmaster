@@ -235,6 +235,7 @@ struct DashboardRootView: View {
             focused: store.navigator.hasKeys(.compose, modalDrawn: navigation.isModalDrawn),
             onKey: { store.composeKey($0, isRepeat: $1) },
             onSend: store.send,
+            onPause: { store.pauseShown(includeWorkers: $0) },
             onLeave: onFocusPage,
             onFocusChanged: { store.composeFocusChanged($0) },
             prompt: DashboardPromptBinding(store: store, modalDrawn: navigation.isModalDrawn, onJump: onJump)

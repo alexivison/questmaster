@@ -5,7 +5,7 @@ enum AppGlyph {
     case icon(AppIcon)
 }
 
-/// The decided "fantasy line" icons: one case per drawing. The SVGs in `Resources/Icons/line` (46) and `Resources/Icons/filled`
+/// The decided "fantasy line" icons: one case per drawing. The SVGs in `Resources/Icons/line` (48) and `Resources/Icons/filled`
 /// (36) are the source of truth, bundled unchanged. Each is 24 units with a 1.5 stroke, round caps and joins, `#000000` for
 /// ink and `#ffffff` for a knock-out that shows the tile through. The raw value is the drawing's file name.
 ///
@@ -66,6 +66,9 @@ enum AppIcon: String, CaseIterable {
     case viewCardLayout = "view-card-layout"
     /// The Battle Report's card form switch: two chevrons folding onto a line, filled (the line a bar) while the cards are collapsed.
     case viewCardCollapse = "view-card-collapse"
+    /// The Battle Report's message field while a turn runs: pause the session, and (a stack) the master with its workers.
+    case composePause = "compose-pause"
+    case composePauseAll = "compose-pause-all"
     // The artifact list's kinds and marks, and the status panes.
     case artifactHTMLTome = "artifact-html-tome"
     case artifactMarkdownNotebook = "artifact-markdown-notebook"
@@ -78,11 +81,12 @@ enum AppIcon: String, CaseIterable {
     case emptyIdleMoon = "empty-idle-moon"
     case emptyNoMatchShrug = "empty-no-match-shrug"
 
-    /// The glyphs with no filled drawing: the dock's close, back and refresh, the Projects page's six and the viewer's shield.
+    /// The glyphs with no filled drawing: the dock's close, back and refresh, the Projects page's six, the viewer's shield and the
+    /// message field's two pauses.
     private static let lineOnly: Set<AppIcon> = [
         .dockCloseCross, .dockBackArrow, .dockRefreshCycle,
         .settingsArrangeArrows, .settingsSaveCheck, .settingsAddPlus, .rowMoveUp, .rowMoveDown, .rowOpenChevron,
-        .artifactBlockedShield,
+        .artifactBlockedShield, .composePause, .composePauseAll,
     ]
     private static let bundle = AppSymbolStyle.resourceBundle()
     private static let masks = NSCache<NSString, CGImage>()

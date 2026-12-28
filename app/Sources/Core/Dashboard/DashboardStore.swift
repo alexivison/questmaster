@@ -466,6 +466,13 @@ public final class DashboardStore {
         }
     }
 
+    /// A pause button in the message field: the session the pane shows, or that master and its workers. The cursor and the keys stay where they are.
+    public func pauseShown(includeWorkers: Bool) {
+        if let id = composeSessionID {
+            pauseTurn(of: id, includeWorkers: includeWorkers)
+        }
+    }
+
     /// Asks the daemon to stop the running turn of the row `id`, or of a master and its workers. Nothing when none is running.
     private func pauseTurn(of id: String, includeWorkers: Bool) {
         guard let group = page.groups.first(where: { group in group.rows.contains { $0.id == id } }) else {
