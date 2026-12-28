@@ -45,8 +45,8 @@ button; Esc is Cancel. It opens on Save all, never on Discard. While Save all wa
   Projects on their first row, Tmux on Restart (even while sessions block it), a project's page on its name. j and k follow the page top to bottom: on Agents the limit, the
   budget, the Enabled switch, then the Master and Worker model and effort fields; on Tmux Restart, Open, Reveal, Check, Reload.
   Esc from a project's page returns to Projects with that project's row highlighted.
-- **The Quest Log** applies the rule per focused part: its filter is a text field, its list is a list
-  (`ListCapabilities.modalMoves`). With no suggestion showing, the filter's ↑/↓ are the caret's (`FilterFieldKey`'s
+- **The Quest Log** applies the rule per focused part: its filter is a text field, its project
+  column and its list are lists (`ListCapabilities.modalMoves`), and ⇧⌘H and ⇧⌘L move between them (`QuestLogArea`). With no suggestion showing, the filter's ↑/↓ are the caret's (`FilterFieldKey`'s
   `arrowsMoveList` is off there), while ⌃p and ⌃n still move the list, as vim's previous and next do.
 
 Non-modal lists (the tracker, the dock's lists, Watcher, the Worker Log) keep their own keys, arrows included

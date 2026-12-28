@@ -146,8 +146,16 @@ public enum QuestLogCopyText {
     }
 }
 
-/// The Quest Log modal's state: whether it is open, the list of quests the project and the filter keep, the selected
-/// project, the selection and the quests marked with space.
+/// The part of the Quest Log that has the keys, left to right.
+public enum QuestLogArea: Equatable {
+    case projects
+    case list
+    /// The selected quest's files on the page.
+    case files
+}
+
+/// The Quest Log modal's state: whether it is open, the list of quests the projects and the filter keep, the project
+/// filter, the area with the keys, the selection and the quests marked with space.
 @Observable
 public final class QuestLogStore {
     /// TrackerRepo also carries live sessions; the Quest Log only depends on these display fields.
@@ -160,16 +168,19 @@ public final class QuestLogStore {
     public private(set) var isOpen = false
     /// Counts openings, so the view can play its opening once per open and not on later changes.
     public private(set) var openGeneration = 0
-    /// The quests the project and the filter keep, newest created first.
+    /// The quests the project filter and the text filter keep, newest created first.
     public private(set) var visibleQuests: [QuestItem] = []
     /// The projects with quests, in the user's project order.
     public private(set) var projectRows: [QuestLogProject] = []
-    /// The project the list is filtered to, nil for every quest. It survives closing the log and falls back to nil when its
-    /// project has no quests left.
-    public private(set) var selectedProjectID: String?
+    /// The projects the list is filtered to, empty for every quest, as the Dashboard's project filter. It survives closing
+    /// the log; a project with no quests left drops out.
+    public private(set) var projectFilter: Set<String> = []
+    /// The project row the keys are on. It shows only while the project column has the keys.
+    public private(set) var projectCursorID: String?
+    public private(set) var area = QuestLogArea.list
     public private(set) var selectedID: String?
     public private(set) var focusedAttachmentID: String?
-    public private(set) var attachmentsFocused = false
+    public var attachmentsFocused: Bool { area == .files }
     public private(set) var markedIDs: Set<String> = []
     /// Bumped when a jump asks the list to scroll to the selection even if it didn't change (`gg` / `G`).
     public private(set) var scrollNonce = 0
@@ -189,6 +200,9 @@ public final class QuestLogStore {
     /// The command a press asks of the Quest Log. The list keys (`ListCapabilities.questLog`) come first, so a press
     /// still cancels a pending `g`; then the rows move with the modal keys: j and k, while Tab, ⌃J, ⌃K and ↑/↓ take nothing.
     public func command(for press: Keymap.KeyPress) -> ListCommand? {
+        if area == .projects {
+            return projectCommand(for: press)
+        }
         if let step = ModalKeys.cycleStep(press) {
             moveAttachment(step)
             keys.reset()
@@ -198,14 +212,42 @@ public final class QuestLogStore {
             if Keymap.matches(press, .open) || Keymap.matches(press, .openExternal) { keys.reset(); return .open }
             if Keymap.matches(press, .backspace) { keys.reset(); return .delete }
         }
-        return keys.command(for: press, in: .questLog) ?? modalMove(for: press)
+        return keys.command(for: press, in: .questLog) ?? modalMove(for: press, count: visibleQuests.count)
     }
 
-    /// The Quest Log's list as a modal with no text field: one row per quest.
-    private func modalMove(for press: Keymap.KeyPress) -> ListCommand? {
+    /// The project column's keys, the Dashboard sidebar's: j and k move its cursor, wrapping, `gg` and `G` jump, and Space
+    /// ticks a project in or out of the filter. h, l, Return and the quest keys do nothing. Esc clears the filter, or with
+    /// none goes back to the list.
+    private func projectCommand(for press: Keymap.KeyPress) -> ListCommand? {
+        switch keys.command(for: press, in: .questLogProjects) ?? modalMove(for: press, count: projectRows.count) {
+        case .move(let delta)?:
+            let index = projectRows.firstIndex { $0.id == projectCursorID } ?? 0
+            projectCursorID = projectRows[wrappedToEnds(index + delta, count: projectRows.count)].id
+        case .jumpToTop?:
+            projectCursorID = projectRows.first?.id
+        case .jumpToBottom?:
+            projectCursorID = projectRows.last?.id
+        case .toggleMark?:
+            projectCursorID.map(toggleProject)
+        case .focusFilter?:
+            return .focusFilter
+        case .close?:
+            if projectFilter.isEmpty {
+                focusList()
+            } else {
+                filterProjects([])
+            }
+        default:
+            break
+        }
+        return nil
+    }
+
+    /// The project column or the list as a modal with no text field: one field per row.
+    private func modalMove(for press: Keymap.KeyPress, count: Int) -> ListCommand? {
         let context = ModalKeyContext(
             focus: nil,
-            fieldCount: visibleQuests.count,
+            fieldCount: count,
             hasTextFields: false,
             submitting: false,
             submits: false
@@ -233,14 +275,56 @@ public final class QuestLogStore {
         keys.reset()
         let attachments = selectedQuest?.attachments ?? []
         guard !attachments.isEmpty else {
-            focusedAttachmentID = nil
-            if delta < 0 { attachmentsFocused = false }
+            if delta < 0 { focusList() }
             return
         }
         let current = attachments.firstIndex { $0.id == focusedAttachmentID } ?? -1
         let next = current + delta
-        attachmentsFocused = next >= 0
+        area = next >= 0 ? .files : .list
         focusedAttachmentID = next < 0 ? nil : attachments[min(next, attachments.count - 1)].id
+    }
+
+    /// ⇧⌘H and ⇧⌘L: the keys go one area left or right, as on the Dashboard, without wrapping. An area with no rows or
+    /// files is no stop. False when the keys stay where they were.
+    @discardableResult
+    public func moveArea(by delta: Int) -> Bool {
+        keys.reset()
+        let previous = area
+        switch (area, delta < 0) {
+        case (.projects, false), (.files, true):
+            focusList()
+        case (.list, true):
+            focusProjects()
+        case (.list, false):
+            moveAttachment(1)
+        case (.projects, true), (.files, false):
+            break
+        }
+        return area != previous
+    }
+
+    /// The keys go to the list.
+    public func focusList() {
+        area = .list
+        focusedAttachmentID = nil
+    }
+
+    /// The cursor stays on its row while that is listed, else it lands on the first ticked project, else on the first.
+    private func focusProjects() {
+        guard !projectRows.isEmpty else {
+            return
+        }
+        if !projectRows.contains(where: { $0.id == projectCursorID }) {
+            projectCursorID = (projectRows.first { projectFilter.contains($0.id) } ?? projectRows[0]).id
+        }
+        area = .projects
+        focusedAttachmentID = nil
+    }
+
+    private func leaveFiles() {
+        if area == .files {
+            focusList()
+        }
     }
 
     public func open() {
@@ -253,29 +337,36 @@ public final class QuestLogStore {
 
     public func close() {
         isOpen = false
-        focusedAttachmentID = nil
-        attachmentsFocused = false
+        focusList()
         markedIDs = []
     }
 
-    /// A click on a project's row: filters the list to it, or back to every quest on the one in use. An ID with no row
-    /// does nothing.
+    /// A click on a project's row: ticks it as Space does, and the project column takes the keys with its cursor there.
+    public func clickProject(_ id: String) {
+        guard projectRows.contains(where: { $0.id == id }) else {
+            return
+        }
+        keys.reset()
+        projectCursorID = id
+        focusProjects()
+        toggleProject(id)
+    }
+
+    /// Ticks a project in or out of the filter: the list shows the ticked projects' quests, every quest while none is
+    /// ticked. An ID with no row does nothing.
     public func toggleProject(_ id: String) {
         guard projectRows.contains(where: { $0.id == id }) else {
             return
         }
-        showProject(id == selectedProjectID ? nil : id)
+        filterProjects(projectFilter.symmetricDifference([id]))
     }
 
-    private func showProject(_ id: String?) {
-        guard id != selectedProjectID else {
-            return
-        }
-        selectedProjectID = id
+    private func filterProjects(_ ids: Set<String>) {
+        projectFilter = ids
         regroup()
     }
 
-    /// Takes the snapshot's quests and regroups them under the project and the filter, recovering the selection.
+    /// Takes the snapshot's quests and regroups them under the project filter and the text filter, recovering the selection.
     public func sync(
         quests: [QuestItem],
         repos: [TrackerRepo],
@@ -289,7 +380,7 @@ public final class QuestLogStore {
         let nextRepoInputs = repos.map { ProjectDisplayInput(id: $0.id, name: $0.name, color: $0.color) }
         let nextProjectInputs = projects.map { ProjectDisplayInput(id: $0.id, name: $0.name, color: $0.color) }
         let projectInputsChanged = questsChanged || nextRepoInputs != repoDisplayInputs || nextProjectInputs != projectDisplayInputs
-        let previousSelectedProjectID = selectedProjectID
+        let previousProjectFilter = projectFilter
 
         if questsChanged {
             allQuests = quests
@@ -310,18 +401,31 @@ public final class QuestLogStore {
                 projectRows = rows
             }
         }
-        if projectInputsChanged,
-           let selectedProjectID,
-           !projectRows.contains(where: { $0.id == selectedProjectID }) {
-            self.selectedProjectID = nil
+        if projectInputsChanged {
+            dropMissingProjects()
         }
-        if questsChanged || filterChanged || selectedProjectID != previousSelectedProjectID {
+        if questsChanged || filterChanged || projectFilter != previousProjectFilter {
             regroup()
         }
     }
 
+    /// A project whose row went leaves the filter; the cursor on it lands on the first row, or the keys go back to the list
+    /// when no row is left.
+    private func dropMissingProjects() {
+        let ids = projectRows.map(\.id)
+        if !projectFilter.isSubset(of: ids) {
+            projectFilter.formIntersection(ids)
+        }
+        if let cursor = projectCursorID, !ids.contains(cursor) {
+            projectCursorID = ids.first
+        }
+        if ids.isEmpty, area == .projects {
+            focusList()
+        }
+    }
+
     private func regroup() {
-        let next = QuestDisplayState.visibleQuests(quests: allQuests, filter: filter, projectID: selectedProjectID)
+        let next = QuestDisplayState.visibleQuests(quests: allQuests, filter: filter, projectIDs: projectFilter)
         guard next != visibleQuests else {
             return
         }
@@ -331,20 +435,12 @@ public final class QuestLogStore {
         visibleQuests = next
         selectedID = QuestDisplayState.recoveredSelection(current: selectedID, in: next, previouslyDisplayedQuests: previous)
         if previousSelectedID != selectedID {
-            attachmentsFocused = false
-            focusedAttachmentID = nil
+            leaveFiles()
         } else if attachmentsFocused, focusedAttachment == nil {
             let files = selectedQuest?.attachments ?? []
             focusedAttachmentID = files.isEmpty ? nil : files[min(previousFileIndex, files.count - 1)].id
         }
         markedIDs.formIntersection(next.map(\.id))
-    }
-
-    /// Steps through every quest, then each project in the sidebar's order, wrapping.
-    private func stepProject(_ delta: Int) {
-        let stops: [String?] = [nil] + projectRows.map(\.id)
-        let index = stops.firstIndex(of: selectedProjectID) ?? 0
-        showProject(stops[wrappedToEnds(index + delta, count: stops.count)])
     }
 
     /// Why the list shows nothing: no quests at all, or a search or filter that hid every one.
@@ -357,8 +453,7 @@ public final class QuestLogStore {
             return
         }
         selectedID = id
-        focusedAttachmentID = nil
-        attachmentsFocused = false
+        focusList()
     }
 
     public var selectedPage: QuestLogPage? {
@@ -386,8 +481,7 @@ public final class QuestLogStore {
     public func handle(_ command: ListCommand) -> QuestLogEffect? {
         switch command {
         case .move(let delta):
-            attachmentsFocused = false
-            focusedAttachmentID = nil
+            leaveFiles()
             selectedID = QuestDisplayState.movedSelection(current: selectedID, delta: delta, in: visibleQuests)
             return nil
         case .jumpToTop:
@@ -402,22 +496,11 @@ public final class QuestLogStore {
             }
             return nil
         case .close:
-            if attachmentsFocused { attachmentsFocused = false; focusedAttachmentID = nil; return nil }
+            if attachmentsFocused { focusList(); return nil }
             return .close
         case .focusFilter:
-            attachmentsFocused = false
-            focusedAttachmentID = nil
+            focusList()
             return .focusFilter
-        case .previousTab:
-            attachmentsFocused = false
-            focusedAttachmentID = nil
-            stepProject(-1)
-            return nil
-        case .nextTab:
-            attachmentsFocused = false
-            focusedAttachmentID = nil
-            stepProject(1)
-            return nil
         case .page(let direction):
             return scrollPage(direction, step: Self.pageStep)
         case .halfPage(let direction):
@@ -436,7 +519,7 @@ public final class QuestLogStore {
             return focusedAttachment.map(QuestLogEffect.openAttachment)
         case .copyID:
             return targets.isEmpty ? nil : .copy(targets)
-        case .copyURL, .copyPath, .jumpToTopPrefix, .openDiff, .refresh, .editRepo:
+        case .copyURL, .copyPath, .jumpToTopPrefix, .openDiff, .refresh, .editRepo, .previousTab, .nextTab:
             return nil
         }
     }
@@ -485,8 +568,7 @@ public final class QuestLogStore {
             return
         }
         selectedID = id
-        focusedAttachmentID = nil
-        attachmentsFocused = false
+        focusList()
         scrollNonce &+= 1
     }
 }

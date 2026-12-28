@@ -21,9 +21,11 @@ enum QuestLogMetrics {
     static let parchmentEdgeOpacity = 0.35
     static let parchmentOpacity = 0.7
     /// Page ink, page-local: the titled page's title baseline 34 down, the 12pt description's 36 below it on a
-    /// 16pt line, 20 in on each side; a plain page's line sits on a baseline 32 down. The dates and the buttons are
-    /// anchored at the foot of the page. The text keeps its size at any page size.
-    static let inkInset = Space.section
+    /// 16pt line; a plain page's line sits on a baseline 32 down. Both start `inkTop` further down, and the ink is `inkInset`
+    /// in on each side, so it stands clear of the torn edges. The dates and the buttons are anchored at the foot of the
+    /// page. The text keeps its size at any page size.
+    static let inkInset = Space.group
+    static let inkTop = Space.section
     static let titleBaseline: CGFloat = 34
     static let plainBaseline: CGFloat = 32
     static let bodyBaselineGap: CGFloat = 36
@@ -42,7 +44,9 @@ enum QuestLogMetrics {
     static let buttonWidth: CGFloat = 200
     static let buttonSpacing = Space.item
     static let buttonTopGap = Space.section
-    static let buttonBottomInset = Space.item
+    static let buttonBottomInset = Space.section
+    /// The least room the buttons keep to the page's sides, on a page too narrow for their full width.
+    static let buttonSideInset = Space.section
 }
 
 /// Where the Quest Log's parts sit in a sheet of one size: the projects, the list and the page side by side
@@ -67,7 +71,7 @@ struct QuestLogLayout: Equatable {
     var parchmentScaleY: CGFloat { pageSize.height / QuestLogMetrics.svgParchmentHeight }
     var bodyWidth: CGFloat { pageSize.width - 2 * QuestLogMetrics.inkInset }
     var buttonWidth: CGFloat {
-        min(QuestLogMetrics.buttonWidth, ((bodyWidth - 2 * QuestLogMetrics.buttonSpacing) / 3).rounded(.down))
+        min(QuestLogMetrics.buttonWidth, ((pageSize.width - 2 * QuestLogMetrics.buttonSideInset - 2 * QuestLogMetrics.buttonSpacing) / 3).rounded(.down))
     }
 }
 
@@ -84,13 +88,13 @@ struct QuestLogView: View {
         VStack(spacing: 0) {
             ModalSheetHeader(title: "Quest Log")
             HStack(alignment: .top, spacing: QuestLogMetrics.columnGap) {
-                QuestLogSidebar(store: store)
+                QuestLogSidebar(store: store, filter: filter)
                     .frame(width: layout.sidebarWidth)
                 VStack(spacing: QuestLogMetrics.filterGap) {
                     // Above the list: the filter's suggestion dropdown opens over it.
                     filterBar
                         .zIndex(1)
-                    QuestLogList(store: store, onEffect: onEffect)
+                    QuestLogList(store: store, filter: filter, onEffect: onEffect)
                 }
                 .frame(width: layout.listWidth)
                 QuestLogPageView(page: store.selectedPage, pageID: store.selectedID, pageScroll: pageScroll, layout: layout, emptyReason: store.emptyReason, focusedAttachmentID: store.focusedAttachmentID, onCommand: onCommand, onAttachmentMenu: runAttachmentMenu)
@@ -150,9 +154,16 @@ struct QuestLogModal: View {
         .background(SheetKeyEventMonitor(onKeyDown: handle))
     }
 
-    private func handleNavigation(_ direction: NavigationDirection) {
+    private func handleNavigation(_ direction: NavigationDirection, in window: NSWindow?) {
         if direction == .left || direction == .right {
-            store.moveAttachment(direction == .left ? -1 : 1)
+            let editing = window?.firstResponder is NSTextView
+            if editing {
+                // The filter stands in the list's column, so the step starts there.
+                store.focusList()
+            }
+            if store.moveArea(by: direction == .left ? -1 : 1), editing {
+                window?.makeFirstResponder(nil)
+            }
             return
         }
         if let command = ListCommand.navigation(for: direction) {
@@ -161,9 +172,9 @@ struct QuestLogModal: View {
     }
 
     private func handle(_ event: NSEvent) -> Bool {
-        // ⇧⌘H/J/K/L move the list before the command check and before the filter's text sees the press.
+        // ⇧⌘J/K move the list and ⇧⌘H/L the keys between the areas, before the command check and before the filter's text sees the press.
         if let direction = Keymap.NavigationChord.direction(for: event.keymapPress) {
-            handleNavigation(direction)
+            handleNavigation(direction, in: event.window)
             return true
         }
         if event.modifierFlags.contains(.command) {
@@ -189,10 +200,11 @@ extension InWindowModalStack {
 
 // MARK: - Projects
 
-/// The projects with quests, under a section header with their count. A click filters the list to a project and a
-/// click on that one goes back to every quest; `[` and `]` step through them (`QuestLogStore`).
+/// The projects with quests, under a section header with their count. They filter the list as the Dashboard's do: a click,
+/// or Space with the keys here, ticks a project in or out (`QuestLogStore`).
 private struct QuestLogSidebar: View {
     let store: QuestLogStore
+    let filter: QuestLogFilter
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -210,24 +222,28 @@ private struct QuestLogSidebar: View {
                 .padding(.bottom, Elevation.raised.bleed)
             }
             .padding(.horizontal, -Elevation.raised.bleed)
-            .onAppear { scroll(proxy) }
-            .onChange(of: store.selectedProjectID) { _, _ in scroll(proxy) }
+            .onAppear { scroll(proxy, to: store.projectRows.first { store.projectFilter.contains($0.id) }?.id) }
+            .onChange(of: store.projectCursorID) { _, id in scroll(proxy, to: id) }
         }
     }
 
-    private func scroll(_ proxy: ScrollViewProxy) {
-        if let id = store.selectedProjectID {
+    private func scroll(_ proxy: ScrollViewProxy, to id: String?) {
+        if let id {
             proxy.scrollTo(id)
         }
     }
 
     private func row(_ project: QuestLogProject) -> some View {
-        let isActive = project.id == store.selectedProjectID
+        let isActive = store.projectFilter.contains(project.id)
+        let hasCursor = store.area == .projects && project.id == store.projectCursorID
         return ProjectSidebarRow(
             name: project.name, color: project.color, count: project.questCount, isActive: isActive,
-            look: ShellRowStyle.look(viewed: isActive, cursor: false),
+            look: ShellRowStyle.look(viewed: isActive, cursor: hasCursor),
             accessibilityHint: "Show only this project's quests", framed: true,
-            onClick: { store.toggleProject(project.id) }
+            onClick: {
+                filter.leave()
+                store.clickProject(project.id)
+            }
         )
     }
 }
@@ -237,6 +253,7 @@ private struct QuestLogSidebar: View {
 /// One row per visible quest, newest first.
 private struct QuestLogList: View {
     let store: QuestLogStore
+    let filter: QuestLogFilter
     /// What an item of a row's context menu asked for.
     var onEffect: (QuestLogEffect) -> Void
 
@@ -277,6 +294,7 @@ private struct QuestLogList: View {
         )
         // The pointer shows the hover look; a click or the keys change the selection, which the page follows.
         .onTapGesture {
+            filter.leave()
             store.select(quest.id)
         }
         .contextMenu {
@@ -437,12 +455,12 @@ private struct QuestLogInk: View {
         Group {
             switch page.layout {
             case .titled:
-                BaselineColumn(gaps: [QuestLogMetrics.titleBaseline, QuestLogMetrics.bodyBaselineGap]) {
+                BaselineColumn(gaps: [QuestLogMetrics.inkTop + QuestLogMetrics.titleBaseline, QuestLogMetrics.bodyBaselineGap]) {
                     title
                     paragraph(page.body)
                 }
             case .plain:
-                BaselineColumn(gaps: [QuestLogMetrics.plainBaseline]) {
+                BaselineColumn(gaps: [QuestLogMetrics.inkTop + QuestLogMetrics.plainBaseline]) {
                     paragraph(page.title)
                 }
             }

@@ -93,7 +93,9 @@ public struct ListCapabilities: OptionSet, Equatable, Sendable {
     public static let tracker: ListCapabilities = [.opensOnReturn, .controlRows, .delete, .edit, .editRepo, .copyID]
     public static let artifacts: ListCapabilities = [.opensOnReturn, .externalOpen, .controlRows, .tabs, .filter, .mark, .delete, .copyID, .copyPath]
     public static let watcher: ListCapabilities = [.externalOpen, .openDiff, .controlRows, .refresh, .copyID, .copyURL]
-    public static let questLog: ListCapabilities = [.modalMoves, .filter, .mark, .delete, .edit, .start, .closes, .tabs, .copyID]
+    public static let questLog: ListCapabilities = [.modalMoves, .filter, .mark, .delete, .edit, .start, .closes, .copyID]
+    /// The Quest Log's project column: Space ticks a project, as in the Dashboard's sidebar, and Esc clears the ticks.
+    public static let questLogProjects: ListCapabilities = [.modalMoves, .filter, .mark, .closes]
     /// The Worker Log's dropdown: Return and Space tick a row, Esc closes it, and the tab keys still step the tabs.
     public static let workerLogMenu: ListCapabilities = [.tabs, .opensOnReturn, .mark, .closes]
     /// The Worker Log's feed: the tab keys, Return, and the tracker's session keys, which act on the selected worker's tab
