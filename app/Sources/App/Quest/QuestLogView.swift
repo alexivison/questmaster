@@ -243,7 +243,7 @@ private struct QuestLogList: View {
     var body: some View {
         ScrollViewReader { proxy in
             ListScrollView(indicators: .never) {
-                VStack(alignment: .leading, spacing: QuestLogRowMetrics.spacing) {
+                VStack(alignment: .leading, spacing: 0) {
                     ForEach(store.visibleQuests) { quest in
                         row(quest).id(quest.id)
                     }
@@ -271,7 +271,6 @@ private struct QuestLogList: View {
     private func row(_ quest: QuestItem) -> some View {
         QuestLogRow(
             quest: quest,
-            projectName: store.projectName(for: quest),
             projectColor: store.projectColor(for: quest),
             isSelected: quest.id == store.selectedID,
             isMarked: store.markedIDs.contains(quest.id)

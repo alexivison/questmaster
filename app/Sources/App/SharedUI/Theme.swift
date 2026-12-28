@@ -274,7 +274,7 @@ enum AppFonts {
     static let questLogBody = monospaced(size: 12)
     static let questLogRowSelected = monospaced(size: 12, weight: .bold)
     static let questLogTitle = BundledFonts.font("CinzelDecorative-Bold", size: 14) ?? monospaced(size: 14, weight: .bold)
-    /// A Quest Log row's tag chip.
+    /// A tag chip's text.
     static let questTag = monospaced(size: 10)
     static let questLogButton = monospaced(size: 12, weight: .bold)
     /// A selection chip's value: the current selection, in bold.

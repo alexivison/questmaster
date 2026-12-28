@@ -26,7 +26,7 @@
 - Use the shared components: `stateRow` for rows (`ListRow` for the tracker's
   plates), `PillTab`/`PillTabRow` for agent and settings tabs (no icon: no disc),
   `TextTabRow` for text tabs (the Worker Log and the Artifacts' Session/All),
-  `SectionHeader`, `ProjectSidebarRow` and `sidebarRow` for a sidebar (the Dashboard's and the Quest Log's),
+  `SectionHeader`, `ProjectSidebarRow` and `sidebarRow` for a sidebar (the Dashboard's and the Quest Log's), `ProjectColorBar` for a project's colour (those rows and the Quest Log's list),
   `fieldChrome`/`FormTextField` for fields, `FilterBar` for filter fields,
   `SuggestionDropdown` for every dropdown and suggestion list (`dropdownChrome`
   is its box, for a dropdown that isn't a list of suggestions), `FilterChip` for

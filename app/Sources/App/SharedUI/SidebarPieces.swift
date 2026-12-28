@@ -106,6 +106,18 @@ struct SidebarRowSurface: View {
     }
 }
 
+/// The short bar in a project's colour, muted without one: on a sidebar's project row and a Quest Log row.
+struct ProjectColorBar: View {
+    /// The project's display colour name, "" for none.
+    let color: String
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: SidebarMetrics.projectBarWidth / 2)
+            .fill((AppPalette.displayColor(color).map(TrackerNameplateColor.barLightness) ?? AppPalette.muted).swiftUI)
+            .frame(width: SidebarMetrics.projectBarWidth, height: SidebarMetrics.projectBarHeight)
+    }
+}
+
 /// A project's row in a sidebar: a short bar in the project's colour, its name, and a count at the right. The row of the
 /// project the surface's list is filtered to is the lasting selection (the fill and bold).
 struct ProjectSidebarRow: View {
@@ -120,15 +132,9 @@ struct ProjectSidebarRow: View {
     var framed = false
     let onClick: () -> Void
 
-    private var barColor: Color {
-        (AppPalette.displayColor(color).map(TrackerNameplateColor.barLightness) ?? AppPalette.muted).swiftUI
-    }
-
     var body: some View {
         HStack(spacing: Space.item) {
-            RoundedRectangle(cornerRadius: SidebarMetrics.projectBarWidth / 2)
-                .fill(barColor)
-                .frame(width: SidebarMetrics.projectBarWidth, height: SidebarMetrics.projectBarHeight)
+            ProjectColorBar(color: color)
             // The name is `textSelected` at rest (the v6 design); the active filter is the selected look's bold, cursor or not.
             Text(name)
                 .font((look.bold ? AppFonts.chatName : AppFonts.chat).swiftUI)

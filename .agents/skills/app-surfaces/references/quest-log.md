@@ -19,13 +19,13 @@
 - **The Quest Log's list** is one flat list, newest created first (ties by id), not grouped by project
   (`QuestDisplayState.visibleQuests`), under the filter. The filter takes free text plus `@type:` and `@size:` tokens
   (`QuestListFilter`): any selected tag within a group matches, and the text, the tags and the project must all match.
-  A row (`QuestLogRow.swift`, an interim design until the final one is chosen) is a plain row at
-  `QuestLogRowMetrics.height`, including untagged quests: its title, then its tag chips (size first, then types in
-  `QuestTags` order) on the left and the project name on the right in the project's colour, or the row's meta colour
-  without one. The pointer shows the hover outline; the selected row is filled and bold. Tags stay on one line and clip
-  within their share of the row; the full set is in their tooltip. The project name truncates when needed. A quest
-  without a project says "No project". The list's indicator is `.never`, so the rows keep the column's width while it
-  scrolls.
+  A row (`QuestLogRow.swift`) is one line, `QuestLogRowMetrics.height` high with no gap to the next: the project's
+  colour bar (`ProjectColorBar`, the project column's, muted grey without a project), the title cut at its tail, and
+  the size letter (S, M or L) in the meta colour. A quest without a size keeps the letter's place, so every title ends
+  at the same x. A row shows no types and no project name: types are reached through the filter and Edit Quest. Its
+  tooltip is the full title. At rest it has no plate; the pointer shows the hover outline, the selected row is filled
+  and bold, and a marked one has a diamond before its bar. The list's indicator is `.never`, so the rows keep the
+  column's width while it scrolls.
 - **The Quest Log's size** follows its window by Settings' rule (`WindowSheetSize`, `app-ui` `motion.md` *Modal
   sizing*). `QuestLogColumns` and `QuestLogLayout` place the parts.
 - **The page** fills the right column from under the header to the sheet's inset, its parchment scaled on each axis to
@@ -33,8 +33,8 @@
   wide, narrower where the page can't hold that (`QuestLogLayout.buttonWidth`), and disabled with no quest. The title,
   description and files scroll above the dates, fading at the edge that has more.
 - **Lettering.** The page's title is set in Cinzel Decorative Bold, bundled in `Resources/Fonts` with its OFL licence and
-  registered for the app's process alone (`BundledFonts`); characters it lacks fall back through Core Text. The dates and
-  buttons stay in the terminal's mono.
+  registered for the app's process alone (`BundledFonts`); characters it lacks fall back through Core Text. The
+  description, dates and buttons are in the terminal's mono.
 
 - **Attachments.** New Quest and Edit Quest place a 150pt dashed drop area above the body text, with the image
   glyph, “Drag and Drop or Choose a File” and filename chips directly beneath it, wrapping onto further rows

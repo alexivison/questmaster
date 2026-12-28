@@ -72,13 +72,6 @@ public enum QuestDisplayState {
         return titles
     }
 
-    /// The chips a quest's row shows: its size, then its types in `QuestTagType` order. Tags outside those sets show nothing.
-    public static func tagChipNames(for quest: QuestItem) -> [String] {
-        let size = QuestSize(rawValue: quest.size).map { [$0.rawValue] } ?? []
-        let types = QuestTagType.allCases.filter { quest.types.contains($0.rawValue) }.map(\.displayName)
-        return size + types
-    }
-
     /// The quests the list shows: those in the selected project (nil for every quest) that pass the filter, newest created first.
     public static func visibleQuests(quests: [QuestItem], filter: QuestListFilter, projectID: String?) -> [QuestItem] {
         quests

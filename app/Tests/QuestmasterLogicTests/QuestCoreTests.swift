@@ -18,7 +18,7 @@ struct QuestCoreTests {
     @Test static func attachmentsStayPendingAndBuildMutationPayloads() {
         let attachment = QuestAttachment(id: "att-example", name: "design.png", path: "/tmp/example-state/design.png", size: 4)
         let quest = QuestItem(id: "qst-example", content: "Example", attachments: [attachment])
-        expect(QuestLogPage(quest: quest, project: "").attachments == [attachment], "the quest page should carry its files")
+        expect(QuestLogPage(quest: quest).attachments == [attachment], "the quest page should carry its files")
         var form = NewQuestFormModel(content: "Example", isEditing: true, attachments: [attachment])
         expect(form.submitPayload()?.detachIDs == [], "an unchanged edit must preserve attachments")
         form.addAttachmentPaths(["/tmp/example/design.png ", "/tmp/example/design.png ", "/tmp/example/notes.txt"])
@@ -55,26 +55,26 @@ struct QuestCoreTests {
 
     @Test static func questLogPageSplitsTitleAndKeepsBodyVerbatim() {
         let quest = QuestItem(id: "q", content: "\n# Add more meta data  \n\nThe idea\n\n- one\n- two  \n\n")
-        let page = QuestLogPage(quest: quest, project: "dotfiles")
+        let page = QuestLogPage(quest: quest)
         expect(page.title == "Add more meta data", "title = \(page.title)")
         expect(page.body == "The idea\n\n- one\n- two", "body = \(page.body.debugDescription)")
-        expect(QuestLogPage(quest: QuestItem(id: "q", content: "Only a title"), project: "").body.isEmpty, "single-line quest should have no body")
+        expect(QuestLogPage(quest: QuestItem(id: "q", content: "Only a title")).body.isEmpty, "single-line quest should have no body")
     }
 
     @Test static func questLogPageFooterUsesDates() {
         let same = QuestItem(id: "q", content: "T", createdAt: "2026-09-08T09:00:00Z", updatedAt: "2026-09-08T10:00:00Z")
         expect(
-            QuestLogPage(quest: same, project: "dotfiles").footerParts == ["Created: 2026/09/08", "Updated: 2026/09/08"],
-            "both dates should show, even when equal: \(QuestLogPage(quest: same, project: "dotfiles").footerParts)"
+            QuestLogPage(quest: same).footerParts == ["Created: 2026/09/08", "Updated: 2026/09/08"],
+            "both dates should show, even when equal: \(QuestLogPage(quest: same).footerParts)"
         )
         let neverUpdated = QuestItem(id: "q", content: "T", createdAt: "2026-01-02T00:00:00Z")
-        expect(QuestLogPage(quest: neverUpdated, project: "dotfiles").footerParts == ["Created: 2026/01/02"], "without an updated time only the created part should show")
-        expect(QuestLogPage(quest: QuestItem(id: "q", content: "T", updatedAt: "2026-03-04T00:00:00Z"), project: "p").footerParts == ["Updated: 2026/03/04"], "a missing created time is left out")
-        expect(QuestLogPage(quest: QuestItem(id: "q", content: "T", createdAt: "soon"), project: "p").footerParts == [], "an unreadable timestamp should leave its date out")
+        expect(QuestLogPage(quest: neverUpdated).footerParts == ["Created: 2026/01/02"], "without an updated time only the created part should show")
+        expect(QuestLogPage(quest: QuestItem(id: "q", content: "T", updatedAt: "2026-03-04T00:00:00Z")).footerParts == ["Updated: 2026/03/04"], "a missing created time is left out")
+        expect(QuestLogPage(quest: QuestItem(id: "q", content: "T", createdAt: "soon")).footerParts == [], "an unreadable timestamp should leave its date out")
     }
 
     @Test static func questLogFooterWrapsBetweenParts() {
-        let page = QuestLogPage(title: "T", body: "", project: "dotfiles", created: "2026/09/08", updated: "2026/09/08")
+        let page = QuestLogPage(title: "T", body: "", created: "2026/09/08", updated: "2026/09/08")
         expect(page.footerLines(columns: 65, separatorColumns: 4) == [page.footerParts], "the footer should fit on one line at the page's width")
         expect(
             page.footerLines(columns: 32, separatorColumns: 4) == [["Created: 2026/09/08"], ["Updated: 2026/09/08"]],
@@ -87,9 +87,9 @@ struct QuestCoreTests {
     }
 
     @Test static func questLogPageIsPlainWithoutABody() {
-        expect(QuestLogPage(quest: QuestItem(id: "q", content: "Restore terminal settings on login"), project: "").layout == .plain, "a title-only quest should be plain")
-        expect(QuestLogPage(quest: QuestItem(id: "q", content: "Only a title\n\n   \n"), project: "").layout == .plain, "blank lines alone are not a body")
-        expect(QuestLogPage(quest: QuestItem(id: "q", content: "Title\n\nThe idea"), project: "").layout == .titled, "a quest with a body gets the titled page")
+        expect(QuestLogPage(quest: QuestItem(id: "q", content: "Restore terminal settings on login")).layout == .plain, "a title-only quest should be plain")
+        expect(QuestLogPage(quest: QuestItem(id: "q", content: "Only a title\n\n   \n")).layout == .plain, "blank lines alone are not a body")
+        expect(QuestLogPage(quest: QuestItem(id: "q", content: "Title\n\nThe idea")).layout == .titled, "a quest with a body gets the titled page")
     }
 
     @Test static func questLogStoreSyncsThroughTheFilter() {
@@ -158,22 +158,20 @@ struct QuestCoreTests {
         expect(store.visibleQuests.map(\.id) == ["qst-a"], "a project should hide the quest without a project")
         store.toggleProject("a")
         expect(store.selectedProjectID == nil, "a second click on the project should go back to every quest")
-        store.select("qst-none")
-        expect(store.selectedPage?.project == "No project", "a quest without a project should say so in its footer")
     }
 
-    @Test static func questRowsResolveProjectNamesAndColors() {
+    @Test static func projectsResolveTheirNamesAndColors() {
         let quest = QuestItem(id: "qst-example", content: "Example quest", projectID: "example-app", projectName: "Saved name")
         let unfiled = QuestItem(id: "qst-unfiled", content: "Unfiled quest")
         let repos = [TrackerRepo(id: "example-app", name: "Repository name", color: "green", sessions: [])]
         let store = QuestLogStore()
         store.sync(quests: [quest, unfiled], repos: repos, projects: [TrackerProject(id: "example-app", name: "Current name", color: "orange")])
-        expect(store.projectName(for: quest) == "Current name" && store.projectColor(for: quest) == "orange", "row metadata should prefer the current project over the repository and saved quest")
-        expect(store.projectName(for: unfiled) == "No project" && store.projectColor(for: unfiled).isEmpty, "an unfiled quest should have a neutral project label")
+        expect(store.projectRows.map(\.name) == ["Current name"] && store.projectColor(for: quest) == "orange", "the current project should win over the repository and the saved quest")
+        expect(store.projectColor(for: unfiled).isEmpty, "an unfiled quest should have no project color")
         store.sync(quests: [quest], repos: repos)
-        expect(store.projectName(for: quest) == "Repository name" && store.projectColor(for: quest) == "green", "a repository should supply metadata without a project entry")
+        expect(store.projectRows.map(\.name) == ["Repository name"] && store.projectColor(for: quest) == "green", "a repository should supply metadata without a project entry")
         store.sync(quests: [quest], repos: [])
-        expect(store.projectName(for: quest) == "Saved name" && store.projectColor(for: quest).isEmpty, "missing projects should retain the saved name without a stale color")
+        expect(store.projectRows.map(\.name) == ["Saved name"] && store.projectColor(for: quest).isEmpty, "missing projects should retain the saved name without a stale color")
     }
 
     @Test static func projectFilterFallsBackWhenItsProjectLosesItsLastQuest() {
@@ -241,10 +239,7 @@ struct QuestCoreTests {
         expect(store.selectedID == nil && store.visibleQuests.isEmpty, "no matches should leave nothing selected")
     }
 
-    @Test static func questTagChipsNameSizeFirstThenTypesInOrder() {
-        let quest = QuestItem(id: "q", content: "T", types: ["cleanup", "bug", "other"], size: "M")
-        expect(QuestDisplayState.tagChipNames(for: quest) == ["M", "Bug", "Cleanup"], "size first, then the types in the fixed order, unknown tags left out: \(QuestDisplayState.tagChipNames(for: quest))")
-        expect(QuestDisplayState.tagChipNames(for: QuestItem(id: "q", content: "T")).isEmpty, "an untagged quest should have no chips")
+    @Test static func questTagsMapToTheirNames() {
         expect(QuestTagType.improvement.displayName == "Improvement" && QuestSize.large.rawValue == "L", "tag IDs should map to their names")
     }
 
@@ -258,7 +253,6 @@ struct QuestCoreTests {
         let store = QuestLogStore()
         store.sync(quests: logQuests, repos: [])
         expect(store.selectedID == "b1", "first sync should select the newest quest, got \(String(describing: store.selectedID))")
-        expect(store.selectedPage?.project == "beta", "page project should be the quest's project name")
         _ = store.handle(.move(1))
         expect(store.selectedID == "a1", "j should move to the next quest")
         _ = store.handle(.move(1))
