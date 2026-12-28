@@ -295,6 +295,8 @@ public struct TrackerSession: Decodable, Equatable {
     /// The change signal of the session's conversation (socket method `conversation`): it moves forward with every entry the
     /// session records, so a reader asks again when it changes. Nil when the session has none, and from an older daemon.
     public var conversationAt: Date?
+    /// The prompt an active master is blocked on, nil when the app can show none.
+    public var pendingPrompt: PendingPrompt?
     /// The compaction the session is running, nil when none is. It overlays `state`, which stays as it was.
     public var compacting: TrackerCompacting?
     /// The sub-agents the session has running. Only Claude reports them; any other agent is 0.
@@ -349,6 +351,7 @@ public struct TrackerSession: Decodable, Equatable {
         lastExchange: TrackerExchange? = nil,
         lastMessage: TrackerMessage? = nil,
         conversationAt: Date? = nil,
+        pendingPrompt: PendingPrompt? = nil,
         compacting: TrackerCompacting? = nil,
         activeSubagents: Int = 0,
         healthScore: Double? = nil,
@@ -391,6 +394,7 @@ public struct TrackerSession: Decodable, Equatable {
         self.lastExchange = lastExchange
         self.lastMessage = lastMessage
         self.conversationAt = conversationAt
+        self.pendingPrompt = pendingPrompt
         self.compacting = compacting
         self.activeSubagents = activeSubagents
         self.healthScore = healthScore
@@ -431,6 +435,7 @@ public struct TrackerSession: Decodable, Equatable {
         case last_exchange
         case last_message
         case conversation_at
+        case pending_prompt
         case compacting
         case active_subagents
         case health
@@ -499,6 +504,7 @@ public struct TrackerSession: Decodable, Equatable {
             TrackerSession.parseInstant(wire.at).map { TrackerMessage(text: wire.text, at: $0, isFinal: wire.final ?? true) }
         }
         conversationAt = TrackerSession.parseInstant(try? container.decodeIfPresent(String.self, forKey: .conversation_at))
+        pendingPrompt = try? container.decodeIfPresent(PendingPrompt.self, forKey: .pending_prompt)
         let wireCompacting = try? container.decodeIfPresent(WireCompacting.self, forKey: .compacting)
         compacting = wireCompacting.flatMap { wire in
             TrackerSession.parseInstant(wire.since).map { TrackerCompacting(since: $0, trigger: wire.trigger ?? "") }

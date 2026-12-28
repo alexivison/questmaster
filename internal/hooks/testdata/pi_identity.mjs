@@ -75,6 +75,7 @@ function launch(identity) {
 		registerMessageRenderer() {},
 		registerEntryRenderer(type, renderer) { entryRenderers.set(type, renderer); },
 		registerCommand(name, options) { commands.set(name, options); },
+		registerTool() {},
 		appendEntry(type, data) { appended.push({ type, data }); },
 		sendMessage(message, options) { messages.push({ message, options }); },
 		getThinkingLevel() { return "high"; },

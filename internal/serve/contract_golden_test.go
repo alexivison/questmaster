@@ -13,6 +13,7 @@ import (
 
 	"github.com/alexivison/questmaster/internal/dirsuggest"
 	"github.com/alexivison/questmaster/internal/modelsuggest"
+	"github.com/alexivison/questmaster/internal/pendingprompt"
 	"github.com/alexivison/questmaster/internal/prstatus"
 	"github.com/alexivison/questmaster/internal/session"
 	"github.com/alexivison/questmaster/internal/state"
@@ -146,6 +147,21 @@ func serveContractFixtures() []contractFixture {
 		UpdatedAt:   observedAt.Add(-time.Minute).Format(time.RFC3339),
 	}
 	healthScore := 0.52
+	colorQuestion := pendingprompt.Question{
+		Header: "Color", Text: "Which color should the button be?", FreeText: true,
+		Options: []pendingprompt.Option{{Label: "Red", Description: "Matches the warning style"}, {Label: "Blue", Description: "Matches the rest of the page"}},
+	}
+	toppingsQuestion := pendingprompt.Question{
+		Header: "Checks", Text: "Which checks should run before the merge?", Multi: true, FreeText: true,
+		Options: []pendingprompt.Option{{Label: "Unit tests", Description: "About a minute"}, {Label: "Lint", Description: "Style and static checks"}, {Label: "End to end"}},
+	}
+	questionPrompt := func(id string, questions ...pendingprompt.Question) pendingprompt.Prompt {
+		return pendingprompt.Prompt{
+			ID: id, Kind: pendingprompt.KindQuestion, AskedAt: observedAt.Add(-30 * time.Second),
+			Answerable: true, Questions: questions,
+		}
+	}
+	pendingBoth := questionPrompt("9f2c4a1be07d5c36", colorQuestion, toppingsQuestion)
 	tracker := TrackerSnapshot{
 		ObservedAt:           observedAt,
 		HealthLimitTokens:    250000,
@@ -188,6 +204,7 @@ func serveContractFixtures() []contractFixture {
 			Narration:       "It seems that something is still ...",
 			LastMessage:     &LastMessageRow{Text: "The tests pass.\n\nI will open the PR next.", At: lastChatAt, Final: false},
 			ConversationAt:  &lastChatAt,
+			PendingPrompt:   &pendingBoth,
 			Cast: &CastSnapshot{
 				Tool:      "Bash",
 				StartedAt: castStartedAt,
@@ -627,6 +644,32 @@ func serveContractFixtures() []contractFixture {
 			ProtocolVersion: ServeProtocolVersion,
 			Type:            "response", ID: json.RawMessage(`"session-send-request"`), OK: boolPtr(true), Topic: "session.send",
 			Data: SessionSendResult{SessionID: "qm-demo", Delivery: "", Reason: "text is typed in the input line"},
+		}},
+		// A master's blocking prompt, as the row's pending_prompt carries it (tracker
+		// above shows one call with two questions), and answering it.
+		{name: "pending_prompt_single_question.json", value: questionPrompt("3b71d09e8a4f2c15", colorQuestion)},
+		{name: "pending_prompt_multi_select.json", value: questionPrompt("c4a8e2f015b96d73", toppingsQuestion)},
+		{name: "pending_prompt_terminal_only.json", value: pendingprompt.Prompt{ID: "58de91c3a0b7f246", Kind: pendingprompt.KindQuestion, AskedAt: observedAt, Reason: "the prompt is too large to show in full"}},
+		{name: "pending_prompt_plan.json", value: pendingprompt.Prompt{
+			ID: "7a1d0c9be2f54836", Kind: pendingprompt.KindPlan, AskedAt: observedAt.Add(-30 * time.Second), Answerable: true,
+			Plan: "# Add a search flag\n\n1. Parse `--search` in the quest list command.\n2. Cover it with a test.",
+		}},
+		{name: "pending_prompt_permission.json", value: pendingprompt.Prompt{
+			ID: "e05b7c2d19a4f683", Kind: pendingprompt.KindPermission, AskedAt: observedAt.Add(-30 * time.Second), Answerable: true,
+			Tool: "Bash", Input: "{\n  \"command\": \"git push origin feat/search\",\n  \"description\": \"Push the branch\"\n}",
+		}},
+		{name: "prompt_answer_plan_approve_request.json", value: Request{ID: json.RawMessage(`"prompt-answer-request"`), Method: "prompt.answer", Data: json.RawMessage(`{"session_id":"qm-demo","prompt_id":"7a1d0c9be2f54836","decision":"approve"}`), ProtocolVersion: ServeProtocolVersion}},
+		{name: "prompt_answer_plan_reject_request.json", value: Request{ID: json.RawMessage(`"prompt-answer-request"`), Method: "prompt.answer", Data: json.RawMessage(`{"session_id":"qm-demo","prompt_id":"7a1d0c9be2f54836","decision":"reject","message":"Add a test for an empty search first."}`), ProtocolVersion: ServeProtocolVersion}},
+		{name: "prompt_answer_request.json", value: Request{ID: json.RawMessage(`"prompt-answer-request"`), Method: "prompt.answer", Data: json.RawMessage(`{"session_id":"qm-demo","prompt_id":"9f2c4a1be07d5c36","answers":[{"selected":["Blue"]},{"selected":["Unit tests","Lint"],"text":"and a manual look"}]}`), ProtocolVersion: ServeProtocolVersion}},
+		{name: "prompt_answer_accepted_response_envelope.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion,
+			Type:            "response", ID: json.RawMessage(`"prompt-answer-request"`), OK: boolPtr(true), Topic: "prompt.answer",
+			Data: PromptAnswerResult{SessionID: "qm-demo", PromptID: "9f2c4a1be07d5c36", Delivery: "accepted"},
+		}},
+		{name: "prompt_answer_refused_response_envelope.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion,
+			Type:            "response", ID: json.RawMessage(`"prompt-answer-request"`), OK: boolPtr(true), Topic: "prompt.answer",
+			Data: PromptAnswerResult{SessionID: "qm-demo", PromptID: "9f2c4a1be07d5c36", Reason: pendingprompt.ReasonGone},
 		}},
 		// Reading Claude's plan usage on demand: the request, and the replies for a read that was stored and one that failed.
 		{name: "usage_refresh_request.json", value: Request{ID: json.RawMessage(`"usage-refresh-request"`), Method: "usage.refresh", ProtocolVersion: ServeProtocolVersion}},

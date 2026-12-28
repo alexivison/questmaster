@@ -159,9 +159,10 @@ Building, installing and branch-running the app bundle, and what CI runs: `app-b
   its sessions show ungrouped, its name, order and color clear (sessions, quests, artifacts, instructions stay). The
   registry keeps the path `hidden` until `project.add`. It refuses an unknown project and one with a running session
   (or an unreadable tmux inventory). Reply `{project_id, deleted: true}`.
-  `session.send` `{session_id, text}`: the user's words, untagged; reply `{session_id, delivery, reason?}`. A Claude TUI
-  is pasted into as the user; other sends try the native socket first. Typing reads the screen first; a held
+  `session.send` `{session_id, text}`: the user's words, untagged; reply `{session_id, delivery, reason?}`. A held
   send says why (`tmux-lifecycle` `references/keystroke-send.md`; additive).
+  An active master's row may carry `pending_prompt`, answered by `prompt.answer` (additive; `tmux-lifecycle`
+  `references/pending-prompt.md`).
   Managed rows and `qm session status` may carry `health`: a budget of `health_budget_contexts` full contexts of
   `health_limit_tokens` (both set by `health.settings`), spent by compactions and the context past its start; additive, see
   [session health](docs/session-health-research.md).

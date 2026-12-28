@@ -435,6 +435,60 @@ struct ContractFixtureTests {
         }
     }
 
+    @Test static func pendingPromptFixturesMatch() throws {
+        let tracker = try decodeFixture(TrackerSnapshot.self, "tracker_payload.json")
+        let rows = tracker.repos.flatMap(\.sessions)
+        let onRow = try #require(rows.first(where: { $0.id == "qm-demo" })?.pendingPrompt)
+        expect(onRow.kind == PendingPrompt.questionKind && onRow.answerable && onRow.id == "9f2c4a1be07d5c36", "the row's prompt drifted: \(onRow)")
+        expect(onRow.questions.map(\.multi) == [false, true] && onRow.questions.allSatisfy(\.freeText), "the row's questions drifted")
+        expect(rows.filter { $0.pendingPrompt != nil }.count == 1, "only the master has a prompt")
+
+        let single = try decodeFixture(PendingPrompt.self, "pending_prompt_single_question.json")
+        let color = try single.questions.at(0)
+        expect(single.questions.count == 1 && !color.multi, "single question drifted")
+        expect(color.options.first == PendingPrompt.Option(label: "Red", description: "Matches the warning style"), "option drifted")
+        let multi = try decodeFixture(PendingPrompt.self, "pending_prompt_multi_select.json")
+        let checks = try multi.questions.at(0)
+        expect(multi.questions.count == 1 && checks.multi, "multi-select drifted")
+        expect(checks.options.map(\.description) == ["About a minute", "Style and static checks", ""], "descriptions drifted")
+        let terminal = try decodeFixture(PendingPrompt.self, "pending_prompt_terminal_only.json")
+        expect(!terminal.answerable && !terminal.reason.isEmpty && terminal.questions.isEmpty, "terminal-only prompt drifted")
+
+        let plan = try decodeFixture(PendingPrompt.self, "pending_prompt_plan.json")
+        expect(plan.kind == PendingPrompt.planKind && plan.answerable && plan.plan.hasPrefix("# Add a search flag\n") && plan.questions.isEmpty, "plan drifted")
+        for (name, decision) in [
+            ("prompt_answer_plan_approve_request.json", try ServeMutationRequests.promptDecision(sessionID: "qm-demo", promptID: plan.id, approve: true)),
+            ("prompt_answer_plan_reject_request.json", try ServeMutationRequests.promptDecision(sessionID: "qm-demo", promptID: plan.id, approve: false, message: "Add a test for an empty search first.")),
+        ] {
+            let golden = try #require(JSONSerialization.jsonObject(with: fixtureData(name)) as? [String: Any])
+            let data = try #require(golden["data"] as? NSDictionary)
+            expect(golden["method"] as? String == decision.method && data.isEqual(decision.jsonObject(id: "1")["data"]), "\(name) drifted from the golden: \(decision.jsonObject(id: "1"))")
+        }
+
+        let permission = try decodeFixture(PendingPrompt.self, "pending_prompt_permission.json")
+        expect(permission.kind == PendingPrompt.permissionKind && permission.answerable && permission.tool == "Bash", "permission drifted")
+        let input = try #require(JSONSerialization.jsonObject(with: Data(permission.input.utf8)) as? [String: String])
+        expect(input["command"] == "git push origin feat/search", "the tool input drifted")
+
+        let request = try ServeMutationRequests.promptAnswer(sessionID: "qm-demo", promptID: onRow.id, answers: [
+            PromptQuestionAnswer(selected: ["Blue"]),
+            PromptQuestionAnswer(selected: ["Unit tests", "Lint"], text: "and a manual look"),
+        ])
+        let golden = try #require(JSONSerialization.jsonObject(with: fixtureData("prompt_answer_request.json")) as? [String: Any])
+        let data = try #require(golden["data"] as? NSDictionary)
+        expect(golden["method"] as? String == request.method, "prompt.answer method drifted from the golden")
+        expect(data.isEqual(request.jsonObject(id: "1")["data"]), "prompt.answer data drifted from the golden: \(request.jsonObject(id: "1"))")
+
+        for (name, delivery, reason) in [
+            ("prompt_answer_accepted_response_envelope.json", "accepted", nil),
+            ("prompt_answer_refused_response_envelope.json", "", "this prompt is no longer open"),
+        ] as [(String, String, String?)] {
+            let reply = try decodeFixture(PromptAnswerEnvelopeFixture.self, name)
+            expect(reply.ok && reply.topic == request.method, "\(name) should be an ok reply on the request's method")
+            expect(reply.data.promptID == onRow.id && reply.data.delivery == delivery && reply.data.reason == reason, "\(name) drifted from the golden")
+        }
+    }
+
     @Test static func usageRefreshFixturesMatch() throws {
         let request = ServeMutationRequests.usageRefresh()
         let golden = try JSONSerialization.jsonObject(with: fixtureData("usage_refresh_request.json")) as? [String: Any]
@@ -523,6 +577,12 @@ private struct SessionSendEnvelopeFixture: Decodable {
     let ok: Bool
     let topic: String
     let data: SessionSendPayload
+}
+
+private struct PromptAnswerEnvelopeFixture: Decodable {
+    let ok: Bool
+    let topic: String
+    let data: PromptAnswerPayload
 }
 
 private struct ProjectDeleteRequestFixture: Decodable {

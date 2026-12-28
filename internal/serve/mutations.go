@@ -16,6 +16,7 @@ import (
 
 	"github.com/alexivison/questmaster/internal/agent"
 	"github.com/alexivison/questmaster/internal/agentavailability"
+	"github.com/alexivison/questmaster/internal/pendingprompt"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
 	"github.com/alexivison/questmaster/internal/tmuxconfig"
@@ -108,6 +109,11 @@ type mutationPayload struct {
 	Types              *[]string       `json:"types"`
 	Size               *string         `json:"size"`
 	PullRequests       *[]string       `json:"pull_requests"`
+	// PromptID, Answers, Decision and Message are prompt.answer's.
+	PromptID string                         `json:"prompt_id"`
+	Answers  []pendingprompt.QuestionAnswer `json:"answers"`
+	Decision string                         `json:"decision"`
+	Message  string                         `json:"message"`
 }
 
 type mutationHandler func(*Server, context.Context, Request, mutationPayload) (any, error)
@@ -170,6 +176,9 @@ var mutationRegistry = map[string]mutationHandler{
 	},
 	"session.send": func(s *Server, ctx context.Context, _ Request, payload mutationPayload) (any, error) {
 		return s.mutateSessionSend(ctx, payload)
+	},
+	"prompt.answer": func(s *Server, ctx context.Context, _ Request, payload mutationPayload) (any, error) {
+		return s.mutatePromptAnswer(ctx, payload)
 	},
 	"instructions.edit": func(s *Server, ctx context.Context, req Request, _ mutationPayload) (any, error) {
 		return s.mutateInstructionsEdit(ctx, req.Data)

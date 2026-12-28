@@ -21,6 +21,49 @@
         "final": false
       },
       "conversation_at": "2026-06-19T04:19:00Z",
+      "pending_prompt": {
+        "id": "9f2c4a1be07d5c36",
+        "kind": "question",
+        "asked_at": "2026-06-19T04:19:30Z",
+        "answerable": true,
+        "questions": [
+          {
+            "header": "Color",
+            "text": "Which color should the button be?",
+            "multi": false,
+            "free_text": true,
+            "options": [
+              {
+                "label": "Red",
+                "description": "Matches the warning style"
+              },
+              {
+                "label": "Blue",
+                "description": "Matches the rest of the page"
+              }
+            ]
+          },
+          {
+            "header": "Checks",
+            "text": "Which checks should run before the merge?",
+            "multi": true,
+            "free_text": true,
+            "options": [
+              {
+                "label": "Unit tests",
+                "description": "About a minute"
+              },
+              {
+                "label": "Lint",
+                "description": "Style and static checks"
+              },
+              {
+                "label": "End to end"
+              }
+            ]
+          }
+        ]
+      },
       "cast": {
         "tool": "Bash",
         "started_at": "2026-06-19T04:19:48.529Z",

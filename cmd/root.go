@@ -221,7 +221,7 @@ func Execute() error {
 
 func executeWithArgs(args []string, in io.Reader, out, stderr io.Writer, rootFactory func() *cobra.Command) error {
 	if isHookInvocation(args) {
-		if executeHookFastPath(args[1:], in, stderr) {
+		if executePromptHook(args[1:], in, out, stderr) || executeHookFastPath(args[1:], in, stderr) {
 			return nil
 		}
 	}
@@ -244,16 +244,29 @@ func isHookInvocation(args []string) bool {
 }
 
 func executeHookFastPath(args []string, in io.Reader, stderr io.Writer) bool {
-	var session string
-	positionals := make([]string, 0, 2)
+	session, positionals, ok := parseHookArgs(args)
+	if !ok || len(positionals) != 2 {
+		return false
+	}
+
+	opts := hookOptions{agent: positionals[0], action: positionals[1], session: session}
+	opts.stdin, opts.stdinErr = readStdinNonBlocking(in)
+	runHook(defaultHookRunner(), opts, stderr)
+	return true
+}
+
+// parseHookArgs reads `hook`'s arguments without cobra. It reports false for
+// any form that is left to cobra.
+func parseHookArgs(args []string) (session string, positionals []string, ok bool) {
+	positionals = make([]string, 0, 2)
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		switch {
 		case arg == "--help" || arg == "-h":
-			return false
+			return "", nil, false
 		case arg == "--session":
 			if i+1 >= len(args) {
-				return false
+				return "", nil, false
 			}
 			i++
 			session = args[i]
@@ -263,17 +276,10 @@ func executeHookFastPath(args []string, in io.Reader, stderr io.Writer) bool {
 			positionals = append(positionals, args[i+1:]...)
 			i = len(args)
 		case strings.HasPrefix(arg, "-"):
-			return false
+			return "", nil, false
 		default:
 			positionals = append(positionals, arg)
 		}
 	}
-	if len(positionals) != 2 {
-		return false
-	}
-
-	opts := hookOptions{agent: positionals[0], action: positionals[1], session: session}
-	opts.stdin, opts.stdinErr = readStdinNonBlocking(in)
-	runHook(defaultHookRunner(), opts, stderr)
-	return true
+	return session, positionals, true
 }

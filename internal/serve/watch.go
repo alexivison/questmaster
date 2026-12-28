@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/alexivison/questmaster/internal/pendingprompt"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmuxconfig"
 	"github.com/fsnotify/fsnotify"
@@ -478,8 +479,8 @@ func (s *FileChangeSource) classify(path string) Change {
 	if !state.IsValidSessionID(sessionID) {
 		return Change{}
 	}
-	switch base {
-	case "state.json", "state.jsonl", "state.jsonl.1":
+	switch {
+	case base == "state.json" || base == "state.jsonl" || base == "state.jsonl.1" || pendingprompt.IsRecordFile(base):
 		return s.sessionChange(sessionID)
 	default:
 		return Change{}

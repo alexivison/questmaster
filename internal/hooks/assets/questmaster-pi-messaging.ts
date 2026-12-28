@@ -744,6 +744,156 @@ async function questsList(projectDir: string): Promise<ListEntry> {
 	}
 }
 
+// A master's ask_user shows its dialog in the terminal and offers the same
+// question to the app through `questmaster hook pi prompt`; the first answer
+// wins. The tool is registered at session_start, not while loading: Pi exits at
+// startup when two loading extensions register one tool name, and the user may
+// have an ask_user of their own. Loaded with -e, this extension comes first, so
+// the model gets this one.
+const askOtherLabel = "Other…";
+// The waiter's answer is one short line; anything longer is not an answer.
+const askAnswerLimit = 256 * 1024;
+
+type AskOption = { id?: string; label: string; description?: string };
+type AskParams = { question: string; options: AskOption[]; allowOther?: boolean };
+type AskSelection = AskOption & { other?: boolean };
+type AppAnswer = { selected?: unknown; text?: unknown };
+type AskContext = {
+	hasUI?: boolean;
+	ui: {
+		select: (title: string, options: string[], opts?: { signal?: AbortSignal }) => Promise<string | undefined>;
+		input: (title: string, placeholder?: string, opts?: { signal?: AbortSignal }) => Promise<string | undefined>;
+	};
+};
+
+const askUserParameters = {
+	type: "object",
+	properties: {
+		question: { type: "string", description: "Question to ask the user" },
+		options: {
+			type: "array",
+			description: "Options the user can choose from",
+			items: {
+				type: "object",
+				properties: {
+					id: { type: "string", description: "Stable option identifier returned to the agent" },
+					label: { type: "string", description: "Display label for the option" },
+					description: { type: "string", description: "Optional description shown with the option" },
+				},
+				required: ["label"],
+			},
+		},
+		allowOther: { type: "boolean", description: "Allow the user to type a custom response" },
+	},
+	required: ["question", "options"],
+};
+
+function askResult(params: AskParams, text: string, selected: AskSelection | null) {
+	return {
+		content: [{ type: "text" as const, text }],
+		details: { question: params.question, options: params.options, selected, cancelled: selected === null },
+	};
+}
+
+async function askInTerminal(ctx: AskContext, params: AskParams, signal: AbortSignal): Promise<AskSelection | undefined> {
+	const choices = params.options.map((option, index) => {
+		const prefix = option.id ? `${option.id}: ` : `${index + 1}. `;
+		return `${prefix}${option.label}${option.description ? ` — ${option.description}` : ""}`;
+	});
+	if (params.allowOther) choices.push(askOtherLabel);
+	const picked = params.allowOther && choices.length === 1 ? askOtherLabel : await ctx.ui.select(params.question, choices, { signal });
+	if (!picked) return undefined;
+	if (params.allowOther && picked === askOtherLabel) {
+		const custom = (await ctx.ui.input(params.question, "Type your response", { signal }))?.trim();
+		return custom ? { label: custom, other: true } : undefined;
+	}
+	return params.options[choices.indexOf(picked)];
+}
+
+function appSelection(params: AskParams, answer: AppAnswer | null): AskSelection | undefined {
+	if (typeof answer?.selected === "number") return params.options[answer.selected];
+	const text = typeof answer?.text === "string" ? answer.text.trim() : "";
+	return text && params.allowOther ? { label: text, other: true } : undefined;
+}
+
+// offerQuestion runs the waiter while the dialog is open. take says whether the
+// app's answer is the one used, which the waiter reports back to the app. The
+// returned function ends the waiter when the dialog closes first. A waiter that
+// fails or prints nothing leaves the terminal dialog as it was.
+function offerQuestion(params: AskParams, take: (selection: AskSelection) => boolean): () => void {
+	let child: ReturnType<typeof spawn>;
+	try {
+		child = spawn(questmasterBin(), ["hook", "pi", "prompt"], { stdio: ["pipe", "pipe", "ignore"] });
+	} catch {
+		return () => {};
+	}
+	let out = "";
+	let finished = false;
+	child.on("error", () => {});
+	child.stdin?.on("error", () => {});
+	child.stdout?.setEncoding("utf8");
+	child.stdout?.on("data", (chunk: string) => {
+		if (finished) return;
+		out += chunk;
+		const end = out.indexOf("\n");
+		if (end < 0 && out.length <= askAnswerLimit) return;
+		finished = true;
+		let selection: AskSelection | undefined;
+		try {
+			selection = end < 0 ? undefined : appSelection(params, JSON.parse(out.slice(0, end)));
+		} catch {
+			selection = undefined;
+		}
+		child.stdin?.end(selection && take(selection) ? "taken\n" : "");
+	});
+	child.stdin?.write(`${JSON.stringify({ question: params.question, options: params.options, allowOther: params.allowOther === true })}\n`);
+	return () => {
+		if (finished) return;
+		finished = true;
+		child.kill("SIGTERM");
+	};
+}
+
+async function askUser(params: AskParams, signal: AbortSignal | undefined, ctx: AskContext) {
+	if (!ctx.hasUI) return askResult(params, "Error: UI not available (running in non-interactive mode)", null);
+	if (params.options.length === 0 && !params.allowOther) return askResult(params, "Error: No options provided", null);
+	const dialog = new AbortController();
+	const abort = () => dialog.abort();
+	signal?.addEventListener("abort", abort, { once: true });
+	if (signal?.aborted) abort();
+	let answered = false;
+	let fromApp: AskSelection | undefined;
+	const close = offerQuestion(params, (selection) => {
+		if (answered || dialog.signal.aborted) return false;
+		answered = true;
+		fromApp = selection;
+		dialog.abort();
+		return true;
+	});
+	try {
+		const fromTerminal = await askInTerminal(ctx, params, dialog.signal);
+		const selected = fromApp ?? fromTerminal;
+		answered = true;
+		if (!selected) return askResult(params, "User cancelled the selection", null);
+		return askResult(params, `User selected${selected.id ? ` (${selected.id})` : ""}: ${selected.label}`, selected);
+	} finally {
+		signal?.removeEventListener("abort", abort);
+		close();
+	}
+}
+
+function registerAskUser(pi: ExtensionAPI): void {
+	pi.registerTool({
+		name: "ask_user",
+		label: "Ask User",
+		description: "Ask the user a blocking question and return the selected option. Use when user input is required to proceed.",
+		parameters: askUserParameters,
+		async execute(_toolCallId: string, params: AskParams, signal: AbortSignal | undefined, _onUpdate: unknown, ctx: AskContext) {
+			return askUser(params, signal, ctx);
+		},
+	} as unknown as Parameters<ExtensionAPI["registerTool"]>[0]);
+}
+
 export default function (pi: ExtensionAPI) {
 	let restoreInputBorder: (() => void) | undefined;
 	let server: Server | undefined;
@@ -1160,6 +1310,16 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("session_start", async (event, rawContext) => {
 		const occurredAtMS = Date.now();
+		// Workers ask through their master, and only a TUI has a dialog to share.
+		const launch = rawContext as { mode?: string; ui?: { notify?: (message: string, type?: "warning") => void } } | undefined;
+		if (identity.role === "master" && launch?.mode === "tui") {
+			// A Pi that refuses the name here must not take messaging down with it.
+			try {
+				registerAskUser(pi);
+			} catch (error) {
+				launch.ui?.notify?.(`Questmaster's ask_user is unavailable: ${errorText(error)}`, "warning");
+			}
+		}
 		await stop();
 		const runtimeDir = await ownedRuntimeDirectory();
 		queuedCardsPath = runtimeDir ? join(runtimeDir, queuedCardsFile) : "";

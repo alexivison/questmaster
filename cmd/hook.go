@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/alexivison/questmaster/internal/agent"
+	"github.com/alexivison/questmaster/internal/pendingprompt"
 	"github.com/alexivison/questmaster/internal/session"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/tmux"
@@ -80,6 +81,10 @@ type HookRunner struct {
 	// sends every handler error there as well as to stderr, which agents
 	// discard.
 	LogHookError func(sessionID, text string) error
+
+	// EndPrompts ends the session's open prompts that ends reports. Nil ends
+	// nothing. See hook_prompt.go.
+	EndPrompts func(ctx context.Context, sessionID string, ends func(pendingprompt.Prompt, pendingprompt.Match) bool) error
 }
 
 type completedTool struct {
@@ -131,6 +136,9 @@ func newHookRunner(store hookManifestStore, client hookTmuxEnvironmentSetter) *H
 			return state.RecordToolDurationAt(ctx, state.StateRoot(), agent, tool, command, duration)
 		},
 		LogHookError: state.AppendHookError,
+		EndPrompts: func(ctx context.Context, sessionID string, ends func(pendingprompt.Prompt, pendingprompt.Match) bool) error {
+			return pendingprompt.End(ctx, state.StateRoot(), sessionID, ends)
+		},
 	}
 }
 

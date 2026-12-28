@@ -5,6 +5,7 @@ package serve
 import (
 	"time"
 
+	"github.com/alexivison/questmaster/internal/pendingprompt"
 	"github.com/alexivison/questmaster/internal/state"
 )
 
@@ -144,34 +145,37 @@ type PullRequestCounts struct {
 
 // SessionSnapshot is one tracker row with live activity already applied.
 type SessionSnapshot struct {
-	ID                string             `json:"id"`
-	Title             string             `json:"title,omitempty"`
-	Status            string             `json:"status"`
-	State             string             `json:"state,omitempty"`
-	ElapsedMS         int64              `json:"elapsed_ms"`
-	ElapsedSince      *time.Time         `json:"elapsed_since,omitempty"`
-	LastChatAt        *time.Time         `json:"last_chat_at,omitempty"`
-	LastExchange      *ExchangeRow       `json:"last_exchange,omitempty"`
-	ActiveSubagents   int                `json:"active_subagents,omitempty"`
-	Narration         string             `json:"narration,omitempty"`
-	LastMessage       *LastMessageRow    `json:"last_message,omitempty"`
-	ConversationAt    *time.Time         `json:"conversation_at,omitempty"`
-	Compacting        *state.Compacting  `json:"compacting,omitempty"`
-	PiProgress        string             `json:"pi_progress,omitempty"`
-	Cast              *CastSnapshot      `json:"cast,omitempty"`
-	LatestActivity    string             `json:"latest_activity,omitempty"`
-	LastKind          string             `json:"last_kind,omitempty"`
-	WorktreePath      string             `json:"worktree_path,omitempty"`
-	Agent             string             `json:"agent,omitempty"`
-	SessionType       string             `json:"session_type,omitempty"`
-	ParentID          string             `json:"parent_id,omitempty"`
-	WorkerCount       int                `json:"worker_count"`
-	PullRequestsRev   string             `json:"pull_requests_rev,omitempty"`
-	PullRequestCounts *PullRequestCounts `json:"pull_request_counts,omitempty"`
-	Artifacts         []ArtifactSnapshot `json:"artifacts,omitempty"`
-	Repo              RepoSnapshot       `json:"repo,omitempty"`
-	DisplayColor      string             `json:"display_color,omitempty"`
-	Class             string             `json:"class,omitempty"`
+	ID              string            `json:"id"`
+	Title           string            `json:"title,omitempty"`
+	Status          string            `json:"status"`
+	State           string            `json:"state,omitempty"`
+	ElapsedMS       int64             `json:"elapsed_ms"`
+	ElapsedSince    *time.Time        `json:"elapsed_since,omitempty"`
+	LastChatAt      *time.Time        `json:"last_chat_at,omitempty"`
+	LastExchange    *ExchangeRow      `json:"last_exchange,omitempty"`
+	ActiveSubagents int               `json:"active_subagents,omitempty"`
+	Narration       string            `json:"narration,omitempty"`
+	LastMessage     *LastMessageRow   `json:"last_message,omitempty"`
+	ConversationAt  *time.Time        `json:"conversation_at,omitempty"`
+	Compacting      *state.Compacting `json:"compacting,omitempty"`
+	PiProgress      string            `json:"pi_progress,omitempty"`
+	// PendingPrompt is the newest prompt an active master is blocked on that the
+	// app can show; prompt.answer answers it.
+	PendingPrompt     *pendingprompt.Prompt `json:"pending_prompt,omitempty"`
+	Cast              *CastSnapshot         `json:"cast,omitempty"`
+	LatestActivity    string                `json:"latest_activity,omitempty"`
+	LastKind          string                `json:"last_kind,omitempty"`
+	WorktreePath      string                `json:"worktree_path,omitempty"`
+	Agent             string                `json:"agent,omitempty"`
+	SessionType       string                `json:"session_type,omitempty"`
+	ParentID          string                `json:"parent_id,omitempty"`
+	WorkerCount       int                   `json:"worker_count"`
+	PullRequestsRev   string                `json:"pull_requests_rev,omitempty"`
+	PullRequestCounts *PullRequestCounts    `json:"pull_request_counts,omitempty"`
+	Artifacts         []ArtifactSnapshot    `json:"artifacts,omitempty"`
+	Repo              RepoSnapshot          `json:"repo,omitempty"`
+	DisplayColor      string                `json:"display_color,omitempty"`
+	Class             string                `json:"class,omitempty"`
 	state.AgentRuntime
 
 	Health state.SessionHealth `json:"health,omitzero"`
