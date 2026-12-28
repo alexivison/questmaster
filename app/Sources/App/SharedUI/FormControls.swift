@@ -116,6 +116,8 @@ struct FormTextField<Trailing: View>: View {
     /// A change focuses the field (`CommandTextField`).
     let focusNonce: Int
     let focused: Bool
+    /// The field takes the keyboard as it first shows (`CommandTextField.focusesOnAppear`).
+    var focusesOnAppear = false
     /// The chosen model, drawn by name with its id in place of `text` while nothing edits the field.
     var resting: SessionModelOption?
     var onFocusChanged: (Bool) -> Void = { _ in }
@@ -132,6 +134,7 @@ struct FormTextField<Trailing: View>: View {
                 text: resting == nil ? $text : Binding(get: { "" }, set: { text = $0 }),
                 placeholder: resting == nil ? placeholder : "",
                 focusNonce: focusNonce,
+                focusesOnAppear: focusesOnAppear,
                 onCommand: onCommand,
                 onEndEditing: {},
                 onFocusChanged: onFocusChanged,
@@ -160,11 +163,11 @@ struct FormTextField<Trailing: View>: View {
 
 extension FormTextField where Trailing == EmptyView {
     init(
-        text: Binding<String>, placeholder: String, focusNonce: Int, focused: Bool, resting: SessionModelOption? = nil,
+        text: Binding<String>, placeholder: String, focusNonce: Int, focused: Bool, focusesOnAppear: Bool = false, resting: SessionModelOption? = nil,
         onFocusChanged: @escaping (Bool) -> Void = { _ in }, onCommand: @escaping (Keymap.KeyPress) -> Bool = { _ in false }
     ) {
         self.init(
-            text: text, placeholder: placeholder, focusNonce: focusNonce, focused: focused, resting: resting, onFocusChanged: onFocusChanged,
+            text: text, placeholder: placeholder, focusNonce: focusNonce, focused: focused, focusesOnAppear: focusesOnAppear, resting: resting, onFocusChanged: onFocusChanged,
             onCommand: onCommand, trailing: { EmptyView() }
         )
     }

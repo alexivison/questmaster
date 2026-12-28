@@ -130,6 +130,8 @@ enum DashboardLayout {
     static let promptMaxHeight: CGFloat = 420
     /// What a prompt's text keeps above its rows when the rows alone would fill the box.
     static let promptMinTextHeight: CGFloat = 60
+    /// What the Log keeps while a prompt's text can still give way for it.
+    static let promptLogFloor: CGFloat = 60
     static let composeSpacing = Space.row
     /// The quill's inset from the field's right edge, and above and below it (the strip is the quill's height and twice the latter).
     static let composeSendInset = Space.item

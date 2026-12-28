@@ -49,6 +49,8 @@ struct DashboardPromptView: View {
                 }
             }
         }
+        // A click that brings the window forward is on a box that has not been seen.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in store.windowCameForward() }
         .overlay {
             RoundedRectangle(cornerRadius: FormFieldMetrics.cornerRadius)
                 .strokeBorder(border.swiftUI, lineWidth: hasKeys ? Token.Size.hairline : Token.Size.divider)
@@ -71,11 +73,16 @@ struct DashboardPromptView: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: Space.item) {
             header
+                .contentShape(Rectangle())
+                .onTapGesture { store.focusPrompt() }
             DashboardPromptSplit {
                 ListScrollView(fadesTopWhileScrolled: true) {
                     text
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(DashboardPaneScroller(request: store.navigator.promptScroll))
+                        .contentShape(Rectangle())
+                        // Beside the text's own selection, which would keep the click to itself.
+                        .simultaneousGesture(TapGesture().onEnded { store.focusPrompt() })
                 }
                 ScrollViewReader { proxy in
                     ListScrollView(fadesTopWhileScrolled: true) {
@@ -92,6 +99,7 @@ struct DashboardPromptView: View {
             .id("\(box.sessionID)-\(box.promptID)-\(box.questionIndex)")
             if let refusal = box.refusal {
                 DashboardComposeStatusLine(outcome: refusal)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -175,7 +183,7 @@ struct DashboardPromptView: View {
         let outlined = row.isCursor && hasKeys
         let rest = DashboardLook.row(isCursor: outlined, isShown: outlined || row.isPicked, areaFocused: hasKeys)
         let look = box.isSending ? rest.dimmed : rest
-        return HStack(alignment: row.kind == .text ? .center : .firstTextBaseline, spacing: Space.item) {
+        let content = HStack(alignment: row.kind == .text ? .center : .firstTextBaseline, spacing: Space.item) {
             line(marker(row), look.meta.color)
             switch row.kind {
             case .text:
@@ -196,12 +204,22 @@ struct DashboardPromptView: View {
         .padding(.horizontal, Space.item)
         .padding(.vertical, Space.row)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .stateRow(look, cornerRadius: FormFieldMetrics.cornerRadius)
-        .onTapGesture {
-            if case .jump(let target) = store.clickPromptRow(row.index, clickCount: currentClickCount) {
+        let click = {
+            // What the row was drawn for, so a click cannot act on a prompt that has taken its place.
+            let action = store.clickPromptRow(row.index, promptID: box.promptID, questionIndex: box.questionIndex, clickCount: currentClickCount)
+            if case .jump(let target) = action {
                 binding.onJump(target)
             }
         }
+        return Group {
+            if row.kind == .text {
+                // Behind the field, which takes its own clicks and keeps its caret where they land.
+                content.background { Color.clear.contentShape(Rectangle()).onTapGesture(perform: click) }
+            } else {
+                content.contentShape(Rectangle()).onTapGesture(perform: click)
+            }
+        }
+        .stateRow(look, cornerRadius: FormFieldMetrics.cornerRadius)
     }
 
     /// The row's number, behind its tick where the question takes several.
@@ -220,6 +238,7 @@ struct DashboardPromptView: View {
             placeholder: row.label,
             focusNonce: store.prompts.textFocusRequest,
             focused: box.isEditingText,
+            focusesOnAppear: box.isEditingText,
             onFocusChanged: { store.promptTextFocusChanged($0, sessionID: sessionID) },
             onCommand: { store.promptTextKey($0, isRepeat: isKeyRepeat, sessionID: sessionID) }
         )
@@ -227,13 +246,15 @@ struct DashboardPromptView: View {
     }
 }
 
-/// The prompt's text over its rows, sharing the height as `DashboardPromptSizing.split` says.
+/// The prompt's text over its rows, sharing the height as `DashboardPromptSizing.split` says. Offered nothing, it asks for its rows alone:
+/// that is what the box cannot do without.
 private struct DashboardPromptSplit: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
         let width = proposal.replacingUnspecifiedDimensions().width
         let ideal = heights(subviews, width: width)
         let total = ideal.text + Space.item + ideal.rows
-        return CGSize(width: width, height: min(proposal.height ?? total, total))
+        let height = proposal.height.map { min(total, max($0, Space.item + ideal.rows)) } ?? total
+        return CGSize(width: width, height: height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
@@ -254,15 +275,19 @@ private struct DashboardPromptSplit: Layout {
     }
 }
 
-/// As tall as its content asks, between a floor and a ceiling; what does not fit under the ceiling is the content's to scroll.
+/// As tall as `DashboardPromptSizing.boxHeight` says; what does not fit is the content's to scroll.
 private struct DashboardPromptHeight: Layout {
     let minimum: CGFloat
     let maximum: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
         let width = proposal.replacingUnspecifiedDimensions().width
-        let content = subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)).height ?? 0
-        return CGSize(width: width, height: DashboardPromptSizing.boxHeight(content: content, field: minimum, maximum: maximum))
+        func height(_ offered: CGFloat?) -> CGFloat {
+            subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: offered)).height ?? 0
+        }
+        return CGSize(width: width, height: DashboardPromptSizing.boxHeight(
+            content: height(nil), floor: height(0), field: minimum, maximum: maximum, proposed: proposal.height
+        ))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {

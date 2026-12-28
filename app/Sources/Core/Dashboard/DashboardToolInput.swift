@@ -7,26 +7,41 @@ public enum DashboardToolInput {
     /// else is shown as it is.
     public static func markdown(_ input: String) -> String {
         guard let call = commandAndOthers(input) else {
-            return block(input)
+            return block(visible(input))
         }
         guard !call.others.isEmpty else {
-            return block(call.command)
+            return block(visible(call.command))
         }
-        return block(call.command) + "\n\n" + block("{\n" + call.others.joined(separator: ",\n") + "\n}")
+        return block(visible(call.command)) + "\n\n" + block(visible("{\n" + call.others.joined(separator: ",\n") + "\n}"))
     }
 
-    /// `text` with each control and format character but the line break and the tab named as `⟨U+202E⟩`: those hide or reorder what is read.
+    /// `text` with every character that would not show, or would look like a plain space, named as `⟨U+202E⟩`: control characters but the
+    /// line break and the tab, those that draw nothing (formats, fillers, joiners, variation selectors), line separators, spaces other than
+    /// U+0020 and the blank braille cell.
     public static func visible(_ text: String) -> String {
         var shown = String.UnicodeScalarView()
         for scalar in text.unicodeScalars {
-            switch scalar.properties.generalCategory {
-            case .control where scalar != "\n" && scalar != "\t", .format, .lineSeparator, .paragraphSeparator:
-                shown.append(contentsOf: String(format: "⟨U+%04X⟩", scalar.value).unicodeScalars)
-            default:
+            if hides(scalar) {
+                shown.append(contentsOf: name(of: scalar).unicodeScalars)
+            } else {
                 shown.append(scalar)
             }
         }
         return String(shown)
+    }
+
+    static func name(of scalar: Unicode.Scalar) -> String {
+        String(format: "⟨U+%04X⟩", scalar.value)
+    }
+
+    private static func hides(_ scalar: Unicode.Scalar) -> Bool {
+        if scalar == " " || scalar == "\n" || scalar == "\t" {
+            return false
+        }
+        switch scalar.properties.generalCategory {
+        case .control, .format, .lineSeparator, .paragraphSeparator, .spaceSeparator: return true
+        default: return scalar.properties.isDefaultIgnorableCodePoint || scalar.value == 0x2800
+        }
     }
 
     /// The decoded command and the other members' own lines, or nil where they cannot be told apart for certain: the input is no object with
@@ -58,7 +73,7 @@ public enum DashboardToolInput {
     }
 
     /// A fence longer than any run of backticks inside, so the text cannot close its own block.
-    private static func block(_ text: String) -> String {
+    static func block(_ text: String) -> String {
         var longest = 0
         var run = 0
         for scalar in text.unicodeScalars {
@@ -66,6 +81,6 @@ public enum DashboardToolInput {
             longest = max(longest, run)
         }
         let fence = String(repeating: "`", count: max(3, longest + 1))
-        return "\(fence)\n\(visible(text))\n\(fence)"
+        return "\(fence)\n\(text)\n\(fence)"
     }
 }

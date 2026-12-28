@@ -67,6 +67,13 @@ public enum DashboardPromptEffect: Equatable {
     case send(ServeMutationRequest)
 }
 
+/// A prompt that went away with nothing sent for it: what the user had typed in its text rows, and whether one of them had the keyboard.
+public struct DashboardLostPrompt: Equatable, Sendable {
+    public let sessionID: String
+    public let text: String
+    public let wasEditing: Bool
+}
+
 /// The prompts masters wait on, as the Dashboard's message field answers them: per session, the question showing, what is picked, ticked
 /// and typed for each, the answer in flight and the answers that went. A prompt keeps its state while the tracker carries its id. A plan and a
 /// permission are decisions, drawn as one question: Approve, Reject or the user's own words, which reject.
@@ -76,6 +83,8 @@ public enum DashboardPromptEffect: Equatable {
 public final class DashboardPrompts {
     /// The most answers one session's Log holds.
     public static let maxAnswers = 8
+    /// How long a box is on the page before it takes an answer, and how long the page holds back after a prompt goes from under the keys.
+    public static let seenAfter: TimeInterval = 0.5
 
     private struct Choice: Equatable {
         /// The row the outline is on; nil until the user moves or picks.
@@ -120,7 +129,7 @@ public final class DashboardPrompts {
 
         private static func markdown(of prompt: PendingPrompt) -> String {
             switch prompt.kind {
-            case PendingPrompt.planKind: prompt.plan
+            case PendingPrompt.planKind: DashboardPlanSource.markdown(prompt.plan)
             case PendingPrompt.permissionKind: DashboardToolInput.markdown(prompt.input)
             default: ""
             }
@@ -172,20 +181,27 @@ public final class DashboardPrompts {
 
     /// The tracker's latest sessions. A master's question keeps its state under the same id and starts clean under a new one; a prompt that is
     /// gone, of a kind this app does not know, or on a session that is no master shows nothing.
-    public func sync(_ sessions: [TrackerSession]) {
+    @discardableResult
+    public func sync(_ sessions: [TrackerSession]) -> [DashboardLostPrompt] {
+        var lost: [DashboardLostPrompt] = []
         var next: [String: Entry] = [:]
         for session in sessions where SessionRoleKind(role: session.role) == .master {
             guard let prompt = session.pendingPrompt, Self.canShow(prompt), hidden[session.id] != prompt.id else {
                 continue
             }
-            if var entry = entries[session.id], entry.prompt.id == prompt.id, entry.prompt.questions.count == prompt.questions.count {
+            if var entry = entries[session.id], Self.isSame(entry.prompt, prompt) {
                 entry.prompt = prompt
                 next[session.id] = entry
             } else {
                 next[session.id] = Entry(prompt)
             }
         }
-        if let editing = editingSession, next[editing]?.prompt.id != entries[editing]?.prompt.id {
+        for (sessionID, entry) in entries where !(next[sessionID].map { Self.isSame($0.prompt, entry.prompt) } ?? false) {
+            // An answer in flight holds what was typed for it.
+            let text = inFlight[sessionID]?.promptID == entry.prompt.id ? "" : entry.choices.map(\.trimmedText).filter { !$0.isEmpty }.joined(separator: "\n")
+            lost.append(DashboardLostPrompt(sessionID: sessionID, text: text, wasEditing: editingSession == sessionID))
+        }
+        if let editing = editingSession, lost.contains(where: { $0.sessionID == editing }) || next[editing]?.textRow == nil {
             editingSession = nil
         }
         if next != entries {
@@ -199,6 +215,11 @@ public final class DashboardPrompts {
         if answered.contains(where: { !listed.contains($0.key) }) {
             answered = answered.filter { listed.contains($0.key) }
         }
+        return lost
+    }
+
+    private static func isSame(_ held: PendingPrompt, _ prompt: PendingPrompt) -> Bool {
+        held.id == prompt.id && held.questions.count == prompt.questions.count
     }
 
     /// Whether the box knows the prompt's kind and has what to show of it.
@@ -350,16 +371,25 @@ public final class DashboardPrompts {
         return advance(sessionID)
     }
 
-    /// The text row takes the keyboard.
-    public func beginText(_ sessionID: String) {
-        guard var entry = entries[sessionID], inFlight[sessionID] == nil, let row = entry.textRow else {
+    /// The text row takes the keyboard. `takesFocus` is false when its field already has it, by a click, whose caret stays where it landed.
+    public func beginText(_ sessionID: String, takesFocus: Bool = true) {
+        guard var entry = entries[sessionID], inFlight[sessionID] == nil, let row = entry.textRow, editingSession != sessionID else {
             return
         }
         entry.choices[entry.question].cursor = row
         entry.refusal = nil
         entries[sessionID] = entry
         editingSession = sessionID
-        textFocusRequest &+= 1
+        if takesFocus {
+            textFocusRequest &+= 1
+        }
+    }
+
+    /// No field is left to type in: the shown session changed, or the box lost the keys. A field that is removed does not say so itself.
+    func endEditing(unlessShown shownID: String?) {
+        if let editingSession, editingSession != shownID {
+            self.editingSession = nil
+        }
     }
 
     /// The text row lost the keyboard.
@@ -517,6 +547,10 @@ public final class DashboardPrompts {
     /// The daemon answered, or the send failed. Accepted hides the prompt and puts the answer in the Log; anything else keeps the picks and
     /// says why in the box. Returns that reason when the prompt is already gone, so it is said elsewhere.
     public func finish(sessionID: String, result: Result<PromptAnswerPayload, Error>, at date: Date) -> DashboardSendOutcome? {
+        // A late reply for an earlier prompt says nothing of the answer that is out now.
+        if case .success(let payload) = result, payload.promptID != inFlight[sessionID]?.promptID {
+            return nil
+        }
         guard let sent = inFlight.removeValue(forKey: sessionID) else {
             return nil
         }

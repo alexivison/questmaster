@@ -110,6 +110,14 @@ public final class DashboardStore {
     @ObservationIgnored private var returnHeld = false
     /// A Return jumped from the page and no new one has been pressed since (`dropsHeldReturn`).
     @ObservationIgnored private var returnJumped = false
+    /// The box on the page and since when: it takes no answer until it has stood there for `DashboardPrompts.seenAfter`.
+    @ObservationIgnored private var drawn: (sessionID: String, promptID: String, since: Date)?
+    /// Until when the page takes no key: a prompt has just gone from under the box's keys, and the next ones were typed for it.
+    @ObservationIgnored private var keysHeldUntil: Date?
+    /// A press was held back, so its repeats are too.
+    @ObservationIgnored private var dropsRepeats = false
+    /// Until when the field's Return sends nothing: its session's prompt has just gone and left the field the keyboard.
+    @ObservationIgnored private var sendHeld: (sessionID: String, until: Date)?
     @ObservationIgnored private var repos: [TrackerRepo] = []
     /// What the last sync gave the sidebar besides the rows: the listed projects and the quests.
     @ObservationIgnored private var listedProjects: [TrackerProject] = []
@@ -160,8 +168,9 @@ public final class DashboardStore {
         self.now = now
         self.schedule = schedule
         navigator.onShownChange = { [weak self] in self?.shownChanged() }
+        navigator.onBoxChange = { [weak self] in self?.boxChanged() }
+        navigator.promptIsSeen = { [weak self] in self?.promptSeen ?? false }
         compose.onPendingChange = { [weak self] in self?.refreshPane() }
-        compose.onRefused = { [weak self] id in self?.sendRefused(id) }
     }
 
     /// The tracker's latest row of a session on the page. The page's own rows hold what they draw; a reader of anything else (the
@@ -319,6 +328,15 @@ public final class DashboardStore {
         } else if isReturn, returnHeld {
             return .none
         }
+        if !isRepeat {
+            dropsRepeats = false
+        }
+        if let keysHeldUntil, now() < keysHeldUntil {
+            dropsRepeats = true
+        }
+        if dropsRepeats {
+            return .none
+        }
         let action = take(press, isRepeat: isRepeat)
         if isReturn, case .jump = action {
             returnJumped = true
@@ -353,7 +371,11 @@ public final class DashboardStore {
             return .none
         }
         if navigator.promptHasKeys, let id = navigator.shownID {
-            if navigator.scrollPrompt(press) {
+            // An open menu keeps the keys it does not use.
+            if filterMenu.isOpen || viewMenu.isOpen {
+                return .none
+            }
+            if navigator.scrollPrompt(press) || !promptSeen && (Keymap.matches(press, .pickChoice) || Keymap.matches(press, .submit)) {
                 return .none
             }
             return apply(prompts.handle(press, isRepeat: isRepeat, for: id), for: id)
@@ -428,7 +450,11 @@ public final class DashboardStore {
 
     /// A press in the field: the navigator says whether Return sends, Esc leaves it, or the text takes the key.
     public func composeKey(_ press: Keymap.KeyPress) -> DashboardComposeKey {
-        let key = navigator.composeKey(press)
+        var key = navigator.composeKey(press)
+        if key == .send, let sendHeld, sendHeld.sessionID == navigator.shownID, now() < sendHeld.until {
+            returnHeld = true
+            key = .ignore
+        }
         if key == .send {
             returnHeld = true
         }
@@ -487,18 +513,53 @@ public final class DashboardStore {
         return "A \(what) is waiting, Esc to answer."
     }
 
-    /// A click on the box: it takes the keys.
+    /// Whether the box on the page has stood there long enough to have been seen.
+    private var promptSeen: Bool {
+        guard let drawn, drawn.sessionID == navigator.shownID, drawn.promptID == navigator.boxPromptID else {
+            return false
+        }
+        return now().timeIntervalSince(drawn.since) >= DashboardPrompts.seenAfter
+    }
+
+    /// Something that decides what the field's place shows changed: the box's time on the page starts afresh when another one stands there,
+    /// and a text row no field is left for stops being typed in.
+    private func boxChanged() {
+        prompts.endEditing(unlessShown: navigator.promptHasKeys ? navigator.shownID : nil)
+        guard isVisible, navigator.column.showsDetail, navigator.showsPrompt, let id = navigator.shownID, let promptID = navigator.boxPromptID else {
+            drawn = nil
+            return
+        }
+        if drawn?.sessionID != id || drawn?.promptID != promptID {
+            drawn = (id, promptID, now())
+        }
+    }
+
+    /// The window came to the front: what it shows has to be seen again, so the click that brought it forward acts on no row.
+    public func windowCameForward() {
+        drawn?.since = now()
+    }
+
+    /// A click on the box, its text included: it takes the keys. A click on a box that has them moves nothing, so a selection in its text
+    /// keeps the keyboard.
     public func focusPrompt() {
-        guard let id = navigator.shownID, navigator.showsPrompt, navigator.enterCompose() else {
+        guard let id = navigator.shownID, navigator.showsPrompt else {
+            return
+        }
+        let moves = !navigator.promptHasKeys || prompts.isEditingText(id)
+        guard navigator.enterCompose() else {
             return
         }
         prompts.endText(id)
-        pageKeysRequest &+= 1
+        if moves {
+            pageKeysRequest &+= 1
+        }
     }
 
-    /// A click on a row of the box; `clickCount` is the event's, so a double click acts once.
-    public func clickPromptRow(_ index: Int, clickCount: Int = 1) -> DashboardKeyAction {
-        guard let id = navigator.shownID, navigator.showsPrompt, navigator.enterCompose() else {
+    /// A click on a row of the box, as the row was drawn: one drawn for another prompt or question, or on a box not yet seen, does nothing.
+    /// `clickCount` is the event's, so a double click acts once.
+    public func clickPromptRow(_ index: Int, promptID: String, questionIndex: Int, clickCount: Int = 1) -> DashboardKeyAction {
+        guard promptSeen, let box = promptBox, box.promptID == promptID, box.questionIndex == questionIndex,
+              let id = navigator.shownID, navigator.enterCompose() else {
             return .none
         }
         let effect = prompts.click(on: index, count: clickCount, id)
@@ -513,7 +574,7 @@ public final class DashboardStore {
         if !focused {
             prompts.endText(sessionID)
         } else if sessionID == navigator.shownID, !prompts.isEditingText(sessionID), navigator.enterCompose() {
-            prompts.beginText(sessionID)
+            prompts.beginText(sessionID, takesFocus: false)
         }
     }
 
@@ -531,6 +592,9 @@ public final class DashboardStore {
                 return true
             }
             returnHeld = true
+            guard promptSeen else {
+                return true
+            }
             _ = apply(prompts.submitText(sessionID), for: sessionID)
             if prompts.isEditingText(sessionID) {
                 return true
@@ -574,11 +638,22 @@ public final class DashboardStore {
         }
     }
 
-    /// A message that did not go while a prompt waited behind it: the prompt takes the field's place, and the draft waits.
-    private func sendRefused(_ sessionID: String) {
-        if sessionID == navigator.shownID, navigator.area == .compose, navigator.promptWaits {
-            navigator.leaveCompose()
-            pageKeysRequest &+= 1
+    /// Prompts went with nothing sent for them. What was typed moves into the session's message, and where the text row had the keyboard the
+    /// field takes it; where the box had the keys alone, the page holds back the presses still coming for it.
+    private func keep(_ lost: [DashboardLostPrompt], shown: String?, hadKeys: Bool) {
+        for prompt in lost {
+            compose.append(prompt.text, for: prompt.sessionID)
+            let fieldTakesKeys = prompt.wasEditing && prompt.sessionID == shown && navigator.shownID == shown && navigator.area == .compose
+            if fieldTakesKeys {
+                navigator.releaseKeysToField()
+                compose.requestFocus()
+                sendHeld = (prompt.sessionID, now().addingTimeInterval(DashboardPrompts.seenAfter))
+            } else if hadKeys, prompt.sessionID == shown {
+                keysHeldUntil = now().addingTimeInterval(DashboardPrompts.seenAfter)
+            }
+            if fieldTakesKeys || !prompt.text.isEmpty {
+                compose.report(.promptGone(textKept: !prompt.text.isEmpty), for: prompt.sessionID, standsAlone: true)
+            }
         }
     }
 
@@ -867,7 +942,11 @@ public final class DashboardStore {
             refreshSidebar()
         }
         compose.keep(Set(sessions.map(\.id)))
-        prompts.sync(sessions)
+        let shown = navigator.shownID
+        let hadKeys = navigator.promptHasKeys
+        let present = Set(sessions.map(\.id))
+        // Before the box's prompt is told to the navigator, which takes back the keys a lost one held.
+        keep(prompts.sync(sessions).filter { present.contains($0.sessionID) || $0.sessionID == shown }, shown: shown, hadKeys: hadKeys)
         refreshBoxPrompt()
         let masterIDs = sessions.filter { SessionRoleKind(role: $0.role) == .master }.map(\.id)
         let live = Set(masterIDs)
@@ -908,6 +987,7 @@ public final class DashboardStore {
                 navigator.open(attachedSessionID: attachedSessionID)
             }
         }
+        boxChanged()
         return requests
     }
 

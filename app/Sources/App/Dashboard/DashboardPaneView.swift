@@ -46,26 +46,28 @@ struct DashboardPaneView: View {
                 VStack(alignment: .leading, spacing: DashboardLayout.paneSpacing) {
                     plate(pane)
                     stateLine(pane)
-                    // The scroll area's height is read once and handed to the column, which fits the chat to it.
-                    GeometryReader { proxy in
-                        ListScrollView(fadesTopWhileScrolled: true) {
-                            column(pane, viewportHeight: proxy.size.height)
-                                .frame(maxWidth: .infinity, alignment: .topLeading)
-                                .paneStopSpace(stopFrames)
-                                .background(DashboardPaneScroller(request: scroll, reveal: reveal, frames: stopFrames))
+                    DashboardPaneFoot {
+                        // The scroll area's height is read once and handed to the column, which fits the chat to it.
+                        GeometryReader { proxy in
+                            ListScrollView(fadesTopWhileScrolled: true) {
+                                column(pane, viewportHeight: proxy.size.height)
+                                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                                    .paneStopSpace(stopFrames)
+                                    .background(DashboardPaneScroller(request: scroll, reveal: reveal, frames: stopFrames))
+                            }
                         }
+                        // Another selection starts at the top.
+                        .id(pane.entry.id)
+                        DashboardComposeView(
+                            sessionID: pane.entry.id, chatShowsOutcome: pane.showsChat, binding: compose,
+                            figure: DashboardComposeFigure(
+                                store: store,
+                                slot: DashboardFigureLibrary.slot(for: TrackerAvatarLibrary.catalog.art(for: pane.row.drawn.portrait), displayScale: displayScale)
+                            ),
+                            fieldHeight: DashboardFigureLibrary.fieldHeight(displayScale: displayScale),
+                            isCursor: isCursor(.compose)
+                        )
                     }
-                    // Another selection starts at the top.
-                    .id(pane.entry.id)
-                    DashboardComposeView(
-                        sessionID: pane.entry.id, chatShowsOutcome: pane.showsChat, binding: compose,
-                        figure: DashboardComposeFigure(
-                            store: store,
-                            slot: DashboardFigureLibrary.slot(for: TrackerAvatarLibrary.catalog.art(for: pane.row.drawn.portrait), displayScale: displayScale)
-                        ),
-                        fieldHeight: DashboardFigureLibrary.fieldHeight(displayScale: displayScale),
-                        isCursor: isCursor(.compose)
-                    )
                 }
                 .padding(DashboardLayout.paneInset)
             } else if store.connection.awaitsFirstTracker {
@@ -201,5 +203,31 @@ struct DashboardPaneView: View {
                 }
             }
         }
+    }
+}
+
+/// The Log over the message field or the prompt box: the field takes its height and the Log the rest, and a box the pane has no room for
+/// shrinks as `DashboardPromptSizing.footHeight` says.
+private struct DashboardPaneFoot: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let (log, foot) = (subviews[0], subviews[1])
+        func footHeight(_ offered: CGFloat?) -> CGFloat {
+            foot.sizeThatFits(ProposedViewSize(width: bounds.width, height: offered)).height
+        }
+        let spacing = DashboardLayout.paneSpacing
+        let height = DashboardPromptSizing.footHeight(
+            available: bounds.height - spacing, ideal: footHeight(nil), floor: footHeight(0),
+            textKeep: DashboardLayout.promptMinTextHeight, logFloor: DashboardLayout.promptLogFloor
+        )
+        foot.place(
+            at: CGPoint(x: bounds.minX, y: bounds.maxY), anchor: .bottomLeading, proposal: ProposedViewSize(width: bounds.width, height: height)
+        )
+        log.place(
+            at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: max(0, bounds.height - spacing - height))
+        )
     }
 }

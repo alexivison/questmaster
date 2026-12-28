@@ -155,6 +155,8 @@ struct CommandTextField: NSViewRepresentable {
     @Binding var text: String
     var placeholder: String
     var focusNonce: Int
+    /// Takes the keyboard as it is first shown: a request made in the update that creates the field has no nonce to change.
+    var focusesOnAppear = false
     var onCommand: (Keymap.KeyPress) -> Bool
     var onEndEditing: () -> Void
     var onFocusChanged: (Bool) -> Void
@@ -202,7 +204,8 @@ struct CommandTextField: NSViewRepresentable {
             ]
         )
         field.setEditorText(text)
-        guard context.coordinator.consumeFocusNonce(focusNonce) else {
+        let appears = context.coordinator.isFirstUpdate && focusesOnAppear
+        guard context.coordinator.consumeFocusNonce(focusNonce) || appears else {
             return
         }
         let allowsFocus = context.environment.modalAllowsFocus
@@ -220,6 +223,7 @@ struct CommandTextField: NSViewRepresentable {
         var onEndEditing: () -> Void
         var onFocusChanged: (Bool) -> Void
         private var lastFocusNonce: Int?
+        var isFirstUpdate: Bool { lastFocusNonce == nil }
         weak var field: KeyTextField?
 
         init(

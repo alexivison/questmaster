@@ -791,6 +791,8 @@ struct DashboardComposeView: View {
                         case .leave:
                             binding.onLeave()
                             return true
+                        case .ignore:
+                            return true
                         }
                     },
                     toolbarHeight: DashboardLayout.composeToolbarHeight,

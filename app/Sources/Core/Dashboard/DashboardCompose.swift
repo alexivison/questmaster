@@ -7,6 +7,8 @@ public enum DashboardComposeKey: Equatable, Sendable {
     case type
     case send
     case leave
+    /// A Return held back: it neither sends nor makes a line.
+    case ignore
 }
 
 /// The daemon's reply to `session.send`: `{session_id, delivery, reason?}`. `delivery` is `accepted` (the agent's socket took the message),
@@ -37,6 +39,8 @@ public enum DashboardSendOutcome: Equatable, Sendable {
     case held(String)
     /// The send itself failed (no daemon, an unknown or stopped session, a bad request).
     case failed(String)
+    /// The prompt being answered went away; `textKept` when what was typed for it is in the message now.
+    case promptGone(textKept: Bool)
 
     public init(_ payload: SessionSendPayload) {
         switch payload.delivery {
@@ -51,7 +55,7 @@ public enum DashboardSendOutcome: Equatable, Sendable {
     public var sent: Bool {
         switch self {
         case .accepted, .submitted: true
-        case .held, .failed: false
+        case .held, .failed, .promptGone: false
         }
     }
 
@@ -62,6 +66,7 @@ public enum DashboardSendOutcome: Equatable, Sendable {
         case .submitted: "Submitted"
         case .held(let reason): "Held: \(reason)"
         case .failed(let message): "Not sent: \(message)"
+        case .promptGone(let textKept): textKept ? "The prompt is gone. Your text is in the message." : "The prompt is gone."
         }
     }
 
@@ -121,8 +126,6 @@ public final class DashboardCompose {
     @ObservationIgnored public var onStatus: ((Int, TimeInterval) -> Void)?
     /// Called whenever `pendingSends` is set, for the store, which makes the pane's chat again.
     @ObservationIgnored public var onPendingChange: (() -> Void)?
-    /// Called when a send of a session's message did not go.
-    @ObservationIgnored public var onRefused: ((String) -> Void)?
 
     public init(now: @escaping () -> Date = Date.init) {
         self.now = now
@@ -152,6 +155,15 @@ public final class DashboardCompose {
 
     public func isSending(_ sessionID: String) -> Bool {
         sending[sessionID] != nil
+    }
+
+    /// Text typed somewhere else joins the session's draft, on a line of its own.
+    public func append(_ text: String, for sessionID: String) {
+        guard !text.isEmpty else {
+            return
+        }
+        let held = draft(for: sessionID)
+        setDraft(held.isEmpty ? text : "\(held)\n\(text)", for: sessionID)
     }
 
     /// Whether the field of `sessionID` takes no typing: while its send is in flight (Return pressed, no reply yet) the field is empty and
@@ -202,13 +214,11 @@ public final class DashboardCompose {
             case .accepted, .submitted: sends[index].state = .sent
             case .held(let reason): sends[index].state = .held(reason)
             case .failed(let message): sends[index].state = .failed(message)
+            case .promptGone: break
             }
             pendingSends[sessionID] = sends
         }
         report(outcome, for: sessionID)
-        if !outcome.sent {
-            onRefused?(sessionID)
-        }
     }
 
     /// Says `outcome` in the line near the field, for its lifetime.
