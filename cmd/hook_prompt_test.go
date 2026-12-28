@@ -5,8 +5,11 @@ import (
 	"context"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -40,6 +43,7 @@ func testPromptHook(root string, store *state.Store) promptHook {
 		root:     root,
 		harness:  func(context.Context) (int, bool, error) { return 1, true, nil },
 		closed:   func(int, string, time.Time) func() bool { return func() bool { return false } },
+		parent:   os.Getppid,
 		poll:     time.Millisecond,
 		logError: func(string, string) error { return nil },
 	}
@@ -283,7 +287,7 @@ func TestPromptHookPlanDecision(t *testing.T) {
 // their event.
 func TestStateHookWritesWhileThePromptLockIsHeld(t *testing.T) {
 	root, store := promptStore(t, masterManifest())
-	held, err := pendingprompt.Publish(root, promptSession, pendingprompt.Prompt{Kind: pendingprompt.KindQuestion}, pendingprompt.Match{Conversation: "conv-1"})
+	held, err := pendingprompt.Publish(root, promptSession, pendingprompt.Prompt{Kind: pendingprompt.KindQuestion}, pendingprompt.Match{Conversation: "conv-1"}, pendingprompt.Spawn{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -386,5 +390,64 @@ func TestHookParent(t *testing.T) {
 	t.Setenv("QUESTMASTER_HOOK_PARENT", "4242")
 	if got := hookParent(); got != 4242 {
 		t.Fatalf("hookParent() = %d, want 4242", got)
+	}
+}
+
+// A script killed outright passes no signal on: the hook ends with its parent.
+func TestPromptHookEndsWithItsScript(t *testing.T) {
+	root, store := promptStore(t, masterManifest())
+	script := os.Getppid()
+	t.Setenv("QUESTMASTER_HOOK_SCRIPT", strconv.Itoa(script))
+	var parent atomic.Int64
+	parent.Store(int64(script))
+	hook := testPromptHook(root, store)
+	hook.parent = func() int { return int(parent.Load()) }
+	run := startPrompt(context.Background(), hook, promptPayload)
+	run.published(t, root)
+
+	parent.Store(1)
+	run.wait(t)
+	if run.out.Len() != 0 || len(leftPromptFiles(t, root)) != 0 {
+		t.Fatalf("output %q, left %v", run.out.String(), leftPromptFiles(t, root))
+	}
+}
+
+// Hooks spawned together publish in any order: the last spawned is the newest.
+func TestPromptHooksOrderByWhenTheyWereSpawned(t *testing.T) {
+	root, store := promptStore(t, masterManifest())
+	spawn := func() int {
+		cmd := exec.Command("sleep", "30")
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+		time.Sleep(50 * time.Millisecond)
+		return cmd.Process.Pid
+	}
+	first, second := spawn(), spawn()
+	ctx, cancel := context.WithCancel(context.Background())
+	var runs []*promptRun
+	defer func() {
+		cancel()
+		for _, run := range runs {
+			run.wait(t)
+		}
+	}()
+	start := func(script int, label string, open int) pendingprompt.Prompt {
+		t.Setenv("QUESTMASTER_HOOK_SCRIPT", strconv.Itoa(script))
+		hook := testPromptHook(root, store)
+		hook.parent = func() int { return script }
+		runs = append(runs, startPrompt(ctx, hook, strings.Replace(promptPayload, "Which?", label, 1)))
+		for deadline := time.Now().Add(10 * time.Second); len(pendingprompt.Open(root, promptSession)) < open; time.Sleep(time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal("no prompt published")
+			}
+		}
+		current, _ := pendingprompt.Current(root, promptSession)
+		return current
+	}
+	start(second, "Second?", 1)
+	if got := start(first, "First?", 2); got.Questions[0].Text != "Second?" {
+		t.Fatalf("newest = %q, want the one spawned last", got.Questions[0].Text)
 	}
 }

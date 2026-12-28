@@ -54,9 +54,17 @@ dies before taking an answer is reported as not taking it.
 Parallel tool calls that each ask start all their hooks at once. **Only the newest
 open prompt is shown and takes an answer** (`Current`).
 
+"Newest" is the **last spawned** (`Spawn`: the start time the kernel recorded for
+the process the harness started, then its pid; the hook script for Claude, the
+waiter for Pi), not the first to reach the store: hooks spawned together publish
+in any order. `asked_at` is for display. On macOS the time is to the
+microsecond; Linux counts hundredths of a second, so two spawned within one tick
+are ordered by pid. A waiter that cannot read it does not publish.
+
 - Claude (probed with two calls) shows one dialog, oldest first. An allow or deny
   from a queued call's hook is honoured; one for an already approved call is
-  ignored. Approving in the terminal signals no hook, and the session record stays
+  ignored. It queues the dialogs in the order it spawns their hooks (three calls,
+  five runs, spawned 150 to 200 ms apart). Approving in the terminal signals no hook, and the session record stays
   `waiting` until no dialog is left, so an older prompt may be closed with nothing
   to say so until its tool ends. The newest cannot be: the terminal gets to it
   last. Rejecting in the terminal ends the turn and signals every hook.
@@ -73,8 +81,10 @@ Two identical calls queued together are both ended by the first `PostToolUse`.
 must never exit non-zero: exit 2 denies the call, and a Go fatal error exits 2. So
 the script runs `questmaster hook claude prompt` as a child, never `exec`, passes
 HUP, INT, QUIT and TERM on to it, waits for it and exits 0. It names its parent in
-`QUESTMASTER_HOOK_PARENT`, where the walk up to Claude starts. Where it does
-nothing, it still reads its input. An allow is printed only for an app answer.
+`QUESTMASTER_HOOK_PARENT`, where the walk up to Claude starts, and itself in
+`QUESTMASTER_HOOK_SCRIPT`: a `SIGKILL` of the script passes nothing on, so the
+waiter ends when that is no longer its parent. Where the script does nothing, it
+still reads its input. An allow is printed only for an app answer.
 
 - The dialog is shown while the hook runs, and Claude does not stop the hook when
   the terminal answers. The wait ends on any of: a signal (Esc, exit and a killed
@@ -127,7 +137,9 @@ wins. Workers, headless Pi and plain Pi sessions get nothing from it.
   need this looked at again.
 - Waiter protocol: the question as one JSON line on stdin, `{"selected": n}` or
   `{"text": "..."}` back on stdout, then `taken` on stdin if the dialog had not
-  closed first. Only then does `prompt.answer` say `accepted`.
+  closed first. Only then does `prompt.answer` say `accepted`. A signal or the end
+  of input without it means the answer was not used; silence past `piAckWait`
+  reads as unconfirmed, since Pi may yet read the line.
 - The dialog closing in the terminal sends the waiter `SIGTERM`; Pi gone closes
   its stdin. Either removes the prompt.
 - Options that share a label are published as not answerable, since an answer

@@ -128,3 +128,14 @@ func TestPiPromptHookPassesThrough(t *testing.T) {
 		})
 	}
 }
+
+// Pi still there but silent may yet read the line and use the answer.
+func TestPiPromptHookNoConfirmation(t *testing.T) {
+	root, store := promptStore(t, piManifest())
+	run := startPiPrompt(t, testPromptHook(root, store))
+	reply := sendPi(root, run.published(t, root).ID)
+	run.wait(t)
+	if got := <-reply; got != pendingprompt.ReasonUnconfirmed {
+		t.Fatalf("Send() = %q, want %q", got, pendingprompt.ReasonUnconfirmed)
+	}
+}

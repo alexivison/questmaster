@@ -3,6 +3,7 @@
 package pendingprompt
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -79,6 +80,7 @@ type Match struct {
 type record struct {
 	Prompt Prompt `json:"prompt"`
 	Match  Match  `json:"match"`
+	Spawn  Spawn  `json:"spawn"`
 }
 
 type result struct {
@@ -95,11 +97,13 @@ type Held struct {
 	files
 	prompt Prompt
 	lock   *os.File
+	// untold is an answer handed over whose outcome could not be written.
+	untold bool
 }
 
 // Publish records p as an open prompt of the session and holds it until Close.
-// It assigns the ID and the time asked.
-func Publish(root, sessionID string, p Prompt, m Match) (*Held, error) {
+// It assigns the ID and the time asked. spawn places it among the others.
+func Publish(root, sessionID string, p Prompt, m Match, spawn Spawn) (*Held, error) {
 	if !state.IsValidSessionID(sessionID) {
 		return nil, fmt.Errorf("publish prompt: invalid session ID %q", sessionID)
 	}
@@ -117,11 +121,9 @@ func Publish(root, sessionID string, p Prompt, m Match) (*Held, error) {
 		if len(sweep(h.dir)) >= maxOpen {
 			return fmt.Errorf("%d prompts already open", maxOpen)
 		}
-		// Asked under the lock, so that the order of the times is the order the
-		// prompts appear in.
 		p.AskedAt = time.Now().UTC()
 		h.prompt = p
-		data, err := json.Marshal(record{Prompt: p, Match: m})
+		data, err := json.Marshal(record{Prompt: p, Match: m, Spawn: spawn})
 		if err != nil {
 			return err
 		}
@@ -208,8 +210,15 @@ func (h *Held) take() (Answer, bool) {
 }
 
 // Delivered tells the sender that the harness was given the answer.
-func (h *Held) Delivered() {
-	_ = h.locked(func() error { return writeJSON(h.path(resultExt), result{}) })
+func (h *Held) Delivered() { h.handedOver("") }
+
+// Unconfirmed tells the sender that the answer was handed to the harness, which
+// did not say it used it.
+func (h *Held) Unconfirmed() { h.handedOver(ReasonUnconfirmed) }
+
+func (h *Held) handedOver(reason string) {
+	err := h.locked(func() error { return writeJSON(h.path(resultExt), result{Reason: reason}) })
+	h.untold = err != nil
 }
 
 // Refused tells the sender that the prompt closed before the harness used the
@@ -222,6 +231,9 @@ func (h *Held) Refused() {
 // enough: the next reader removes a prompt nothing holds.
 func (h *Held) Close() {
 	_ = h.locked(func() error {
+		if h.untold {
+			_ = writeJSON(h.path(resultExt), result{Reason: ReasonUnconfirmed})
+		}
 		end(h.files)
 		return nil
 	})
@@ -231,22 +243,23 @@ func (h *Held) Close() {
 // Open lists the session's prompts that still take an answer, oldest first.
 func Open(root, sessionID string) []Prompt {
 	dir := state.SessionStateDir(root, sessionID)
-	var prompts []Prompt
+	var records []record
 	for _, id := range recordIDs(dir) {
 		f := files{dir: dir, id: id}
 		if exists(f.path(takenExt)) {
 			continue
 		}
 		if rec, ok := load(f); ok {
-			prompts = append(prompts, rec.Prompt)
+			records = append(records, rec)
 		}
 	}
-	slices.SortFunc(prompts, func(a, b Prompt) int {
-		if c := a.AskedAt.Compare(b.AskedAt); c != 0 {
-			return c
-		}
-		return strings.Compare(a.ID, b.ID)
+	slices.SortFunc(records, func(a, b record) int {
+		return cmp.Or(a.Spawn.compare(b.Spawn), a.Prompt.AskedAt.Compare(b.Prompt.AskedAt), strings.Compare(a.Prompt.ID, b.Prompt.ID))
 	})
+	var prompts []Prompt
+	for _, rec := range records {
+		prompts = append(prompts, rec.Prompt)
+	}
 	return prompts
 }
 

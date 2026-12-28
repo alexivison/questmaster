@@ -51,7 +51,7 @@ end_child() {
 trap end_child HUP INT QUIT TERM
 # A background command reads /dev/null unless it is handed its input.
 exec 3<&0
-QUESTMASTER_HOOK_PARENT="$PPID" "$QM_BIN" hook --session "$SESSION_ID" __AGENT__ prompt <&3 3<&- &
+QUESTMASTER_HOOK_PARENT="$PPID" QUESTMASTER_HOOK_SCRIPT="$$" "$QM_BIN" hook --session "$SESSION_ID" __AGENT__ prompt <&3 3<&- &
 child=$!
 exec 3<&-
 [ -n "$ended" ] && kill -TERM "$child" 2>/dev/null

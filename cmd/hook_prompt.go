@@ -42,8 +42,9 @@ const (
 	// the time pendingprompt.Send waits.
 	piAckWait = 2 * time.Second
 	piTaken   = "taken"
-	// hookParentEnv is set by the prompt hook script to its parent process.
+	// The prompt hook script names its parent process and itself.
 	hookParentEnv = "QUESTMASTER_HOOK_PARENT"
+	hookScriptEnv = "QUESTMASTER_HOOK_SCRIPT"
 )
 
 type promptHook struct {
@@ -52,6 +53,8 @@ type promptHook struct {
 	// harness returns the process running this hook and whether it is in the
 	// foreground of its terminal, as the one showing a dialog is.
 	harness func(ctx context.Context) (pid int, foreground bool, err error)
+	// parent is this process's parent, which changes when the script dies.
+	parent func() int
 	// closed watches for the dialog closing without a hook event.
 	closed   func(pid int, conversation string, since time.Time) func() bool
 	poll     time.Duration
@@ -64,6 +67,7 @@ func newPromptHook() promptHook {
 		store:    state.OpenStore(root),
 		root:     root,
 		harness:  harnessProcess,
+		parent:   os.Getppid,
 		closed:   claudeDialogClosed,
 		poll:     promptPoll,
 		logError: state.AppendHookError,
@@ -142,15 +146,32 @@ func (p promptHook) run(ctx context.Context, sessionID string, in io.Reader, out
 	if !foreground {
 		return
 	}
+	// The process Claude spawned: the script, where there is one. A script
+	// killed outright passes no signal on, and nothing reads what follows it.
+	script, scripted := envPID(hookScriptEnv)
+	orphaned := func() bool { return scripted && p.parent() != script }
+	spawned := os.Getpid()
+	if scripted {
+		spawned = script
+	}
+	spawn, err := pendingprompt.ProcessSpawn(spawned)
+	if err != nil {
+		logf("%v", err)
+		return
+	}
+	if orphaned() {
+		return
+	}
 	match := request.Match()
-	held, err := pendingprompt.Publish(p.root, sessionID, prompt, match)
+	held, err := pendingprompt.Publish(p.root, sessionID, prompt, match, spawn)
 	if err != nil {
 		logf("%v", err)
 		return
 	}
 	defer held.Close()
-	answer, ok := held.Wait(ctx, p.poll, p.closed(pid, match.Conversation, start))
-	if !ok {
+	dialogClosed := p.closed(pid, match.Conversation, start)
+	answer, ok := held.Wait(ctx, p.poll, func() bool { return orphaned() || dialogClosed() })
+	if !ok || orphaned() {
 		return
 	}
 	output, err := request.Output(answer)
@@ -199,7 +220,12 @@ func (p promptHook) runPi(ctx context.Context, sessionID string, in io.Reader, o
 	if !ok {
 		return
 	}
-	held, err := pendingprompt.Publish(p.root, sessionID, prompt, request.Match())
+	spawn, err := pendingprompt.ProcessSpawn(os.Getpid())
+	if err != nil {
+		logf("%v", err)
+		return
+	}
+	held, err := pendingprompt.Publish(p.root, sessionID, prompt, request.Match(), spawn)
 	if err != nil {
 		logf("%v", err)
 		return
@@ -230,17 +256,25 @@ func (p promptHook) runPi(ctx context.Context, sessionID string, in io.Reader, o
 		logf("write answer: %v", err)
 		return
 	}
+	silent := false
 	select {
 	case <-taken:
 	case <-ctx.Done():
 	case <-time.After(piAckWait):
+		silent = true
 	}
-	// Checked on its own: the confirmation and the end of input arrive together.
+	// Checked on their own: the confirmation, the end of input and the wait's end
+	// can arrive together.
 	select {
 	case <-taken:
 		held.Delivered()
 	default:
-		held.Refused()
+		// Pi still there may yet read the line and use it.
+		if silent && ctx.Err() == nil {
+			held.Unconfirmed()
+		} else {
+			held.Refused()
+		}
 	}
 }
 
@@ -385,8 +419,13 @@ func agentBusy(r *HookRunner, sessionID string) bool {
 // hookParent is the process above the hook script, which names it: the script
 // stays between Claude and this process.
 func hookParent() int {
-	if pid, err := strconv.Atoi(os.Getenv(hookParentEnv)); err == nil && pid > 1 {
+	if pid, ok := envPID(hookParentEnv); ok {
 		return pid
 	}
 	return os.Getppid()
+}
+
+func envPID(name string) (int, bool) {
+	pid, err := strconv.Atoi(os.Getenv(name))
+	return pid, err == nil && pid > 1
 }

@@ -193,3 +193,20 @@ func TestPromptScriptDrainsInput(t *testing.T) {
 		})
 	}
 }
+
+// The hook is told its script's process: what orders the prompts, and what it
+// must not outlive.
+func TestPromptScriptNamesItself(t *testing.T) {
+	t.Parallel()
+	seen := filepath.Join(t.TempDir(), "seen")
+	bin := writeFakeBinary(t, `printf '%s %s' "$QUESTMASTER_HOOK_SCRIPT" "$PPID" > "`+seen+`"`)
+	cmd, stdin := promptScript(t, "qm-prompttest", "QUESTMASTER_BIN="+bin)
+	stdin.Close()
+	if err := cmd.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(seen)
+	if want := strconv.Itoa(cmd.Process.Pid); err != nil || string(data) != want+" "+want {
+		t.Fatalf("seen %q, %v; want the script %s twice", data, err, want)
+	}
+}

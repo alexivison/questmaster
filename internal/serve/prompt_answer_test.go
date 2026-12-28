@@ -18,7 +18,7 @@ func publishTestPrompt(t *testing.T, root string) *pendingprompt.Held {
 	held, err := pendingprompt.Publish(root, "qm-demo", pendingprompt.Prompt{
 		Kind: pendingprompt.KindQuestion, Answerable: true,
 		Questions: []pendingprompt.Question{{Text: "Which?", FreeText: true, Options: []pendingprompt.Option{{Label: "a"}}}},
-	}, pendingprompt.Match{})
+	}, pendingprompt.Match{}, pendingprompt.Spawn{})
 	if err != nil {
 		t.Fatal(err)
 	}

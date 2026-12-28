@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -31,7 +32,7 @@ func pick(label string) Answer {
 
 func publish(t *testing.T, root string, p Prompt) *Held {
 	t.Helper()
-	h, err := Publish(root, testSession, p, Match{Conversation: "conv"})
+	h, err := Publish(root, testSession, p, Match{Conversation: "conv"}, Spawn{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +115,7 @@ func TestPublishBound(t *testing.T) {
 	for range maxOpen {
 		publish(t, root, question())
 	}
-	if _, err := Publish(root, testSession, question(), Match{}); err == nil {
+	if _, err := Publish(root, testSession, question(), Match{}, Spawn{}); err == nil {
 		t.Fatal("Publish() past the bound succeeded")
 	}
 }
@@ -354,7 +355,7 @@ func within(t *testing.T, d time.Duration, fn func()) {
 func TestAHeldLockDoesNotStall(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	h, err := Publish(root, testSession, question(), Match{})
+	h, err := Publish(root, testSession, question(), Match{}, Spawn{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -370,7 +371,7 @@ func TestAHeldLockDoesNotStall(t *testing.T) {
 		}
 	})
 	within(t, 5*lockWait, func() {
-		if _, err := Publish(root, testSession, question(), Match{}); err == nil {
+		if _, err := Publish(root, testSession, question(), Match{}, Spawn{}); err == nil {
 			t.Error("Publish() under a held lock succeeded")
 		}
 		h.Delivered()
@@ -485,5 +486,103 @@ func TestAnUnreadableAnswer(t *testing.T) {
 	}
 	if exists(h.path(takenExt)) || len(Open(root, testSession)) != 1 {
 		t.Fatal("the prompt is stuck")
+	}
+}
+
+// Hooks started together reach Publish in any order, so the order the harness
+// started them in decides which prompt is the newest.
+func TestNewestIsTheLastSpawned(t *testing.T) {
+	t.Parallel()
+	for name, spawns := range map[string][2]Spawn{
+		"by start time":          {{Started: 2000, PID: 10}, {Started: 1000, PID: 11}},
+		"by pid where they tie":  {{Started: 1000, PID: 11}, {Started: 1000, PID: 10}},
+		"over a pid's low value": {{Started: 2000, PID: 1}, {Started: 1000, PID: 99}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			// The one spawned last is published first.
+			last := publishSpawned(t, root, spawns[0])
+			publishSpawned(t, root, spawns[1])
+			if p, ok := Current(root, testSession); !ok || p.ID != last.Prompt().ID {
+				t.Fatalf("Current() = %+v, %v; want %s", p, ok, last.Prompt().ID)
+			}
+		})
+	}
+}
+
+func publishSpawned(t *testing.T, root string, spawn Spawn) *Held {
+	t.Helper()
+	h, err := Publish(root, testSession, question(), Match{}, spawn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(h.Close)
+	return h
+}
+
+func TestProcessSpawn(t *testing.T) {
+	t.Parallel()
+	start := func() Spawn {
+		cmd := exec.Command("sleep", "30")
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+		spawn, err := ProcessSpawn(cmd.Process.Pid)
+		if err != nil || spawn.PID != cmd.Process.Pid {
+			t.Fatalf("ProcessSpawn() = %+v, %v", spawn, err)
+		}
+		return spawn
+	}
+	first := start()
+	// Well under a second, and over the coarsest clock the kernels keep.
+	time.Sleep(50 * time.Millisecond)
+	second := start()
+	if second.Started <= first.Started {
+		t.Fatalf("started %d then %d", first.Started, second.Started)
+	}
+	if _, err := ProcessSpawn(1 << 30); err == nil {
+		t.Fatal("ProcessSpawn() of no process succeeded")
+	}
+}
+
+// A lock that cannot be had while the outcome is written must not turn an
+// answer already handed over into one never taken.
+func TestAnOutcomeThatCouldNotBeWritten(t *testing.T) {
+	t.Parallel()
+	for name, report := range map[string]func(*Held){"delivered": (*Held).Delivered, "unconfirmed": (*Held).Unconfirmed} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			h := publish(t, root, question())
+			reason := make(chan string, 1)
+			go func() {
+				got, err := Send(context.Background(), root, testSession, h.Prompt().ID, pick("a"))
+				if err != nil {
+					got = err.Error()
+				}
+				reason <- got
+			}()
+			for !exists(h.path(answerExt)) {
+				time.Sleep(time.Millisecond)
+			}
+			if _, ok := h.take(); !ok {
+				t.Fatal("take() failed")
+			}
+			lock, err := os.OpenFile(filepath.Join(h.dir, lockName), os.O_RDWR, 0o600)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := flock(lock, syscall.LOCK_EX); err != nil {
+				t.Fatal(err)
+			}
+			report(h) // gives up after lockWait
+			lock.Close()
+			h.Close()
+			if got := <-reason; got != ReasonUnconfirmed {
+				t.Fatalf("Send() = %q, want %q", got, ReasonUnconfirmed)
+			}
+		})
 	}
 }
