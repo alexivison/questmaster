@@ -3,9 +3,9 @@ import QuestmasterCore
 import SwiftUI
 
 /// The Dashboard's geometry, every number in one place. The page is a list of groups (a master's row, its workers' rows under it) beside
-/// a fixed detail pane. A group is a card (`DashboardGroupView`): the master's block and message bubble over the card's width, then the workers
-/// at the left (a row each in an expanded card, an item each in a collapsed one) and the group's pull requests and artifacts in a column at the
-/// right, at one x on every card (`DashboardSideColumn`).
+/// a fixed detail pane. A group is a card (`DashboardGroupView`): the master's block and message bubble over the card's width, under them the
+/// group's pull requests and artifacts in two columns across it (`DashboardGroupSection`), then the workers (a row each in an expanded card, an
+/// item each in a collapsed one).
 enum DashboardLayout {
     /// The page's margin to the window's edges, and the gap between the list and the pane.
     static let inset = Space.section
@@ -19,7 +19,7 @@ enum DashboardLayout {
     /// (the design, `Dashboard View (Master Focus)`, 2026-12-14), so a row's frame, the cursor's fill and the hover outline, is its content and this
     /// padding, and never reaches a neighbour.
     static let rowPadding = Space.item
-    /// `workerIndent` is how far an expanded worker's frame stands in from the group panel's left edge, `workerInset` the room at its right with no right column and
+    /// `workerIndent` is how far an expanded worker's frame stands in from the group panel's left edge, `workerInset` the room at its right and
     /// under the last worker (a master's frame fills the panel's width and starts at its top).
     static var workerInset: CGFloat { CGFloat(DashboardPageGeometry.workerInset) }
     static var workerIndent: CGFloat { CGFloat(DashboardPageGeometry.workerIndent) }
@@ -77,7 +77,7 @@ enum DashboardLayout {
     static let blockPortraitToText = CGFloat(DashboardMasterBlock.portraitToText)
     static let bubbleGap = CGFloat(DashboardMasterBlock.bubbleGap)
     static let svgBlockTitleRowHeight: CGFloat = 20
-    /// Extra room between the master's row and the workers and right column under it, in both forms (decided 2026-12-23, the user: it was too tight).
+    /// Extra room between the master's row and the section and workers under it, in both forms (decided 2026-12-23, the user: it was too tight).
     static let masterToLower = Space.item
     /// Between two collapsed worker items side by side, and between their rows (`DashboardCollapsedItems`).
     static let collapsedItemGap = CGFloat(DashboardCollapsedItems.gap)
@@ -87,9 +87,9 @@ enum DashboardLayout {
     /// The room between the title's row and the health bar.
     static let blockTitleToBar = Space.row
     static let svgBlockTimeRowHeight: CGFloat = 20
-    /// Above a collapsed card's right column: its master's row ends 5 above where an expanded one does (the items carry that 5 themselves), and the
-    /// column's first line stands where it does in an expanded card.
-    static let collapsedSideColumnTop = Space.row
+    /// Above a collapsed card's section: its master's row ends 5 above where an expanded one does (the items carry that 5 themselves), and the
+    /// section's first line stands where it does in an expanded card.
+    static let collapsedSectionTop = Space.row
 
     /// The health bar's height, an expanded worker's width of it, and its pips' corner radius.
     static let headerHealthHeight: CGFloat = 10
@@ -97,12 +97,10 @@ enum DashboardLayout {
     static let headerHealthRadius: CGFloat = 2
     static let svgHeaderDotSide: CGFloat = 2.8
 
-    /// The group's right column (`DashboardGroupColumns`, `DashboardSideColumn`): `groupColumnGap` stands between the workers' frames and it, and
-    /// `groupColumnSectionGap` between the pull requests and the artifacts under them. A pull request line is `pullRequestLineHeight` tall (the
+    /// The group's section (`DashboardGroupSection`): `sectionColumnGap` stands between its two columns. A pull request line is `pullRequestLineHeight` tall (the
     /// design's pitch) with `pullRequestPadding` inside its hover box at the sides, then the git state icon, the review icon and `CI` (the
     /// Watcher's second line), 5 apart, `pullRequestTitleGap` before `#number title`; the icons' side is `pullRequestIconSide`.
-    static let groupColumnGap = CGFloat(DashboardPageGeometry.groupColumnGap)
-    static let groupColumnSectionGap = Space.item
+    static let sectionColumnGap = CGFloat(DashboardPageGeometry.cardColumnGap)
     static let pullRequestLineHeight: CGFloat = 20
     static let pullRequestPadding = Space.row
     static let pullRequestIconSide = Space.item
@@ -176,9 +174,10 @@ enum DashboardLayout {
     static let artifactIconColumn = Space.section + Space.item
     static let artifactTextGap = Space.row
     static let artifactHeaderGap = Space.item
-    /// The group's artifact lines (the design `List Item`, whose lines pitch 24: rounded to the 5s): 25 high, `pullRequestPadding` inside the hover box
-    /// at the left, the icon in its own column and `groupArtifactTextGap` to the title. A line's right padding is the pull request line's.
-    static let groupArtifactRowHeight: CGFloat = 25
+    /// The group's artifact lines: as high as a pull request line, so the two columns' rows line up (decided 2026-12-28), the icon in its own column and
+    /// `groupArtifactTextGap` to the title. A line's padding at the left is `DashboardGroupSection.artifactLeadingPadding`, at the right the pull request
+    /// line's.
+    static let groupArtifactRowHeight = pullRequestLineHeight
     static let groupArtifactIconColumn = artifactIconSide
     static let groupArtifactTextGap = Space.item
     /// The `+N` beside the pane's Artifacts header count (`DashboardMoreArtifacts.Shape.chip`): a box `moreHeight` tall, `moreInset` of padding each side.
@@ -241,7 +240,7 @@ enum DashboardLayout {
     static let limitStaleOpacity = 0.55
 
     /// The page's bar above the list (the pane keeps its own top): the session summary at its left, the Action chip and the funnel at its
-    /// right, ending where the pull request column does. Its top edge is the pane frame's, so the bar is as tall as the Action chip
+    /// right, ending where the section does. Its top edge is the pane frame's, so the bar is as tall as the Action chip
     /// (the design's: the chip's outline runs from the frame's top edge down).
     static let summaryBarHeight = ControlHeight.compact
     static let summaryBarSpacing = Space.item

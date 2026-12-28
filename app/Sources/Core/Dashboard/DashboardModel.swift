@@ -31,15 +31,15 @@ public struct DashboardRow: Equatable, Identifiable {
     /// The model and then the effort the Worker Log's worker tag names (`WorkerTag.runtime`): what the harness reported,
     /// else what the launch asked for. Empty when neither is known.
     public let runtime: [String]
-    /// The pull requests the session watches. The group's column lists them with the rest of the group's (`DashboardGroup.pullRequestColumn`), the
+    /// The pull requests the session watches. The group's section lists them with the rest of the group's (`DashboardGroup.pullRequestColumn`), the
     /// pane lists them too, and a narrow list counts them as chips in this row's header.
     public let pullRequests: [PullRequestDisplayRow]
-    /// The artifacts registered to the session. The row draws none: the group's right column lists the group's (`DashboardGroup.artifacts`).
+    /// The artifacts registered to the session. The row draws none: the group's section lists the group's (`DashboardGroup.artifacts`).
     public let artifacts: [DashboardPaneArtifact]
 
     public var id: String { session.id }
 
-    /// The count chips a narrow list draws in the header in place of the group's column: the pull requests the session itself watches (a master's
+    /// The count chips a narrow list draws in the header in place of the group's section: the pull requests the session itself watches (a master's
     /// own and a worker's own), so a pull request never counts on two rows.
     public var pullRequestChips: DashboardPullRequestChips {
         DashboardPullRequestChips(rows: pullRequests)
@@ -139,7 +139,7 @@ public struct DashboardRow: Equatable, Identifiable {
     }
 }
 
-/// A master's row and its workers' rows under it, with what the group's right column lists: the pull requests and the artifacts of all of them.
+/// A master's row and its workers' rows under it, with what the group's section lists: the pull requests and the artifacts of all of them.
 public struct DashboardGroup: Equatable, Identifiable {
     /// The name of the repo the tracker lists the master under: the plate's tab.
     public let projectName: String
@@ -180,7 +180,7 @@ public struct DashboardGroup: Equatable, Identifiable {
         }
     }
 
-    /// Whether the two groups draw the same: every row as it draws (`DashboardRow.drawsSameAs`) and the group's own column.
+    /// Whether the two groups draw the same: every row as it draws (`DashboardRow.drawsSameAs`) and the group's own lists.
     public func drawsSameAs(_ other: DashboardGroup) -> Bool {
         projectName == other.projectName
             && master.drawsSameAs(other.master)
@@ -255,7 +255,7 @@ public struct DashboardPage: Equatable {
     }
 
     /// What decides the height of the list's groups and rows: which groups and rows stand on the page, how many lines each draws, how many
-    /// pull requests a group lists, how many cells its artifacts take (up to the capacity, the `+N` one of them: a ninth artifact in the four-wide grid, a fifth in the two-wide grid or the column, changes no cell), and the master's message. The list animates a move of its rows when this changes; text
+    /// rows a group's section takes (`DashboardGroupSection.rows`: an item that adds no row, such as an artifact past the cap, changes nothing), and the master's message. The list animates a move of its rows when this changes; text
     /// inside a row never animates, so a changed message only counts for the height it may add. `shown` is the kinds of card content drawn (`DashboardCardContent`): a hidden kind counts as none, so hiding or showing one animates the card's height as any other change of its content does. `forms` gives each card's form (`DashboardCardForms`): switching the list or one card changes the height of the cards that switch, so it animates the same way, and a collapsed worker's log lines count for nothing.
     public func heightSignature(
         shown: Set<DashboardCardContent> = DashboardCardContent.all, forms: DashboardCardForms = DashboardCardForms()
@@ -268,8 +268,7 @@ public struct DashboardPage: Equatable {
                     // A collapsed worker draws no log lines, so its lines change no height.
                     DashboardRowHeightKey(id: $0.id, lines: form.isCollapsed && $0.kind == .worker ? 0 : $0.lines.count, message: $0.message)
                 },
-                pullRequests: shown.contains(.pullRequests) ? group.pullRequestColumn.lines.count : 0,
-                artifacts: DashboardGroupColumns(group: group, columnShown: true, shown: shown).artifactCells,
+                sectionRows: DashboardGroupSection(group: group, sectionShown: true, shown: shown).rows,
                 form: form
             )
         }
@@ -296,8 +295,7 @@ public struct DashboardRowHeightKey: Equatable {
 public struct DashboardHeightKey: Equatable {
     public let id: String
     public let rows: [DashboardRowHeightKey]
-    public let pullRequests: Int
-    public let artifacts: Int
+    public let sectionRows: Int
     public let form: DashboardCardForm
 }
 

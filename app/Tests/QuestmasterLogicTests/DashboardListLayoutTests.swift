@@ -130,11 +130,11 @@ struct DashboardListLayoutTests {
         expect(try filtered.groups.at(0).pullRequestColumn == unfiltered.groups.at(0).pullRequestColumn && filtered.groups.at(0).pullRequestColumn.lines.count == lines.count, "a hidden worker's pull requests stay in the column")
         expect(try filtered.groups.at(0).allPullRequests.count == unfiltered.groups.at(0).allPullRequests.count, "and in the pane's list")
         expect(try filtered.groups.at(0).rows.allSatisfy { try $0.pullRequests.count == unfiltered.groups.at(0).rows.at(0).pullRequests.count }, "a row keeps only its own pull requests (the narrow list's chips)")
-        let columns = try DashboardGroupColumns(group: filtered.groups.at(0), columnShown: true)
-        expect(!columns.hasWorkers && columns.rightPullRequests, "a card with every worker filtered out lays out as a card with no workers: the pull requests stay in the column")
+        let section = try DashboardGroupSection(group: filtered.groups.at(0), sectionShown: true)
+        expect(!section.hasWorkers && section.hasLines, "a card with every worker filtered out lays out as a card with no workers: the pull requests stay in the section")
     }
 
-    /// There is no cap on the group's column: a tall card is rare, and every pull request has its line.
+    /// There is no cap on the group's pull requests: a tall card is rare, and every pull request has its line.
     @Test static func aGroupsColumnHasNoCap() throws {
         let master = TrackerSession(id: "m1", title: "m1", repoName: "A", agent: "claude", role: "master", state: "working")
         let rows = try (1...9).map { try pull($0, watcher: "m1") }
@@ -194,30 +194,6 @@ struct DashboardListLayoutTests {
         expect(try both.groups.at(0).artifacts.count == 2, "both rows' artifacts show")
         let hiding = try both.filtered(toStatuses: [.idle]).groups.at(0)
         expect(try hiding.workers.isEmpty && hiding.artifacts == both.groups.at(0).artifacts, "a worker the status filter hides keeps its artifacts in the list")
-    }
-
-    /// What the card holds in each of the design's states: the workers at the left, the group's pull requests and artifacts in the right column with or
-    /// without them; a column with nothing in it is not drawn; a narrow list has none.
-    @Test static func theColumnsHoldWhatTheDesignPlacesInThem() {
-        typealias C = DashboardGroupColumns
-        func columns(_ workers: Int, _ pulls: Int, _ artifacts: Int, shown: Bool = true) -> C {
-            C(workerCount: workers, pullRequestCount: pulls, artifactCount: artifacts, columnShown: shown)
-        }
-        let nothing = columns(0, 0, 0)
-        expect(!nothing.hasWorkers && !nothing.hasRight && !nothing.hasLower, "Nothing: the master's row is the whole card")
-        for workers in [0, 2] {
-            let pulls = columns(workers, 2, 0)
-            expect(pulls.rightPullRequests && !pulls.rightArtifacts && pulls.hasLower, "\(workers) workers, pull requests alone: the right column")
-            let artifacts = columns(workers, 0, 5)
-            expect(artifacts.rightArtifacts && !artifacts.rightPullRequests, "\(workers) workers, artifacts alone: the right column")
-            let both = columns(workers, 5, 5)
-            expect(both.rightPullRequests && both.rightArtifacts, "\(workers) workers, both: one column, the pull requests first")
-        }
-        let alone = columns(1, 0, 0)
-        expect(alone.hasWorkers && !alone.hasRight, "1 Worker with nothing for the column: none is drawn, and the workers take the card's width (decided 2026-12-24)")
-        let narrow = columns(4, 5, 5, shown: false)
-        expect(narrow.hasWorkers && !narrow.hasRight, "a narrow list keeps the workers and drops the right column")
-        expect(!columns(0, 5, 5, shown: false).hasLower, "a narrow list with no workers shows no artifacts and no column")
     }
 
     /// A narrow list draws the counts as chips of the pull requests the row watches, so a pull request counts on one row only: each

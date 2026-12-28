@@ -3,18 +3,12 @@ import QuestmasterCore
 import Testing
 
 /// The Battle Report's collapsed card (decided 2026-12-21; the v2 design, 2026-12-23): one list-wide form (`DashboardCardForm`) kept across launches, and the cards switched by themselves (`DashboardCardForms`, decided 2026-12-23),
-/// the right column it shares with the expanded form (`DashboardGroupColumns`, `DashboardSideColumn`) and the geometry of the master's block and bubble
+/// and the geometry of the master's block and bubble
 /// (`DashboardMasterBlock`) and the workers' items (`DashboardCollapsedItems`), whose numbers are measured on the v2 design's SVG.
 /// On the main actor: a `DashboardStore` rebuilds on the main queue, and a test holds that queue until it is done.
 @MainActor
 struct DashboardCollapsedCardTests {
     private static let collapsed = DashboardCardForm.collapsed
-
-    private static func columns(
-        _ workers: Int, _ pulls: Int, _ artifacts: Int, shown: Bool = true, content: Set<DashboardCardContent> = DashboardCardContent.all
-    ) -> DashboardGroupColumns {
-        DashboardGroupColumns(workerCount: workers, pullRequestCount: pulls, artifactCount: artifacts, columnShown: shown, shown: content)
-    }
 
     @Test static func theFormIsOneSwitchWithItsTooltipAndMessageLimit() {
         expect(DashboardCardForm.allCases == [.expanded, .collapsed], "two forms, expanded first")
@@ -54,114 +48,59 @@ struct DashboardCollapsedCardTests {
         expect(withMenu.viewMenu.isOpen, "the switch is its own button: it leaves an open menu open")
     }
 
-    /// The design: the column (pull requests, then artifacts) stands beside the workers, at the same place with none, in either form. With nothing to list it is not there.
-    @Test static func theColumnStandsOnlyWhenItHasSomethingToList() {
-        for workers in [0, 1, 8] {
-            let c = columns(workers, 5, 3)
-            expect(c.rightPullRequests && c.rightArtifacts && c.hasRight && c.hasLower, "\(workers) workers: the pull requests and the artifacts stand in the column under the master")
-            expect(c.hasWorkers == (workers > 0), "\(workers) workers: only workers stand at the left")
-            expect(c.shownArtifacts == 3 && c.hiddenArtifacts == 0, "\(workers) workers: the artifacts are lines of the column")
-        }
-        let many = columns(0, 5, 9)
-        expect(many.shownArtifacts == 3 && many.hiddenArtifacts == 6 && many.artifactCells == 4, "no workers, nine artifacts: three and a +6, as beside workers")
-        expect(columns(0, 0, 4).hasRight && !columns(0, 0, 4).rightPullRequests, "artifacts alone make a column too")
-        expect(columns(8, 5, 0).rightPullRequests && !columns(8, 5, 0).rightArtifacts, "pull requests alone make a column too")
-        let alone = columns(8, 0, 0)
-        expect(!alone.hasRight && alone.hasLower, "nothing to list: no column, and the workers take the card's width (decided 2026-12-24)")
-        expect(!columns(0, 0, 0).hasLower, "nothing to list and no workers: the card is its master's row")
-    }
-
-    @Test static func aNarrowListDropsTheColumnButKeepsTheWorkers() {
-        let narrow = columns(8, 5, 5, shown: false)
-        expect(!narrow.hasRight && narrow.shownArtifacts == 0, "a narrow list has no column and lists no artifacts")
-        expect(narrow.hasWorkers && narrow.hasLower, "the workers still stand")
-        expect(narrow.showsPullRequestChips, "and the chips stand in for the pull requests")
-        expect(!columns(0, 5, 5, shown: false).hasLower, "no workers in a narrow list: the master's row alone")
-    }
-
-    @Test static func hiddenContentCountsAsNoneInTheColumn() {
-        let noPulls = columns(8, 5, 3, content: [.artifacts])
-        expect(!noPulls.rightPullRequests && noPulls.rightArtifacts, "pull requests hidden: the artifacts stand alone in the column")
-        let neither = columns(8, 5, 3, content: [])
-        expect(!neither.hasRight && neither.hasWorkers, "both hidden: the master's row and the workers, no column")
-    }
-
     /// Measured on the v2 design's SVG (1200 wide): the portrait is 40, the frame 5 round it (50 high, pitch 50), the text column starts 5 after the
-    /// portrait, and the right column takes 30% of the card. The frames start 65 in and share their room (decided 2026-12-24, the user).
+    /// portrait. The frames start 65 in and share their room (decided 2026-12-24, the user).
     @Test static func theItemsMatchTheDesignsMeasures() {
         typealias I = DashboardCollapsedItems
         expect(I.portrait == 40 && I.padding == 5 && I.portraitToText == 5 && I.inset == 65, "the portrait, the padding, the gap to the text and the inset")
         expect(I.titleToTime == 10 && I.dotGap == 5, "the gaps inside the text column")
         expect(I.fixedWidth == 55 && I.minFrameWidth == 195, "a frame keeps 140 for its text beside the padding, the portrait and the gap")
-        typealias S = DashboardSideColumn
-        expect(S.share == 0.3 && S.floor == 300, "the column takes 30% of the card inside its padding, and never less than 300")
-        expect(S.width(listWidth: 1200) == 354 && S.x(listWidth: 1200) == 836, "on the 1200 card: 30% of 1180, ending at the card's padding, at 1190")
-        expect(S.width(listWidth: 2000) == 594 && S.x(listWidth: 2000) == 1396, "it grows with the card")
-        expect(S.width(listWidth: 1022) == 300 && S.x(listWidth: 1022) == 712, "on the design page's 1022 list, 300.6 rounds down to 300")
-        expect(S.width(listWidth: 805) == 300 && S.x(listWidth: 805) == 495, "in the narrowest list that has it, the floor holds")
     }
 
-    @Test static func theItemsFillTheRoomLeftOfTheColumnAndWrap() {
+    @Test static func theItemsFillTheCardAndWrap() {
         typealias I = DashboardCollapsedItems
-        func beside(_ list: Double) -> Int { I.columns(listWidth: list, besideColumn: true) }
-        func alone(_ list: Double) -> Int { I.columns(listWidth: list, besideColumn: false) }
-        expect(beside(1200) == 3 && beside(1002) == 3, "three at the design's width and the page's")
+        func columns(_ list: Double) -> Int { I.columns(listWidth: list) }
         expect(I.gap == DashboardExpandedWorkers.gap && I.gap == 10 && I.rowGap == 0, "frames stand 10 apart across, as expanded rows do, and rows sit on each other")
-        expect(beside(2000) == 6, "as many as fit in the 70% left of the column on a wide list, with no cap")
-        expect(beside(990) == 3 && beside(989) == 2, "the third frame, with its two gaps, only while the column keeps 300")
-        expect(beside(DashboardPageGeometry.groupColumnMinListWidth) == 2, "two at the narrowest list with the column")
-        expect(alone(680) == 3 && alone(679) == 2 && alone(475) == 2 && alone(474) == 1, "with no column the frames take the card from their inset to 10 before its edge")
-        expect(alone(100) == 1, "a card narrower than a frame still draws one to a row")
-        expect(alone(2000) == 9, "with no column they take the whole card")
-        expect(alone(1022) == 4 && alone(1200) == 5, "so more stand in a row than the three beside the column")
+        expect(columns(680) == 3 && columns(679) == 2 && columns(475) == 2 && columns(474) == 1, "the frames take the card from their inset to 10 before its edge")
+        expect(columns(100) == 1, "a card narrower than a frame still draws one to a row")
+        expect(columns(1002) == 4 && columns(1022) == 4 && columns(1200) == 5 && columns(2000) == 9, "as many as fit, with no cap")
         expect(I.rows(count: 8, columns: 3) == [[0, 1, 2], [3, 4, 5], [6, 7]], "eight workers are three rows, filled row by row, as the design's")
         expect(I.rows(count: 1, columns: 3) == [[0]] && I.rows(count: 0, columns: 3).isEmpty, "one fills one, none draw none")
     }
 
-    /// The frames of a card share the room of its columns, so nothing is left between the last one and the pull requests but the gap (decided 2026-12-24, the user).
-    @Test static func theItemsShareTheRoomUpToTheColumn() {
+    /// The frames of a card share the room of its columns, so nothing is left at the card's right but its inset (decided 2026-12-24, the user).
+    @Test static func theItemsShareTheCardsRoom() {
         typealias I = DashboardCollapsedItems
-        expect(I.frameWidth(listWidth: 1200, besideColumn: true) == 247, "three share 761 on the design's card")
-        expect(I.frameWidth(listWidth: 1002, besideColumn: true) == 199, "three share 617 on the default page")
-        expect(I.frameWidth(listWidth: 1200, besideColumn: false) == 217, "five share the card with no column")
-        expect(I.frameWidth(listWidth: 100, besideColumn: false) == I.minFrameWidth, "a card narrower than a frame draws one at its least width")
-        for width in stride(from: DashboardPageGeometry.groupColumnMinListWidth, through: 2000.0, by: 1) {
-            let columns = Double(I.columns(listWidth: width, besideColumn: true))
-            let end = I.inset + columns * I.frameWidth(listWidth: width, besideColumn: true) + (columns - 1) * I.gap
-            let left = DashboardSideColumn.x(listWidth: width) - end
-            expect(left >= I.gap && left < I.gap + columns, "at \(width) the last frame ends the gap before the column, less the rounding: \(left)")
+        expect(I.frameWidth(listWidth: 1200) == 217, "five share the design's card")
+        expect(I.frameWidth(listWidth: 100) == I.minFrameWidth, "a card narrower than a frame draws one at its least width")
+        for width in stride(from: DashboardPageGeometry.groupSectionMinListWidth, through: 2000.0, by: 1) {
+            let columns = Double(I.columns(listWidth: width))
+            let end = I.inset + columns * I.frameWidth(listWidth: width) + (columns - 1) * I.gap
+            let left = width - DashboardPageGeometry.workerInset - end
+            expect(left >= 0 && left < columns, "at \(width) the last frame ends at the card's inset, less the rounding: \(left)")
         }
     }
 
-    /// An expanded card's workers stand side by side in as many columns as fit a 305 row, sharing their room 10 apart: up to two
-    /// left of the right column, up to three on a card without it.
-    @Test static func expandedWorkersStandTwoBesideTheColumnAndThreeAlone() {
+    /// An expanded card's workers stand side by side in as many columns as fit a 305 row, sharing their room 10 apart, up to three.
+    @Test static func expandedWorkersStandUpToThreeToARow() {
         typealias E = DashboardExpandedWorkers
-        expect(E.minRowWidth == 305 && E.gap == 10, "a row keeps 305, and rows stand 10 apart")
-        expect(E.room(listWidth: 1022, besideColumn: true) == 642 && E.columns(listWidth: 1022, besideColumn: true, count: 3) == 2, "two on the design page's list")
-        expect(E.columns(listWidth: 1002, besideColumn: true, count: 3) == 2 && E.columns(listWidth: 999, besideColumn: true, count: 3) == 1, "and on the default page's 1002")
-        expect(E.rowWidth(listWidth: 1022, besideColumn: true, count: 3) == 316, "each takes half the room less the gap")
-        expect(E.columns(listWidth: 1200, besideColumn: true, count: 3) == 2 && E.columns(listWidth: 2000, besideColumn: true, count: 3) == 2, "two on a wide card too")
-        expect(E.rowWidth(listWidth: 2000, besideColumn: true, count: 3) == 658, "where two stand, they share the room")
-        expect(E.columns(listWidth: 1022, besideColumn: false, count: 3) == 3 && E.columns(listWidth: 2000, besideColumn: false, count: 3) == 3, "three with no column, from the design page's list up, and never more")
-        expect(E.rowWidth(listWidth: 1022, besideColumn: false, count: 3) == 310 && E.rowWidth(listWidth: 2000, besideColumn: false, count: 3) == 636, "sharing the card less the indent and the inset at the right")
-        expect(E.columns(listWidth: 1005, besideColumn: false, count: 3) == 3 && E.columns(listWidth: 1004, besideColumn: false, count: 3) == 2, "the third only while each keeps 305")
-        expect(E.columns(listWidth: 805, besideColumn: true, count: 3) == 1, "one in the narrowest list with the column")
-        expect(E.columns(listWidth: 690, besideColumn: false, count: 3) == 2 && E.columns(listWidth: 689, besideColumn: false, count: 3) == 1, "and one where two do not fit")
-        expect(E.columns(listWidth: 100, besideColumn: false, count: 3) == 1, "a card narrower than a row still draws one")
+        expect(E.minRowWidth == 305 && E.gap == 10 && E.maxColumns == 3, "a row keeps 305, rows stand 10 apart, three at most")
+        expect(E.columns(listWidth: 1022, count: 3) == 3 && E.columns(listWidth: 2000, count: 3) == 3, "three from the design page's list up, and never more")
+        expect(E.rowWidth(listWidth: 1022, count: 3) == 310 && E.rowWidth(listWidth: 2000, count: 3) == 636, "sharing the card less the indent and the inset at the right")
+        expect(E.columns(listWidth: 1005, count: 3) == 3 && E.columns(listWidth: 1004, count: 3) == 2, "the third only while each keeps 305")
+        expect(E.columns(listWidth: 690, count: 3) == 2 && E.columns(listWidth: 689, count: 3) == 1, "and one where two do not fit")
+        expect(E.columns(listWidth: 100, count: 3) == 1, "a card narrower than a row still draws one")
     }
 
     /// The rows stand in no more columns than the card has workers, so the workers there share the whole room: a lone one takes all of it
-    /// (the user, 2026-12-24: a lone worker took a third of a card with no column).
+    /// (the user, 2026-12-24: a lone worker took a third of a card).
     @Test static func expandedWorkersShareTheRoomAmongThoseThere() {
         typealias E = DashboardExpandedWorkers
-        expect(E.room(listWidth: 1022, besideColumn: false) == 952, "the card less the indent and the inset at the right")
-        expect(E.columns(listWidth: 1022, besideColumn: false, count: 1) == 1 && E.rowWidth(listWidth: 1022, besideColumn: false, count: 1) == 952, "a lone worker takes the whole room")
-        expect(E.columns(listWidth: 1022, besideColumn: false, count: 2) == 2 && E.rowWidth(listWidth: 1022, besideColumn: false, count: 2) == 471, "two share it in halves")
-        expect(E.columns(listWidth: 1022, besideColumn: false, count: 4) == 3 && E.rowWidth(listWidth: 1022, besideColumn: false, count: 4) == 310, "four keep the three columns, the fourth in one of them")
-        expect(E.columns(listWidth: 1022, besideColumn: true, count: 1) == 1 && E.rowWidth(listWidth: 1022, besideColumn: true, count: 1) == 642, "beside the column a lone worker takes the room left of it")
-        expect(E.columns(listWidth: 1022, besideColumn: true, count: 2) == 2 && E.rowWidth(listWidth: 1022, besideColumn: true, count: 2) == 316, "and two share that")
-        expect(E.columns(listWidth: 1022, besideColumn: false, count: 0) == 1, "a card with no workers still answers one column")
+        expect(E.room(listWidth: 1022) == 952, "the card less the indent and the inset at the right")
+        expect(E.columns(listWidth: 1022, count: 1) == 1 && E.rowWidth(listWidth: 1022, count: 1) == 952, "a lone worker takes the whole room")
+        expect(E.columns(listWidth: 1022, count: 2) == 2 && E.rowWidth(listWidth: 1022, count: 2) == 471, "two share it in halves")
+        expect(E.columns(listWidth: 1022, count: 4) == 3 && E.rowWidth(listWidth: 1022, count: 4) == 310, "four keep the three columns, the fourth in one of them")
+        expect(E.columns(listWidth: 1022, count: 0) == 1, "a card with no workers still answers one column")
     }
 
     /// The design: a 50 portrait and 10 to the text column, which is its health bar's 190 and 50 more (the user, 2026-12-23); the bubble 10 after the block.
@@ -174,7 +113,7 @@ struct DashboardCollapsedCardTests {
     @Test static func theBubbleGoesUnderTheBlockWhenNarrow() {
         typealias M = DashboardMasterBlock
         expect(M.bubbleMinWidth == 300, "the bubble's floor")
-        expect(M.bubbleBesideBlock(listWidth: 1200) && M.bubbleBesideBlock(listWidth: 805), "beside at the design's width and the narrowest list with the column")
+        expect(M.bubbleBesideBlock(listWidth: 1200) && M.bubbleBesideBlock(listWidth: 630), "beside at the design's width and the narrowest list with the section")
         expect(M.bubbleBesideBlock(listWidth: 590) && !M.bubbleBesideBlock(listWidth: 589), "beside while the card leaves it 300: 590 less 290")
     }
 
