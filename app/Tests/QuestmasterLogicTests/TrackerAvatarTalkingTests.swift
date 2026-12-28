@@ -185,16 +185,77 @@ struct TrackerAvatarTalkingTests {
         return try AvatarAnimationFixture.catalog(AvatarAnimationFixture.decode(json))
     }
 
-    /// Calling out has an enter here, as every class's does: it is what the queued cues wait for.
-    @Test static func aTalkIsNotCutAndCallingOutComesBeforeTheNext() throws {
-        var director = try director(catalog: smallSet(with: "enter", on: "11-calling-out"))
+    // MARK: Calling out
+
+    /// Calling out has an enter here, as every class's does: a cue waits for it, then would cut its loop.
+    private static func callingOutDirector() throws -> TrackerAvatarDirector {
+        try director(catalog: smallSet(with: "enter", on: "11-calling-out"))
+    }
+
+    @Test static func aTalkOnScreenPlaysOutAndTheWaitingOneIsDropped() throws {
+        var director = try callingOutDirector()
         director.answer(.spoke, at: 10)
         director.answer(.spoke, at: 10)
         try director.observe(session(state: "blocked"), at: 11)
         expect(director.frame(at: 11).pose == .talking, "a talk on screen is not cut")
         let calling = director.frame(at: 10 + talkSeconds)
-        expect(calling.pose == .callingOut && calling.enterElapsed == 0, "calling out comes before the talk that waits, got \(calling)")
-        expect(director.frame(at: 10 + talkSeconds + 0.5).pose == .talking, "the waiting talk follows its enter")
+        expect(calling.pose == .callingOut && calling.enterElapsed == 0, "calling out follows the talk, got \(calling)")
+        let later = director.frame(at: 30)
+        expect(later.pose == .callingOut && later.beat == 1, "and the waiting talk never plays, got \(later)")
+    }
+
+    /// Payloads in the stage's order: the session first, then what the payload brought.
+    @Test static func aSayAndAQuestionInOnePayloadCallOutUnbroken() throws {
+        let catalog = try smallSet(with: "enter", on: "11-calling-out")
+        var detector = TrackerAvatarEventDetector(catalog: catalog)
+        var director = TrackerAvatarDirector(reducesMotion: false, catalog: catalog)
+        _ = try detector.observe([session()], attachedID: master)
+        try director.observe(session(), at: 0)
+        let asking = try session(state: "blocked", spokenAt: first)
+        let events = detector.observe([asking], attachedID: master)
+        expect(events == [.spoke], "the payload brings the say, got \(events)")
+        director.observe(asking, at: 10)
+        for event in events {
+            director.answer(event, at: 10)
+        }
+        let entering = director.frame(at: 10)
+        expect(entering.pose == .callingOut && entering.enterElapsed == 0 && entering.beat == 0, "calling out enters at once, got \(entering)")
+        for now in [10.5, 11, 30] {
+            let frame = director.frame(at: now)
+            expect(frame.pose == .callingOut && frame.enterElapsed == nil && frame.beat == 0, "and stays unbroken, got \(frame) at \(now)")
+        }
+    }
+
+    @Test static func aTalkWaitingWhenTheQuestionLandsIsDropped() throws {
+        var director = try director(catalog: smallSet(with: "finish", on: "02-pondering"))
+        director.answer(.spoke, at: 10)
+        expect(director.frame(at: 10).finishElapsed == 0, "the talk waits for the loop's finish")
+        try director.observe(session(state: "blocked"), at: 10.2)
+        let calling = director.frame(at: 10.5)
+        expect(calling.pose == .callingOut && calling.beat == 0, "calling out follows the finish, got \(calling)")
+        try director.observe(session(), at: 20)
+        let answered = director.frame(at: 20)
+        expect(answered.pose == .pondering && answered.beat == 0, "the answered question leaves no stale talk, got \(answered)")
+    }
+
+    @Test static func aNewMessageTalksAgainOnceTheQuestionIsAnswered() throws {
+        var director = try callingOutDirector()
+        try director.observe(session(state: "blocked"), at: 10)
+        director.answer(.spoke, at: 11)
+        expect(director.frame(at: 11).pose == .callingOut, "speech during a question plays nothing")
+        try director.observe(session(), at: 20)
+        expect(director.frame(at: 20).pose == .pondering && director.frame(at: 20).beat == 0, "nothing was held for later")
+        director.answer(.spoke, at: 22)
+        let talking = director.frame(at: 22)
+        expect(talking.pose == .talking && talking.beat == 1, "the next message talks, got \(talking)")
+    }
+
+    @Test static func otherCuesStillPlayWhileCallingOut() throws {
+        var director = try callingOutDirector()
+        try director.observe(session(state: "blocked"), at: 10)
+        director.answer(.spawned(worker: "qm-2"), at: 11)
+        let casting = director.frame(at: 11)
+        expect(casting.pose == .summoning && casting.beat == 1, "a spawn is still cast, got \(casting)")
         expect(director.frame(at: 30).pose == .callingOut, "and calling out returns")
     }
 

@@ -57,7 +57,9 @@ public struct TrackerAvatarFrame: Equatable {
 ///   the release, and a worker's report plays the catch as it arrives. A class without a release or a catch plays none, so a
 ///   spawn there casts the summoning alone.
 /// - A class with talking talks once for each new thing the master says, as a cue of one beat. At most one more talk waits
-///   behind the one playing or waiting; a class without talking answers no speech.
+///   behind the one playing or waiting; a class without talking answers no speech. Unlike the other cues, no talk starts while
+///   calling out is wanted: a waiting talk is dropped, as is new speech, since a master says something right before it asks
+///   and the words are stale once answered. A talk on screen plays to its end first.
 public struct TrackerAvatarDirector {
     public static let queueCapacity = 4
     /// The talks playing or waiting at once: the one on, and one more.
@@ -180,7 +182,11 @@ public struct TrackerAvatarDirector {
 
     /// The talks on screen or waiting. A talk is a cue of one beat.
     private var talksAhead: Int {
-        (beatPose == .talking ? 1 : 0) + queued.filter { $0.first?.pose == .talking }.count
+        (beatPose == .talking ? 1 : 0) + queued.filter(Self.isTalk).count
+    }
+
+    private static func isTalk(_ cue: [Beat]) -> Bool {
+        cue.first?.pose == .talking
     }
 
     /// The frame at `now`.
@@ -416,6 +422,10 @@ public struct TrackerAvatarDirector {
     /// and the new pose shows when the finish ends. Calling out skips the hold and the queue.
     private mutating func applySteady(at now: TimeInterval) {
         steadyWanted = wantedSteady()
+        // No talk starts while calling out is wanted: every beat starts through here, so a talk that waits or arrives is dropped.
+        if steadyWanted == .callingOut {
+            queued.removeAll(where: Self.isTalk)
+        }
         guard finishing == nil, beatEnd == nil else {
             return
         }
