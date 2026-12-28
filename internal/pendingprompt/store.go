@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -98,7 +99,7 @@ type Held struct {
 	prompt Prompt
 	lock   *os.File
 	// untold is an answer handed over whose outcome could not be written.
-	untold bool
+	untold atomic.Bool
 }
 
 // Publish records p as an open prompt of the session and holds it until Close.
@@ -218,7 +219,7 @@ func (h *Held) Unconfirmed() { h.handedOver(ReasonUnconfirmed) }
 
 func (h *Held) handedOver(reason string) {
 	err := h.locked(func() error { return writeJSON(h.path(resultExt), result{Reason: reason}) })
-	h.untold = err != nil
+	h.untold.Store(err != nil)
 }
 
 // Refused tells the sender that the prompt closed before the harness used the
@@ -231,7 +232,7 @@ func (h *Held) Refused() {
 // enough: the next reader removes a prompt nothing holds.
 func (h *Held) Close() {
 	_ = h.locked(func() error {
-		if h.untold {
+		if h.untold.Load() {
 			_ = writeJSON(h.path(resultExt), result{Reason: ReasonUnconfirmed})
 		}
 		end(h.files)
