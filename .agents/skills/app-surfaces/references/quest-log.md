@@ -32,9 +32,10 @@
   fit. The dates and then the three buttons (Send forth, Edit, Abandon) stand on it at its foot; the buttons are 200
   wide, narrower where the page can't hold that (`QuestLogLayout.buttonWidth`), and disabled with no quest. The title,
   description and files scroll above the dates, fading at the edge that has more.
-- **Lettering.** The page's title is set in Cinzel Decorative Bold, bundled in `Resources/Fonts` with its OFL licence and
-  registered for the app's process alone (`BundledFonts`); characters it lacks fall back through Core Text. The dates and
-  buttons stay in the terminal's mono.
+- **Lettering.** The page's title is set in Cinzel Decorative Bold and its description (and a title-only quest's line)
+  in Cinzel Regular, so lowercase letters show as small capitals. Both are bundled in `Resources/Fonts` with their OFL
+  licences and registered for the app's process alone (`BundledFonts`); characters they lack (Japanese, some symbols)
+  fall back through Core Text. The dates and buttons stay in the terminal's mono.
 
 - **Attachments.** New Quest and Edit Quest place a 150pt dashed drop area above the body text, with the image
   glyph, “Drag and Drop or Choose a File” and filename chips directly beneath it, wrapping onto further rows
