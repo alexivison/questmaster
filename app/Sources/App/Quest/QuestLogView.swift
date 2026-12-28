@@ -2,51 +2,28 @@ import AppKit
 import QuestmasterCore
 import SwiftUI
 
-/// Positions from user-quests-modal-v3.svg (900 x 780), and from -v2-nobody.svg for the plain page, whose ink v3
+/// The page's positions come from user-quests-modal-v3.svg, and from -v2-nobody.svg for the plain page, whose ink v3
 /// keeps, re-fitted to the 5pt rhythm (2026-10-22). Baselines are where the design's glyph outlines sit. The sheet
-/// is fixed at `QuestLogMetrics.sheetSize`; `QuestLogLayout` places its parts.
+/// follows its window (`WindowSheetSize`, as Settings does); `QuestLogLayout` places its parts.
 enum QuestLogMetrics {
-    /// The sheet's fixed size. A window smaller than it shrinks the modal to fit (`ModalFitView`), as other modals do.
-    static let sheetSize = CGSize(width: 900, height: 780)
-
-    /// Rounds a length to the nearest grid line.
-    static func snapToGrid(_ length: CGFloat) -> CGFloat {
-        (length / gridStep).rounded() * gridStep
-    }
-    /// The tabs and the page start `ModalFormMetrics.contentTop` down, under the shared header.
+    /// The columns start `ModalFormMetrics.contentTop` down, under the shared header.
     static let contentTop = ModalFormMetrics.contentTop
-    /// The left column, top to bottom: the tabs, the filter, the list. Columns are `columnGap` apart.
-    static let filterHeight = FilterBarMetrics.height
-    static let tabsHeight = TextTabMetrics.height
-    static let columnGap = Space.item
-    /// Between the page and the outer edges, and between the list and the page.
+    /// Between the columns, and between the filter and the list.
+    static let columnGap = Space.section
+    static let filterGap = Space.section
+    /// Between the columns and the sheet's edges.
     static let inset = PanelMetrics.contentInset
-    /// Below the page: `inset` to the buttons, which are `ControlHeight.control` high, then `Space.item` under them.
-    static let buttonBandHeight = Space.section + ControlHeight.control + Space.item * 2
-    /// Every card keeps the same height, including quests without tags. Its lower line holds tags and the project.
-    static let rowHeight = ListItemMetrics.height
-    static let titleHeight = ControlHeight.compact
-    static let rowSpacing = ListItemMetrics.spacing
-    static let rowBaseline: CGFloat = 17
-    static let projectBaseline: CGFloat = 16
-    static let rowTextInset = ListItemMetrics.textInset
-    static let markSize: CGFloat = 5
     /// Page: the design's 473 wide page, its parchment clipped to the top 594.
     static let svgPageWidth: CGFloat = 473
     static let svgParchmentHeight: CGFloat = 594
-    /// The sheet's sizes and the columns' widths sit on this grid.
-    static let gridStep = Space.row
-    /// The list's share of the width the two columns share; the page takes the rest.
-    static let listShare: CGFloat = 0.42
     static let pageCornerRadius: CGFloat = 5
     static let parchmentEdgeStroke: CGFloat = 3
     static let parchmentEdgeOpacity = 0.35
     static let parchmentOpacity = 0.7
     /// Page ink, page-local: the titled page's title baseline 34 down, the 12pt description's 36 below it on a
-    /// 16pt line, 20 in on each side; a plain page's line sits on a baseline 32 down. The dates are anchored at the
-    /// foot of the page. The title's vines scale with the page; the text doesn't.
+    /// 16pt line, 20 in on each side; a plain page's line sits on a baseline 32 down. The dates and the buttons are
+    /// anchored at the foot of the page. The text keeps its size at any page size.
     static let inkInset = Space.section
-    static let titleWidth: CGFloat = 325
     static let titleBaseline: CGFloat = 34
     static let plainBaseline: CGFloat = 32
     static let bodyBaselineGap: CGFloat = 36
@@ -54,57 +31,44 @@ enum QuestLogMetrics {
     static let inkBottomInset: CGFloat = 25
     /// How far in from the page's bottom (top) edge the ink fades while more of it lies below (above).
     static let overflowFadeHeight: CGFloat = 30
-    /// The vine strips in the design's page points: the title's spans y 20-38 with the title baseline at 34; the
-    /// rule's spans y 198-215 with the rule at 206.
-    static let titleVineBand = (top: CGFloat(20), height: CGFloat(18))
-    static let titleVineLines: [CGRect] = [
-        CGRect(x: 20, y: 28.5, width: 18.6394, height: 1),
-        CGRect(x: 434.361, y: 28.5, width: 18.6394, height: 1),
-    ]
     /// Footer: each diamond sits `footerDiamondGap` after the part before it and before the next part; its centre
     /// sits 3.5 above the baseline. Wrapped lines sit on the 15pt pitch.
     static let footerLinePitch: CGFloat = 15
     static let footerDiamondSvgSize: CGFloat = 5.66
     static let footerDiamondGap = Space.item
     static let footerDiamondRaise: CGFloat = 3.5
-    /// Buttons: the shared angled buttons at the design's 200 wide, 10 apart, centred.
+    /// Buttons: the shared angled buttons at the design's 200 wide, 10 apart, centred, narrower where the page can't
+    /// hold them; `buttonTopGap` under the dates and `buttonBottomInset` above the page's foot.
     static let buttonWidth: CGFloat = 200
     static let buttonSpacing = Space.item
+    static let buttonTopGap = Space.section
+    static let buttonBottomInset = Space.item
 }
 
-/// Where the Quest Log's parts sit in a sheet of one size. The page takes the sheet's height under the tabs and the
-/// larger share of the width; the left column takes the rest, its list on the grid.
+/// Where the Quest Log's parts sit in a sheet of one size: the projects, the list and the page side by side
+/// (`QuestLogColumns`), from under the header to `inset` above the sheet's foot.
 struct QuestLogLayout: Equatable {
     let sheetSize: CGSize
-    let pageSize: CGSize
+    let sidebarWidth = CGFloat(QuestLogColumns.sidebarWidth)
     let listWidth: CGFloat
+    let pageSize: CGSize
 
     init(sheetSize: CGSize) {
         self.sheetSize = sheetSize
-        let height = sheetSize.height - QuestLogMetrics.contentTop - QuestLogMetrics.buttonBandHeight
-        let columnsWidth = sheetSize.width - 2 * QuestLogMetrics.inset - QuestLogMetrics.columnGap
-        listWidth = QuestLogMetrics.snapToGrid(columnsWidth * QuestLogMetrics.listShare)
-        pageSize = CGSize(width: columnsWidth - listWidth, height: height)
+        let columns = QuestLogColumns(sheetWidth: sheetSize.width, inset: QuestLogMetrics.inset, gap: QuestLogMetrics.columnGap)
+        listWidth = columns.listWidth
+        pageSize = CGSize(width: columns.pageWidth, height: sheetSize.height - QuestLogMetrics.contentTop - QuestLogMetrics.inset)
     }
 
-    /// The uniform scale of the page's ornaments and text guides: the design's page width at this page's width.
+    /// The uniform scale of the page's parchment: the design's page width at this page's width.
     var pageScale: CGFloat { pageSize.width / QuestLogMetrics.svgPageWidth }
     /// The parchment fills the page exactly, its height scaled on its own, so its torn edges keep all four sides at any
     /// page shape. The width keeps `pageScale`, so the edges' widths stay true.
     var parchmentScaleY: CGFloat { pageSize.height / QuestLogMetrics.svgParchmentHeight }
     var bodyWidth: CGFloat { pageSize.width - 2 * QuestLogMetrics.inkInset }
-    var pageOrigin: CGPoint {
-        CGPoint(x: sheetSize.width - QuestLogMetrics.inset - pageSize.width, y: QuestLogMetrics.contentTop)
+    var buttonWidth: CGFloat {
+        min(QuestLogMetrics.buttonWidth, ((bodyWidth - 2 * QuestLogMetrics.buttonSpacing) / 3).rounded(.down))
     }
-    var tabsOrigin: CGPoint { CGPoint(x: QuestLogMetrics.inset, y: QuestLogMetrics.contentTop) }
-    var filterOrigin: CGPoint {
-        CGPoint(x: QuestLogMetrics.inset, y: tabsOrigin.y + QuestLogMetrics.tabsHeight + QuestLogMetrics.columnGap)
-    }
-    var listOrigin: CGPoint {
-        CGPoint(x: QuestLogMetrics.inset, y: filterOrigin.y + QuestLogMetrics.filterHeight + QuestLogMetrics.columnGap)
-    }
-    var listHeight: CGFloat { pageOrigin.y + pageSize.height - listOrigin.y }
-    var buttonTop: CGFloat { pageOrigin.y + pageSize.height + QuestLogMetrics.inset }
 }
 
 struct QuestLogView: View {
@@ -117,55 +81,44 @@ struct QuestLogView: View {
     var onEffect: (QuestLogEffect) -> Void = { _ in }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
+        VStack(spacing: 0) {
             ModalSheetHeader(title: "Quest Log")
-                .frame(width: layout.sheetSize.width)
-            TextTabRow(titles: store.tabTitles, selectedIndex: store.selectedTabIndex, areaFocused: true, onSelect: store.selectTab)
+            HStack(alignment: .top, spacing: QuestLogMetrics.columnGap) {
+                QuestLogSidebar(store: store)
+                    .frame(width: layout.sidebarWidth)
+                VStack(spacing: QuestLogMetrics.filterGap) {
+                    // Above the list: the filter's suggestion dropdown opens over it.
+                    filterBar
+                        .zIndex(1)
+                    QuestLogList(store: store, onEffect: onEffect)
+                }
                 .frame(width: layout.listWidth)
-                .offset(x: layout.tabsOrigin.x, y: layout.tabsOrigin.y)
-            QuestLogList(store: store, onEffect: onEffect)
-                .frame(width: layout.listWidth, height: layout.listHeight, alignment: .top)
-                .offset(x: layout.listOrigin.x, y: layout.listOrigin.y)
-            QuestLogPageView(page: store.selectedPage, pageID: store.selectedID, pageScroll: pageScroll, layout: layout, emptyReason: store.emptyReason, focusedAttachmentID: store.focusedAttachmentID, onAttachmentMenu: runAttachmentMenu)
-                .offset(x: layout.pageOrigin.x, y: layout.pageOrigin.y)
-            // Last but the buttons: a ZStack draws later children on top, and the filter's suggestion dropdown opens
-            // over the list.
-            FilterBar(
-                tokens: filter.tokens,
-                query: Binding(get: { filter.query }, set: { filter.setQuery($0) }),
-                placeholder: "@type or @size or text...",
-                focusNonce: filter.focusNonce,
-                suggestions: filter.suggestions,
-                highlightedSuggestionID: filter.selectedSuggestionID,
-                accessibilityLabel: "Filter quests",
-                onCommand: { filter.handleCommand($0) },
-                onRemoveToken: { filter.removeToken($0) },
-                onSelectSuggestion: { filter.acceptSuggestion($0) }
-            )
-            .frame(width: layout.listWidth)
-            .offset(x: layout.filterOrigin.x, y: layout.filterOrigin.y)
-            buttons
-                .frame(width: layout.sheetSize.width)
-                .offset(y: layout.buttonTop)
+                QuestLogPageView(page: store.selectedPage, pageID: store.selectedID, pageScroll: pageScroll, layout: layout, emptyReason: store.emptyReason, focusedAttachmentID: store.focusedAttachmentID, onCommand: onCommand, onAttachmentMenu: runAttachmentMenu)
+            }
+            .frame(height: layout.pageSize.height, alignment: .top)
+            .padding(.horizontal, QuestLogMetrics.inset)
         }
-        .frame(width: layout.sheetSize.width, height: layout.sheetSize.height, alignment: .topLeading)
+        .frame(width: layout.sheetSize.width, height: layout.sheetSize.height, alignment: .top)
         .scoopedPanel()
+    }
+
+    private var filterBar: some View {
+        FilterBar(
+            tokens: filter.tokens,
+            query: Binding(get: { filter.query }, set: { filter.setQuery($0) }),
+            placeholder: "@type or @size or text...",
+            focusNonce: filter.focusNonce,
+            suggestions: filter.suggestions,
+            highlightedSuggestionID: filter.selectedSuggestionID,
+            accessibilityLabel: "Filter quests",
+            onCommand: { filter.handleCommand($0) },
+            onRemoveToken: { filter.removeToken($0) },
+            onSelectSuggestion: { filter.acceptSuggestion($0) }
+        )
     }
 
     private func runAttachmentMenu(_ action: QuestAttachmentMenuAction, on id: String) {
         store.runMenu(action, onAttachment: id).map(onEffect)
-    }
-
-    private var buttons: some View {
-        HStack(spacing: QuestLogMetrics.buttonSpacing) {
-            Button("Send forth") { onCommand(.start) }
-                .buttonStyle(GoldButtonStyle(width: QuestLogMetrics.buttonWidth))
-            Button("Edit") { onCommand(.edit) }
-                .buttonStyle(OutlineButtonStyle(width: QuestLogMetrics.buttonWidth))
-            Button("Abandon") { onCommand(.delete) }
-                .buttonStyle(DangerButtonStyle(width: QuestLogMetrics.buttonWidth))
-        }
-        .disabled(store.selectedID == nil)
     }
 }
 
@@ -181,13 +134,14 @@ struct QuestLogModal: View {
     let pageScroll: QuestLogPageScroll
     var onCommand: (ListCommand) -> Void
     var onEffect: (QuestLogEffect) -> Void = { _ in }
+    @Environment(\.modalRoom) private var room
 
     var body: some View {
         // A fresh page per opening, so the parchment unrolls when the log opens and not on later changes.
         QuestLogView(
             store: store,
             filter: filter,
-            layout: QuestLogLayout(sheetSize: QuestLogMetrics.sheetSize),
+            layout: QuestLogLayout(sheetSize: WindowSheetSize.fitting(room: room, margin: InWindowModal.margin)),
             pageScroll: pageScroll,
             onCommand: onCommand,
             onEffect: onEffect
@@ -233,20 +187,63 @@ extension InWindowModalStack {
     }
 }
 
-// MARK: - List
+// MARK: - Projects
 
-/// One row per visible quest, newest first. A tagged row shows its chips under the title.
-struct QuestLogList: View {
+/// The projects with quests, under a section header with their count. A click filters the list to a project and a
+/// click on that one goes back to every quest; `[` and `]` step through them (`QuestLogStore`).
+private struct QuestLogSidebar: View {
     let store: QuestLogStore
-    /// Called with a quest's id after a click selects it; the Dashboard's panel opens the Quest Log on it.
-    var onActivate: ((String) -> Void)?
-    /// What an item of a row's context menu asked for.
-    var onEffect: (QuestLogEffect) -> Void = { _ in }
 
     var body: some View {
         ScrollViewReader { proxy in
             ListScrollView(indicators: .never) {
-                VStack(alignment: .leading, spacing: QuestLogMetrics.rowSpacing) {
+                VStack(alignment: .leading, spacing: SidebarMetrics.spacing) {
+                    if !store.projectRows.isEmpty {
+                        SectionHeader(title: "Project", trailing: "\(store.projectRows.count)", titleColor: AppPalette.textBody)
+                    }
+                    ForEach(store.projectRows) { project in
+                        row(project).id(project.id)
+                    }
+                }
+                // Room for the plates' shadows inside the scroll view's clip.
+                .padding(.horizontal, Elevation.raised.bleed)
+                .padding(.bottom, Elevation.raised.bleed)
+            }
+            .padding(.horizontal, -Elevation.raised.bleed)
+            .onAppear { scroll(proxy) }
+            .onChange(of: store.selectedProjectID) { _, _ in scroll(proxy) }
+        }
+    }
+
+    private func scroll(_ proxy: ScrollViewProxy) {
+        if let id = store.selectedProjectID {
+            proxy.scrollTo(id)
+        }
+    }
+
+    private func row(_ project: QuestLogProject) -> some View {
+        let isActive = project.id == store.selectedProjectID
+        return ProjectSidebarRow(
+            name: project.name, color: project.color, count: project.questCount, isActive: isActive,
+            look: ShellRowStyle.look(viewed: isActive, cursor: false),
+            accessibilityHint: "Show only this project's quests", framed: true,
+            onClick: { store.toggleProject(project.id) }
+        )
+    }
+}
+
+// MARK: - List
+
+/// One row per visible quest, newest first.
+private struct QuestLogList: View {
+    let store: QuestLogStore
+    /// What an item of a row's context menu asked for.
+    var onEffect: (QuestLogEffect) -> Void
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ListScrollView(indicators: .never) {
+                VStack(alignment: .leading, spacing: QuestLogRowMetrics.spacing) {
                     ForEach(store.visibleQuests) { quest in
                         row(quest).id(quest.id)
                     }
@@ -272,65 +269,22 @@ struct QuestLogList: View {
     }
 
     private func row(_ quest: QuestItem) -> some View {
-        let look = RowLook.lasting(selected: quest.id == store.selectedID)
-        let chips = QuestDisplayState.tagChipNames(for: quest)
-        return VStack(alignment: .leading, spacing: 0) {
-            BaselineText(
-                QuestLogPage(quest: quest, project: "").title,
-                font: look.bold ? AppFonts.questLogRowSelected : AppFonts.questLogRow,
-                color: look.text.color,
-                baseline: QuestLogMetrics.rowBaseline
-            )
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, minHeight: QuestLogMetrics.titleHeight, maxHeight: QuestLogMetrics.titleHeight, alignment: .topLeading)
-            HStack(alignment: .top, spacing: Space.item) {
-                chipRow(chips)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .clipped()
-                BaselineText(
-                    store.projectName(for: quest),
-                    font: AppFonts.monoSmall,
-                    color: AppPalette.projectLabel(store.projectColor(for: quest), fallback: look.meta.color),
-                    baseline: QuestLogMetrics.projectBaseline
-                )
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .layoutPriority(1)
-            }
-            .frame(height: QuestTagChipMetrics.height, alignment: .top)
-        }
-        .padding(.horizontal, QuestLogMetrics.rowTextInset)
-        .frame(maxWidth: .infinity, minHeight: QuestLogMetrics.rowHeight, maxHeight: QuestLogMetrics.rowHeight, alignment: .topLeading)
+        QuestLogRow(
+            quest: quest,
+            projectName: store.projectName(for: quest),
+            projectColor: store.projectColor(for: quest),
+            isSelected: quest.id == store.selectedID,
+            isMarked: store.markedIDs.contains(quest.id)
+        )
         // The pointer shows the hover look; a click or the keys change the selection, which the page follows.
-        .stateRow(look, scoopRadius: ListItemMetrics.scoopRadius)
-        .overlay(alignment: .topLeading) {
-            if store.markedIDs.contains(quest.id) {
-                DiamondShape()
-                    .fill(AppPalette.accent.swiftUI)
-                    .frame(width: QuestLogMetrics.markSize, height: QuestLogMetrics.markSize)
-                    .padding(.leading, (QuestLogMetrics.rowTextInset - QuestLogMetrics.markSize) / 2)
-                    .padding(.top, (QuestLogMetrics.titleHeight - QuestLogMetrics.markSize) / 2)
-            }
-        }
         .onTapGesture {
             store.select(quest.id)
-            onActivate?(quest.id)
         }
         .contextMenu {
             RowMenuItems(.quest(isMarked: store.markedIDs.contains(quest.id), count: store.menuCount(for: quest.id))) { action in
                 store.runMenu(action, on: quest.id).map(onEffect)
             }
         }
-    }
-
-    private func chipRow(_ names: [String]) -> some View {
-        HStack(spacing: QuestTagChipMetrics.spacing) {
-            ForEach(Array(names.enumerated()), id: \.offset) { _, name in
-                QuestTagChip(name: name)
-            }
-        }
-        .fixedSize(horizontal: true, vertical: false)
-        .help(names.joined(separator: ", "))
     }
 }
 
@@ -344,6 +298,7 @@ private struct QuestLogPageView: View {
     /// Why there is no page to show, when there is none.
     let emptyReason: ListEmptyReason
     let focusedAttachmentID: String?
+    var onCommand: (ListCommand) -> Void
     /// A file's click (open) or an item of its context menu, with the file's ID.
     var onAttachmentMenu: (QuestAttachmentMenuAction, String) -> Void
     @State private var unrolled = false
@@ -353,10 +308,15 @@ private struct QuestLogPageView: View {
         ZStack(alignment: .top) {
             paper
                 .modifier(UnrollMask(progress: unrolled ? 1 : 0))
-            ink
-                .frame(maxHeight: .infinity, alignment: .top)
-                .animation(Motion.animation(.fast), value: pageID)
-                .opacity(inked ? 1 : 0)
+            VStack(spacing: 0) {
+                ink
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .animation(Motion.animation(.fast), value: pageID)
+                buttons
+                    .padding(.top, QuestLogMetrics.buttonTopGap)
+                    .padding(.bottom, QuestLogMetrics.buttonBottomInset)
+            }
+            .opacity(inked ? 1 : 0)
         }
         .frame(width: layout.pageSize.width, height: layout.pageSize.height)
         .onAppear(perform: unroll)
@@ -391,13 +351,24 @@ private struct QuestLogPageView: View {
                 scrollableInk(page)
                 QuestLogFooter(page: page, layout: layout)
                     .padding(.top, Space.item)
-                    .padding(.bottom, QuestLogMetrics.inkBottomInset)
             }
             .id(pageID)
             .transition(.opacity)
         } else {
             EmptyState(color: AppPalette.panel, reason: emptyReason)
         }
+    }
+
+    private var buttons: some View {
+        HStack(spacing: QuestLogMetrics.buttonSpacing) {
+            Button("Send forth") { onCommand(.start) }
+                .buttonStyle(GoldButtonStyle(width: layout.buttonWidth))
+            Button("Edit") { onCommand(.edit) }
+                .buttonStyle(OutlineButtonStyle(width: layout.buttonWidth))
+            Button("Abandon") { onCommand(.delete) }
+                .buttonStyle(DangerButtonStyle(width: layout.buttonWidth))
+        }
+        .disabled(page == nil)
     }
 
     private func scrollableInk(_ page: QuestLogPage) -> some View {
@@ -502,20 +473,14 @@ private struct QuestLogInk: View {
             .padding(.leading, QuestLogMetrics.inkInset)
     }
 
-    /// The title, centred, with the vines on its first baseline.
     private var title: some View {
-        ZStack(alignment: Alignment(horizontal: .center, vertical: .firstTextBaseline)) {
-            QuestLogOrnaments(layout: layout, pieces: QuestLogOrnaments.titleVines, lines: QuestLogMetrics.titleVineLines, band: QuestLogMetrics.titleVineBand)
-                .alignmentGuide(.firstTextBaseline) { _ in (QuestLogMetrics.titleBaseline - QuestLogMetrics.titleVineBand.top) * layout.pageScale }
-            Text(QuestLogPage.wrapped(page.title, columns: columns(QuestLogMetrics.titleWidth, AppFonts.questLogTitle)))
-                .font(AppFonts.questLogTitle.swiftUI)
-                .foregroundStyle(AppPalette.panel.swiftUI)
-                .multilineTextAlignment(.center)
-                .frame(width: QuestLogMetrics.titleWidth)
-        }
-        .frame(maxWidth: .infinity)
+        Text(QuestLogPage.wrapped(page.title, columns: columns(layout.bodyWidth, AppFonts.questLogTitle)))
+            .font(AppFonts.questLogTitle.swiftUI)
+            .foregroundStyle(AppPalette.panel.swiftUI)
+            .multilineTextAlignment(.center)
+            .frame(width: layout.bodyWidth)
+            .frame(maxWidth: .infinity)
     }
-
 }
 
 private struct QuestLogFooter: View {
@@ -586,37 +551,6 @@ private struct QuestLogParchment: View {
         case .highlightWarm: AppPalette.parchmentHighlightWarm
         case .white: AppPalette.parchmentWhite
         }
-    }
-}
-
-/// Vines and lines drawn at their page-local design positions, in a strip that starts at `band.top`.
-private struct QuestLogOrnaments: View {
-    typealias Piece = (path: Path, evenOdd: Bool)
-    let layout: QuestLogLayout
-
-    static let titleVines = parsed(QuestLogArt.titleVineLeft + QuestLogArt.titleVineRight)
-
-    let pieces: [Piece]
-    let lines: [CGRect]
-    let band: (top: CGFloat, height: CGFloat)
-
-    private static func parsed(_ ornaments: [QuestLogArt.Ornament]) -> [Piece] {
-        ornaments.map { (SVGPath.parse($0.d), $0.evenOdd) }
-    }
-
-    var body: some View {
-        Canvas { context, _ in
-            context.scaleBy(x: layout.pageScale, y: layout.pageScale)
-            context.translateBy(x: 0, y: -band.top)
-            let color = GraphicsContext.Shading.color(AppPalette.line.swiftUI)
-            for piece in pieces {
-                context.fill(piece.path, with: color, style: FillStyle(eoFill: piece.evenOdd))
-            }
-            for line in lines {
-                context.fill(Path(line), with: color)
-            }
-        }
-        .frame(width: layout.pageSize.width, height: band.height * layout.pageScale)
     }
 }
 

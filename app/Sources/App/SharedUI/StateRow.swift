@@ -2,7 +2,7 @@ import AppKit
 import QuestmasterCore
 import SwiftUI
 
-/// Shared geometry of the artifact, quest and project list cards.
+/// Shared geometry of the artifact and project list cards; the Quest Log's rows take its height, spacing and inset.
 enum ListItemMetrics {
     static let height = ControlHeight.row
     static let spacing = Space.row

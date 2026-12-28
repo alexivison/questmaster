@@ -127,7 +127,7 @@ public struct RowLook: Equatable, Sendable {
         return RowLook(fill: nil, outline: .controlBorder, text: text, meta: meta, icon: icon, iconBorder: iconBorder, bold: bold)
     }
 
-    /// The artifact, quest and project cards keep their fill and border at rest. Hover only lifts the border;
+    /// The artifact and project cards keep their fill and border at rest. Hover only lifts the border;
     /// the cursor and selection also keep their own brighter text and icon, and only a lasting selection is bold.
     public func listItem(underPointer: Bool) -> RowLook {
         RowLook(

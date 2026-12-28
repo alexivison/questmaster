@@ -15,7 +15,7 @@ is a multiple of 5, and spacing takes one of four steps (`Space` in
 Control heights are one family (`ControlHeight`): `chip` 15, `compact` 25
 (pill tabs, text tab rows, Quest Log title lines), `control` 30 (buttons, dropdown rows), `field` 35
 (fields, filters, the Settings picker), `bar` 40 (the dock top bar), `row` 50
-(artifact, quest and project cards). A shape drawn from a design at another height keeps its path's
+(artifact and project cards, Quest Log rows). A shape drawn from a design at another height keeps its path's
 own height as an `svg…` constant and scales to the control's.
 
 Not spacing, so free of the rule: text baselines and line heights, a glyph's

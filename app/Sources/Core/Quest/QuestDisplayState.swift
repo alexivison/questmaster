@@ -21,27 +21,41 @@ public struct QuestListFilter: Equatable {
     }
 }
 
-/// A project tab: one per project that has quests. The tab's ID is the project ID.
-public struct QuestProjectTab: Equatable, Identifiable {
-    public var projectID: String
-    public var title: String
+/// A project in the Quest Log's sidebar: one per project that has quests. Its ID is the project ID.
+public struct QuestLogProject: Equatable, Identifiable {
+    public let id: String
+    public let name: String
+    /// The project's display colour name, "" for none.
+    public let color: String
+    public let questCount: Int
 
-    public var id: String { projectID }
-
-    public init(projectID: String, title: String) {
-        self.projectID = projectID
-        self.title = title
+    public init(id: String, name: String, color: String, questCount: Int) {
+        self.id = id
+        self.name = name
+        self.color = color
+        self.questCount = questCount
     }
 }
 
 public enum QuestDisplayState {
-    /// The project tabs after All: one per project that has quests, in the user's project order. Quests without a
-    /// project have no tab.
-    public static func projectTabs(quests: [QuestItem], repos: [TrackerRepo], projects: [TrackerProject]) -> [QuestProjectTab] {
-        let tabs = projectTitles(quests: quests, repos: repos, projects: projects).map {
-            QuestProjectTab(projectID: $0.key, title: $0.value)
+    /// One row per project that has quests, in the user's project order, counting all its quests. Quests without a
+    /// project have no row.
+    public static func projectRows(quests: [QuestItem], repos: [TrackerRepo], projects: [TrackerProject]) -> [QuestLogProject] {
+        let colors = projectColors(repos: repos, projects: projects)
+        let counts = Dictionary(quests.compactMap(projectKey(of:)).map { ($0, 1) }, uniquingKeysWith: +)
+        let rows = projectTitles(quests: quests, repos: repos, projects: projects).map {
+            QuestLogProject(id: $0.key, name: $0.value, color: colors[$0.key] ?? "", questCount: counts[$0.key] ?? 0)
         }
-        return ProjectOrder(projects: projects).sorted(tabs, id: \.projectID, title: \.title)
+        return ProjectOrder(projects: projects).sorted(rows, id: \.id, title: \.name)
+    }
+
+    /// Each project's display colour by ID: the project's own when the snapshot lists it, else its repo's.
+    public static func projectColors(repos: [TrackerRepo], projects: [TrackerProject]) -> [String: String] {
+        var colors = Dictionary(uniqueKeysWithValues: repos.map { ($0.id, $0.color) })
+        for project in projects {
+            colors[project.id] = project.color
+        }
+        return colors
     }
 
     /// The name each project with quests shows, keyed by project ID. Quests without a project are left out.
@@ -65,7 +79,7 @@ public enum QuestDisplayState {
         return size + types
     }
 
-    /// The quests the list shows: those in the tab's project (nil for All) that pass the filter, newest created first.
+    /// The quests the list shows: those in the selected project (nil for every quest) that pass the filter, newest created first.
     public static func visibleQuests(quests: [QuestItem], filter: QuestListFilter, projectID: String?) -> [QuestItem] {
         quests
             .filter { quest in

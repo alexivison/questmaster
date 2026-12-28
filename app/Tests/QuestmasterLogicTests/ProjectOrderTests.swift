@@ -49,45 +49,45 @@ struct ProjectOrderTests {
         )
     }
 
-    @Test static func questTabsFollowTheProjectOrder() {
+    @Test static func questProjectRowsFollowTheProjectOrder() {
         let quests = [
             QuestItem(id: "qst-a", content: "A", projectID: "repo-a", projectName: "Alpha", updatedAt: "2026-07-03T01:00:00Z"),
             QuestItem(id: "qst-x", content: "X", projectID: "repo-x", projectName: "Xray", updatedAt: "2026-07-03T02:00:00Z"),
             QuestItem(id: "qst-b", content: "B", projectID: "repo-b", projectName: "Beta", updatedAt: "2026-07-03T03:00:00Z"),
             QuestItem(id: "qst-none", content: "None", updatedAt: "2026-07-03T04:00:00Z"),
         ]
-        let tabs = QuestDisplayState.projectTabs(quests: quests, repos: [], projects: projects)
+        let rows = QuestDisplayState.projectRows(quests: quests, repos: [], projects: projects)
         expect(
-            tabs.map(\.projectID) == ["repo-b", "repo-a", "repo-x"],
-            "tabs should follow the project order, then the unlisted project, with no tab for quests without a project; got \(tabs.map(\.projectID))"
+            rows.map(\.id) == ["repo-b", "repo-a", "repo-x"],
+            "rows should follow the project order, then the unlisted project, with no row for quests without a project; got \(rows.map(\.id))"
         )
         expect(
-            tabs.map(\.title) == ["Beta", "Alpha", "Xray"],
-            "tab titles should follow the same order; got \(tabs.map(\.title))"
+            rows.map(\.name) == ["Beta", "Alpha", "Xray"],
+            "row names should follow the same order; got \(rows.map(\.name))"
         )
     }
 
-    @Test static func questTabsUseTheProjectsEffectiveName() {
+    @Test static func questProjectRowsUseTheProjectsEffectiveName() {
         let quests = [
             QuestItem(id: "qst-a", content: "A", projectID: "repo-a", projectName: "Old Name", updatedAt: "2026-07-03T01:00:00Z"),
         ]
         let renamed = [
             TrackerProject(id: "repo-a", name: "Renamed", defaultName: "alpha-folder", path: "/tmp/alpha-folder"),
         ]
-        let tabs = QuestDisplayState.projectTabs(
+        let rows = QuestDisplayState.projectRows(
             quests: quests,
             repos: [TrackerRepo(id: "repo-a", name: "alpha-folder", sessions: [])],
             projects: renamed
         )
-        expect(tabs.first?.title == "Renamed", "a section should show the project's effective name; got \(tabs.first?.title ?? "nil")")
+        expect(rows.first?.name == "Renamed", "a section should show the project's effective name; got \(rows.first?.name ?? "nil")")
     }
 
-    @Test static func questTabsFallBackToTheStoredNameForAnUnlistedProject() {
+    @Test static func questProjectRowsFallBackToTheStoredNameForAnUnlistedProject() {
         let quests = [
             QuestItem(id: "qst-x", content: "X", projectID: "repo-x", projectName: "Stored Name", updatedAt: "2026-07-03T01:00:00Z"),
         ]
-        let tabs = QuestDisplayState.projectTabs(quests: quests, repos: [], projects: projects)
-        expect(tabs.first?.title == "Stored Name", "an unlisted project should show the quest's stored name; got \(tabs.first?.title ?? "nil")")
+        let rows = QuestDisplayState.projectRows(quests: quests, repos: [], projects: projects)
+        expect(rows.first?.name == "Stored Name", "an unlisted project should show the quest's stored name; got \(rows.first?.name ?? "nil")")
     }
 
     @Test static func projectDecodesDefaultNameAndDefaultsToName() {
