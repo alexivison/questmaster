@@ -29,7 +29,8 @@ public enum DashboardPlanSource {
         return runs
     }
 
-    /// Fenced and indented lines are code, a `#` line is a heading, the rest is body text.
+    /// Fenced lines are code, a `#` line is a heading, the rest is body text. An indented line is no code by itself: it is mostly a nested
+    /// list item.
     private static func style(of line: String, fence: inout (mark: Character, count: Int)?) -> DashboardPlanRun.Style {
         let body = line.drop { $0 == " " }
         if let open = fence {
@@ -45,20 +46,18 @@ public enum DashboardPlanSource {
                 return .code
             }
         }
-        if line.hasPrefix("    ") || line.hasPrefix("\t") {
-            return .code
-        }
         let marks = body.prefix { $0 == "#" }.count
         let after = body.dropFirst(marks).first
         return (1...6).contains(marks) && (after == nil || after == " " || after == "\t") ? .heading : .body
     }
 
-    /// Characters that would not show named as in a tool call, but for the ones an emoji is made of.
+    /// Characters that would not show named as in a tool call, but for the ones an emoji is made of and the ideographic space, which is
+    /// ordinary Japanese text and shows as a space.
     private static func named(_ source: String) -> String {
         let scalars = Array(source.unicodeScalars)
         var shown = String.UnicodeScalarView()
         for (index, scalar) in scalars.enumerated() {
-            if DashboardToolInput.hides(scalar), !joinsEmoji(scalars, at: index) {
+            if DashboardToolInput.hides(scalar), scalar.value != 0x3000, !joinsEmoji(scalars, at: index) {
                 shown.append(contentsOf: DashboardToolInput.name(of: scalar).unicodeScalars)
             } else {
                 shown.append(scalar)

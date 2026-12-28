@@ -967,13 +967,13 @@ struct DashboardPromptTests {
     }
 
     @Test static func aPlanIsStyledByLine() {
-        let plan = "# Plan\nThen [go](x.md):\n```sh\n# not a heading\n```\n    indented\n\ttabbed\n#hashtag\n## Next\n~~~\nopen"
+        let plan = "# Plan\nThen [go](x.md):\n```sh\n# not a heading\n```\n- item\n    - nested\n\ttabbed\n#hashtag\n## Next\n~~~\nopen"
         expect(
             DashboardPlanSource.runs(plan).map { "\($0.style) \($0.text.debugDescription)" } == [
                 "heading \("# Plan\n".debugDescription)",
                 "body \("Then [go](x.md):\n".debugDescription)",
-                "code \("```sh\n# not a heading\n```\n    indented\n\ttabbed\n".debugDescription)",
-                "body \("#hashtag\n".debugDescription)",
+                "code \("```sh\n# not a heading\n```\n".debugDescription)",
+                "body \("- item\n    - nested\n\ttabbed\n#hashtag\n".debugDescription)",
                 "heading \("## Next\n".debugDescription)",
                 "code \("~~~\nopen".debugDescription)",
             ],
@@ -989,6 +989,9 @@ struct DashboardPromptTests {
         expect(drawn(emoji) == emoji, "emoji are whole, got \(drawn(emoji))")
         let smuggled = drawn("😀\u{E0072}\u{E006D}")
         expect(smuggled == "😀⟨U+E0072⟩⟨U+E006D⟩", "tags that spell words are no flag, got \(smuggled)")
+        let japanese = "計画\u{3000}一"
+        expect(drawn(japanese) == japanese, "an ideographic space is left in a plan, got \(drawn(japanese))")
+        expect(DashboardToolInput.visible(japanese) == "計画⟨U+3000⟩一", "and named in a tool call")
     }
 
     @Test static func aCallNamesEveryCharacterThatReadsAsNothingOrAsASpace() {

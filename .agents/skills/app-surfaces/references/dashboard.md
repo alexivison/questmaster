@@ -238,9 +238,9 @@ left, a list of groups beside it, the page's own terminal while its column is op
     worker and a master with no prompt keep the field.
     - *A plan* (`kind` `plan`) takes the same place: `[Plan]` `Ready to build`, the plan, which scrolls above `Approve`, `Reject` and
       `Reject and say what to change...`; the list's fade says text lies below. **A plan is never run through Markdown**
-      (`DashboardPlanSource`, tested): its own source is drawn in one selectable text, styled by line only (`#` headings bold, fenced and
-      indented lines on the code ground, the rest body text), so no character is left out. Hidden characters are named as in a tool call,
-      but for those an emoji is made of. A question's text and option labels are plain text too.
+      (`DashboardPlanSource`, tested): its own source is drawn in one selectable text, styled by line only (`#` headings bold, fenced
+      lines on the code ground, the rest body text, indented lines included), so no character is left out. Hidden characters are named as
+      in a tool call, but for those an emoji is made of and U+3000, ordinary Japanese text. A question's text and option labels are plain text too.
       Only picking Approve approves; the text row rejects with the text as the reason (`promptDecision`). Its Log bubble is `Plan approved` or
       `Plan rejected: reason`.
     - *A permission* (`kind` `permission`) is decided the same way: `[Permission]`, the tool's name, then its input in code blocks
