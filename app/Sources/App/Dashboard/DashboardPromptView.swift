@@ -29,7 +29,7 @@ struct DashboardPromptView: View {
         let slot = figure?.slot ?? DashboardFigureSlot(width: 0, height: 0)
         let padding = DashboardLayout.composeFigurePadding
         let leading = slot.width > 0 ? padding + CGFloat(slot.width) + DashboardLayout.composeFigureGap : padding
-        DashboardPromptHeight(minimum: minimumHeight, maximum: max(DashboardLayout.promptMaxHeight, minimumHeight)) {
+        DashboardPromptHeight(minimum: minimumHeight, maximum: DashboardLayout.promptMaxHeight) {
             content
                 .padding(EdgeInsets(top: padding, leading: leading, bottom: padding, trailing: padding))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -96,10 +96,10 @@ struct DashboardPromptView: View {
         }
     }
 
-    /// The question and its description, or the plan: what the rows answer.
+    /// The question and its description, or the plan or tool call: what the rows answer.
     @ViewBuilder
     private var text: some View {
-        if box.plan.isEmpty {
+        if box.markdown.isEmpty {
             VStack(alignment: .leading, spacing: Space.item) {
                 if !box.text.isEmpty {
                     line(box.text, AppPalette.textBody)
@@ -109,7 +109,7 @@ struct DashboardPromptView: View {
                 }
             }
         } else {
-            DashboardChatMarkdown(text: box.plan, role: .user)
+            DashboardChatMarkdown(text: box.markdown, role: .user)
         }
     }
 
@@ -141,10 +141,11 @@ struct DashboardPromptView: View {
     private var header: some View {
         HStack(spacing: Space.item) {
             DashboardBracketTag(label: box.tag, color: TrackerRenderer.color(for: .blocked), font: AppFonts.chatName)
+            // A tool's long name wraps: what is approved is never cut.
             Text(box.header)
                 .font(AppFonts.chatName.swiftUI)
                 .foregroundStyle(AppPalette.textBody.swiftUI)
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
             if let position = box.position {
                 Text(position)
                     .font(AppFonts.chat.swiftUI)
@@ -226,28 +227,28 @@ struct DashboardPromptView: View {
     }
 }
 
-/// The prompt's content over its rows. The rows keep their height and the content takes what is left, scrolling; rows too tall for that
-/// scroll too, under a few lines of the content.
+/// The prompt's text over its rows, sharing the height as `DashboardPromptSizing.split` says.
 private struct DashboardPromptSplit: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
         let width = proposal.replacingUnspecifiedDimensions().width
         let ideal = heights(subviews, width: width)
-        let total = ideal.content + Space.item + ideal.rows
+        let total = ideal.text + Space.item + ideal.rows
         return CGSize(width: width, height: min(proposal.height ?? total, total))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
         let ideal = heights(subviews, width: bounds.width)
-        let available = max(0, bounds.height - Space.item)
-        let rows = max(0, min(ideal.rows, available - min(ideal.content, DashboardLayout.promptMinContentHeight)))
-        let content = min(ideal.content, available - rows)
-        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: content))
+        let share = DashboardPromptSizing.split(
+            text: ideal.text, rows: ideal.rows, available: bounds.height - Space.item, minText: DashboardLayout.promptMinTextHeight
+        )
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: share.text))
         subviews[1].place(
-            at: CGPoint(x: bounds.minX, y: bounds.minY + content + Space.item), proposal: ProposedViewSize(width: bounds.width, height: rows)
+            at: CGPoint(x: bounds.minX, y: bounds.minY + share.text + Space.item),
+            proposal: ProposedViewSize(width: bounds.width, height: share.rows)
         )
     }
 
-    private func heights(_ subviews: Subviews, width: CGFloat) -> (content: CGFloat, rows: CGFloat) {
+    private func heights(_ subviews: Subviews, width: CGFloat) -> (text: CGFloat, rows: CGFloat) {
         let proposal = ProposedViewSize(width: width, height: nil)
         return (subviews[0].sizeThatFits(proposal).height, subviews[1].sizeThatFits(proposal).height)
     }
@@ -261,7 +262,7 @@ private struct DashboardPromptHeight: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
         let width = proposal.replacingUnspecifiedDimensions().width
         let content = subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)).height ?? 0
-        return CGSize(width: width, height: min(max(content, minimum), maximum))
+        return CGSize(width: width, height: DashboardPromptSizing.boxHeight(content: content, field: minimum, maximum: maximum))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {

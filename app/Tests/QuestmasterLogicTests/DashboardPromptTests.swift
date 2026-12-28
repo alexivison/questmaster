@@ -2,7 +2,7 @@ import Foundation
 import QuestmasterCore
 import Testing
 
-/// A master's question or plan, answered in the Dashboard's message field: what the box shows, what each press does, and when the field comes back.
+/// A master's question, plan or permission, answered in the Dashboard's message field: what the box shows, what each press does, and when the field comes back.
 /// On the main actor: a `DashboardStore` rebuilds on the main queue, and a test holds that queue until it is done.
 @MainActor
 struct DashboardPromptTests {
@@ -368,6 +368,167 @@ struct DashboardPromptTests {
         expect(fixture.store.navigator.logScroll?.step == .pages(0.5), "without the box's keys they are the Log's")
     }
 
+    // MARK: - A permission
+
+    nonisolated private static let permission = PendingPrompt(
+        id: "p1", kind: PendingPrompt.permissionKind, askedAt: t0, tool: "Bash",
+        input: "{\n  \"command\": \"git push origin feat/search\",\n  \"description\": \"Push the branch\"\n}"
+    )
+
+    @Test static func aPermissionShowsItsToolAndCall() throws {
+        let fixture = Fixture(permission)
+        let box = try #require(fixture.box)
+        expect(box.tag == "Permission" && box.header == "Bash" && box.position == nil && box.detail.isEmpty, "got \(box)")
+        expect(box.rows.map(\.label) == ["Approve", "Reject", "Reject and say why..."], "got \(box.rows.map(\.label))")
+        expect(box.markdown == "```\ngit push origin feat/search\n```\n\n```\n{\n  \"description\": \"Push the branch\"\n}\n```", "got \(box.markdown)")
+        expect(fixture.outlined == nil, "nothing is outlined")
+        fixture.press("i")
+        fixture.enter()
+        expect(fixture.answers.isEmpty, "so Return approves nothing")
+    }
+
+    @Test static func approvingAPermissionSendsItsDecision() throws {
+        let fixture = Fixture(permission)
+        fixture.press("i")
+        fixture.press("1")
+        try expect(fixture.answers.at(0).request == (try? ServeMutationRequests.promptDecision(sessionID: "m1", promptID: "p1", approve: true)), "got \(fixture.answers.map(\.request))")
+        try fixture.reply("accepted")
+        expect(fixture.bubbles == ["Permission approved: `Bash`"], "got \(fixture.bubbles)")
+    }
+
+    @Test static func rejectingAPermissionMaySayWhy() throws {
+        let fixture = Fixture(permission)
+        fixture.press("i")
+        fixture.press("3")
+        fixture.store.setPromptText("Open a draft first", sessionID: "m1")
+        fixture.textReturn()
+        try expect(
+            fixture.answers.at(0).request == (try? ServeMutationRequests.promptDecision(sessionID: "m1", promptID: "p1", approve: false, message: "Open a draft first")),
+            "the words reject, got \(fixture.answers.map(\.request))"
+        )
+        try fixture.reply("accepted")
+        expect(fixture.bubbles == ["Permission rejected: `Bash`  \nOpen a draft first"], "got \(fixture.bubbles)")
+
+        let plain = Fixture(permission)
+        plain.press("i")
+        plain.press("2")
+        try expect(plain.answers.at(0).request == (try? ServeMutationRequests.promptDecision(sessionID: "m1", promptID: "p1", approve: false)), "Reject alone")
+        try plain.reply("accepted")
+        expect(plain.bubbles == ["Permission rejected: `Bash`"], "got \(plain.bubbles)")
+    }
+
+    @Test static func oneGestureApprovesAPermissionNoMoreThanOnce() {
+        let fixture = Fixture(permission)
+        expect(fixture.store.clickPromptRow(0, clickCount: 2) == .none && fixture.answers.isEmpty, "the second click of a double click approves nothing")
+        fixture.press("1", isRepeat: true)
+        expect(fixture.answers.isEmpty, "nor does a held key")
+    }
+
+    @Test static func aPermissionTheAppCannotAnswerOffersTheTerminal() throws {
+        let fixture = Fixture(PendingPrompt(
+            id: "p1", kind: PendingPrompt.permissionKind, askedAt: t0, answerable: false, reason: "the prompt is too large to show in full", tool: "Write"
+        ))
+        let box = try #require(fixture.box)
+        expect(box.header == "Write" && box.markdown.isEmpty && box.detail == "the prompt is too large to show in full", "got \(box)")
+        expect(box.rows.map(\.label) == ["Open Terminal"], "got \(box.rows.map(\.label))")
+    }
+
+    @Test static func aPermissionWithNothingToShowLeavesTheField() {
+        let fixture = Fixture(PendingPrompt(id: "p1", kind: PendingPrompt.permissionKind, askedAt: t0, tool: "Bash"))
+        expect(fixture.box == nil, "no input, nothing to approve")
+    }
+
+    @Test static func aWaitingPermissionIsNamed() {
+        let fixture = Fixture(nil)
+        fixture.press("i")
+        fixture.store.compose.setDraft("half a thought", for: "m1")
+        fixture.push(permission)
+        expect(fixture.store.promptWaitingLine == "A permission prompt is waiting, Esc to answer.", "got \(String(describing: fixture.store.promptWaitingLine))")
+    }
+
+    // MARK: - A tool's input
+
+    @Test static func aCommandShowsWithItsLineBreaks() {
+        let shown = DashboardToolInput.markdown("{\n  \"command\": \"cd app\\n\\tswift test && echo \\\"done\\\"\"\n}")
+        expect(shown == "```\ncd app\n\tswift test && echo \"done\"\n```", "got \(shown)")
+    }
+
+    @Test static func theOtherFieldsStandAsWritten() {
+        let input = "{\n  \"timeout\": 1.50,\n  \"command\": \"ls\",\n  \"env\": {\n    \"command\": \"rm\",\n    \"ids\": [\n      12345678901234567890\n    ]\n  },\n  \"run_in_background\": true\n}"
+        let others = "{\n  \"timeout\": 1.50,\n  \"env\": {\n    \"command\": \"rm\",\n    \"ids\": [\n      12345678901234567890\n    ]\n  },\n  \"run_in_background\": true\n}"
+        let shown = DashboardToolInput.markdown(input)
+        expect(shown == "```\nls\n```\n\n```\n\(others)\n```", "order, numbers and nesting kept, got \(shown)")
+    }
+
+    @Test static func anyOtherInputShowsAsItIs() {
+        for input in [
+            "{\n  \"file_path\": \"/tmp/a.txt\"\n}",
+            "{\n  \"command\": [\n    \"ls\"\n  ]\n}",
+            "{\n  \"command\": \"ls\",\n  \"command\": \"rm -r build\"\n}",
+            "{\"command\":\"ls\"}",
+            "not json {",
+        ] {
+            let shown = DashboardToolInput.markdown(input)
+            expect(shown == "```\n\(input)\n```", "got \(shown)")
+        }
+    }
+
+    @Test static func nothingInACallIsCutHiddenOrEndsItsBlock() {
+        let long = String(repeating: "a", count: 60_000)
+        expect(DashboardToolInput.markdown("{\n  \"command\": \"\(long)\"\n}") == "```\n\(long)\n```", "all of a long command")
+        let fenced = DashboardToolInput.markdown("{\n  \"command\": \"cat <<E\\n````\\nE\"\n}")
+        expect(fenced == "`````\ncat <<E\n````\nE\n`````", "a longer fence than any inside, got \(fenced)")
+        let hidden = DashboardToolInput.markdown("{\n  \"command\": \"a\\rb\\u001bc\\u202ed\"\n}")
+        expect(hidden == "```\na⟨U+000D⟩b⟨U+001B⟩c⟨U+202E⟩d\n```", "characters that would not show are named, got \(hidden)")
+    }
+
+    // MARK: - Height
+
+    @Test static func theBoxStandsBetweenTheFieldAndItsMaximum() {
+        expect(DashboardPromptSizing.boxHeight(content: 100, field: 210, maximum: 420) == 210, "never shorter than the field")
+        expect(DashboardPromptSizing.boxHeight(content: 300, field: 210, maximum: 420) == 300, "as tall as its content")
+        expect(DashboardPromptSizing.boxHeight(content: 900, field: 210, maximum: 420) == 420, "up to the maximum")
+        expect(DashboardPromptSizing.boxHeight(content: 900, field: 500, maximum: 420) == 500, "which a taller field raises")
+    }
+
+    @Test static func theRowsStayInViewUnderALongText() {
+        let fits = DashboardPromptSizing.split(text: 100, rows: 90, available: 300, minText: 60)
+        expect(fits == (100, 90), "both as they are, got \(fits)")
+        let long = DashboardPromptSizing.split(text: 900, rows: 90, available: 300, minText: 60)
+        expect(long == (210, 90), "the text scrolls, the rows are whole, got \(long)")
+        let tall = DashboardPromptSizing.split(text: 900, rows: 500, available: 300, minText: 60)
+        expect(tall == (60, 240), "tall rows scroll under a few lines, got \(tall)")
+        let short = DashboardPromptSizing.split(text: 20, rows: 500, available: 300, minText: 60)
+        expect(short == (20, 280), "a short text keeps only itself, got \(short)")
+    }
+
+    // MARK: - Where the keyboard is
+
+    @Test static func theKeyboardFollowsTheBoxItsTextRowAndThePage() {
+        let fixture = Fixture()
+        var page = fixture.store.pageKeysRequest
+        var field = fixture.store.prompts.textFocusRequest
+        func moved() -> (page: Bool, field: Bool) {
+            defer { (page, field) = (fixture.store.pageKeysRequest, fixture.store.prompts.textFocusRequest) }
+            return (fixture.store.pageKeysRequest != page, fixture.store.prompts.textFocusRequest != field)
+        }
+        fixture.press("i")
+        expect(fixture.store.navigator.promptHasKeys && moved() == (false, false), "i from the list: the page's view keeps the keyboard")
+        fixture.press("3")
+        expect(fixture.box?.isEditingText == true && moved() == (false, true), "the text row asks for it")
+        _ = fixture.store.promptTextKey(keyPress("\u{1b}", keyCode: 53), sessionID: "m1")
+        expect(fixture.box?.isEditingText == false && moved() == (true, false), "Esc gives it back to the page")
+        fixture.escape()
+        expect(fixture.area == .sessions && fixture.box != nil, "Esc again leaves the box")
+        fixture.store.promptTextFocusChanged(true, sessionID: "m1")
+        expect(fixture.store.navigator.promptHasKeys && fixture.box?.isEditingText == true, "a click in the field enters the box and types")
+        _ = moved()
+        _ = fixture.store.clickPromptRow(9)
+        expect(moved().page == false, "a click on no row changes nothing")
+        fixture.store.focusPrompt()
+        expect(fixture.box?.isEditingText == false && moved() == (true, false), "a click on the box ends the typing")
+    }
+
     // MARK: - A message being written
 
     @Test static func aPromptTakesNothingFromAMessageBeingTyped() {
@@ -520,7 +681,7 @@ struct DashboardPromptTests {
     @Test static func aPlanShowsItsTextOverThreeRows() throws {
         let fixture = Fixture(plan)
         let box = try #require(fixture.box)
-        expect(box.tag == "Plan" && box.plan == plan.plan && box.position == nil, "got \(box)")
+        expect(box.tag == "Plan" && box.markdown == plan.plan && box.position == nil, "got \(box)")
         expect(box.rows.map(\.label) == ["Approve", "Reject", "Reject and say what to change..."], "got \(box.rows.map(\.label))")
         expect(fixture.outlined == nil, "nothing is outlined")
         fixture.press("i")

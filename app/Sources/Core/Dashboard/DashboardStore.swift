@@ -458,7 +458,8 @@ public final class DashboardStore {
         guard navigator.promptWaits, let id = navigator.shownID, let box = prompts.box(for: id) else {
             return nil
         }
-        return "A \(box.tag.lowercased()) is waiting, Esc to answer."
+        let what = box.tag == "Permission" ? "permission prompt" : box.tag.lowercased()
+        return "A \(what) is waiting, Esc to answer."
     }
 
     /// A click on the box: it takes the keys.

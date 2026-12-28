@@ -225,14 +225,19 @@ left, a list of groups beside it, the page's own terminal while its column is op
     `pending_prompt`, `tmux-lifecycle` `references/pending-prompt.md`). The figure stays at the left; to its right a header line (`[Question]` in
     the Blocked colour, the question's header, `1 of 3`, how long it has waited), the question, then numbered rows: the options, and `Something
     else...` where the question takes text. A Blocked border (2pt while the box has the keys), no quill, no buttons; as tall as the field at
-    least and `DashboardLayout.promptMaxHeight` (420) at most, past which the question or plan scrolls above the rows (rows too tall for the
-    box scroll too, the outlined one in view); Ctrl-F/B and Ctrl-D/U scroll it while the box has the keys, as they scroll the Log otherwise. It comes, resizes
+    least and `DashboardLayout.promptMaxHeight` (420) at most, past which the question, plan or tool call scrolls above the rows (rows too
+    tall for the box scroll too, the outlined one in view; the sharing is `DashboardPromptSizing`); Ctrl-F/B and Ctrl-D/U scroll it while the box has the keys, as they scroll the Log otherwise. It comes, resizes
     and goes with no animation. `answerable: false` shows the reason and one row, `Open Terminal` (a jump). A kind the app does not know, a
     worker and a master with no prompt keep the field.
     - *A plan* (`kind` `plan`) takes the same place: `[Plan]` `Ready to build`, the plan as Markdown (the chat's theme and parse cache), which
       scrolls above `Approve`, `Reject` and `Reject and say what to change...`; the rows always show, and the list's fade says text lies below.
       Only picking Approve approves; the text row rejects with the text as the reason (`promptDecision`). Its Log bubble is `Plan approved` or
       `Plan rejected: reason`.
+    - *A permission* (`kind` `permission`) is decided the same way: `[Permission]`, the tool's name, then its input in code blocks
+      (`DashboardToolInput`, tested): a string `command` decoded with its line breaks and the other members under it as written, else the input
+      as it is. Nothing is cut; control and format characters show as `⟨U+202E⟩`. Rows `Approve`, `Reject`, `Reject and say why...`; the Log
+      bubble is `Permission approved: tool` or `Permission rejected: tool` with any reason. The wire gives no reason for the question, so none
+      is claimed.
     - *One gesture acts once.* Picking moves on at once and the next rows land in the same place, so a held key (`isRepeat`) picks, ticks and
       submits nothing (j and k repeat), and only the first click of a run acts (`clickPromptRow(_:clickCount:)`). A Return that began in the
       field's place stays off the whole page until it is let go, so the last answer's never jumps to a session.
@@ -243,7 +248,7 @@ left, a list of groups beside it, the page's own terminal while its column is op
       that is not blank and Esc returns to the rows. With several questions nothing is sent before the last is answered; then all go in one
       `prompt.answer`.
     - *A message being typed* keeps its place and keys when a prompt arrives, under the line `A question is waiting, Esc to answer.` (`A plan
-      is...`). Esc gives
+      is...`, `A permission prompt is...`). Esc gives
       the box the keys; leaving the field any other way, or a send that did not go, gives it the box without them. The draft waits and returns
       when the prompt goes.
     - *Reply.* The box is disabled while the answer is out (one a session). `accepted` hides that prompt id for good and puts the answer in the

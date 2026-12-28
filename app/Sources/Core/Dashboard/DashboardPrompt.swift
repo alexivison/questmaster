@@ -26,7 +26,7 @@ public struct DashboardPromptRow: Equatable, Sendable, Identifiable {
     public var number: Int { index + 1 }
 }
 
-/// What the message field draws in its place while a master waits on a prompt: one question of it, or a plan to approve.
+/// What the message field draws in its place while a master waits on a prompt: one question of it, or a plan or tool call to approve.
 public struct DashboardPromptBox: Equatable, Sendable {
     public let sessionID: String
     public let promptID: String
@@ -38,8 +38,8 @@ public struct DashboardPromptBox: Equatable, Sendable {
     public let text: String
     /// The question's description, or why the app cannot answer.
     public let detail: String
-    /// The plan to approve, in Markdown, which scrolls above the rows; empty for a question.
-    public let plan: String
+    /// What there is to approve, in Markdown: the plan, or the tool call (`DashboardToolInput`). Empty for a question.
+    public let markdown: String
     public let questionIndex: Int
     public let rows: [DashboardPromptRow]
     /// The user's own words for this question, sent or not.
@@ -68,8 +68,8 @@ public enum DashboardPromptEffect: Equatable {
 }
 
 /// The prompts masters wait on, as the Dashboard's message field answers them: per session, the question showing, what is picked, ticked
-/// and typed for each, the answer in flight and the answers that went. A prompt keeps its state while the tracker carries its id. A plan is
-/// drawn as one question, Approve, Reject or the user's own words, which reject.
+/// and typed for each, the answer in flight and the answers that went. A prompt keeps its state while the tracker carries its id. A plan and a
+/// permission are decisions, drawn as one question: Approve, Reject or the user's own words, which reject.
 ///
 /// Not thread-safe; callers use it on the main thread.
 @Observable
@@ -93,25 +93,45 @@ public final class DashboardPrompts {
     }
 
     private struct Entry: Equatable {
-        var prompt: PendingPrompt
+        var prompt: PendingPrompt {
+            didSet {
+                if prompt.plan != oldValue.plan || prompt.input != oldValue.input {
+                    markdown = Self.markdown(of: prompt)
+                }
+            }
+        }
+        /// Made once, not at each draw: a tool call's input is parsed for it.
+        private(set) var markdown: String
         var question = 0
         var choices: [Choice]
         var refusal: DashboardSendOutcome?
 
         init(_ prompt: PendingPrompt) {
             self.prompt = prompt
+            markdown = Self.markdown(of: prompt)
             // A prompt the app cannot answer may carry no question; its one row still needs a place for the outline.
             choices = Array(repeating: Choice(), count: max(prompt.questions.count, 1))
         }
 
         var isPlan: Bool { prompt.kind == PendingPrompt.planKind }
+        var isPermission: Bool { prompt.kind == PendingPrompt.permissionKind }
+        /// Approved or rejected, not answered.
+        var isDecision: Bool { isPlan || isPermission }
+
+        private static func markdown(of prompt: PendingPrompt) -> String {
+            switch prompt.kind {
+            case PendingPrompt.planKind: prompt.plan
+            case PendingPrompt.permissionKind: DashboardToolInput.markdown(prompt.input)
+            default: ""
+            }
+        }
 
         var current: PendingPrompt.Question? {
             guard prompt.answerable else {
                 return nil
             }
-            if isPlan {
-                return DashboardPrompts.planQuestion
+            if isDecision {
+                return DashboardPrompts.decisionQuestion
             }
             return prompt.questions.indices.contains(question) ? prompt.questions[question] : nil
         }
@@ -135,8 +155,7 @@ public final class DashboardPrompts {
         let summary: String
     }
 
-    private static let planQuestion = PendingPrompt.Question(text: "", options: [.init(label: "Approve"), .init(label: "Reject")])
-    private static let planTextRow = "Reject and say what to change..."
+    private static let decisionQuestion = PendingPrompt.Question(text: "", options: [.init(label: "Approve"), .init(label: "Reject")])
 
     private var entries: [String: Entry] = [:]
     private var inFlight: [String: InFlight] = [:]
@@ -187,6 +206,7 @@ public final class DashboardPrompts {
         switch prompt.kind {
         case PendingPrompt.questionKind: !prompt.answerable || !prompt.questions.isEmpty
         case PendingPrompt.planKind: !prompt.answerable || !prompt.plan.isEmpty
+        case PendingPrompt.permissionKind: !prompt.answerable || !prompt.tool.isEmpty && !prompt.input.isEmpty
         default: false
         }
     }
@@ -219,7 +239,7 @@ public final class DashboardPrompts {
             if question.freeText {
                 let index = question.options.count
                 rows.append(DashboardPromptRow(
-                    index: index, kind: .text, label: entry.isPlan ? Self.planTextRow : "Something else...", detail: "", ticked: nil,
+                    index: index, kind: .text, label: Self.textRowLabel(entry), detail: "", ticked: nil,
                     isPicked: choice.sendsText, isCursor: choice.cursor == index
                 ))
             }
@@ -227,13 +247,13 @@ public final class DashboardPrompts {
             rows = [DashboardPromptRow(index: 0, kind: .openTerminal, label: "Open Terminal", detail: "", ticked: nil, isPicked: false, isCursor: choice.cursor == 0)]
         }
         return DashboardPromptBox(
-            sessionID: sessionID, promptID: prompt.id, tag: entry.isPlan ? "Plan" : "Question",
-            header: entry.isPlan ? "Ready to build" : question?.header ?? "",
+            sessionID: sessionID, promptID: prompt.id, tag: entry.isPlan ? "Plan" : entry.isPermission ? "Permission" : "Question",
+            header: entry.isPlan ? "Ready to build" : entry.isPermission ? DashboardToolInput.visible(prompt.tool) : question?.header ?? "",
             position: question != nil && prompt.questions.count > 1 ? "\(entry.question + 1) of \(prompt.questions.count)" : nil,
             askedAt: prompt.askedAt,
             text: question?.text ?? "",
             detail: prompt.answerable ? question?.description ?? "" : prompt.reason,
-            plan: entry.isPlan && prompt.answerable ? prompt.plan : "",
+            markdown: prompt.answerable ? entry.markdown : "",
             questionIndex: entry.question,
             rows: rows,
             typed: choice.text,
@@ -241,6 +261,13 @@ public final class DashboardPrompts {
             isSending: inFlight[sessionID] != nil,
             refusal: entry.refusal
         )
+    }
+
+    private static func textRowLabel(_ entry: Entry) -> String {
+        if entry.isPlan {
+            return "Reject and say what to change..."
+        }
+        return entry.isPermission ? "Reject and say why..." : "Something else..."
     }
 
     // MARK: - Keys and clicks
@@ -437,14 +464,14 @@ public final class DashboardPrompts {
 
     private func send(_ sessionID: String) -> DashboardPromptEffect {
         guard let entry = entries[sessionID], inFlight[sessionID] == nil,
-              let answer = entry.isPlan ? Self.decision(entry, sessionID) : Self.answers(entry, sessionID) else {
+              let answer = entry.isDecision ? Self.decision(entry, sessionID) : Self.answers(entry, sessionID) else {
             return .none
         }
         inFlight[sessionID] = InFlight(promptID: entry.prompt.id, summary: answer.summary)
         return .send(answer.request)
     }
 
-    /// A plan's decision: only picking Approve approves. The user's own words reject, and go as the reason.
+    /// A plan's or a permission's decision: only picking Approve approves. The user's own words reject, and go as the reason.
     private static func decision(_ entry: Entry, _ sessionID: String) -> (request: ServeMutationRequest, summary: String)? {
         let choice = entry.choices[0]
         let message = choice.sendsText ? choice.trimmedText : ""
@@ -453,8 +480,13 @@ public final class DashboardPrompts {
               let request = try? ServeMutationRequests.promptDecision(sessionID: sessionID, promptID: entry.prompt.id, approve: approve, message: message) else {
             return nil
         }
-        let verdict = approve ? "Plan approved" : "Plan rejected"
-        return (request, message.isEmpty ? verdict : "\(verdict): \(message)")
+        let verdict = "\(entry.isPlan ? "Plan" : "Permission") \(approve ? "approved" : "rejected")"
+        guard entry.isPermission else {
+            return (request, message.isEmpty ? verdict : "\(verdict): \(message)")
+        }
+        // The tool's name as code: Markdown would read underscores in it.
+        let call = "\(verdict): `\(DashboardToolInput.visible(entry.prompt.tool))`"
+        return (request, message.isEmpty ? call : "\(call)  \n\(message)")
     }
 
     private static func answers(_ entry: Entry, _ sessionID: String) -> (request: ServeMutationRequest, summary: String)? {
