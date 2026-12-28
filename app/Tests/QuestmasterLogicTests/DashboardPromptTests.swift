@@ -2,7 +2,7 @@ import Foundation
 import QuestmasterCore
 import Testing
 
-/// A master's question, answered in the Dashboard's message field: what the box shows, what each press does, and when the field comes back.
+/// A master's question or plan, answered in the Dashboard's message field: what the box shows, what each press does, and when the field comes back.
 /// On the main actor: a `DashboardStore` rebuilds on the main queue, and a test holds that queue until it is done.
 @MainActor
 struct DashboardPromptTests {
@@ -394,6 +394,64 @@ struct DashboardPromptTests {
         fixture.sync()
         fixture.store.navigator.select("m1")
         try expect(fixture.box?.rows.at(1).ticked == true, "m1's ticks are still there")
+    }
+
+    // MARK: - A plan
+
+    nonisolated private static let plan = PendingPrompt(id: "p1", kind: PendingPrompt.planKind, askedAt: t0, plan: "# Add a search flag\n\n1. Parse it.")
+
+    @Test static func aPlanShowsItsTextOverThreeRows() throws {
+        let fixture = Fixture(plan)
+        let box = try #require(fixture.box)
+        expect(box.tag == "Plan" && box.plan == plan.plan && box.position == nil, "got \(box)")
+        expect(box.rows.map(\.label) == ["Approve", "Reject", "Reject and say what to change..."], "got \(box.rows.map(\.label))")
+        expect(fixture.outlined == nil, "nothing is outlined")
+        fixture.press("i")
+        fixture.enter()
+        expect(fixture.answers.isEmpty, "a stray Return does nothing")
+    }
+
+    @Test(arguments: [("1", true), ("2", false)])
+    static func aPlanIsApprovedOrRejectedByItsRow(_ number: String, _ approve: Bool) throws {
+        let fixture = Fixture(plan)
+        fixture.press("i")
+        fixture.press(number)
+        try expect(fixture.answers.at(0).request == ServeMutationRequests.promptDecision(sessionID: "m1", promptID: "p1", approve: approve), "got \(fixture.answers)")
+        try fixture.reply("accepted")
+        expect(fixture.box == nil && fixture.bubbles == [approve ? "Plan approved" : "Plan rejected"], "got \(fixture.bubbles)")
+    }
+
+    @Test static func textCanOnlyRejectAPlan() throws {
+        let fixture = Fixture(plan)
+        fixture.press("i")
+        fixture.press("3")
+        fixture.textReturn()
+        expect(fixture.answers.isEmpty, "blank text sends nothing")
+        fixture.store.setPromptText("yes, approve", sessionID: "m1")
+        fixture.textReturn()
+        try expect(
+            fixture.answers.at(0).request == ServeMutationRequests.promptDecision(sessionID: "m1", promptID: "p1", approve: false, message: "yes, approve"),
+            "whatever the words say, got \(fixture.answers)"
+        )
+        try fixture.reply("accepted")
+        expect(fixture.bubbles == ["Plan rejected: yes, approve"], "got \(fixture.bubbles)")
+    }
+
+    @Test static func approvingAfterTypingSendsNoMessage() throws {
+        let fixture = Fixture(plan)
+        fixture.press("i")
+        fixture.press("3")
+        fixture.store.setPromptText("half a reason", sessionID: "m1")
+        _ = fixture.store.promptTextKey(keyPress("\u{1b}", keyCode: 53), sessionID: "m1")
+        fixture.press("1")
+        try expect(fixture.answers.at(0).request == ServeMutationRequests.promptDecision(sessionID: "m1", promptID: "p1", approve: true), "got \(fixture.answers)")
+    }
+
+    @Test static func aPlanWaitsBehindAMessageBeingTyped() {
+        let fixture = Fixture(nil)
+        fixture.press("i")
+        fixture.push(plan)
+        expect(fixture.store.promptWaitingLine == "A plan is waiting, Esc to answer.", "got \(String(describing: fixture.store.promptWaitingLine))")
     }
 
     // MARK: - Only the terminal can answer

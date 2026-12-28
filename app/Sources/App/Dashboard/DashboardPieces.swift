@@ -752,8 +752,8 @@ struct DashboardComposeView: View {
             if let prompt = binding.prompt, let box = prompt.store.promptBox, box.sessionID == sessionID {
                 DashboardPromptView(box: box, binding: prompt, figure: figure, minimumHeight: fieldHeight, isCursor: isCursor)
             } else {
-                if binding.prompt?.store.navigator.promptWaits == true {
-                    Text("A question is waiting, Esc to answer.")
+                if let waiting = binding.prompt?.store.promptWaitingLine {
+                    Text(waiting)
                         .font(AppFonts.chat.swiftUI)
                         .foregroundStyle(TrackerRenderer.color(for: .blocked).swiftUI)
                         .lineLimit(1)

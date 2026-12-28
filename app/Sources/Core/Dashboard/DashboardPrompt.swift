@@ -26,7 +26,7 @@ public struct DashboardPromptRow: Equatable, Sendable, Identifiable {
     public var number: Int { index + 1 }
 }
 
-/// What the message field draws in its place while a master waits on a prompt: one question of it.
+/// What the message field draws in its place while a master waits on a prompt: one question of it, or a plan to approve.
 public struct DashboardPromptBox: Equatable, Sendable {
     public let sessionID: String
     public let promptID: String
@@ -38,6 +38,8 @@ public struct DashboardPromptBox: Equatable, Sendable {
     public let text: String
     /// The question's description, or why the app cannot answer.
     public let detail: String
+    /// The plan to approve, in Markdown, which scrolls above the rows; empty for a question.
+    public let plan: String
     public let questionIndex: Int
     public let rows: [DashboardPromptRow]
     /// The user's own words for this question, sent or not.
@@ -66,7 +68,8 @@ public enum DashboardPromptEffect: Equatable {
 }
 
 /// The prompts masters wait on, as the Dashboard's message field answers them: per session, the question showing, what is picked, ticked
-/// and typed for each, the answer in flight and the answers that went. A prompt keeps its state while the tracker carries its id.
+/// and typed for each, the answer in flight and the answers that went. A prompt keeps its state while the tracker carries its id. A plan is
+/// drawn as one question, Approve, Reject or the user's own words, which reject.
 ///
 /// Not thread-safe; callers use it on the main thread.
 @Observable
@@ -101,8 +104,16 @@ public final class DashboardPrompts {
             choices = Array(repeating: Choice(), count: max(prompt.questions.count, 1))
         }
 
+        var isPlan: Bool { prompt.kind == PendingPrompt.planKind }
+
         var current: PendingPrompt.Question? {
-            prompt.answerable && prompt.questions.indices.contains(question) ? prompt.questions[question] : nil
+            guard prompt.answerable else {
+                return nil
+            }
+            if isPlan {
+                return DashboardPrompts.planQuestion
+            }
+            return prompt.questions.indices.contains(question) ? prompt.questions[question] : nil
         }
 
         var rowCount: Int {
@@ -124,6 +135,9 @@ public final class DashboardPrompts {
         let summary: String
     }
 
+    private static let planQuestion = PendingPrompt.Question(text: "", options: [.init(label: "Approve"), .init(label: "Reject")])
+    private static let planTextRow = "Reject and say what to change..."
+
     private var entries: [String: Entry] = [:]
     private var inFlight: [String: InFlight] = [:]
     private var answered: [String: [DashboardPromptAnswer]] = [:]
@@ -142,8 +156,7 @@ public final class DashboardPrompts {
     public func sync(_ sessions: [TrackerSession]) {
         var next: [String: Entry] = [:]
         for session in sessions where SessionRoleKind(role: session.role) == .master {
-            guard let prompt = session.pendingPrompt, prompt.kind == PendingPrompt.questionKind,
-                  !prompt.answerable || !prompt.questions.isEmpty, hidden[session.id] != prompt.id else {
+            guard let prompt = session.pendingPrompt, Self.canShow(prompt), hidden[session.id] != prompt.id else {
                 continue
             }
             if var entry = entries[session.id], entry.prompt.id == prompt.id, entry.prompt.questions.count == prompt.questions.count {
@@ -166,6 +179,15 @@ public final class DashboardPrompts {
         }
         if answered.contains(where: { !listed.contains($0.key) }) {
             answered = answered.filter { listed.contains($0.key) }
+        }
+    }
+
+    /// Whether the box knows the prompt's kind and has what to show of it.
+    private static func canShow(_ prompt: PendingPrompt) -> Bool {
+        switch prompt.kind {
+        case PendingPrompt.questionKind: !prompt.answerable || !prompt.questions.isEmpty
+        case PendingPrompt.planKind: !prompt.answerable || !prompt.plan.isEmpty
+        default: false
         }
     }
 
@@ -197,7 +219,7 @@ public final class DashboardPrompts {
             if question.freeText {
                 let index = question.options.count
                 rows.append(DashboardPromptRow(
-                    index: index, kind: .text, label: "Something else...", detail: "", ticked: nil,
+                    index: index, kind: .text, label: entry.isPlan ? Self.planTextRow : "Something else...", detail: "", ticked: nil,
                     isPicked: choice.sendsText, isCursor: choice.cursor == index
                 ))
             }
@@ -205,12 +227,13 @@ public final class DashboardPrompts {
             rows = [DashboardPromptRow(index: 0, kind: .openTerminal, label: "Open Terminal", detail: "", ticked: nil, isPicked: false, isCursor: choice.cursor == 0)]
         }
         return DashboardPromptBox(
-            sessionID: sessionID, promptID: prompt.id, tag: "Question",
-            header: question?.header ?? "",
+            sessionID: sessionID, promptID: prompt.id, tag: entry.isPlan ? "Plan" : "Question",
+            header: entry.isPlan ? "Ready to build" : question?.header ?? "",
             position: question != nil && prompt.questions.count > 1 ? "\(entry.question + 1) of \(prompt.questions.count)" : nil,
             askedAt: prompt.askedAt,
             text: question?.text ?? "",
             detail: prompt.answerable ? question?.description ?? "" : prompt.reason,
+            plan: entry.isPlan && prompt.answerable ? prompt.plan : "",
             questionIndex: entry.question,
             rows: rows,
             typed: choice.text,
@@ -402,9 +425,28 @@ public final class DashboardPrompts {
     }
 
     private func send(_ sessionID: String) -> DashboardPromptEffect {
-        guard let entry = entries[sessionID], inFlight[sessionID] == nil else {
+        guard let entry = entries[sessionID], inFlight[sessionID] == nil,
+              let answer = entry.isPlan ? Self.decision(entry, sessionID) : Self.answers(entry, sessionID) else {
             return .none
         }
+        inFlight[sessionID] = InFlight(promptID: entry.prompt.id, summary: answer.summary)
+        return .send(answer.request)
+    }
+
+    /// A plan's decision: only picking Approve approves. The user's own words reject, and go as the reason.
+    private static func decision(_ entry: Entry, _ sessionID: String) -> (request: ServeMutationRequest, summary: String)? {
+        let choice = entry.choices[0]
+        let message = choice.sendsText ? choice.trimmedText : ""
+        let approve = !choice.sendsText && choice.picked == 0
+        guard approve || choice.picked == 1 || !message.isEmpty,
+              let request = try? ServeMutationRequests.promptDecision(sessionID: sessionID, promptID: entry.prompt.id, approve: approve, message: message) else {
+            return nil
+        }
+        let verdict = approve ? "Plan approved" : "Plan rejected"
+        return (request, message.isEmpty ? verdict : "\(verdict): \(message)")
+    }
+
+    private static func answers(_ entry: Entry, _ sessionID: String) -> (request: ServeMutationRequest, summary: String)? {
         let pairs = zip(entry.prompt.questions, entry.choices).map { question, choice -> (PendingPrompt.Question, PromptQuestionAnswer) in
             if question.multi {
                 let selected = choice.ticked.sorted().filter(question.options.indices.contains).map { question.options[$0].label }
@@ -417,15 +459,14 @@ public final class DashboardPrompts {
             return (question, PromptQuestionAnswer(selected: selected.map { [$0] } ?? []))
         }
         guard let request = try? ServeMutationRequests.promptAnswer(sessionID: sessionID, promptID: entry.prompt.id, answers: pairs.map(\.1)) else {
-            return .none
+            return nil
         }
         let lines = pairs.map { question, answer in
             let picks = (answer.selected + [answer.text]).filter { !$0.isEmpty }.joined(separator: ", ")
             return question.header.isEmpty ? picks : "\(question.header): \(picks)"
         }
         // Two spaces before a newline is Markdown's line break.
-        inFlight[sessionID] = InFlight(promptID: entry.prompt.id, summary: lines.joined(separator: "  \n"))
-        return .send(request)
+        return (request, lines.joined(separator: "  \n"))
     }
 
     // MARK: - The reply

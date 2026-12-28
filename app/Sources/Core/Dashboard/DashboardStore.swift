@@ -437,6 +437,14 @@ public final class DashboardStore {
         return prompts.box(for: id)
     }
 
+    /// The line above the field while a prompt waits behind the message being typed.
+    public var promptWaitingLine: String? {
+        guard navigator.promptWaits, let id = navigator.shownID, let box = prompts.box(for: id) else {
+            return nil
+        }
+        return "A \(box.tag.lowercased()) is waiting, Esc to answer."
+    }
+
     /// A click on the box: it takes the keys.
     public func focusPrompt() {
         guard let id = navigator.shownID, navigator.showsPrompt, navigator.enterCompose() else {

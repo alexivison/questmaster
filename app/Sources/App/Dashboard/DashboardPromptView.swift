@@ -9,9 +9,10 @@ struct DashboardPromptBinding {
     let onJump: (String) -> Void
 }
 
-/// A master's prompt in the message field's place: the figure at the left, and to its right the header line, the question and its rows,
-/// numbered. No buttons. As tall as the field at least, as its content up to `DashboardLayout.promptMaxHeight`, and the content scrolls
-/// past that with the outlined row in view. It appears, resizes and goes at once.
+/// A master's prompt in the message field's place: the figure at the left, and to its right the header line, the question or plan and its
+/// rows, numbered. No buttons. As tall as the field at least, as its content up to `DashboardLayout.promptMaxHeight`. Past that a question
+/// scrolls with its rows, the outlined one in view; a plan scrolls above its rows, which always show, with a fade while text lies below.
+/// It appears, resizes and goes at once.
 struct DashboardPromptView: View {
     let box: DashboardPromptBox
     let binding: DashboardPromptBinding
@@ -70,36 +71,54 @@ struct DashboardPromptView: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: Space.item) {
             header
-            ScrollViewReader { proxy in
+            if box.plan.isEmpty {
+                question
+            } else {
                 ListScrollView(fadesTopWhileScrolled: true) {
-                    VStack(alignment: .leading, spacing: Space.item) {
-                        if !box.text.isEmpty {
-                            line(box.text, AppPalette.textBody)
-                        }
-                        if !box.detail.isEmpty {
-                            line(box.detail, AppPalette.textMeta)
-                        }
-                        VStack(spacing: 0) {
-                            ForEach(box.rows) { row in
-                                rowView(row).id(row.index)
-                            }
-                        }
-                        .allowsHitTesting(!box.isSending)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    DashboardChatMarkdown(text: box.plan, role: .user)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .onChange(of: box.rows.first(where: \.isCursor)?.index, initial: true) { _, index in
-                    if let index {
-                        proxy.scrollTo(index)
-                    }
-                }
+                // Another plan reads from its start.
+                .id("\(box.sessionID)-\(box.promptID)")
+                rows
             }
-            // Another question reads from its start.
-            .id("\(box.sessionID)-\(box.promptID)-\(box.questionIndex)")
             if let refusal = box.refusal {
                 DashboardComposeStatusLine(outcome: refusal)
             }
         }
+    }
+
+    private var rows: some View {
+        VStack(spacing: 0) {
+            ForEach(box.rows) { row in
+                rowView(row).id(row.index)
+            }
+        }
+        .allowsHitTesting(!box.isSending)
+    }
+
+    private var question: some View {
+        ScrollViewReader { proxy in
+            ListScrollView(fadesTopWhileScrolled: true) {
+                VStack(alignment: .leading, spacing: Space.item) {
+                    if !box.text.isEmpty {
+                        line(box.text, AppPalette.textBody)
+                    }
+                    if !box.detail.isEmpty {
+                        line(box.detail, AppPalette.textMeta)
+                    }
+                    rows
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .onChange(of: box.rows.first(where: \.isCursor)?.index, initial: true) { _, index in
+                if let index {
+                    proxy.scrollTo(index)
+                }
+            }
+        }
+        // Another question reads from its start.
+        .id("\(box.sessionID)-\(box.promptID)-\(box.questionIndex)")
     }
 
     private var header: some View {
@@ -142,7 +161,7 @@ struct DashboardPromptView: View {
             line(marker(row), look.meta.color)
             switch row.kind {
             case .text:
-                textRow
+                textRow(row)
             case .option, .openTerminal:
                 VStack(alignment: .leading, spacing: 0) {
                     line(row.label, look.text.color)
@@ -176,11 +195,11 @@ struct DashboardPromptView: View {
         return box.rows.contains { $0.ticked != nil } ? "    \(row.number)" : "\(row.number)"
     }
 
-    private var textRow: some View {
+    private func textRow(_ row: DashboardPromptRow) -> some View {
         let sessionID = box.sessionID
         return FormTextField(
             text: Binding(get: { box.typed }, set: { store.setPromptText($0, sessionID: sessionID) }),
-            placeholder: "Something else...",
+            placeholder: row.label,
             focusNonce: store.prompts.textFocusRequest,
             focused: box.isEditingText,
             onFocusChanged: { store.promptTextFocusChanged($0, sessionID: sessionID) },
