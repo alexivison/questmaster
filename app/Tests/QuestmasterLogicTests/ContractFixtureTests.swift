@@ -454,6 +454,17 @@ struct ContractFixtureTests {
         let terminal = try decodeFixture(PendingPrompt.self, "pending_prompt_terminal_only.json")
         expect(!terminal.answerable && !terminal.reason.isEmpty && terminal.questions.isEmpty, "terminal-only prompt drifted")
 
+        let plan = try decodeFixture(PendingPrompt.self, "pending_prompt_plan.json")
+        expect(plan.kind == PendingPrompt.planKind && plan.answerable && plan.plan.hasPrefix("# Add a search flag\n") && plan.questions.isEmpty, "plan drifted")
+        for (name, decision) in [
+            ("prompt_answer_plan_approve_request.json", try ServeMutationRequests.promptDecision(sessionID: "qm-demo", promptID: plan.id, approve: true)),
+            ("prompt_answer_plan_reject_request.json", try ServeMutationRequests.promptDecision(sessionID: "qm-demo", promptID: plan.id, approve: false, message: "Add a test for an empty search first.")),
+        ] {
+            let golden = try #require(JSONSerialization.jsonObject(with: fixtureData(name)) as? [String: Any])
+            let data = try #require(golden["data"] as? NSDictionary)
+            expect(golden["method"] as? String == decision.method && data.isEqual(decision.jsonObject(id: "1")["data"]), "\(name) drifted from the golden: \(decision.jsonObject(id: "1"))")
+        }
+
         let request = try ServeMutationRequests.promptAnswer(sessionID: "qm-demo", promptID: onRow.id, answers: [
             PromptQuestionAnswer(selected: ["Blue"]),
             PromptQuestionAnswer(selected: ["Unit tests", "Lint"], text: "and a manual look"),

@@ -354,6 +354,15 @@ public enum ServeMutationRequests {
         ServeMutationRequest(method: "prompt.answer", data: ["session_id": try required("session_id", sessionID), "prompt_id": try required("prompt_id", promptID)], answers: answers)
     }
 
+    /// Approves or rejects the plan a master is waiting on: `prompt.answer` with a decision. A rejection may say why.
+    public static func promptDecision(sessionID: String, promptID: String, approve: Bool, message: String = "") throws -> ServeMutationRequest {
+        ServeMutationRequest(
+            method: "prompt.answer",
+            data: ["session_id": try required("session_id", sessionID), "prompt_id": try required("prompt_id", promptID), "decision": approve ? "approve" : "reject"],
+            verbatim: approve || message.isEmpty ? [:] : ["message": message]
+        )
+    }
+
     /// Asks the daemon to read Claude's plan usage from the account: `usage.refresh`. The figures come with the next snapshot; a read
     /// that failed is an error reply that says why.
     public static func usageRefresh() -> ServeMutationRequest {

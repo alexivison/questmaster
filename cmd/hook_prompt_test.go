@@ -258,3 +258,22 @@ func TestFindHarness(t *testing.T) {
 		t.Fatal("findHarness() of an unknown pid succeeded")
 	}
 }
+
+func TestPromptHookPlanDecision(t *testing.T) {
+	root, store := promptStore(t, masterManifest())
+	payload := `{"session_id":"conv-1","prompt_id":"turn-1","tool_name":"ExitPlanMode","tool_input":{"plan":"1. Do it","planFilePath":"/tmp/plans/example.md"}}`
+	run := startPrompt(context.Background(), testPromptHook(root, store), payload)
+	prompt := run.published(t, root)
+	if prompt.Kind != pendingprompt.KindPlan || prompt.Plan != "1. Do it" {
+		t.Fatalf("prompt = %+v", prompt)
+	}
+	reason, err := pendingprompt.Send(context.Background(), root, promptSession, prompt.ID,
+		pendingprompt.Answer{Decision: pendingprompt.DecisionReject, Message: "add a test"})
+	if err != nil || reason != "" {
+		t.Fatalf("Send() = %q, %v", reason, err)
+	}
+	run.wait(t)
+	if !strings.Contains(run.out.String(), `"behavior":"deny","message":"add a test"`) {
+		t.Fatalf("output = %s", run.out.String())
+	}
+}

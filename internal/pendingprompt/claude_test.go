@@ -178,6 +178,7 @@ func TestClaudeEnded(t *testing.T) {
 		{name: "prompt queued mid-turn", event: ClaudeEvent{Action: "working", Busy: true}},
 		{name: "same turn", event: ClaudeEvent{Action: "working", Turn: "turn-1"}},
 		{name: "tool start", event: ClaudeEvent{Action: "tool_start"}},
+		{name: "plan ends elsewhere", event: ClaudeEvent{Action: "tool_end", Conversation: "conv-1", Tool: "ExitPlanMode", ToolInput: json.RawMessage(`{"plan":"1. Do it"}`)}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -247,5 +248,61 @@ func TestClaudeClosed(t *testing.T) {
 				t.Fatalf("closed = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func claudePlan(t *testing.T, input string) ClaudeRequest {
+	t.Helper()
+	return claudeRequest(t, map[string]any{"tool_name": "ExitPlanMode", "tool_input": json.RawMessage(input)})
+}
+
+func TestClaudePlanPrompt(t *testing.T) {
+	t.Parallel()
+	p, ok := claudePlan(t, `{"plan":"# Plan\n1. Do it","planFilePath":"/tmp/plans/example.md"}`).Prompt()
+	if !ok || !p.Answerable || p.Kind != KindPlan || p.Plan != "# Plan\n1. Do it" {
+		t.Fatalf("Prompt() = %+v, %v", p, ok)
+	}
+	for name, tc := range map[string]struct{ input, reason string }{
+		"no plan":   {`{"planFilePath":"/tmp/plans/example.md"}`, reasonUnknownForm},
+		"too large": {`{"plan":"` + strings.Repeat("a", MaxContentBytes) + `"}`, reasonTooLarge},
+	} {
+		p, ok := claudePlan(t, tc.input).Prompt()
+		if !ok || p.Answerable || p.Reason != tc.reason || p.Plan != "" {
+			t.Errorf("%s: Prompt() = answerable %v reason %q, %v", name, p.Answerable, p.Reason, ok)
+		}
+	}
+}
+
+func TestClaudePlanOutput(t *testing.T) {
+	t.Parallel()
+	r := claudePlan(t, `{"plan":"a < b","planFilePath":"/tmp/plans/example.md"}`)
+	const head = `{"hookSpecificOutput":{"decision":{`
+	const tail = `},"hookEventName":"PermissionRequest"}}`
+	for name, tc := range map[string]struct {
+		answer Answer
+		want   string
+	}{
+		"approve":              {Answer{Decision: DecisionApprove}, `"behavior":"allow","updatedInput":{"plan":"a < b","planFilePath":"/tmp/plans/example.md"}`},
+		"reject":               {Answer{Decision: DecisionReject}, `"behavior":"deny","message":"` + claudeRejection + `"`},
+		"reject with a reason": {Answer{Decision: DecisionReject, Message: "add a test"}, `"behavior":"deny","message":"add a test"`},
+	} {
+		out, err := r.Output(tc.answer)
+		if err != nil || string(out) != head+tc.want+tail {
+			t.Errorf("%s: Output() = %s, %v", name, out, err)
+		}
+	}
+	if out, err := r.Output(Answer{}); err == nil {
+		t.Errorf("Output() without a decision = %s", out)
+	}
+}
+
+// A plan edited in the terminal before approval still ends its prompt.
+func TestClaudePlanEnded(t *testing.T) {
+	t.Parallel()
+	r := claudePlan(t, `{"plan":"1. Do it"}`)
+	p, _ := r.Prompt()
+	ends := ClaudeEnded(ClaudeEvent{Action: "tool_end", Conversation: "conv-1", Tool: "ExitPlanMode", ToolInput: json.RawMessage(`{"plan":"1. Do it better"}`)})
+	if !ends(p, r.Match()) {
+		t.Fatal("the plan's tool end does not end its prompt")
 	}
 }

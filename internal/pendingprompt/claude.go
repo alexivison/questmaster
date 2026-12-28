@@ -21,6 +21,10 @@ import (
 
 const (
 	claudeQuestionTool = "AskUserQuestion"
+	claudePlanTool     = "ExitPlanMode"
+
+	// claudeRejection is what Claude reads when a rejection has no message.
+	claudeRejection = "The user rejected this plan."
 
 	reasonTooLarge    = "the prompt is too large to show in full"
 	reasonUnknownForm = "the prompt has a form the app does not know"
@@ -62,22 +66,47 @@ func ParseClaude(payload []byte) (ClaudeRequest, error) {
 // sub-agent's hook before it shows the dialog, so waiting would hide it, and
 // the payload does not say which sub-agents run in the background.
 func (r ClaudeRequest) Prompt() (Prompt, bool) {
-	if r.in.AgentID != "" || r.in.ToolName != claudeQuestionTool {
+	var p Prompt
+	switch r.in.ToolName {
+	case claudeQuestionTool:
+		p.Kind = KindQuestion
+	case claudePlanTool:
+		p.Kind = KindPlan
+	default:
 		return Prompt{}, false
 	}
-	p := Prompt{Kind: KindQuestion}
+	if r.in.AgentID != "" {
+		return Prompt{}, false
+	}
 	if len(r.in.ToolInput) > MaxContentBytes {
 		p.Reason = reasonTooLarge
 		return p, true
 	}
-	questions, known := r.questions()
-	p.Questions = questions
+	var known bool
+	if p.Kind == KindPlan {
+		p.Plan, known = r.plan()
+	} else {
+		p.Questions, known = r.questions()
+	}
 	if !known {
 		p.Reason = reasonUnknownForm
 		return p, true
 	}
 	p.Answerable = true
 	return p, true
+}
+
+// plan reads the plan, which Claude adds to the tool input from the plan file.
+// The input's one declared field, allowedPrompts, is unused by Claude, so the
+// plan is all an approval covers.
+func (r ClaudeRequest) plan() (string, bool) {
+	var input struct {
+		Plan string `json:"plan"`
+	}
+	if err := json.Unmarshal(r.in.ToolInput, &input); err != nil || strings.TrimSpace(input.Plan) == "" {
+		return "", false
+	}
+	return input.Plan, true
 }
 
 // questions reads the tool input. known is false when an answer could not be
@@ -118,6 +147,9 @@ func (r ClaudeRequest) Match() Match {
 // Output is what the hook prints to give Claude an answer already checked
 // against the prompt.
 func (r ClaudeRequest) Output(a Answer) ([]byte, error) {
+	if r.in.ToolName == claudePlanTool {
+		return r.decide(a)
+	}
 	var input map[string]json.RawMessage
 	if err := json.Unmarshal(r.in.ToolInput, &input); err != nil {
 		return nil, fmt.Errorf("answer %s: %w", r.in.ToolName, err)
@@ -139,9 +171,29 @@ func (r ClaudeRequest) Output(a Answer) ([]byte, error) {
 		return nil, err
 	}
 	input["answers"] = encoded
+	return claudeDecision(map[string]any{"behavior": "allow", "updatedInput": input})
+}
+
+// decide approves or rejects. Claude ignores an allow of a plan without the
+// input, so an approval carries it back unchanged.
+func (r ClaudeRequest) decide(a Answer) ([]byte, error) {
+	switch a.Decision {
+	case DecisionApprove:
+		return claudeDecision(map[string]any{"behavior": "allow", "updatedInput": r.in.ToolInput})
+	case DecisionReject:
+		message := a.Message
+		if message == "" {
+			message = claudeRejection
+		}
+		return claudeDecision(map[string]any{"behavior": "deny", "message": message})
+	}
+	return nil, fmt.Errorf("answer %s: no decision", r.in.ToolName)
+}
+
+func claudeDecision(decision map[string]any) ([]byte, error) {
 	return marshalPlain(map[string]any{"hookSpecificOutput": map[string]any{
 		"hookEventName": "PermissionRequest",
-		"decision":      map[string]any{"behavior": "allow", "updatedInput": input},
+		"decision":      decision,
 	}})
 }
 
@@ -186,8 +238,13 @@ func marshalPlain(v any) ([]byte, error) {
 }
 
 // claudeCall identifies a tool call: the request carries no tool_use_id. An
-// answered question's input gains the answers, so only the questions count.
+// answered question's input gains the answers, so only the questions count, and
+// a plan can be edited in the terminal before it is approved, so its tool alone
+// does.
 func claudeCall(tool string, input json.RawMessage) string {
+	if tool == claudePlanTool {
+		return tool
+	}
 	var fields map[string]any
 	if err := json.Unmarshal(input, &fields); err != nil {
 		return tool

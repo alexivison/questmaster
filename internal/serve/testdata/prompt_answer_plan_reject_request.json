@@ -1,0 +1,11 @@
+{
+  "id": "prompt-answer-request",
+  "method": "prompt.answer",
+  "data": {
+    "session_id": "qm-demo",
+    "prompt_id": "7a1d0c9be2f54836",
+    "decision": "reject",
+    "message": "Add a test for an empty search first."
+  },
+  "protocol_version": 4
+}

@@ -78,7 +78,7 @@ const claudeHookTimeoutSec = 5
 const (
 	claudePromptScriptName  = "questmaster-prompt.sh"
 	claudePromptCommandPath = "~/.claude/hooks/" + claudePromptScriptName
-	claudePromptMatcher     = "AskUserQuestion"
+	claudePromptMatcher     = "AskUserQuestion|ExitPlanMode"
 	claudePromptTimeoutSec  = 24 * 60 * 60
 )
 

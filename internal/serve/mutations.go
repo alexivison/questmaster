@@ -109,9 +109,11 @@ type mutationPayload struct {
 	Types              *[]string       `json:"types"`
 	Size               *string         `json:"size"`
 	PullRequests       *[]string       `json:"pull_requests"`
-	// PromptID and Answers are prompt.answer's.
+	// PromptID, Answers, Decision and Message are prompt.answer's.
 	PromptID string                         `json:"prompt_id"`
 	Answers  []pendingprompt.QuestionAnswer `json:"answers"`
+	Decision string                         `json:"decision"`
+	Message  string                         `json:"message"`
 }
 
 type mutationHandler func(*Server, context.Context, Request, mutationPayload) (any, error)

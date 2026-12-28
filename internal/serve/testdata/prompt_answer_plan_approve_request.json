@@ -1,0 +1,10 @@
+{
+  "id": "prompt-answer-request",
+  "method": "prompt.answer",
+  "data": {
+    "session_id": "qm-demo",
+    "prompt_id": "7a1d0c9be2f54836",
+    "decision": "approve"
+  },
+  "protocol_version": 4
+}

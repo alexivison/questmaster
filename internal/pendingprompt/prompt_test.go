@@ -61,7 +61,7 @@ func TestCheckAnswer(t *testing.T) {
 func TestCheckAnswerNeedsEveryQuestion(t *testing.T) {
 	t.Parallel()
 	q := Question{Text: "Which?", FreeText: true}
-	p := Prompt{Questions: []Question{q, q}}
+	p := Prompt{Kind: KindQuestion, Questions: []Question{q, q}}
 	for _, count := range []int{0, 1, 3} {
 		answers := make([]QuestionAnswer, count)
 		for i := range answers {
@@ -69,6 +69,60 @@ func TestCheckAnswerNeedsEveryQuestion(t *testing.T) {
 		}
 		if _, err := p.Check(Answer{Answers: answers}); !errors.Is(err, ErrInvalidAnswer) {
 			t.Errorf("Check() with %d answers for 2 questions: error = %v", count, err)
+		}
+	}
+}
+
+func TestCheckDecision(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		answer  Answer
+		want    Answer
+		invalid bool
+	}{
+		{name: "approve", answer: Answer{Decision: DecisionApprove}, want: Answer{Decision: DecisionApprove}},
+		{name: "reject", answer: Answer{Decision: DecisionReject}, want: Answer{Decision: DecisionReject}},
+		{name: "reject with a reason", answer: Answer{Decision: DecisionReject, Message: "add a test"}, want: Answer{Decision: DecisionReject, Message: "add a test"}},
+		{name: "blank reason is none", answer: Answer{Decision: DecisionReject, Message: "  "}, want: Answer{Decision: DecisionReject}},
+		{name: "nothing", invalid: true},
+		{name: "unknown decision", answer: Answer{Decision: "allow"}, invalid: true},
+		{name: "approve with a message", answer: Answer{Decision: DecisionApprove, Message: "but change it"}, invalid: true},
+		{name: "answers", answer: Answer{Decision: DecisionApprove, Answers: []QuestionAnswer{{Text: "yes"}}}, invalid: true},
+		{name: "reason too long", answer: Answer{Decision: DecisionReject, Message: strings.Repeat("a", MaxTextBytes+1)}, invalid: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := Prompt{Kind: KindPlan, Plan: "1. Do it"}.Check(tc.answer)
+			if tc.invalid {
+				if !errors.Is(err, ErrInvalidAnswer) {
+					t.Fatalf("Check() error = %v, want ErrInvalidAnswer", err)
+				}
+				return
+			}
+			if err != nil || !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("Check() = %+v, %v, want %+v", got, err, tc.want)
+			}
+		})
+	}
+}
+
+// An answer of one kind never fits a prompt of another.
+func TestCheckKinds(t *testing.T) {
+	t.Parallel()
+	question := Prompt{Kind: KindQuestion, Questions: []Question{{Text: "Which?", FreeText: true}}}
+	answers := []QuestionAnswer{{Text: "this"}}
+	for name, tc := range map[string]struct {
+		prompt Prompt
+		answer Answer
+	}{
+		"decision on a question":  {question, Answer{Decision: DecisionApprove}},
+		"decision beside answers": {question, Answer{Answers: answers, Decision: DecisionApprove}},
+		"unknown kind":            {Prompt{Kind: "other"}, Answer{}},
+	} {
+		if _, err := tc.prompt.Check(tc.answer); !errors.Is(err, ErrInvalidAnswer) {
+			t.Errorf("%s: error = %v", name, err)
 		}
 	}
 }

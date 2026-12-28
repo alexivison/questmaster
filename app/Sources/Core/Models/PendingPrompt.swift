@@ -3,6 +3,7 @@ import Foundation
 /// The prompt a master is blocked on: a tracker row's `pending_prompt`. `prompt.answer` answers it, and its terminal dialog stays usable.
 public struct PendingPrompt: Decodable, Equatable, Sendable {
     public static let questionKind = "question"
+    public static let planKind = "plan"
 
     public struct Option: Decodable, Equatable, Sendable {
         public let label: String
@@ -67,19 +68,22 @@ public struct PendingPrompt: Decodable, Equatable, Sendable {
     public let reason: String
     /// Every question of the call, answered together in this order.
     public let questions: [Question]
+    /// A plan prompt's whole plan, in Markdown.
+    public let plan: String
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, answerable, reason, questions
+        case id, kind, answerable, reason, questions, plan
         case askedAt = "asked_at"
     }
 
-    public init(id: String, kind: String = PendingPrompt.questionKind, askedAt: Date, answerable: Bool = true, reason: String = "", questions: [Question] = []) {
+    public init(id: String, kind: String = PendingPrompt.questionKind, askedAt: Date, answerable: Bool = true, reason: String = "", questions: [Question] = [], plan: String = "") {
         self.id = id
         self.kind = kind
         self.askedAt = askedAt
         self.answerable = answerable
         self.reason = reason
         self.questions = questions
+        self.plan = plan
     }
 
     public init(from decoder: Decoder) throws {
@@ -93,6 +97,7 @@ public struct PendingPrompt: Decodable, Equatable, Sendable {
         answerable = try container.decode(Bool.self, forKey: .answerable)
         reason = try container.decodeIfPresent(String.self, forKey: .reason) ?? ""
         questions = try container.decodeIfPresent([Question].self, forKey: .questions) ?? []
+        plan = try container.decodeIfPresent(String.self, forKey: .plan) ?? ""
     }
 }
 
