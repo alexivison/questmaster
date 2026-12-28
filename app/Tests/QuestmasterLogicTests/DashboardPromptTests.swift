@@ -1097,6 +1097,49 @@ struct DashboardPromptTests {
         expect(fixture.store.compose.draft(for: "m1") == "half a thought", "with the draft")
     }
 
+    @Test static func thePressAfterAnAnswerDoesNotSendTheDraft() throws {
+        let back = keyPress("\r", keyCode: 36)
+        // The daemon's reply comes first, or the tracker drops the prompt before it.
+        for replyFirst in [true, false] {
+            let fixture = Fixture(nil)
+            fixture.press("i")
+            fixture.store.compose.setDraft("half a mess", for: "m1")
+            fixture.push(prompt("p1", [formats]))
+            fixture.press("j")
+            fixture.press(" ")
+            fixture.enter()
+            if replyFirst {
+                try fixture.reply("accepted")
+            } else {
+                fixture.push(nil, seen: false)
+            }
+            expect(fixture.area == .compose && fixture.answers.count == 1, "answered, and the field has the keys")
+            expect(fixture.store.composeKey(keyPress("1"), isRepeat: true) == .ignore, "a held number types nothing")
+            fixture.wait(0.1)
+            expect(fixture.store.composeKey(back) == .ignore, "a second Return sends nothing")
+            for character in ["o", "k"] {
+                fixture.wait(0.3)
+                expect(fixture.store.composeKey(keyPress(character)) == .type, "the message goes on")
+            }
+            fixture.wait(0.1)
+            expect(fixture.store.composeKey(back) == .send, "and its Return sends, with no pause before it")
+        }
+    }
+
+    @Test static func aKeyOnThePageWhileTheFieldHasTheKeysIsNotTheLists() {
+        let fixture = Fixture(nil)
+        fixture.press("i")
+        fixture.push(prompt("p1"))
+        // A modal is open: the field gets the keys, and the page's view the keyboard once it closes.
+        fixture.push(nil)
+        expect(fixture.area == .compose, "the field has the keys")
+        let focus = fixture.store.compose.focusRequest
+        expect(fixture.press("d") == .none && fixture.enter() == .none, "no session is deleted or opened")
+        expect(fixture.store.compose.focusRequest != focus && fixture.area == .compose, "the field takes the keyboard")
+        fixture.escape()
+        expect(fixture.area == .sessions && fixture.enter() == .jump("m1"), "Esc leaves it")
+    }
+
     @Test static func escLeavesABoxThatTookTheFieldsPlace() {
         let fixture = Fixture(nil)
         fixture.press("i")

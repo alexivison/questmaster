@@ -267,8 +267,11 @@ left, a list of groups beside it, the page's own terminal while its column is op
       that is not blank and Esc returns to the rows. With several questions nothing is sent before the last is answered; then all go in one
       `prompt.answer`.
     - *A message being typed* gives way: the box shows at once, with the keys, and no Esc is needed (decided 2026-12-28). The keys are held
-      (below), so the rest of the typing answers nothing. The draft waits, as does the text of a send that did not go. When the prompt goes the field
-      returns with it and has the keys again, unless Esc or a click took them out of the box first.
+      (below), so the typing still under way answers nothing; after a pause a number answers at once, unfinished draft or not (decided
+      2026-12-28: the user sees the field change). The draft waits, as does the text of a send that did not go. When the prompt goes the field
+      returns with it and has the keys again, unless Esc or a click took them out of the box first. For half a second its Return sends nothing,
+      and repeats of a key held since the answer type nothing, so the press that answered never sends the draft. A field that got the keys under
+      an open modal has no keyboard: the first plain key on the page then focuses it and does nothing else.
     - *Reply.* The box is disabled while the answer is out (one a session). `accepted` hides that prompt id for good and puts the answer in the
       Log as a user bubble the app alone holds (`header: picks`, a line a question), with no receipt mark. Anything else says why in the box and
       keeps the picks; if the prompt is already gone, the line shows above the field and what was typed for the answer joins the message

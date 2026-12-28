@@ -116,7 +116,9 @@ public final class DashboardStore {
     /// next presses were typed for it. Each press starts the time over, so it ends at a pause in the typing; a click or Esc ends it at once
     /// (`endKeyHold`).
     @ObservationIgnored private var keysHeldUntil: TimeInterval?
-    /// A press was held back, so its repeats are too.
+    /// Whether a press starts that time over (`holdKeys`).
+    @ObservationIgnored private var holdRestarts = true
+    /// A press was held back, or answered the prompt the field came back from, so its repeats do nothing.
     @ObservationIgnored private var dropsRepeats = false
     /// The last rebuild kept the shown session's row for the field's keys, whatever the filter said.
     @ObservationIgnored private var holdsRow = false
@@ -384,6 +386,15 @@ public final class DashboardStore {
             }
             return apply(prompts.handle(press, isRepeat: isRepeat, for: id), for: id)
         }
+        if navigator.area == .compose {
+            // Meant for the message field, which has the keys but not the keyboard: a modal was open when it got them. Not the list's.
+            if Keymap.matches(press, .cancel) {
+                navigator.leaveCompose()
+            } else {
+                compose.requestFocus()
+            }
+            return .none
+        }
         switch navigator.handle(press) {
         case .toggleFilter:
             toggleFilterMenu()
@@ -458,6 +469,11 @@ public final class DashboardStore {
         if Keymap.matches(press, .cancel) {
             endKeyHold()
         }
+        if !isRepeat {
+            dropsRepeats = false
+        } else if dropsRepeats {
+            return .ignore
+        }
         // Asked of every press: typing on starts the time over, though the text takes it.
         let held = holdsPress()
         let key = navigator.composeKey(press)
@@ -473,7 +489,9 @@ public final class DashboardStore {
         guard let keysHeldUntil, uptime() < keysHeldUntil else {
             return false
         }
-        holdKeys()
+        if holdRestarts {
+            holdKeys()
+        }
         return true
     }
 
@@ -482,8 +500,10 @@ public final class DashboardStore {
         keysHeldUntil = nil
     }
 
-    private func holdKeys() {
+    /// `restarts` is whether each press starts the time over, for someone who may still be typing.
+    private func holdKeys(restarts: Bool = true) {
         keysHeldUntil = uptime() + DashboardPrompts.seenAfter
+        holdRestarts = restarts
     }
 
     /// The session the field's place had the keys for is gone: they leave it, and what was still being typed acts on nothing.
@@ -673,6 +693,11 @@ public final class DashboardStore {
         } else if had {
             if navigator.area == .compose {
                 compose.requestFocus()
+                // The key that answered, held or pressed once more, must not send the draft or type in it. A message typed right after does send.
+                dropsRepeats = true
+                if !(keysHeldUntil.map { uptime() < $0 } ?? false) {
+                    holdKeys(restarts: false)
+                }
             } else {
                 pageKeysRequest &+= 1
             }
