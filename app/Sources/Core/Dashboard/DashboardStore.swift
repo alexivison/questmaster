@@ -47,6 +47,8 @@ public final class DashboardStore {
     public private(set) var usageLimits: [AccountUsage] = []
     /// The click on a Limits row, which only that section reads.
     public let usageRefresh = DashboardUsageRefresh()
+    /// The pauses that are out (`session.interrupt`).
+    public let pause = DashboardPause()
     /// The projects the list is filtered to (listed projects' ids); empty for every project. Kept in memory only. The list, its summary and the
     /// pane's workers follow it; Attention does not.
     public private(set) var projectFilter: Set<String> = []
@@ -415,6 +417,12 @@ public final class DashboardStore {
         case .toggleCardForm(let masterID):
             toggleCursorCard(masterID)
             return .none
+        case .pause(let id, let includeWorkers):
+            // A held key pauses once.
+            if !isRepeat {
+                pauseTurn(of: id, includeWorkers: includeWorkers)
+            }
+            return .none
         case .cancel:
             // Esc closes an open menu, or with the keys on the sidebar clears both filters; it never leaves the page.
             if filterMenu.isOpen || viewMenu.isOpen {
@@ -452,6 +460,29 @@ public final class DashboardStore {
         case .toggleCard:
             toggleCursorCard(entry.groupID)
             return .none
+        case .pause(let includeWorkers):
+            pauseTurn(of: id, includeWorkers: includeWorkers)
+            return .none
+        }
+    }
+
+    /// Asks the daemon to stop the running turn of the row `id`, or of a master and its workers. Nothing when none is running.
+    private func pauseTurn(of id: String, includeWorkers: Bool) {
+        guard let group = page.groups.first(where: { group in group.rows.contains { $0.id == id } }) else {
+            return
+        }
+        let options = group.pauseOptions(for: id)
+        guard includeWorkers ? options.group : options.session else {
+            return
+        }
+        pause.start(DashboardPauseRequest(sessionID: id, includeWorkers: includeWorkers))
+    }
+
+    /// Ends a pause, and returns what the user is told: nil when there is nothing to say.
+    public func finishPause(_ request: DashboardPauseRequest, result: Result<SessionInterruptPayload, Error>) -> String? {
+        pause.finish(request, result: result) { id in
+            let title = sessionsByID[id]?.title.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return title.isEmpty ? id : title
         }
     }
 

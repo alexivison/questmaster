@@ -52,7 +52,7 @@ struct RowMenusTests {
             expect(destructive.count == 1 && menu.sections.last == destructive, "\(name)")
         }
         check(.session(editsRepo: true), "session")
-        check(.dashboardRow(editsRepo: true, cardForm: .expanded), "Battle Report row")
+        check(.dashboardRow(editsRepo: true, cardForm: .expanded, pause: .init(session: true)), "Battle Report row")
         check(.dockArtifact(isMarked: false, count: 1), "artifact")
         check(.quest(isMarked: false, count: 1), "quest")
         check(.questAttachment, "attachment")
@@ -60,8 +60,8 @@ struct RowMenusTests {
 
     @Test static func titlesSayWhatTheItemWillDo() {
         func titles<Action>(_ menu: RowMenu<Action>) -> [String] { menu.sections.flatMap { $0.map(\.title) } }
-        expect(titles(.dashboardRow(editsRepo: true, cardForm: .expanded)).contains("Collapse Card"), "an expanded card collapses")
-        expect(titles(.dashboardRow(editsRepo: true, cardForm: .collapsed)).contains("Expand Card"), "a collapsed one expands")
+        expect(titles(.dashboardRow(editsRepo: true, cardForm: .expanded, pause: .init())).contains("Collapse Card"), "an expanded card collapses")
+        expect(titles(.dashboardRow(editsRepo: true, cardForm: .collapsed, pause: .init())).contains("Expand Card"), "a collapsed one expands")
         expect(titles(.dockArtifact(isMarked: true, count: 3)) == [
             "Open Artifact", "Open Externally", "Copy 3 Artifact IDs", "Copy 3 Paths", "Deselect", "Delete 3 Artifacts…",
         ], "a menu over several artifacts says how many")

@@ -62,7 +62,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     private lazy var dashboardController = DashboardController(
         store: dashboardStore,
         client: { [weak self] in self?.workerFeedClient },
-        showToast: { [weak self] in self?.toastPresenter.show($0) }
+        showToast: { [weak self] in self?.toastPresenter.show($0) },
+        // Every line of the message names its sessions, so the banner shows more than its usual two.
+        showError: { [weak self] in self?.errorPresenter.showTransientError($0, lineLimit: 6) }
     )
     private lazy var dashboardTerminal = DashboardTerminalController(
         store: dashboardStore,
@@ -658,6 +660,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             break
         case .toggleCardForm:
             // `DashboardStore.handle` switches the card itself.
+            break
+        case .pause:
+            // `DashboardStore.handle` asks for the pause itself.
             break
         case .sessionAction(let action, let sessionID):
             // The tracker's own action on the cursor's session; the sheets and the delete confirmation open over the page.

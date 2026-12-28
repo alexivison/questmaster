@@ -567,6 +567,15 @@ public final class DashboardNavigator {
             keys.reset()
             return cursorIndex.map { .toggleCardForm(rows[$0].groupID) } ?? .none
         }
+        let pausesGroup = Keymap.matches(press, .pauseGroup)
+        if pausesGroup || Keymap.matches(press, .pauseSession) {
+            keys.reset()
+            // `S` is a master's: on a worker it does nothing.
+            guard let index = cursorIndex, !pausesGroup || rows[index].isMaster else {
+                return .none
+            }
+            return .pause(rows[index].id, includeWorkers: pausesGroup)
+        }
         if Keymap.matches(press, .cycleRight) {
             keys.reset()
             cursorID = firstWorker(ofMasterAt: cursorIndex)?.id ?? cursorID

@@ -186,6 +186,8 @@ public struct DashboardGroup: Equatable, Identifiable {
             && master.drawsSameAs(other.master)
             && workers.count == other.workers.count
             && zip(workers, other.workers).allSatisfy { $0.drawsSameAs($1) }
+            // The master row's menu offers the group's pause, which a hidden worker's turn can change.
+            && pauseOptions(for: id) == other.pauseOptions(for: other.id)
             && pullRequestColumn == other.pullRequestColumn
             && artifacts == other.artifacts
     }
