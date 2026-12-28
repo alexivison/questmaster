@@ -49,6 +49,9 @@ extension Keymap {
         case focusPullRequests
         /// The Battle Report's sessions list: expands or collapses the card of the cursor's row (decided 2026-12-23).
         case toggleCard
+        /// The Battle Report's sessions list: `s` pauses the cursor's session (stops its running turn), `S` a master and its workers.
+        case pauseSession
+        case pauseGroup
         /// The Worker Log's Full transcript switch: every line in full, or cut to its kind's compact limit.
         case toggleTranscript
 
@@ -132,6 +135,8 @@ extension Keymap {
         case .focusArtifacts: return [.character("a")]
         case .focusPullRequests: return [.character("p")]
         case .toggleCard: return [.character("c")]
+        case .pauseSession: return [.character("s")]
+        case .pauseGroup: return [.character("S")]
         case .toggleTranscript: return [.character("t")]
 
         case .focusLeft: return [.character("H", [.command])]

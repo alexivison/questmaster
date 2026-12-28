@@ -20,7 +20,7 @@ final class ErrorPresentationController {
         showTransientError(MutationFailureFeedback.message(label: label, errorDescription: errorDescription))
     }
 
-    func showTransientError(_ message: String) {
+    func showTransientError(_ message: String, lineLimit: Int = MutationErrorBannerMetrics.lineLimit) {
         let cleanMessage = message.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanMessage.isEmpty, let contentView = window()?.contentView else {
             return
@@ -30,7 +30,7 @@ final class ErrorPresentationController {
         if let mutationErrorBanner {
             banner = mutationErrorBanner
         } else {
-            banner = NSHostingView(rootView: MutationErrorBanner(message: cleanMessage))
+            banner = NSHostingView(rootView: MutationErrorBanner(message: cleanMessage, lineLimit: lineLimit))
             banner.translatesAutoresizingMaskIntoConstraints = false
             contentView.addSubview(banner)
             NSLayoutConstraint.activate([
@@ -41,7 +41,7 @@ final class ErrorPresentationController {
             mutationErrorBanner = banner
         }
 
-        banner.rootView = MutationErrorBanner(message: cleanMessage)
+        banner.rootView = MutationErrorBanner(message: cleanMessage, lineLimit: lineLimit)
         banner.isHidden = false
         mutationErrorDismissWorkItem?.cancel()
         let workItem = DispatchWorkItem { [weak self] in

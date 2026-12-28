@@ -436,6 +436,24 @@ struct ContractFixtureTests {
         }
     }
 
+    @Test static func sessionInterruptFixturesMatch() throws {
+        let request = try ServeMutationRequests.sessionInterrupt(sessionID: "qm-demo", includeWorkers: true)
+        let sent = request.jsonObject(id: "session-interrupt-request")
+        let golden = try JSONSerialization.jsonObject(with: fixtureData("session_interrupt_request.json")) as? [String: Any]
+        expect(sent["id"] as? String == golden?["id"] as? String && sent["method"] as? String == golden?["method"] as? String, "session.interrupt id or method drifted from the golden")
+        expect((sent["data"] as? NSDictionary)?.isEqual(golden?["data"] as? NSDictionary) == true, "session.interrupt data drifted from the golden: include_workers must be a JSON boolean")
+
+        let reply = try decodeFixture(SessionInterruptEnvelopeFixture.self, "session_interrupt_response_envelope.json")
+        expect(reply.ok && reply.topic == request.method, "the reply should be ok on the request's method")
+        let expected = SessionInterruptPayload(sessionID: "qm-demo", results: [
+            SessionInterruptResult(sessionID: "qm-demo", outcome: .interrupted, reason: "Messages that were queued for it were stopped too; it reads them with its next message."),
+            SessionInterruptResult(sessionID: "qm-demo-worker-1", outcome: .requested, reason: "The interrupt was sent, but no answer came back."),
+            SessionInterruptResult(sessionID: "qm-demo-worker-2", outcome: .idle),
+            SessionInterruptResult(sessionID: "qm-demo-worker-3", outcome: .refused, reason: "There is unsent text in its input box."),
+        ])
+        expect(reply.data == expected, "session.interrupt reply drifted from the golden: \(reply.data)")
+    }
+
     @Test static func pendingPromptFixturesMatch() throws {
         let tracker = try decodeFixture(TrackerSnapshot.self, "tracker_payload.json")
         let rows = tracker.repos.flatMap(\.sessions)
@@ -537,6 +555,12 @@ struct ContractFixtureTests {
     private static func fixtureData(_ name: String) throws -> Data {
         try TestFiles.contractFixture(name)
     }
+}
+
+private struct SessionInterruptEnvelopeFixture: Decodable {
+    let ok: Bool
+    let topic: String
+    let data: SessionInterruptPayload
 }
 
 private struct AgentAvailabilityEnvelopeFixture: Decodable {

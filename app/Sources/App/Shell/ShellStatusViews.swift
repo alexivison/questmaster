@@ -17,16 +17,18 @@ enum MutationErrorBannerMetrics {
     static let maxWidth: CGFloat = 560
     /// Below the window's top edge: clear of the titlebar.
     static let top: CGFloat = 60
+    static let lineLimit = 2
 }
 
 struct MutationErrorBanner: View {
     let message: String
+    let lineLimit: Int
 
     var body: some View {
         Text(message)
             .font(AppFonts.body.swiftUI)
             .foregroundStyle(AppPalette.text.swiftUI)
-            .lineLimit(2)
+            .lineLimit(lineLimit)
             .truncationMode(.tail)
             .padding(.vertical, Space.item)
             .padding(.horizontal, Space.item)
