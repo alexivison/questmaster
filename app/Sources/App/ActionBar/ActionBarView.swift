@@ -77,16 +77,18 @@ struct ActionBarView: View {
         let switchX = measure.x(headerWidth: width, leading: leading, trailing: trailing, form: form)
         return HStack(spacing: 0) {
             buttonGroups(layout.leading)
+            // The tally is drawn over the room before the switch, so its width never moves the switch.
+            Spacer(minLength: 0)
+                .frame(width: CGFloat(switchX - leading) + ActionBarMetrics.switchGap)
+                .overlay(alignment: .leading) {
+                    if model.isDashboardOpen, let dashboard = model.dashboard {
+                        ActionBarTally(summary: dashboard.page.summary)
+                            .padding(.horizontal, ActionBarMetrics.tallyGap)
+                            .transition(Self.fade)
+                    }
+                }
             ActionBarPageSwitch(measure: measure, form: form, selected: page, onSwitch: onToggleDashboard)
-                .padding(.leading, CGFloat(switchX - leading) + ActionBarMetrics.switchGap)
-            if model.isDashboardOpen, let dashboard = model.dashboard {
-                ActionBarTally(summary: dashboard.page.summary)
-                    .padding(.horizontal, ActionBarMetrics.tallyGap)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .transition(Self.fade)
-            } else {
-                Spacer(minLength: 0)
-            }
+            Spacer(minLength: 0)
             buttonGroups(layout.trailing)
         }
         .padding(.horizontal, ActionBarMetrics.endInset)

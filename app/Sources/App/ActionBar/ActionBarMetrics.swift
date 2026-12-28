@@ -6,7 +6,7 @@ import QuestmasterCore
 /// (Terminal | Battle Report) stands in the centre. At each end the buttons stand in two groups, a 1pt seam between the
 /// buttons of a group and `Space.item` between the groups: the outer group shows and hides the sections on that side,
 /// the inner one holds commands (`HeaderButtons.on` says which, per page). While the Battle Report shows, its session tally
-/// takes the room between the switch and the trailing groups.
+/// takes the room between the leading groups and the switch.
 enum ActionBarMetrics {
     static let height = ControlHeight.row
     /// The scooped corners' radius: the dock panels' 25 would round off a 50pt bar's whole ends.
@@ -21,7 +21,7 @@ enum ActionBarMetrics {
     static let groupGap = Space.item
     /// The least room between the page switch and the buttons either side of it.
     static let switchGap = Space.item
-    /// The room between the page switch and the tally, and the least between the tally and the trailing buttons.
+    /// The room between the leading buttons and the tally, and the least between the tally and the page switch.
     static let tallyGap = Space.section
     /// The working spinner traces the button's 1pt border.
     static let spinnerStroke: CGFloat = 1

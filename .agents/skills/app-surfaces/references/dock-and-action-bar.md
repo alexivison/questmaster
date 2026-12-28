@@ -61,7 +61,7 @@
   `dashboardPage`, `switchIconSegment` 30 wide each, `iconSide` 25), the pill a circle sliding one segment. At 1962 with the tracker and dock open the
   header is 952 wide and labelled; at 1440, 430 (icons); at the 1050 minimum, 340, icons. The icon form is centred from 446; under that it gives
   way to the trailing buttons (8 off centre at 430), never standing over the leading ones. The tooltips are `Show Terminal` and `Show Battle Report` with the ⇧⌘B glyph.
-- **The tally in the header** (`ActionBarTally`, Core `HeaderTally`, tested): while the Battle Report shows, the room between the switch and the trailing buttons carries the
+- **The tally in the header** (`ActionBarTally`, Core `HeaderTally`, tested): while the Battle Report shows, the room between the leading buttons and the switch carries the
   page's session tally (`DashboardSummary`). The header reads it from the Dashboard store (`ActionBarModel.dashboard`), so it
   follows the page's own updates. Forms, fullest first, the first that fits whole being drawn (`ViewThatFits`; a fact is whole or left out): `N sessions` and each
   `[State](count)` in the state's colour; the total and a coloured dot (8) and the count for each state (the labels go); the dots without the total; then fewer states,
