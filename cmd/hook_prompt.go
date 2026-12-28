@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,6 +25,11 @@ import (
 // master. It runs while the terminal dialog is open: it publishes the prompt,
 // waits, and either prints the app's answer or, when the dialog closes some
 // other way, prints nothing. It never fails: exit code 2 would deny the call.
+//
+// `questmaster hook pi prompt` is the same wait for the ask_user tool of the Pi
+// extension. It reads the question as one line, and its stdin stays open while
+// the dialog does: end of input means Pi is gone. The extension confirms an
+// answer it used with a `taken` line.
 
 const (
 	// maxPromptInput bounds the payload read. Content over
@@ -32,6 +38,10 @@ const (
 	// promptWait ends the wait before the installed hook's own timeout.
 	promptWait = 24*time.Hour - time.Minute
 	promptPoll = 200 * time.Millisecond
+	// piAckWait is how long the Pi extension has to confirm an answer, inside
+	// the time pendingprompt.Send waits.
+	piAckWait = 2 * time.Second
+	piTaken   = "taken"
 )
 
 type promptHook struct {
@@ -63,7 +73,7 @@ func newPromptHook() promptHook {
 // hooks.
 func executePromptHook(args []string, in io.Reader, out, stderr io.Writer) bool {
 	session, positionals, ok := parseHookArgs(args)
-	if !ok || len(positionals) != 2 || positionals[0] != "claude" || positionals[1] != "prompt" {
+	if !ok || len(positionals) != 2 || positionals[1] != "prompt" || (positionals[0] != "claude" && positionals[0] != "pi") {
 		return false
 	}
 	if session == "" {
@@ -73,7 +83,12 @@ func executePromptHook(args []string, in io.Reader, out, stderr io.Writer) bool 
 	defer stop()
 	ctx, cancel := context.WithTimeout(ctx, promptWait)
 	defer cancel()
-	newPromptHook().run(ctx, session, in, out, stderr)
+	hook := newPromptHook()
+	if positionals[0] == "pi" {
+		hook.runPi(ctx, session, in, out, stderr)
+	} else {
+		hook.run(ctx, session, in, out, stderr)
+	}
 	return true
 }
 
@@ -81,17 +96,13 @@ func (p promptHook) run(ctx context.Context, sessionID string, in io.Reader, out
 	if !state.IsValidSessionID(sessionID) {
 		return
 	}
-	logf := func(format string, args ...any) {
-		text := fmt.Sprintf(format, args...)
-		fmt.Fprintf(stderr, "questmaster hook claude prompt: %s\n", text)
-		_ = p.logError(sessionID, "claude/prompt "+text)
-	}
+	logf := p.logger(sessionID, "claude", stderr)
 	defer func() {
 		if v := recover(); v != nil {
 			logf("panic: %v", v)
 		}
 	}()
-	if !p.masterHook(sessionID) {
+	if !p.masterHook(sessionID, "claude") {
 		return
 	}
 	payload, err := io.ReadAll(io.LimitReader(in, maxPromptInput+1))
@@ -145,11 +156,94 @@ func (p promptHook) run(ctx context.Context, sessionID string, in io.Reader, out
 	held.Delivered()
 }
 
-// masterHook reports whether this hook belongs to a master's own Claude. Every
+func (p promptHook) runPi(ctx context.Context, sessionID string, in io.Reader, out, stderr io.Writer) {
+	if !state.IsValidSessionID(sessionID) {
+		return
+	}
+	logf := p.logger(sessionID, "pi", stderr)
+	defer func() {
+		if v := recover(); v != nil {
+			logf("panic: %v", v)
+		}
+	}()
+	if !p.masterHook(sessionID, "pi") {
+		return
+	}
+	lines := bufio.NewScanner(in)
+	lines.Buffer(nil, maxPromptInput)
+	if !lines.Scan() {
+		if err := lines.Err(); err != nil {
+			logf("read stdin: %v", err)
+		}
+		return
+	}
+	request, err := pendingprompt.ParsePi(lines.Bytes())
+	if err != nil {
+		logf("%v", err)
+		return
+	}
+	prompt, ok := request.Prompt()
+	if !ok {
+		return
+	}
+	held, err := pendingprompt.Publish(p.root, sessionID, prompt, request.Match())
+	if err != nil {
+		logf("%v", err)
+		return
+	}
+	defer held.Close()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	taken := make(chan struct{})
+	go func() {
+		defer cancel()
+		for lines.Scan() {
+			if lines.Text() == piTaken {
+				close(taken)
+				return
+			}
+		}
+	}()
+	answer, ok := held.Wait(ctx, p.poll, nil)
+	if !ok {
+		return
+	}
+	output, err := request.Output(answer)
+	if err != nil {
+		logf("%v", err)
+		return
+	}
+	if _, err := out.Write(append(output, '\n')); err != nil {
+		logf("write answer: %v", err)
+		return
+	}
+	select {
+	case <-taken:
+	case <-ctx.Done():
+	case <-time.After(piAckWait):
+	}
+	// Checked on its own: the confirmation and the end of input arrive together.
+	select {
+	case <-taken:
+		held.Delivered()
+	default:
+		held.Refused()
+	}
+}
+
+func (p promptHook) logger(sessionID, agent string, stderr io.Writer) func(string, ...any) {
+	return func(format string, args ...any) {
+		text := fmt.Sprintf(format, args...)
+		fmt.Fprintf(stderr, "questmaster hook %s prompt: %s\n", agent, text)
+		_ = p.logError(sessionID, agent+"/prompt "+text)
+	}
+}
+
+// masterHook reports whether this hook belongs to a master's own agent. Every
 // other session's returns at once with no decision.
-func (p promptHook) masterHook(sessionID string) bool {
+func (p promptHook) masterHook(sessionID, agent string) bool {
 	m, err := p.store.Read(sessionID)
-	if err != nil || m.AgentSessionType() != "master" || !manifestTracksAgent(m, "claude") || m.AgentMode() == state.ModeHeadless {
+	if err != nil || m.AgentSessionType() != "master" || !manifestTracksAgent(m, agent) || m.AgentMode() == state.ModeHeadless {
 		return false
 	}
 	if m.AgentLaunchID != "" && m.AgentLaunchID != os.Getenv(state.AgentLaunchEnv) {

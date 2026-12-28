@@ -195,6 +195,12 @@ func (h *Held) Delivered() {
 	_ = locked(h.dir, func() error { return writeJSON(h.path(resultExt), result{}) })
 }
 
+// Refused tells the sender that the prompt closed before the harness used the
+// answer.
+func (h *Held) Refused() {
+	_ = locked(h.dir, func() error { return writeJSON(h.path(resultExt), result{Reason: ReasonClosed}) })
+}
+
 // Close ends the prompt and releases it.
 func (h *Held) Close() {
 	_ = locked(h.dir, func() error {

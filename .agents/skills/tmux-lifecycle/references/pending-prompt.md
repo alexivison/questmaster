@@ -1,7 +1,7 @@
 # A master's pending prompt
 
 Read this before changing `internal/pendingprompt`, `cmd/hook_prompt.go`, the
-`PermissionRequest` hook or `prompt.answer`.
+`PermissionRequest` hook, `ask_user` in the Pi extension or `prompt.answer`.
 
 A master's blocking prompt is published so the app can answer it while the dialog
 in its terminal keeps working; the first answer wins. Masters only: the hook of a
@@ -9,7 +9,7 @@ worker, shell or other session returns at once with no decision. There is no CLI
 command that answers. That is a **guardrail, not a security boundary**: every
 process of the same user can reach the socket and the files.
 
-Only Claude is built so far. MCP elicitation is left out: Claude
+Claude and Pi are built. MCP elicitation is left out: Claude
 sends it to a separate `Elicitation` hook with a JSON schema form or a URL, which
 needs a prompt kind of its own (read in the hooks docs, not probed).
 
@@ -78,3 +78,25 @@ the call. An allow is printed only for an app answer.
   reads `accepted` while Claude ignores it (probed: the command did not run).
 - The payload does not say why Claude asks, so the app cannot show the dialog's
   warning or that countdown.
+
+## Pi (read and probed on Pi 1.6.1)
+
+The extension provides `ask_user` to a TUI master: question, options with
+`id`/`label`/`description`, `allowOther`, one choice. It shows the dialog with
+`ctx.ui` and, while it is open, runs `questmaster hook pi prompt`; the first answer
+wins. Workers, headless Pi and plain Pi sessions get nothing from it.
+
+- **Register it at `session_start`, never while loading.** Two extensions that
+  register one tool name while loading make Pi exit 1 at startup, and a user may
+  have an `ask_user` of their own. Conflicts are checked at load only, the `-e`
+  extension is ordered first and the first registration of a name wins, so the
+  model sees one `ask_user`, ours, and the user's file is left alone. Probed
+  through `/reload` and `/new`. A Pi that checked later registrations too would
+  need this looked at again.
+- Waiter protocol: the question as one JSON line on stdin, `{"selected": n}` or
+  `{"text": "..."}` back on stdout, then `taken` on stdin if the dialog had not
+  closed first. Only then does `prompt.answer` say `accepted`.
+- The dialog closing in the terminal sends the waiter `SIGTERM`; Pi gone closes
+  its stdin. Either removes the prompt.
+- Options that share a label are published as not answerable, since an answer
+  names labels.

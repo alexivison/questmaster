@@ -446,3 +446,23 @@ func TestPiMessagingExtensionBridgesSubagents(t *testing.T) {
 		}
 	}
 }
+
+func TestPiAskUser(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("Node is unavailable")
+	}
+	if err := exec.Command(node, "--experimental-strip-types", "-e", "").Run(); err != nil {
+		t.Skip("Node TypeScript type stripping is unavailable")
+	}
+	extension, err := filepath.Abs(filepath.Join("assets", "questmaster-pi-messaging.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	out, err := piNodeCommand(t, ctx, node, filepath.Join("testdata", "pi_ask_user.mjs"), extension).CombinedOutput()
+	if err != nil {
+		t.Fatalf("Pi ask_user check: %v\n%s", err, out)
+	}
+}
