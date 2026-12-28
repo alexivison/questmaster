@@ -51,6 +51,7 @@ struct ContractFixtureTests {
         }
         expect(DashboardPlainText.strip(session.lastMessage?.text ?? "") == "The tests pass. I will open the PR next.", "the contract's last_message shows on the Dashboard as one plain paragraph")
         expect(session.conversationAt == ISO8601DateFormatter().date(from: "2026-06-19T04:19:00Z"), "the tracker row's conversation_at did not decode")
+        expect(session.spokenAt == ISO8601DateFormatter().date(from: "2026-06-19T04:19:00Z"), "the tracker row's spoken_at did not decode")
         expect(session.piProgress.isEmpty, "missing Pi progress should decode as empty")
         expect(session.compacting == nil, "a row with no compacting object should decode as not compacting")
         expect(session.healthScore == 0.52 && session.healthScoreReason == "1.9 of 4 contexts spent, context 183K of 250K", "tracker health score and reason did not decode")

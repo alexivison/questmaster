@@ -56,7 +56,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         cardForm: DashboardCardFormPreference.load(),
         saveCardForm: { DashboardCardFormPreference.save($0) },
         sidebarWanted: DashboardSidebarPreference.load(),
-        saveSidebarWanted: { DashboardSidebarPreference.save($0) }
+        saveSidebarWanted: { DashboardSidebarPreference.save($0) },
+        avatarCatalog: TrackerAvatarLibrary.catalog
     )
     private lazy var dashboardController = DashboardController(
         store: dashboardStore,

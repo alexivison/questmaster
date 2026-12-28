@@ -89,6 +89,8 @@ public final class DashboardStore {
     public var actions: Set<WorkerLogAction> { appLog.filter.actions }
 
     @ObservationIgnored private let calendar: Calendar
+    /// The avatar art the app has: the live entry's word follows the poses the master's class ships.
+    @ObservationIgnored private let avatarCatalog: TrackerAvatarCatalog
     @ObservationIgnored private let homeDirectory: String
     @ObservationIgnored private let appLog: WorkerChatStore
     @ObservationIgnored private let saveCardContent: (Set<DashboardCardContent>) -> Void
@@ -158,11 +160,13 @@ public final class DashboardStore {
         saveCardForm: @escaping (DashboardCardForm) -> Void = { _ in },
         sidebarWanted: Bool = true,
         saveSidebarWanted: @escaping (Bool) -> Void = { _ in },
+        avatarCatalog: TrackerAvatarCatalog = TrackerAvatarCatalog(animations: [:]),
         now: @escaping () -> Date = Date.init,
         uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         schedule: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
     ) {
         self.calendar = calendar
+        self.avatarCatalog = avatarCatalog
         self.homeDirectory = homeDirectory
         self.appLog = appLog
         self.cardContent = cardContent
@@ -275,7 +279,7 @@ public final class DashboardStore {
         let pane = DashboardPane.make(
             entry: entry, workerLines: lines, group: group, fullMessage: messages.message(for: session),
             conversation: conversations.entries(for: session), pending: sends, answers: prompts.answers(for: id),
-            artifacts: artifacts, calendar: calendar
+            artifacts: artifacts, calendar: calendar, avatarCatalog: avatarCatalog
         )
         // A master whose first conversation read is out shows the Log as a skeleton, not the message it falls back on.
         return entry.row.kind == .master && conversations.isAwaiting(session) ? pane.with(logPhase: .awaitingConversation) : pane

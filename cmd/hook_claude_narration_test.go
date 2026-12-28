@@ -505,6 +505,9 @@ func TestHookClaudeLateNarrationKeepsNewerSayOnPlate(t *testing.T) {
 	if !rec.lastState.Panes["agent"].LastMessageFinal {
 		t.Fatal("the turn's last say, equal to its final reply, is not marked final")
 	}
+	if got, want := rec.lastState.Panes["agent"].LastMessageAt, time.Date(2026, 10, 29, 7, 9, 46, 100e6, time.UTC); !got.Equal(want) {
+		t.Fatalf("last message at = %v, want the say's %v: Stop only marks it final", got, want)
+	}
 	if thinking, said := claudeThinkingTexts(rec), claudeSayTexts(rec); countOf(thinking, "Checking the final state.") != 1 || countOf(said, "All green.") != 1 {
 		t.Fatalf("thinking texts = %#v, say texts = %#v, want each once", thinking, said)
 	}

@@ -12,7 +12,7 @@ public enum DashboardThinkingDots {
 
     /// The word for the master's pose: the activity the sprite shows, as a gerund. Calling out (blocked or needing input) is "Calling out", as
     /// the sprite calls out. Spellsong, the pose of a plan or an unnamed tool, is "Invoking". Idle, the one-shots (release, catching,
-    /// bow) and the familiar's working pose are not activities a running master has, so they read as the fallback, "Pondering".
+    /// bow, talking) and the familiar's working pose are not activities a running master has, so they read as the fallback, "Pondering".
     public static func word(for pose: TrackerAvatarPose) -> String {
         switch pose {
         case .pondering: "Pondering"
@@ -23,7 +23,7 @@ public enum DashboardThinkingDots {
         case .spellsong: "Invoking"
         case .summoning: "Summoning"
         case .callingOut: "Calling out"
-        case .idle, .release, .catching, .bow, .working: fallbackWord
+        case .idle, .release, .catching, .bow, .talking, .working: fallbackWord
         }
     }
 

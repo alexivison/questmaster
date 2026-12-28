@@ -39,7 +39,7 @@ public struct TrackerAvatarFrame: Equatable {
 ///   desired pose is kept meanwhile. Calling out skips the hold, and jumps ahead of the queued cues, but follows the same rule
 ///   otherwise: the loop it leaves finishes first and an enter or a finish on screen ends first. A steady change also waits for
 ///   the cues queued or playing.
-/// - Every turn the director saw working bows once when it ends. The bow waits for the
+/// - Every turn the director saw working bows once when it ends, when the class has a bow. The bow waits for the
 ///   sub-agents of that turn to stop, then waits for the pose's hold like any other change. The pose's finish plays first,
 ///   and the bow plays for its one-shot's length.
 ///   Attaching to a done session, or switching to one, shows its steady pose with no bow.
@@ -54,9 +54,14 @@ public struct TrackerAvatarFrame: Equatable {
 ///   burst past that drops the newest.
 /// - A spawn casts the summoning first: its enter, one loop cycle and its finish, on one beat, then the release. When the summoning
 ///   is on screen already (its command is still running), the release waits for that summoning to finish instead. A message plays
-///   the release, and a worker's report plays the catch as it arrives.
+///   the release, and a worker's report plays the catch as it arrives. A class without a release or a catch plays none, so a
+///   spawn there casts the summoning alone.
+/// - A class with talking talks once for each new thing the master says, as a cue of one beat. At most one more talk waits
+///   behind the one playing or waiting; a class without talking answers no speech.
 public struct TrackerAvatarDirector {
     public static let queueCapacity = 4
+    /// The talks playing or waiting at once: the one on, and one more.
+    public static let talkCapacity = 2
 
     /// One step of a cue: a pose held for `seconds`. A cast's beat plays its enter, one loop cycle and its finish, in that order.
     private struct Beat: Equatable {
@@ -150,11 +155,32 @@ public struct TrackerAvatarDirector {
         guard let animation, catalog.classID(for: session) != nil, queued.count + waitingForSummoning.count < Self.queueCapacity else {
             return
         }
+        if event == .spoke {
+            guard animation.animation(for: .talking) != nil else {
+                return
+            }
+            // The clock moves first, so a talk that has ended no longer counts.
+            advance(to: now)
+            guard talksAhead < Self.talkCapacity else {
+                return
+            }
+        }
         if case .spawned = event, steadyShown == .summoning {
-            waitingForSummoning.append([release(animation)])
+            let release = oneShot(.release, animation)
+            if !release.isEmpty {
+                waitingForSummoning.append(release)
+            }
             return
         }
-        enqueue(cue(for: event, animation: animation), at: now)
+        let cue = cue(for: event, animation: animation)
+        if !cue.isEmpty {
+            enqueue(cue, at: now)
+        }
+    }
+
+    /// The talks on screen or waiting. A talk is a cue of one beat.
+    private var talksAhead: Int {
+        (beatPose == .talking ? 1 : 0) + queued.filter { $0.first?.pose == .talking }.count
     }
 
     /// The frame at `now`.
@@ -241,12 +267,14 @@ public struct TrackerAvatarDirector {
 
     private func cue(for event: TrackerAvatarEvent, animation: TrackerAvatarAnimation) -> [Beat] {
         switch event {
+        case .spoke:
+            return oneShot(.talking, animation)
         case .spawned:
-            return [summoningCast(animation), release(animation)]
+            return [summoningCast(animation)] + oneShot(.release, animation)
         case .messaged:
-            return [release(animation)]
+            return oneShot(.release, animation)
         case .reported:
-            return [Beat(pose: .catching, seconds: animation.onceSeconds(for: .catching))]
+            return oneShot(.catching, animation)
         }
     }
 
@@ -261,9 +289,9 @@ public struct TrackerAvatarDirector {
         return Beat(pose: .summoning, seconds: cast.enter + cast.loop + cast.finish, cast: cast)
     }
 
-    /// The release's beat: its one-shot.
-    private func release(_ animation: TrackerAvatarAnimation) -> Beat {
-        Beat(pose: .release, seconds: animation.onceSeconds(for: .release))
+    /// A one-shot's beat; none for a class whose art leaves the pose out.
+    private func oneShot(_ pose: TrackerAvatarPose, _ animation: TrackerAvatarAnimation) -> [Beat] {
+        animation.animation(for: pose) == nil ? [] : [Beat(pose: pose, seconds: animation.onceSeconds(for: pose))]
     }
 
     /// Queues a cue. The clock moves to `now` first, so a cue that arrives after an idle gap starts now, not at the end of
@@ -370,7 +398,7 @@ public struct TrackerAvatarDirector {
         }
         if bowPending && attachedIsDone && (session?.activeSubagents ?? 0) == 0 {
             bowPending = false
-            bowRequested = true
+            bowRequested = animation?.animation(for: .bow) != nil
         }
     }
 

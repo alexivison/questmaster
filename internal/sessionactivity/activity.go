@@ -32,6 +32,9 @@ type Result struct {
 	LastMessage      string
 	LastMessageAt    time.Time
 	LastMessageFinal bool
+	// SpokenAt is when the agent last said something (state.PaneState.LastMessageAt):
+	// unlike LastMessageAt, thinking never moves it.
+	SpokenAt time.Time
 	// ConversationAt moves forward with every entry of the session's conversation.
 	ConversationAt time.Time
 	PiProgress     string
@@ -122,6 +125,7 @@ func FromState(ss *state.SessionState, agentName string) Result {
 		LastMessage:      lastMessage,
 		LastMessageAt:    lastMessageAt,
 		LastMessageFinal: lastMessageFinal,
+		SpokenAt:         p.LastMessageAt,
 		ConversationAt:   p.ConversationAt,
 		PiProgress:       piProgress,
 		RunningTool:      runningTool,

@@ -49,6 +49,7 @@ func (s *Snapshotter) applySessionState(row *SessionSnapshot, ss *state.SessionS
 		stopped := sessionactivity.FromState(ss, "")
 		row.Narration = stopped.Narration
 		row.LastMessage = lastMessageRow(stopped)
+		row.SpokenAt = timePtr(stopped.SpokenAt)
 		row.ConversationAt = timePtr(stopped.ConversationAt)
 		row.Compacting = nil
 		row.PiProgress = ""
@@ -64,6 +65,7 @@ func (s *Snapshotter) applySessionState(row *SessionSnapshot, ss *state.SessionS
 	row.ActiveSubagents = result.ActiveSubagents
 	row.Narration = result.Narration
 	row.LastMessage = lastMessageRow(result)
+	row.SpokenAt = timePtr(result.SpokenAt)
 	row.ConversationAt = timePtr(result.ConversationAt)
 	row.Compacting = result.Compacting()
 	row.PiProgress = result.PiProgress
@@ -115,7 +117,7 @@ func (s *Snapshotter) sessionSnapshots(rows []tracker.SessionRow, observedAt tim
 			result = sessionactivity.FromState(ss, row.Agent)
 		} else {
 			stopped := sessionactivity.FromState(ss, "")
-			result = sessionactivity.Result{State: "stopped", Narration: stopped.Narration, LastMessage: stopped.LastMessage, LastMessageAt: stopped.LastMessageAt, LastMessageFinal: stopped.LastMessageFinal, ConversationAt: stopped.ConversationAt}
+			result = sessionactivity.Result{State: "stopped", Narration: stopped.Narration, LastMessage: stopped.LastMessage, LastMessageAt: stopped.LastMessageAt, LastMessageFinal: stopped.LastMessageFinal, SpokenAt: stopped.SpokenAt, ConversationAt: stopped.ConversationAt}
 		}
 		var running *state.RunningTool
 		if row.Status == "active" {
@@ -155,6 +157,7 @@ func (s *Snapshotter) sessionSnapshots(rows []tracker.SessionRow, observedAt tim
 			ActiveSubagents:   result.ActiveSubagents,
 			Narration:         result.Narration,
 			LastMessage:       lastMessageRow(result),
+			SpokenAt:          timePtr(result.SpokenAt),
 			ConversationAt:    timePtr(result.ConversationAt),
 			Compacting:        result.Compacting(),
 			PiProgress:        result.PiProgress,

@@ -84,13 +84,16 @@ public enum DashboardChat {
 
     /// The live entry while the master's turn runs (decided 2026-12-16): its mid-turn message when it has said one (`thinking(of:full:)`, which
     /// also holds while it waits on the user), and otherwise nothing but the line, while the session is working. Its word follows the master's
-    /// class-avatar pose, the same derivation the sprite uses (`TrackerAvatarPose.masterPose(of:)`), a master whose class has no art included.
-    public static func live(of session: TrackerSession, full: TrackerMessage? = nil) -> DashboardLiveEntry? {
+    /// class-avatar pose, the same derivation the sprite uses (`TrackerAvatarPose.masterPose(of:catalog:)`), a master whose class has no art included.
+    public static func live(
+        of session: TrackerSession, full: TrackerMessage? = nil, catalog: TrackerAvatarCatalog = TrackerAvatarCatalog(animations: [:])
+    ) -> DashboardLiveEntry? {
         let message = thinking(of: session, full: full)
         guard message != nil || TrackerStatusClassifier.classify(session).kind == .working else {
             return nil
         }
-        return DashboardLiveEntry(text: message?.text ?? "", word: DashboardThinkingDots.word(for: TrackerAvatarPose.masterPose(of: session)))
+        let pose = TrackerAvatarPose.masterPose(of: session, catalog: catalog)
+        return DashboardLiveEntry(text: message?.text ?? "", word: DashboardThinkingDots.word(for: pose))
     }
 
     /// A live entry with no text and nothing before it is no chat: the pane shows the message fallback instead, as it did before a turn ran.

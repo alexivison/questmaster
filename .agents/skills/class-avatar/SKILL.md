@@ -18,7 +18,7 @@ from the frozen art; rerun it, then copy the PNGs and `animation.json` byte for 
 |---|---|
 | A class's `animation.json`, its art, the idle or the bubble | `references/animation-file.md` |
 | A familiar's `animation.json` and art, its pose set, its bubble and size | `references/animation-file.md` (Familiars) |
-| Which pose shows when, cues, bows, finishes and enters, the slot, Reduce Motion | `references/behaviour.md` |
+| Which pose shows when, cues, talking, bows, finishes and enters, the slot, Reduce Motion | `references/behaviour.md` |
 | A worker's familiar's poses and which art a worker draws | `references/behaviour.md` (Familiars) |
 | The workers' familiars in the Worker Log: sizes, outline, entrance | `references/behaviour.md` (Worker Log familiars, Entrance) |
 

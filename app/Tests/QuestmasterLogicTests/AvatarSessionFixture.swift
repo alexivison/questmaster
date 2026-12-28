@@ -14,7 +14,8 @@ enum AvatarSessionFixture {
         exchange: (kind: String, at: String)? = nil,
         activeSubagents: Int = 0,
         activity: String? = nil,
-        lastMessage: (text: String, at: String, final: Bool)? = nil
+        lastMessage: (text: String, at: String, final: Bool)? = nil,
+        spokenAt: String? = nil
     ) throws -> TrackerSession {
         var fields: [String: Any] = [
             "id": id,
@@ -41,6 +42,9 @@ enum AvatarSessionFixture {
         }
         if let lastMessage {
             fields["last_message"] = ["text": lastMessage.text, "at": lastMessage.at, "final": lastMessage.final]
+        }
+        if let spokenAt {
+            fields["spoken_at"] = spokenAt
         }
         guard let data = try? JSONSerialization.data(withJSONObject: fields),
               let session = try? JSONDecoder().decode(TrackerSession.self, from: data) else {

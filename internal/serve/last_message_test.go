@@ -105,6 +105,9 @@ func TestLastMessageServesNewerThinkingWhileTheTurnRuns(t *testing.T) {
 	if row == nil || row.Text != "Weighing\n\nthe options." || row.Final || !row.At.Equal(thought) {
 		t.Fatalf("row last message = %+v, want the thinking, not final, at %v", row, thought)
 	}
+	if got := tracker.Sessions[0].SpokenAt; got == nil || !got.Equal(said) {
+		t.Fatalf("row spoken_at = %v, want %v: thinking does not move it", got, said)
+	}
 	resp := (&Server{Snapshotter: snapshotter}).HandleRequest(t.Context(), lastMessageRequest("qm-demo"))
 	if got, ok := resp.Data.(LastMessageResult); !ok || got.Text != row.Text || got.At == nil || !got.At.Equal(thought) {
 		t.Fatalf("last_message = %+v, want the row's thinking", resp.Data)
