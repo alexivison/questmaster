@@ -100,3 +100,27 @@ wins. Workers, headless Pi and plain Pi sessions get nothing from it.
   its stdin. Either removes the prompt.
 - Options that share a label are published as not answerable, since an answer
   names labels.
+
+## Codex (read in rust-v0.172.0 source; not built, never run)
+
+- Only `item/tool/requestUserInput` blocks. The tool works in Plan mode, or in
+  default mode with the under-development `default_mode_request_user_input`
+  feature, which Questmaster does not turn on. `request_user_input_async` does not
+  block: its questions are an agent message, answered by an ordinary user message,
+  and are not published.
+- A TUI master needs a second app-server client that subscribes with
+  `thread/resume` to the manifest's `codex_thread_id`, and only if
+  `thread/loaded/list` holds it: resuming an unloaded thread would load it. It must
+  never reply, not even with an error, to a request it does not publish, since the
+  first reply wins and settles the request. A later subscriber is asked again.
+- The server drops a late reply and sends `serverRequest/resolved`, also on an
+  interrupt, and the TUI closes its overlay on that.
+- Questions take one choice and require options. An answer is `[label]`; own words
+  are `["None of the above", "user_note: <text>"]`, as the TUI writes them.
+- A non-blocking request (default mode) is answered empty by the TUI's countdown.
+
+Check live: the second client's resume leaves the TUI's session unchanged; the TUI
+closes its overlay when that client answers; the model reads both answer forms;
+ignored approval and tool requests do not stall the TUI; after `/new` or `/resume`
+the manifest has the new thread before a question; a Plan mode question reaches the
+client at all.
