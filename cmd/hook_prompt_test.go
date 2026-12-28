@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -275,5 +276,115 @@ func TestPromptHookPlanDecision(t *testing.T) {
 	run.wait(t)
 	if !strings.Contains(run.out.String(), `"behavior":"deny","message":"add a test"`) {
 		t.Fatalf("output = %s", run.out.String())
+	}
+}
+
+// A process stopped while holding the prompt lock must not cost the state hooks
+// their event.
+func TestStateHookWritesWhileThePromptLockIsHeld(t *testing.T) {
+	root, store := promptStore(t, masterManifest())
+	held, err := pendingprompt.Publish(root, promptSession, pendingprompt.Prompt{Kind: pendingprompt.KindQuestion}, pendingprompt.Match{Conversation: "conv-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	lock, err := os.OpenFile(filepath.Join(store.Root(), promptSession, "prompt.lock"), os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+
+	runner := productionHookRunner(t, root)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		var stderr bytes.Buffer
+		runHook(runner, hookOptions{agent: "claude", action: "done", session: promptSession, stdin: []byte(`{"session_id":"conv-1"}`)}, &stderr)
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the state hook is still waiting for the prompt lock")
+	}
+	got, err := state.LoadSessionState(promptSession)
+	if err != nil || got == nil || got.Panes["agent"].State != "done" {
+		t.Fatalf("state = %+v, %v; want done", got, err)
+	}
+}
+
+// The state hooks blank large strings, and still end the prompt.
+func TestPromptHookEndsOnALargeToolCall(t *testing.T) {
+	root, store := promptStore(t, masterManifest())
+	input := `"tool_name":"Bash","tool_input":{"command":"` + strings.Repeat("x", 70<<10) + `"}`
+	run := startPrompt(context.Background(), testPromptHook(root, store), `{"session_id":"conv-1","prompt_id":"turn-1",`+input+`}`)
+	run.published(t, root)
+
+	stdin, err := readStdinNonBlocking(strings.NewReader(`{"session_id":"conv-1","prompt_id":"turn-1","tool_use_id":"call-1",` + input + `}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	runHook(productionHookRunner(t, root), hookOptions{agent: "claude", action: "tool_end", session: promptSession, stdin: stdin}, &stderr)
+	run.wait(t)
+}
+
+// A signal ends the hook before the harness has finished writing to it.
+func TestPromptHookEndsWhileReading(t *testing.T) {
+	for _, harness := range []string{"claude", "pi"} {
+		t.Run(harness, func(t *testing.T) {
+			manifest := masterManifest()
+			manifest.Agents[0].Name = harness
+			root, store := promptStore(t, manifest)
+			hook := testPromptHook(root, store)
+			in, writer := io.Pipe()
+			defer writer.Close()
+			ctx, cancel := context.WithCancel(context.Background())
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				if harness == "pi" {
+					hook.runPi(ctx, promptSession, in, io.Discard, io.Discard)
+				} else {
+					hook.run(ctx, promptSession, in, io.Discard, io.Discard)
+				}
+			}()
+			if _, err := writer.Write([]byte(`{`)); err != nil {
+				t.Fatal(err)
+			}
+			cancel()
+			select {
+			case <-done:
+			case <-time.After(10 * time.Second):
+				t.Fatal("the hook is still reading")
+			}
+		})
+	}
+}
+
+// A hook that takes no part still reads its input, so Claude can finish writing.
+func TestPromptHookDrainsInput(t *testing.T) {
+	worker := masterManifest()
+	worker.SetExtra("parent_session", "qm-parent")
+	root, store := promptStore(t, worker)
+	in := strings.NewReader(strings.Repeat(" ", 1<<20))
+	testPromptHook(root, store).run(context.Background(), promptSession, in, io.Discard, io.Discard)
+	if in.Len() != 0 {
+		t.Fatalf("%d bytes left unread", in.Len())
+	}
+}
+
+// The script stands between Claude and the hook, so the walk up to Claude
+// starts above it.
+func TestHookParent(t *testing.T) {
+	t.Setenv("QUESTMASTER_HOOK_PARENT", "")
+	if got := hookParent(); got != os.Getppid() {
+		t.Fatalf("hookParent() = %d, want the parent", got)
+	}
+	t.Setenv("QUESTMASTER_HOOK_PARENT", "4242")
+	if got := hookParent(); got != 4242 {
+		t.Fatalf("hookParent() = %d, want 4242", got)
 	}
 }

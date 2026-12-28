@@ -2,6 +2,7 @@ package pendingprompt
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 )
@@ -11,29 +12,45 @@ import (
 // option or what text the app gave.
 type PiRequest struct {
 	line       int
-	Question   string   `json:"question"`
-	Options    []Option `json:"options"`
-	AllowOther bool     `json:"allowOther"`
+	Question   string
+	Options    []Option
+	AllowOther bool
+	// form is why the question cannot be shown as the extension reads it.
+	form error
 }
 
 // ParsePi reads the line the extension sends.
 func ParsePi(line []byte) (PiRequest, error) {
 	r := PiRequest{line: len(line)}
-	if err := json.Unmarshal(line, &r); err != nil {
-		return PiRequest{}, fmt.Errorf("parse question: %w", err)
+	if !json.Valid(line) {
+		return PiRequest{}, fmt.Errorf("parse question: %w", errForm)
+	}
+	in, err := decodeObject(line)
+	if err != nil {
+		r.form = err
+		return r, nil
+	}
+	question, questionErr := field[string](in, "question")
+	choices, optionsErr := options(in)
+	other, otherErr := field[bool](in, "allowOther")
+	if r.form = errors.Join(questionErr, optionsErr, otherErr); r.form == nil {
+		r.Question, r.Options, r.AllowOther = question, choices, other
 	}
 	return r, nil
 }
 
 // Prompt is what to publish. It reports false for a request with no question.
 func (r PiRequest) Prompt() (Prompt, bool) {
-	if r.Question == "" {
-		return Prompt{}, false
-	}
 	p := Prompt{Kind: KindQuestion}
-	if r.line > MaxContentBytes {
+	switch {
+	case r.line > MaxContentBytes || errors.Is(r.form, errTooDeep):
 		p.Reason = reasonTooLarge
 		return p, true
+	case r.form != nil:
+		p.Reason = reasonUnknownForm
+		return p, true
+	case r.Question == "":
+		return Prompt{}, false
 	}
 	q := Question{Text: r.Question, FreeText: r.AllowOther, Options: append([]Option{}, r.Options...)}
 	p.Questions = []Question{q}

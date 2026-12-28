@@ -17,18 +17,26 @@ needs a prompt kind of its own (read in the hooks docs, not probed).
 
 - The row of an active master may carry `pending_prompt` `{id, kind, asked_at,
   answerable, reason?, questions?: [{header?, text, description?, multi, free_text,
-  options: [{label, description?}]}], plan?, tool?, input?}`, the oldest open one.
-  `kind` is `question`, `plan` or `permission`.
+  options: [{label, description?}]}], plan?, tool?, input?}`, the **newest** open
+  one. `kind` is `question`, `plan` or `permission`.
 - `prompt.answer` `{session_id, prompt_id, answers: [{selected?, text?}]}`, one
   answer per question in order. A single-select takes one pick or text; a
   multi-select any picks and text. Reply `{session_id, prompt_id, delivery,
   reason?}`: `accepted` means the waiting hook took the answer and wrote it to the
-  harness, never that the agent received it. A gone or already answered prompt is a
-  reply with a reason; an answer that does not fit the prompt is an error.
+  harness, never that the agent received it. A gone or already answered prompt, or
+  one with a newer prompt open, is a reply with a reason; an answer that does not
+  fit the prompt is an error.
 - A plan or a permission is answered `{session_id, prompt_id, decision: "approve"
   | "reject", message?}`; `message` goes with a rejection and is what Claude reads.
-- Content is never cut: over `MaxContentBytes`, or in a form the adapter cannot
-  answer faithfully, the prompt is published with `answerable: false` and a reason.
+- Content is never cut: where the harness input or the published content is over
+  `MaxContentBytes`, or nests past 64 levels, or has a form the adapter cannot
+  answer faithfully, the prompt is published without it, `answerable: false` and a
+  reason.
+- **Read JSON keys exactly** (`strict.go`), never into a tagged struct:
+  `encoding/json` ignores case and keeps the last of a repeated key, while the
+  harness reads the exact one, so the app would show one value and the harness act
+  on another. A repeated key or a case variant makes the prompt terminal only.
+  A permission's input is shown whole instead, every key as written.
 
 ## Store
 
@@ -36,13 +44,37 @@ Files in the session's state directory, 0600, removed when the prompt ends; cont
 never goes to `state.jsonl` or a log. The waiter holds a flock on its record, so a
 reader drops the prompt of a killed hook (the watcher sees the record come and go;
 the clock tick notices a kill). `prompt.lock` serializes taking, withdrawing and
-ending, so of two answers one is delivered.
+ending, so of two answers one is delivered. Every wait for it is bounded
+(`lockWait`), and a state hook records its event before it ends prompts. Publishing
+and ending sweep what dead processes left, temporary files included. A waiter that
+dies before taking an answer is reported as not taking it.
+
+## Queued dialogs
+
+Parallel tool calls that each ask start all their hooks at once. **Only the newest
+open prompt is shown and takes an answer** (`Current`).
+
+- Claude (probed with two calls) shows one dialog, oldest first. An allow or deny
+  from a queued call's hook is honoured; one for an already approved call is
+  ignored. Approving in the terminal signals no hook, and the session record stays
+  `waiting` until no dialog is left, so an older prompt may be closed with nothing
+  to say so until its tool ends. The newest cannot be: the terminal gets to it
+  last. Rejecting in the terminal ends the turn and signals every hook.
+- Pi stacks dialogs and shows the newest (read in its source).
+
+What can still read `accepted` while Claude ignores it: a prompt approved in the
+terminal with a long-running tool while a sub-agent's dialog, which is not
+published, keeps the record `waiting`; or while the session record cannot be read.
+Two identical calls queued together are both ended by the first `PostToolUse`.
 
 ## Claude (read on Claude Code 2.1.358)
 
-`PermissionRequest` runs `questmaster-prompt.sh` (every tool, timeout 24 h), which
-execs `questmaster hook claude prompt`. It must never exit non-zero: exit 2 denies
-the call. An allow is printed only for an app answer.
+`PermissionRequest` runs `questmaster-prompt.sh` (every tool, timeout 24 h). It
+must never exit non-zero: exit 2 denies the call, and a Go fatal error exits 2. So
+the script runs `questmaster hook claude prompt` as a child, never `exec`, passes
+HUP, INT, QUIT and TERM on to it, waits for it and exits 0. It names its parent in
+`QUESTMASTER_HOOK_PARENT`, where the walk up to Claude starts. Where it does
+nothing, it still reads its input. An allow is printed only for an app answer.
 
 - The dialog is shown while the hook runs, and Claude does not stop the hook when
   the terminal answers. The wait ends on any of: a signal (Esc, exit and a killed

@@ -146,3 +146,18 @@ func TestWatcherSeesPromptRecords(t *testing.T) {
 		}
 	}
 }
+
+// Queued dialogs: the row carries the newest, the one known to be open.
+func TestTrackerShowsTheNewestPrompt(t *testing.T) {
+	env := seedServeFixture(t)
+	snap := testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now })
+	publishTestPrompt(t, env.store.Root())
+	newest := publishTestPrompt(t, env.store.Root())
+	got, err := snap.TrackerForChange(Change{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := got.Sessions[0].PendingPrompt; p == nil || p.ID != newest.Prompt().ID {
+		t.Fatalf("prompt = %+v, want %s", p, newest.Prompt().ID)
+	}
+}

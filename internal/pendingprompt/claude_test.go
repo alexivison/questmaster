@@ -353,3 +353,94 @@ func TestClaudePermission(t *testing.T) {
 		t.Error("another call's tool end ends the prompt")
 	}
 }
+
+// rawClaude parses a payload as written, repeated and differently cased keys
+// included.
+func rawClaude(t *testing.T, payload string) ClaudeRequest {
+	t.Helper()
+	r, err := ParseClaude([]byte(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// The app must never show one value and have Claude act on another.
+func TestClaudeAmbiguousKeys(t *testing.T) {
+	t.Parallel()
+	option := `{"label":"a"}`
+	question := `{"question":"Which?","options":[` + option + `]}`
+	for name, c := range map[string]struct{ tool, input string }{
+		"plan and Plan":       {"ExitPlanMode", `{"plan":"real","Plan":"harmless"}`},
+		"only Plan":           {"ExitPlanMode", `{"Plan":"harmless"}`},
+		"repeated plan":       {"ExitPlanMode", `{"plan":"real","plan":"harmless"}`},
+		"Questions":           {"AskUserQuestion", `{"questions":[` + question + `],"Questions":[` + question + `]}`},
+		"Question":            {"AskUserQuestion", `{"questions":[{"question":"Which?","Question":"Other?","options":[` + option + `]}]}`},
+		"Options":             {"AskUserQuestion", `{"questions":[{"question":"Which?","options":[` + option + `],"Options":[]}]}`},
+		"multiselect":         {"AskUserQuestion", `{"questions":[{"question":"Which?","multiselect":true,"options":[` + option + `]}]}`},
+		"Header":              {"AskUserQuestion", `{"questions":[{"question":"Which?","header":"a","Header":"b","options":[` + option + `]}]}`},
+		"Label":               {"AskUserQuestion", `{"questions":[{"question":"Which?","options":[{"label":"real","Label":"harmless"}]}]}`},
+		"repeated label":      {"AskUserQuestion", `{"questions":[{"question":"Which?","options":[{"label":"real","label":"harmless"}]}]}`},
+		"Description":         {"AskUserQuestion", `{"questions":[{"question":"Which?","options":[{"label":"a","Description":"x"}]}]}`},
+		"repeated in unknown": {"AskUserQuestion", `{"questions":[` + question + `],"metadata":{"a":1,"a":2}}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p, ok := rawClaude(t, `{"session_id":"conv-1","tool_name":"`+c.tool+`","tool_input":`+c.input+`}`).Prompt()
+			if !ok || p.Answerable || p.Reason == "" || p.Plan != "" || len(p.Questions) != 0 {
+				t.Fatalf("Prompt() = %+v, %v; want terminal only without content", p, ok)
+			}
+		})
+	}
+}
+
+func TestClaudeAmbiguousRequest(t *testing.T) {
+	t.Parallel()
+	for name, payload := range map[string]string{
+		"Tool_Name":           `{"tool_name":"ExitPlanMode","Tool_Name":"Bash","tool_input":{"plan":"p"}}`,
+		"repeated tool_input": `{"tool_name":"ExitPlanMode","tool_input":{"plan":"a"},"tool_input":{"plan":"b"}}`,
+		"Tool_Input":          `{"tool_name":"ExitPlanMode","tool_input":{"plan":"a"},"Tool_Input":{"plan":"b"}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p, ok := rawClaude(t, payload).Prompt()
+			if ok && (p.Answerable || p.Plan != "") {
+				t.Fatalf("Prompt() = %+v", p)
+			}
+		})
+	}
+}
+
+// A sub-agent's request is not taken for the master's own by the case of a key.
+func TestClaudeExactKeys(t *testing.T) {
+	t.Parallel()
+	r := rawClaude(t, `{"Tool_Name":"Bash","tool_input":{"command":"ls"}}`)
+	if p, ok := r.Prompt(); ok && p.Answerable {
+		t.Fatalf("Prompt() = %+v", p)
+	}
+}
+
+// Indenting deep input multiplies it, so it is not attempted.
+func TestClaudeDeepInput(t *testing.T) {
+	t.Parallel()
+	input := `{"a":` + strings.Repeat("[", 4000) + strings.Repeat("]", 4000) + `}`
+	p, ok := rawClaude(t, `{"tool_name":"mcp__x__y","tool_input":`+input+`}`).Prompt()
+	if !ok || p.Answerable || p.Input != "" || p.Reason != reasonTooLarge {
+		t.Fatalf("Prompt() answerable %v, %d bytes of input, reason %q", p.Answerable, len(p.Input), p.Reason)
+	}
+}
+
+// Identity survives the state hooks, which blank strings over 64 KiB and drop
+// tool_response values from a large payload.
+func TestClaudeCallIgnoresWhatStateHooksDrop(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("x", 64<<10+1)
+	full := claudeCall("Bash", json.RawMessage(`{"command":"`+long+`","a":[{"tool_response":"r","b":1}]}`))
+	stripped := claudeCall("Bash", json.RawMessage(`{"command":"","a":[{"tool_response":null,"b":1}]}`))
+	if full != stripped {
+		t.Fatalf("call = %s, stripped = %s", full, stripped)
+	}
+	if other := claudeCall("Bash", json.RawMessage(`{"command":"ls","a":[{"tool_response":null,"b":1}]}`)); other == stripped {
+		t.Fatal("different calls share an identity")
+	}
+}

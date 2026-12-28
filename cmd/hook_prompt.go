@@ -42,6 +42,8 @@ const (
 	// the time pendingprompt.Send waits.
 	piAckWait = 2 * time.Second
 	piTaken   = "taken"
+	// hookParentEnv is set by the prompt hook script to its parent process.
+	hookParentEnv = "QUESTMASTER_HOOK_PARENT"
 )
 
 type promptHook struct {
@@ -102,10 +104,17 @@ func (p promptHook) run(ctx context.Context, sessionID string, in io.Reader, out
 			logf("panic: %v", v)
 		}
 	}()
-	if !p.masterHook(sessionID, "claude") {
+	// Read whole, whoever the session is, so that Claude can finish writing.
+	var payload []byte
+	err, read := readUnder(ctx, func() (err error) {
+		if payload, err = io.ReadAll(io.LimitReader(in, maxPromptInput+1)); err == nil {
+			_, err = io.Copy(io.Discard, in)
+		}
+		return err
+	})
+	if !read || !p.masterHook(sessionID, "claude") {
 		return
 	}
-	payload, err := io.ReadAll(io.LimitReader(in, maxPromptInput+1))
 	if err != nil {
 		logf("read stdin: %v", err)
 		return
@@ -171,7 +180,11 @@ func (p promptHook) runPi(ctx context.Context, sessionID string, in io.Reader, o
 	}
 	lines := bufio.NewScanner(in)
 	lines.Buffer(nil, maxPromptInput)
-	if !lines.Scan() {
+	scanned, read := readUnder(ctx, lines.Scan)
+	if !read {
+		return
+	}
+	if !scanned {
 		if err := lines.Err(); err != nil {
 			logf("read stdin: %v", err)
 		}
@@ -231,6 +244,20 @@ func (p promptHook) runPi(ctx context.Context, sessionID string, in io.Reader, o
 	}
 }
 
+// readUnder runs read, which blocks on stdin, and reports false when ctx ends
+// first: a signal must end the hook before its input does.
+func readUnder[T any](ctx context.Context, read func() T) (T, bool) {
+	done := make(chan T, 1)
+	go func() { done <- read() }()
+	select {
+	case v := <-done:
+		return v, true
+	case <-ctx.Done():
+		var zero T
+		return zero, false
+	}
+}
+
 func (p promptHook) logger(sessionID, agent string, stderr io.Writer) func(string, ...any) {
 	return func(format string, args ...any) {
 		text := fmt.Sprintf(format, args...)
@@ -271,7 +298,7 @@ type processInfo struct {
 }
 
 func harnessProcess(ctx context.Context) (int, bool, error) {
-	return findHarness(os.Getppid(), func(pid int) (processInfo, error) {
+	return findHarness(hookParent(), func(pid int) (processInfo, error) {
 		out, err := exec.CommandContext(ctx, "ps", "-o", "ppid=,pgid=,tpgid=,tty=,comm=", "-p", strconv.Itoa(pid)).Output()
 		if err != nil {
 			return processInfo{}, fmt.Errorf("ps %d: %w", pid, err)
@@ -315,11 +342,13 @@ func findHarness(pid int, lookup func(int) (processInfo, error)) (int, bool, err
 	return 0, false, fmt.Errorf("no harness process above pid %d", pid)
 }
 
-// endClaudePrompts ends the prompts a state hook event of the master's own
-// agent shows are closed.
-func (r *HookRunner) endClaudePrompts(sessionID, action string, payload claudePayload, stderr io.Writer) {
+// endClaudePrompts returns what ends the prompts a state hook event of the
+// master's own agent shows are closed. The caller defers it, so that the event
+// is recorded first and a held prompt lock costs only what is left of ctx.
+func (r *HookRunner) endClaudePrompts(ctx context.Context, sessionID, action string, payload claudePayload, stderr io.Writer) func() {
+	nothing := func() {}
 	if r.EndPrompts == nil {
-		return
+		return nothing
 	}
 	event := pendingprompt.ClaudeEvent{Action: action, Conversation: payload.SessionID, Turn: payload.PromptID, Tool: payload.ToolName}
 	switch action {
@@ -330,10 +359,12 @@ func (r *HookRunner) endClaudePrompts(sessionID, action string, payload claudePa
 	}
 	ends := pendingprompt.ClaudeEnded(event)
 	if ends == nil {
-		return
+		return nothing
 	}
-	if err := r.EndPrompts(sessionID, ends); err != nil {
-		fmt.Fprintf(stderr, "questmaster hook claude: end prompts: %v\n", err)
+	return func() {
+		if err := r.EndPrompts(ctx, sessionID, ends); err != nil {
+			fmt.Fprintf(stderr, "questmaster hook claude: end prompts: %v\n", err)
+		}
 	}
 }
 
@@ -349,4 +380,13 @@ func agentBusy(r *HookRunner, sessionID string) bool {
 	}
 	paneState := ss.Panes["agent"].State
 	return paneState == "working" || paneState == "blocked"
+}
+
+// hookParent is the process above the hook script, which names it: the script
+// stays between Claude and this process.
+func hookParent() int {
+	if pid, err := strconv.Atoi(os.Getenv(hookParentEnv)); err == nil && pid > 1 {
+		return pid
+	}
+	return os.Getppid()
 }

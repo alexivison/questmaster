@@ -66,3 +66,27 @@ func TestPiQuestionNotAnswerable(t *testing.T) {
 		t.Errorf("no question: Prompt() = %+v", p)
 	}
 }
+
+func TestPiAmbiguousKeys(t *testing.T) {
+	t.Parallel()
+	for name, line := range map[string]string{
+		"Question":       `{"question":"real","Question":"harmless","options":[{"label":"a"}]}`,
+		"Options":        `{"question":"q","options":[{"label":"a"}],"Options":[{"label":"b"}]}`,
+		"allowother":     `{"question":"q","options":[{"label":"a"}],"allowother":true}`,
+		"Label":          `{"question":"q","options":[{"label":"real","Label":"harmless"}]}`,
+		"repeated label": `{"question":"q","options":[{"label":"real","label":"harmless"}]}`,
+		"Description":    `{"question":"q","options":[{"label":"a","description":"x","Description":"y"}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r, err := ParsePi([]byte(line))
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, ok := r.Prompt()
+			if !ok || p.Answerable || p.Reason == "" || len(p.Questions) != 0 {
+				t.Fatalf("Prompt() = %+v, %v; want terminal only without content", p, ok)
+			}
+		})
+	}
+}

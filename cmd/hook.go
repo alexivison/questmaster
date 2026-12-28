@@ -84,7 +84,7 @@ type HookRunner struct {
 
 	// EndPrompts ends the session's open prompts that ends reports. Nil ends
 	// nothing. See hook_prompt.go.
-	EndPrompts func(sessionID string, ends func(pendingprompt.Prompt, pendingprompt.Match) bool) error
+	EndPrompts func(ctx context.Context, sessionID string, ends func(pendingprompt.Prompt, pendingprompt.Match) bool) error
 }
 
 type completedTool struct {
@@ -136,8 +136,8 @@ func newHookRunner(store hookManifestStore, client hookTmuxEnvironmentSetter) *H
 			return state.RecordToolDurationAt(ctx, state.StateRoot(), agent, tool, command, duration)
 		},
 		LogHookError: state.AppendHookError,
-		EndPrompts: func(sessionID string, ends func(pendingprompt.Prompt, pendingprompt.Match) bool) error {
-			return pendingprompt.End(state.StateRoot(), sessionID, ends)
+		EndPrompts: func(ctx context.Context, sessionID string, ends func(pendingprompt.Prompt, pendingprompt.Match) bool) error {
+			return pendingprompt.End(ctx, state.StateRoot(), sessionID, ends)
 		},
 	}
 }
