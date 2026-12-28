@@ -18,7 +18,7 @@ func publishTestPrompt(t *testing.T, root string) *pendingprompt.Held {
 	held, err := pendingprompt.Publish(root, "qm-demo", pendingprompt.Prompt{
 		Kind: pendingprompt.KindQuestion, Answerable: true,
 		Questions: []pendingprompt.Question{{Text: "Which?", FreeText: true, Options: []pendingprompt.Option{{Label: "a"}}}},
-	}, pendingprompt.Match{})
+	}, pendingprompt.Match{}, pendingprompt.Spawn{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,5 +144,20 @@ func TestWatcherSeesPromptRecords(t *testing.T) {
 		if got := change.Affects(topicTracker); got != want {
 			t.Errorf("%s: tracker change = %v, want %v", name, got, want)
 		}
+	}
+}
+
+// Queued dialogs: the row carries the newest, the one known to be open.
+func TestTrackerShowsTheNewestPrompt(t *testing.T) {
+	env := seedServeFixture(t)
+	snap := testSnapshotter(env.store, env.tmuxClient, func() time.Time { return env.now })
+	publishTestPrompt(t, env.store.Root())
+	newest := publishTestPrompt(t, env.store.Root())
+	got, err := snap.TrackerForChange(Change{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := got.Sessions[0].PendingPrompt; p == nil || p.ID != newest.Prompt().ID {
+		t.Fatalf("prompt = %+v, want %s", p, newest.Prompt().ID)
 	}
 }

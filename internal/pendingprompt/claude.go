@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -22,28 +23,14 @@ import (
 const (
 	claudeQuestionTool = "AskUserQuestion"
 	claudePlanTool     = "ExitPlanMode"
-
-	reasonTooLarge    = "the prompt is too large to show in full"
-	reasonUnknownForm = "the prompt has a form the app does not know"
 )
 
 type claudeInput struct {
-	SessionID string          `json:"session_id"`
-	PromptID  string          `json:"prompt_id"`
-	AgentID   string          `json:"agent_id"`
-	ToolName  string          `json:"tool_name"`
-	ToolInput json.RawMessage `json:"tool_input"`
-}
-
-type claudeQuestion struct {
-	Question string `json:"question"`
-	Header   string `json:"header"`
-	Kind     string `json:"kind"`
-	Options  []struct {
-		Label       string `json:"label"`
-		Description string `json:"description"`
-	} `json:"options"`
-	MultiSelect bool `json:"multiSelect"`
+	SessionID string
+	PromptID  string
+	AgentID   string
+	ToolName  string
+	ToolInput json.RawMessage
 }
 
 // What Claude reads when a rejection has no message.
@@ -53,15 +40,29 @@ const (
 )
 
 // ClaudeRequest is one PermissionRequest hook payload.
-type ClaudeRequest struct{ in claudeInput }
+type ClaudeRequest struct {
+	in claudeInput
+	// ambiguous is a payload whose own keys could be read two ways.
+	ambiguous bool
+}
 
 // ParseClaude reads a PermissionRequest payload.
 func ParseClaude(payload []byte) (ClaudeRequest, error) {
-	var in claudeInput
-	if err := json.Unmarshal(payload, &in); err != nil {
+	fields, ambiguous, err := readFields(payload, "session_id", "prompt_id", "agent_id", "tool_name", "tool_input")
+	if err != nil {
 		return ClaudeRequest{}, fmt.Errorf("parse permission request: %w", err)
 	}
-	return ClaudeRequest{in: in}, nil
+	r := ClaudeRequest{in: claudeInput{ToolInput: fields["tool_input"]}, ambiguous: ambiguous}
+	for name, into := range map[string]*string{
+		"session_id": &r.in.SessionID, "prompt_id": &r.in.PromptID, "agent_id": &r.in.AgentID, "tool_name": &r.in.ToolName,
+	} {
+		if value := fields[name]; value != nil {
+			if err := json.Unmarshal(value, into); err != nil {
+				return ClaudeRequest{}, fmt.Errorf("parse permission request: %s: %w", name, err)
+			}
+		}
+	}
+	return r, nil
 }
 
 // Prompt is what to publish. It reports false for a request the app does not
@@ -81,77 +82,104 @@ func (r ClaudeRequest) Prompt() (Prompt, bool) {
 	default:
 		p.Kind, p.Tool = KindPermission, r.in.ToolName
 	}
-	if len(r.in.ToolInput) > MaxContentBytes {
-		p.Reason = reasonTooLarge
-		return p, true
-	}
-	var known bool
-	switch p.Kind {
-	case KindQuestion:
-		p.Questions, known = r.questions()
-	case KindPlan:
-		p.Plan, known = r.plan()
+	var err error
+	switch {
+	case r.ambiguous:
+		err = errAmbiguous
+	case len(r.in.ToolInput) > MaxContentBytes:
+		err = errTooDeep
+	case p.Kind == KindQuestion:
+		p.Questions, err = r.questions()
+	case p.Kind == KindPlan:
+		p.Plan, err = r.plan()
 	default:
-		p.Input, known = r.indentedInput()
+		p.Input, err = r.indentedInput()
 	}
-	if !known {
+	switch {
+	case errors.Is(err, errTooDeep):
+		p.Reason = reasonTooLarge
+	case err != nil:
 		p.Reason = reasonUnknownForm
-		return p, true
+	default:
+		p.Answerable = true
 	}
-	p.Answerable = true
 	return p, true
 }
 
 // plan reads the plan, which Claude adds to the tool input from the plan file.
 // The input's one declared field, allowedPrompts, is unused by Claude, so the
 // plan is all an approval covers.
-func (r ClaudeRequest) plan() (string, bool) {
-	var input struct {
-		Plan string `json:"plan"`
+func (r ClaudeRequest) plan() (string, error) {
+	input, err := decodeObject(r.in.ToolInput)
+	if err != nil {
+		return "", err
 	}
-	if err := json.Unmarshal(r.in.ToolInput, &input); err != nil || strings.TrimSpace(input.Plan) == "" {
-		return "", false
+	plan, err := field[string](input, "plan")
+	if err == nil && strings.TrimSpace(plan) == "" {
+		err = errForm
 	}
-	return input.Plan, true
+	if err != nil {
+		return "", err
+	}
+	return plan, nil
 }
 
-// indentedInput is the whole tool input, only re-indented.
-func (r ClaudeRequest) indentedInput() (string, bool) {
+// indentedInput is the whole tool input, only re-indented, so every key shows.
+func (r ClaudeRequest) indentedInput() (string, error) {
+	if deeperThan(r.in.ToolInput) {
+		return "", errTooDeep
+	}
 	var out bytes.Buffer
 	if err := json.Indent(&out, r.in.ToolInput, "", "  "); err != nil {
-		return "", false
+		return "", err
 	}
-	return out.String(), true
+	return out.String(), nil
 }
 
-// questions reads the tool input. known is false when an answer could not be
-// given faithfully: Claude names questions and options by their text.
-func (r ClaudeRequest) questions() (questions []Question, known bool) {
-	var input struct {
-		Questions []claudeQuestion `json:"questions"`
+// questions reads the tool input. It returns an error when an answer could not
+// be given faithfully: Claude names questions and options by their text.
+func (r ClaudeRequest) questions() ([]Question, error) {
+	input, err := decodeObject(r.in.ToolInput)
+	if err != nil {
+		return nil, err
 	}
-	if err := json.Unmarshal(r.in.ToolInput, &input); err != nil || len(input.Questions) == 0 {
-		return nil, false
+	list, err := field[[]any](input, "questions")
+	if err == nil && len(list) == 0 {
+		err = errForm
 	}
-	known = true
+	if err != nil {
+		return nil, err
+	}
+	var questions []Question
+	var form error
 	asked := map[string]bool{}
-	for _, in := range input.Questions {
-		q := Question{Header: in.Header, Text: in.Question, Multi: in.MultiSelect, FreeText: true, Options: []Option{}}
-		if q.Text == "" || asked[q.Text] || (in.Kind != "" && in.Kind != "choice") {
-			known = false
+	for _, item := range list {
+		in, ok := item.(object)
+		if !ok {
+			return nil, errForm
 		}
-		asked[q.Text] = true
+		text, textErr := field[string](in, "question")
+		header, headerErr := field[string](in, "header")
+		kind, kindErr := field[string](in, "kind")
+		multi, multiErr := field[bool](in, "multiSelect")
+		choices, optionsErr := options(in)
+		if err := errors.Join(textErr, headerErr, kindErr, multiErr, optionsErr); err != nil {
+			return nil, err
+		}
+		if text == "" || asked[text] || (kind != "" && kind != "choice") {
+			form = errForm
+		}
+		asked[text] = true
 		labels := map[string]bool{}
-		for _, option := range in.Options {
+		for _, option := range choices {
 			if option.Label == "" || labels[option.Label] {
-				known = false
+				form = errForm
 			}
 			labels[option.Label] = true
-			q.Options = append(q.Options, Option{Label: option.Label, Description: option.Description})
 		}
-		questions = append(questions, q)
+		questions = append(questions, Question{Header: header, Text: text, Multi: multi, FreeText: true, Options: choices})
 	}
-	return questions, known
+	return questions, form
 }
 
 // Match identifies the request among the harness's later events.
@@ -169,8 +197,8 @@ func (r ClaudeRequest) Output(a Answer) ([]byte, error) {
 	if err := json.Unmarshal(r.in.ToolInput, &input); err != nil {
 		return nil, fmt.Errorf("answer %s: %w", r.in.ToolName, err)
 	}
-	questions, known := r.questions()
-	if !known || len(questions) != len(a.Answers) {
+	questions, err := r.questions()
+	if err != nil || len(questions) != len(a.Answers) {
 		return nil, fmt.Errorf("answer %s: %d answers for %d questions", r.in.ToolName, len(a.Answers), len(questions))
 	}
 	answers := make(map[string]string, len(questions))
@@ -274,9 +302,9 @@ func claudeCall(tool string, input json.RawMessage) string {
 	if err := json.Unmarshal(input, &fields); err != nil {
 		return tool
 	}
-	var identity any = fields
+	var identity any = asStateHooksRead(fields)
 	if tool == claudeQuestionTool {
-		identity = fields["questions"]
+		identity = asStateHooksRead(fields["questions"])
 	}
 	canonical, err := json.Marshal(identity)
 	if err != nil {
@@ -284,6 +312,30 @@ func claudeCall(tool string, input json.RawMessage) string {
 	}
 	sum := sha256.Sum256(canonical)
 	return tool + ":" + hex.EncodeToString(sum[:8])
+}
+
+// asStateHooksRead is v as a state hook gets it from a large payload, where its
+// stdin reader blanks strings over 64 KiB and drops tool_response values.
+func asStateHooksRead(v any) any {
+	switch v := v.(type) {
+	case string:
+		if len(v) > 64<<10 {
+			return ""
+		}
+	case []any:
+		for i := range v {
+			v[i] = asStateHooksRead(v[i])
+		}
+	case map[string]any:
+		for key := range v {
+			if key == "tool_response" {
+				v[key] = nil
+			} else {
+				v[key] = asStateHooksRead(v[key])
+			}
+		}
+	}
+	return v
 }
 
 // ClaudeEvent is a state hook's event from the master's own Claude agent.

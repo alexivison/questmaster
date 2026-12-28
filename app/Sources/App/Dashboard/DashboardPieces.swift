@@ -493,7 +493,7 @@ extension DashboardSectionHeader where Accessory == EmptyView {
 /// The `+N`: how many artifacts there are beyond the ones listed. Meta text with the standard hover (the outline); a click shows all of them (the right
 /// column's Artifacts panel, `DashboardNavigator.showArtifacts`). It is a stop of the pane's cursor (`isCursor`), but the card's has none.
 /// One component in two shapes: the `chip` beside the pane's Artifacts header count (a small box, 5 of padding each side), and the `line` of a card, the
-/// last line of its column, which takes an artifact line's box (`DashboardArtifactRow(shape: .group)`: its height and
+/// last cell of its artifacts, which takes an artifact line's box (`DashboardArtifactRow(shape: .group)`: its height and
 /// padding) with the text where an artifact's title starts.
 struct DashboardMoreArtifacts: View {
     enum Shape {
@@ -518,7 +518,7 @@ struct DashboardMoreArtifacts: View {
                 // Drawn as an artifact's title is (a line in an HStack), so its baseline stands on the neighbours'.
                 HStack(alignment: .center, spacing: 0) {
                     BaselineText(
-                        DashboardGroupColumns.moreLabel(hidden: hidden), font: WatcherRowStyle.dashboard.font, color: AppPalette.textMeta,
+                        DashboardGroupSection.moreLabel(hidden: hidden), font: WatcherRowStyle.dashboard.font, color: AppPalette.textMeta,
                         baseline: WatcherRowStyle.dashboard.lineBaseline
                     )
                     .lineLimit(1)
@@ -539,7 +539,7 @@ struct DashboardMoreArtifacts: View {
     }
 
     private var label: some View {
-        Text(DashboardGroupColumns.moreLabel(hidden: hidden))
+        Text(DashboardGroupSection.moreLabel(hidden: hidden))
             .font(AppFonts.dashboardItem.swiftUI)
             .foregroundStyle(AppPalette.textMeta.swiftUI)
             .lineLimit(1)
@@ -549,11 +549,12 @@ struct DashboardMoreArtifacts: View {
 
 /// A row of the pane's Artifacts section (the v6 design): one line, 30 high, with the kind icon centred in a column at the left, the title, the
 /// project's name in its colour and the day it was added at the right end, 10 apart. A click opens the artifact in the app's viewer. The row has
-/// the standard hover, and the pane's cursor outline while the cursor is on it (`isCursor`). The group's right column draws the same row in the `group` shape (25 high, the
-/// pull request line's padding at the left and right, the icon in a column of its own side).
+/// the standard hover, and the pane's cursor outline while the cursor is on it (`isCursor`). The group's section draws the same row in the `group` shape (as high as a
+/// pull request line, deeper at the left in the left column, the icon in a column of its own side).
 struct DashboardArtifactRow: View {
-    enum Shape {
-        case pane, group
+    enum Shape: Equatable {
+        case pane
+        case group(leadingPadding: CGFloat)
     }
 
     let row: DashboardPaneArtifact
@@ -561,6 +562,8 @@ struct DashboardArtifactRow: View {
     /// An item of the row's context menu.
     var onMenu: (ArtifactMenuAction, String) -> Void = { _, _ in }
     var shape: Shape = .pane
+    /// Whether the meta names the project: a card's line leaves out the card's own (`DashboardGroup.namesProject`).
+    var showsProject = true
     /// Whether the project and the date show after the title; a card line too narrow for them drops both (`DashboardArtifactLine.showsMeta`).
     var showsMeta = true
     /// The pane's cursor is on it (`DashboardPaneStop.artifact`): the cursor outline.
@@ -570,7 +573,12 @@ struct DashboardArtifactRow: View {
     private var height: CGFloat { shape == .pane ? DashboardLayout.artifactRowHeight : DashboardLayout.groupArtifactRowHeight }
     private var iconColumn: CGFloat { shape == .pane ? DashboardLayout.artifactIconColumn : DashboardLayout.groupArtifactIconColumn }
     private var textGap: CGFloat { shape == .pane ? DashboardLayout.artifactTextGap : DashboardLayout.groupArtifactTextGap }
-    private var leadingPadding: CGFloat { shape == .pane ? 0 : DashboardLayout.pullRequestPadding }
+    private var leadingPadding: CGFloat {
+        switch shape {
+        case .pane: 0
+        case .group(let leadingPadding): leadingPadding
+        }
+    }
     private var trailingPadding: CGFloat { shape == .pane ? WatcherMetrics.rowInset : DashboardLayout.pullRequestPadding }
 
     private var projectColor: NSColor {
@@ -585,8 +593,10 @@ struct DashboardArtifactRow: View {
                 text(row.artifact.label, color: AppPalette.textBody)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if showsMeta {
-                    text(row.projectName, color: projectColor)
-                        .fixedSize()
+                    if showsProject {
+                        text(row.projectName, color: projectColor)
+                            .fixedSize()
+                    }
                     text(row.date, color: AppPalette.textMeta)
                         .fixedSize()
                 }

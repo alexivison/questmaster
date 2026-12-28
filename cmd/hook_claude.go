@@ -87,7 +87,7 @@ func handleClaude(r *HookRunner, sessionID string, opts hookOptions, stderr io.W
 		return // only the main agent's turn moves the row
 	}
 	if !isSubagent {
-		r.endClaudePrompts(sessionID, opts.action, payload, stderr)
+		defer r.endClaudePrompts(opts.ctx, sessionID, opts.action, payload, stderr)()
 	}
 
 	ev := state.StateEvent{

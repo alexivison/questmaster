@@ -5,8 +5,8 @@ import SwiftUI
 /// One session's row. A **master's** is its block (portrait with the turn's time under it, title, health bar, model pill, the project and age pills) and its latest
 /// message in a bubble beside it, the same in an expanded card and a collapsed one (the v2 design, 2026-12-23). A **worker's** in an expanded card is its head
 /// (a small portrait, beside it `title · model · effort · time` over the health bar) and under that its newest log lines (the design
-/// `Dashboard View`); in a collapsed card it is a compact item. The group's pull requests and artifacts are not the row's: they stand in the group's right
-/// column (`DashboardGroupView`). While the list is too narrow for that column each row draws its own pull requests as count chips
+/// `Dashboard View`); in a collapsed card it is a compact item. The group's pull requests and artifacts are not the row's: they stand in the group's section
+/// (`DashboardGroupView`). While the list is too narrow for that section each row draws its own pull requests as count chips
 /// (`DashboardPullRequestChipsView`). A row is a frame, its content and its padding, and draws nothing outside it: the group places it (a worker's frame stands
 /// `workerIndent` in from the card's edge) and draws the panel under it. The row draws the same whether or not its group is selected. A click selects the row at
 /// once and a double click jumps to the session. The row is one stop of the cursor: a worker's row is outlined (the standard `controlBorder` outline, no fill)
@@ -19,9 +19,9 @@ struct DashboardRowView: View, Equatable {
     /// The pane shows this row's session: its `item` fill stays while the keys are elsewhere.
     let isShown: Bool
     let areaFocused: Bool
-    /// The sessions list's width, which decides whether the group's right column stands (else the header draws the pull request chips).
+    /// The sessions list's width, which decides whether the group's section stands (else the header draws the pull request chips).
     let listWidth: CGFloat
-    /// The kinds of content the list's cards draw: with pull requests hidden, a narrow list's count chips go too (`DashboardGroupColumns.showsPullRequestChips`).
+    /// The kinds of content the list's cards draw: with pull requests hidden, a narrow list's count chips go too (`DashboardGroupSection.showsPullRequestChips`).
     var cardContent: Set<DashboardCardContent> = DashboardCardContent.all
     /// The form of the row's card (`DashboardCardForm`): a collapsed card's worker is an item.
     var form: DashboardCardForm = .expanded
@@ -62,10 +62,10 @@ struct DashboardRowView: View, Equatable {
     private var status: TrackerStatusStyle { drawn.statusStyle }
     private var projectColor: Color { drawn.barColor.swiftUI }
     private var barColor: NSColor { drawn.barColor }
-    /// Whether the row draws the pull request count chips: the list is too narrow for the group's right column (`DashboardPageGeometry.groupColumnShown`), on every
+    /// Whether the row draws the pull request count chips: the list is too narrow for the group's section (`DashboardPageGeometry.groupSectionShown`), on every
     /// row alike, and pull requests are not hidden from the cards.
     private var showsChips: Bool {
-        DashboardGroupColumns.showsPullRequestChips(columnShown: DashboardPageGeometry.groupColumnShown(listWidth: Double(listWidth)), shown: cardContent)
+        DashboardGroupSection.showsPullRequestChips(sectionShown: DashboardPageGeometry.groupSectionShown(listWidth: Double(listWidth)), shown: cardContent)
     }
     /// The radii of the row's frame: the group panel's on the corners it shares with it (the top of a master, the bottom of a lone master), else the
     /// frame's own.
@@ -187,7 +187,7 @@ struct DashboardRowView: View, Equatable {
     }
 
     /// The portrait with the turn's time under it, and beside it the title, the health bar, the model pill and the project and age pills, in a list too narrow
-    /// for the right column with the pull request chips under them.
+    /// for the section with the pull request chips under them.
     private var masterBlock: some View {
         HStack(alignment: .top, spacing: DashboardLayout.blockPortraitToText) {
             VStack(spacing: Space.row) {
@@ -289,7 +289,7 @@ struct DashboardRowView: View, Equatable {
         }
     }
 
-    /// `title · model · effort · time`, and at the line's end the pull request chips when the list is too narrow for the group's column.
+    /// `title · model · effort · time`, and at the line's end the pull request chips when the list is too narrow for the group's section.
     private var workerHeader: some View {
         HStack(spacing: DashboardLayout.headerSpacing) {
             workerFacts

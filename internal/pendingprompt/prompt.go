@@ -33,12 +33,18 @@ const (
 )
 
 const (
-	// MaxContentBytes bounds the harness input a prompt is built from. A larger
-	// prompt is published without content and cannot be answered from the app:
-	// content is never cut.
+	// MaxContentBytes bounds the harness input a prompt is built from, and the
+	// content published from it. A larger prompt is published without content
+	// and cannot be answered from the app: content is never cut.
 	MaxContentBytes = 64 << 10
 	// MaxTextBytes bounds each text the user writes into an answer.
 	MaxTextBytes = 32 << 10
+)
+
+// Why a prompt is published for the terminal only.
+const (
+	reasonTooLarge    = "the prompt is too large to show in full"
+	reasonUnknownForm = "the prompt has a form the app does not know"
 )
 
 // Prompt is one open prompt as the app shows it.
@@ -56,6 +62,25 @@ type Prompt struct {
 	// input, as indented JSON.
 	Tool  string `json:"tool,omitempty"`
 	Input string `json:"input,omitempty"`
+}
+
+// bounded is p, without its content where that is over MaxContentBytes: what is
+// published can be many times the harness input, once indented.
+func (p Prompt) bounded() Prompt {
+	size := len(p.Plan) + len(p.Input)
+	if p.Questions != nil {
+		data, err := marshalPlain(p.Questions)
+		if err != nil {
+			return p // publishing it fails the same way
+		}
+		size += len(data)
+	}
+	if size <= MaxContentBytes {
+		return p
+	}
+	p.Questions, p.Plan, p.Input = nil, "", ""
+	p.Answerable, p.Reason = false, reasonTooLarge
+	return p
 }
 
 // Question is one question of a question prompt.

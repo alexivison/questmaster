@@ -159,7 +159,7 @@ type SessionSnapshot struct {
 	ConversationAt  *time.Time        `json:"conversation_at,omitempty"`
 	Compacting      *state.Compacting `json:"compacting,omitempty"`
 	PiProgress      string            `json:"pi_progress,omitempty"`
-	// PendingPrompt is the oldest prompt an active master is blocked on that the
+	// PendingPrompt is the newest prompt an active master is blocked on that the
 	// app can show; prompt.answer answers it.
 	PendingPrompt     *pendingprompt.Prompt `json:"pending_prompt,omitempty"`
 	Cast              *CastSnapshot         `json:"cast,omitempty"`

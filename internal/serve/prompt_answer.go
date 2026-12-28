@@ -54,17 +54,17 @@ func (s *Server) mutatePromptAnswer(ctx context.Context, payload mutationPayload
 	return result, nil
 }
 
-// pendingPrompt is what the row of an active master shows: the oldest prompt it
+// pendingPrompt is what the row of an active master shows: the newest prompt it
 // is blocked on.
 func (s *Snapshotter) pendingPrompt(sessionID, status, sessionType string) *pendingprompt.Prompt {
 	if status != "active" || sessionType != "master" {
 		return nil
 	}
-	open := pendingprompt.Open(s.StateRoot(), sessionID)
-	if len(open) == 0 {
+	open, ok := pendingprompt.Current(s.StateRoot(), sessionID)
+	if !ok {
 		return nil
 	}
-	return &open[0]
+	return &open
 }
 
 // samePrompt compares two rows' prompts: a prompt never changes under one ID.

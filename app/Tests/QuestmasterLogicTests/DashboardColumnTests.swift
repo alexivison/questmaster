@@ -222,9 +222,9 @@ struct DashboardColumnTests {
         expect(at.sidebarShown && !terminallessPlan(threshold - 1, columnOpen: false).sidebarShown, "the sidebar shows from it")
         expect(at.listWidth == G.minListWidth, "which leaves the list its minimum")
         expect(!terminallessPlan(threshold).sidebarShown, "an open column still needs the wider page")
-        // The narrow-list rules hold for the wider list: the group's right column shows from its own minimum, whatever the page's other parts.
-        let minimum = G.groupColumnMinListWidth
-        expect(G.groupColumnShown(listWidth: terminallessPlan(1050, columnOpen: false).listWidth) == (1050 - 40 >= minimum), "the column's rule reads the list's width")
-        expect(G.groupColumnShown(listWidth: closed), "and the wider list keeps the column")
+        // The narrow-list rules hold for the wider list: the group's section shows from its own minimum, whatever the page's other parts.
+        let minimum = G.groupSectionMinListWidth
+        expect(G.groupSectionShown(listWidth: terminallessPlan(1050, columnOpen: false).listWidth) == (1050 - 40 >= minimum), "the section's rule reads the list's width")
+        expect(G.groupSectionShown(listWidth: closed), "and the wider list keeps the section")
     }
 }
