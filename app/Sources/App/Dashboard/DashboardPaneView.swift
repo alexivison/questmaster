@@ -59,7 +59,7 @@ struct DashboardPaneView: View {
                         // Another selection starts at the top.
                         .id(pane.entry.id)
                         DashboardComposeView(
-                            sessionID: pane.entry.id, chatShowsOutcome: pane.showsChat, binding: compose,
+                            sessionID: pane.entry.id, chatShowsOutcome: pane.showsChat, binding: compose, pause: pane.pause,
                             figure: DashboardComposeFigure(
                                 store: store,
                                 slot: DashboardFigureLibrary.slot(for: TrackerAvatarLibrary.catalog.art(for: pane.row.drawn.portrait), displayScale: displayScale)

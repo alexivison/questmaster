@@ -45,19 +45,22 @@ public struct DashboardPane: Equatable {
     /// The artifacts registered to the sessions the pane speaks for: a master's pane its group's, a worker's its own.
     public let artifacts: DashboardPaneArtifacts
     public let logPhase: DashboardLogPhase
+    /// What the message field's buttons can pause now.
+    public let pause: DashboardPauseOptions
 
     /// A worker's pane keeps this many of its newest lines at most (the store reads `WorkerChatStore.recentRecordLimit` records).
     public static let workerLineLimit = 40
 
     public init(
         entry: DashboardRowEntry, body: DashboardPaneBody, pullRequests: [PullRequestDisplayRow],
-        artifacts: DashboardPaneArtifacts = .none, logPhase: DashboardLogPhase = .ready
+        artifacts: DashboardPaneArtifacts = .none, logPhase: DashboardLogPhase = .ready, pause: DashboardPauseOptions = DashboardPauseOptions()
     ) {
         self.entry = entry
         self.body = body
         self.pullRequests = pullRequests
         self.artifacts = artifacts
         self.logPhase = logPhase
+        self.pause = pause
     }
 
     public var row: DashboardRow { entry.row }
@@ -74,7 +77,7 @@ public struct DashboardPane: Equatable {
 
     /// The same pane with its Log's phase set (a master whose conversation is still to come).
     public func with(logPhase: DashboardLogPhase) -> DashboardPane {
-        DashboardPane(entry: entry, body: body, pullRequests: pullRequests, artifacts: artifacts, logPhase: logPhase)
+        DashboardPane(entry: entry, body: body, pullRequests: pullRequests, artifacts: artifacts, logPhase: logPhase, pause: pause)
     }
 
     /// The pane for `entry`: a master shows its `conversation` once it has one, else its latest message (`fullMessage` when the daemon has
@@ -85,21 +88,23 @@ public struct DashboardPane: Equatable {
         conversation: [ConversationEntry] = [], pending: [DashboardPendingSend] = [], answers: [DashboardPromptAnswer] = [], artifacts: DashboardPaneArtifacts = .none, calendar: Calendar,
         avatarCatalog: TrackerAvatarCatalog = TrackerAvatarCatalog(animations: [:])
     ) -> DashboardPane {
+        let pause = group?.pauseOptions(for: entry.id) ?? DashboardPauseOptions(session: entry.row.isTurnRunning)
         switch entry.row.kind {
         case .master:
             let pullRequests = group?.allPullRequests ?? entry.row.pullRequests
             let live = DashboardChat.live(of: entry.row.session, full: fullMessage, catalog: avatarCatalog)
             if let chat = DashboardChat.make(entries: conversation, pending: pending, answers: answers, live: live, calendar: calendar) {
-                return DashboardPane(entry: entry, body: .conversation(chat), pullRequests: pullRequests, artifacts: artifacts)
+                return DashboardPane(entry: entry, body: .conversation(chat), pullRequests: pullRequests, artifacts: artifacts, pause: pause)
             }
             return DashboardPane(
                 entry: entry,
                 body: .message(DashboardModel.masterMessage(of: entry.row.session, full: fullMessage, calendar: calendar)),
                 pullRequests: pullRequests,
-                artifacts: artifacts
+                artifacts: artifacts,
+                pause: pause
             )
         case .worker:
-            return DashboardPane(entry: entry, body: .workerLog(workerLines), pullRequests: entry.row.pullRequests, artifacts: artifacts)
+            return DashboardPane(entry: entry, body: .workerLog(workerLines), pullRequests: entry.row.pullRequests, artifacts: artifacts, pause: pause)
         }
     }
 }
