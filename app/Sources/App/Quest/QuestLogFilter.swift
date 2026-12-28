@@ -3,7 +3,7 @@ import Observation
 import QuestmasterCore
 
 /// The Quest Log's filter field: free text plus `@type:` and `@size:` tokens with suggestions. The tokens narrow the
-/// list along with the text; the project tabs (`QuestLogStore`) pick the project. The field's state and keys are the
+/// list along with the text; the project column (`QuestLogStore`) picks the project. The field's state and keys are the
 /// artifact filter's too (`TokenFilterField`, `FilterBar`).
 @Observable
 @MainActor

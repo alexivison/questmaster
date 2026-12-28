@@ -268,12 +268,13 @@ enum AppFonts {
     static let trackerTime = monospaced(size: 11)
 
     /// The Quest Log design's sizes: 12pt list rows (bold when selected), page text and buttons, a 14pt bold
-    /// page title. The filter, section titles and the footer use `monoSmall`.
+    /// page title, lettered in Cinzel Decorative (the mono if it can't load). The filter, section titles and the footer
+    /// use `monoSmall`.
     static let questLogRow = monospaced(size: 12)
     static let questLogBody = monospaced(size: 12)
     static let questLogRowSelected = monospaced(size: 12, weight: .bold)
-    static let questLogTitle = monospaced(size: 14, weight: .bold)
-    /// A Quest Log row's tag chip.
+    static let questLogTitle = BundledFonts.font("CinzelDecorative-Bold", size: 14) ?? monospaced(size: 14, weight: .bold)
+    /// A tag chip's text.
     static let questTag = monospaced(size: 10)
     static let questLogButton = monospaced(size: 12, weight: .bold)
     /// A selection chip's value: the current selection, in bold.

@@ -167,7 +167,7 @@ public struct DashboardSidebar: Equatable {
             .sorted { $0.createdAt == $1.createdAt ? $0.id < $1.id : $0.createdAt < $1.createdAt }
         let questRows = unrated.prefix(unratedLimit).map { quest in
             DashboardQuestRow(
-                id: quest.id, title: QuestLogPage(quest: quest, project: "").title,
+                id: quest.id, title: QuestLogPage(quest: quest).title,
                 color: QuestDisplayState.projectKey(of: quest).flatMap { colors[$0] } ?? "",
                 age: TrackerSession.parseInstant(quest.createdAt).map { DashboardQuestAge.label(since: $0, now: now) } ?? ""
             )

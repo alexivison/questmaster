@@ -445,51 +445,6 @@ struct DashboardStateTag: View {
     }
 }
 
-/// A section's header: its title, a rule out to the right, and a count (or a time) at the right end. The pane's titles are `textSelected`;
-/// the sidebar's are `textBody` (`titleColor`). The count is `line` in both, as the design draws it.
-struct DashboardSectionHeader<Accessory: View>: View {
-    let title: String
-    var trailing: String?
-    var titleColor = AppPalette.text
-    /// What stands between the rule and the count (the Artifacts section's `+N`).
-    let accessory: Accessory
-
-    init(title: String, trailing: String? = nil, titleColor: NSColor = AppPalette.text, @ViewBuilder accessory: () -> Accessory) {
-        self.title = title
-        self.trailing = trailing
-        self.titleColor = titleColor
-        self.accessory = accessory()
-    }
-
-    var body: some View {
-        HStack(spacing: Space.item) {
-            Text(title)
-                .font(AppFonts.chat.swiftUI)
-                .foregroundStyle(titleColor.swiftUI)
-                .lineLimit(1)
-                .fixedSize()
-            Rectangle()
-                .fill(AppPalette.lineSoftSubtle.swiftUI)
-                .frame(height: Token.Size.divider)
-            accessory
-            if let trailing {
-                Text(trailing)
-                    .font(AppFonts.chat.swiftUI)
-                    .foregroundStyle(AppPalette.line.swiftUI)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-        }
-        .frame(height: DashboardLayout.stateLineHeight)
-    }
-}
-
-extension DashboardSectionHeader where Accessory == EmptyView {
-    init(title: String, trailing: String? = nil, titleColor: NSColor = AppPalette.text) {
-        self.init(title: title, trailing: trailing, titleColor: titleColor) { EmptyView() }
-    }
-}
-
 /// The `+N`: how many artifacts there are beyond the ones listed. Meta text with the standard hover (the outline); a click shows all of them (the right
 /// column's Artifacts panel, `DashboardNavigator.showArtifacts`). It is a stop of the pane's cursor (`isCursor`), but the card's has none.
 /// One component in two shapes: the `chip` beside the pane's Artifacts header count (a small box, 5 of padding each side), and the `line` of a card, the

@@ -15,9 +15,9 @@ struct DashboardLimitsSection: View {
                 let _ = TrackerPulseClock.durations.time
             }
             let rows = DashboardLimits.rows(for: accounts, now: Date.now)
-            VStack(alignment: .leading, spacing: DashboardLayout.sidebarSpacing) {
+            VStack(alignment: .leading, spacing: SidebarMetrics.spacing) {
                 if !rows.isEmpty {
-                    DashboardSectionHeader(title: "Limits", titleColor: AppPalette.textBody)
+                    SectionHeader(title: "Limits", titleColor: AppPalette.textBody)
                     ForEach(rows) { row in
                         DashboardLimitsRowView(
                             row: row, isRefreshing: row.canRefresh && store.usageRefresh.isRunning,
@@ -26,7 +26,7 @@ struct DashboardLimitsSection: View {
                     }
                 }
             }
-            .padding(.top, rows.isEmpty ? 0 : DashboardLayout.sidebarSpacing)
+            .padding(.top, rows.isEmpty ? 0 : SidebarMetrics.spacing)
             .modifier(TrackerPulseSubscription(isActive: !rows.isEmpty, clock: .durations))
         }
     }
@@ -56,7 +56,7 @@ private struct DashboardLimitsRowView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             if row.canRefresh {
-                DashboardSidebarRowSurface(
+                SidebarRowSurface(
                     look: DashboardLook.sidebarRow(isActive: false, isCursor: false, areaFocused: false),
                     fillOpacity: opacity
                 )

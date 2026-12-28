@@ -73,7 +73,7 @@
   (20) in on both sides, and a row's delete-mark gutter is the leading one, so the marks sit in the panel's margin. The list
   ends one margin above the bottom edge, where the bottom corners' scoop reaches the margin, so its last card clears the scoop.
   The toast is a scooped panel too, with its own scoop (`ToastBanner.scoopRadius` 10, `scoopStep` 2), an `item` fill and a `controlBorder` border.
-- The Artifacts' Session/All tabs are text tabs (`TextTabRow`, as the Worker Log's and the Quest Log's), the first thing in
+- The Artifacts' Session/All tabs are text tabs (`TextTabRow`, as the Worker Log's), the first thing in
   the header (`ArtifactDockView.artifactSelector`). The row is centred on the panel and sits on the top bar's bottom edge,
   `Space.item` (10) under the title's text frame (`PanelHeaderMetrics.elementGap`); its box is `TextTabMetrics.height`
   (25), with the label's baseline 17 down, and each diamond sits `TextTabMetrics.separatorGap` (`Space.item`, 10) from the

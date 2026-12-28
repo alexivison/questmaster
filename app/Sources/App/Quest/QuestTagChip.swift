@@ -6,12 +6,10 @@ import SwiftUI
 enum QuestTagChipMetrics {
     static let height: CGFloat = 20
     static let textInset = Space.row
-    static let spacing = Space.row
     static let cornerRadius: CGFloat = 4.5
 }
 
-/// One tag on a Quest Log row: its name in a rounded box. The row lays out the chips in `QuestDisplayState.tagChipNames` order.
-/// Settings' state chips are the same box with their own text colour and a width they keep (`minWidth`).
+/// A tag's name in a rounded box: Settings' state chips, with their own text colour and a width they keep (`minWidth`).
 struct QuestTagChip: View {
     let name: String
     var color: NSColor = AppPalette.textBody

@@ -45,12 +45,12 @@ header's selection pill.
   `Motion.duration`; the ring's exit and crossfade are skipped under it, so the ring just goes.
 - **A modal opens and closes at once** and takes clicks as soon as it shows (`ModalLayer`, then `ModalFitView`). The
   fit to the window is the fit view's AppKit bounds, so events and text geometry map exactly.
-- **Modal sizing.** A modal is sized by its content, at a fixed size (`QuestLogMetrics.sheetSize`, `ModalFormMetrics.size`), and
+- **Modal sizing.** A modal is sized by its content, at a fixed size (`ModalFormMetrics.size`), and
   the fit scales it down for a smaller window. `InWindowModal.margin` (the shell gap) is kept clear on each side. A modal that
   should follow its window reads `EnvironmentValues.modalRoom` instead: the window's area less that margin on each side,
-  current as the window resizes, nil outside the host. Settings is the one that does (`SettingsSheetLayout`): 71% of its
+  current as the window resizes, nil outside the host. Settings and the Quest Log do, by one rule (Core `WindowSheetSize`): 71% of its
   window's width and 88% of its height (Notion's settings modal; the window is the room plus the margins), at least 1000 x 760
-  (below which the fit takes over) and never more than the room, with its page column growing to 800 wide and centred beside
+  (below which the fit takes over) and never more than the room. Settings (`SettingsSheetLayout`) grows its page column to 800 wide, centred beside
   the sidebar (`EnvironmentValues.settingsColumnWidth`, read by every page; none is a static width). A key cursor's fill spans
   exactly that column; everything under a group's label is inset `SettingsMetrics.contentInset` (`settingsContentInset()`, built
   into `SettingsRow`, `SettingsSubheading`, `SettingsFootnote` and `SettingsNotice`), while the header, a group's label and its

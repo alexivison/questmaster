@@ -2,9 +2,9 @@ import AppKit
 import QuestmasterCore
 import SwiftUI
 
-/// A project's row in the sidebar: a short bar in the project's colour, its name, and the live masters it holds at the right. The
-/// panel fills it; the cursor (while the sidebar has the keys) and the pointer take their standard looks on top. The row of the project the
-/// list is filtered to is the lasting selection and the cursor an outline (`DashboardLook.sidebarRow`).
+/// A project's row in the sidebar (`ProjectSidebarRow`), counting the live masters it holds. The cursor (while the sidebar has the
+/// keys) and the pointer take their standard looks on top. The row of the project the list is filtered to is the lasting selection and
+/// the cursor an outline (`DashboardLook.sidebarRow`).
 struct DashboardProjectRowView: View, Equatable {
     let row: DashboardProjectRow
     let isActive: Bool
@@ -16,35 +16,12 @@ struct DashboardProjectRowView: View, Equatable {
         lhs.row == rhs.row && lhs.isActive == rhs.isActive && lhs.isCursor == rhs.isCursor && lhs.areaFocused == rhs.areaFocused
     }
 
-    private var barColor: Color {
-        (AppPalette.displayColor(row.color).map(TrackerNameplateColor.barLightness) ?? AppPalette.muted).swiftUI
-    }
-
-    private var look: RowLook { DashboardLook.sidebarRow(isActive: isActive, isCursor: isCursor, areaFocused: areaFocused) }
-
     var body: some View {
-        HStack(spacing: Space.item) {
-            RoundedRectangle(cornerRadius: DashboardLayout.projectBarWidth / 2)
-                .fill(barColor)
-                .frame(width: DashboardLayout.projectBarWidth, height: DashboardLayout.projectBarHeight)
-            // The name is `textSelected` at rest (the v6 design); the active filter is the selected look's bold, cursor or not.
-            Text(row.name)
-                .font((look.bold ? AppFonts.chatName : AppFonts.chat).swiftUI)
-                .foregroundStyle(AppPalette.text.swiftUI)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Spacer(minLength: 0)
-            Text("\(row.masterCount)")
-                .font(AppFonts.chat.swiftUI)
-                .foregroundStyle(AppPalette.textMeta.swiftUI)
-                .fixedSize()
-        }
-        .dashboardSidebarRow(height: DashboardLayout.projectRowHeight, look: look, onTap: onClick)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(row.name), \(row.masterCount)")
-        .accessibilityValue(isActive ? "Filtering the list" : "")
-        .accessibilityHint("Show only this project's sessions")
-        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
+        ProjectSidebarRow(
+            name: row.name, color: row.color, count: row.masterCount, isActive: isActive,
+            look: DashboardLook.sidebarRow(isActive: isActive, isCursor: isCursor, areaFocused: areaFocused),
+            accessibilityHint: "Show only this project's sessions", onClick: onClick
+        )
     }
 }
 
@@ -75,7 +52,7 @@ struct DashboardStatusRowView: View, Equatable {
                 .foregroundStyle(AppPalette.textMeta.swiftUI)
                 .fixedSize()
         }
-        .dashboardSidebarRow(height: DashboardLayout.projectRowHeight, look: look, onTap: onClick)
+        .sidebarRow(look: look, onTap: onClick)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(row.bucket.label), \(row.count)")
         .accessibilityValue(isActive ? "Filtering the list" : "")
@@ -111,7 +88,7 @@ struct DashboardAttentionRowView: View, Equatable {
             }
             Spacer(minLength: 0)
         }
-        .dashboardSidebarRow(
+        .sidebarRow(
             height: DashboardLayout.attentionRowHeight, look: DashboardLook.sidebarRow(isActive: false, isCursor: isCursor, areaFocused: areaFocused),
             onTap: { onClick(1) }
         )
@@ -170,46 +147,14 @@ struct DashboardQuestRowView: View, Equatable {
                 .foregroundStyle(AppPalette.textMeta.swiftUI)
                 .fixedSize()
         }
-        .dashboardSidebarRow(
-            height: DashboardLayout.projectRowHeight, look: DashboardLook.sidebarRow(isActive: false, isCursor: isCursor, areaFocused: areaFocused),
+        .sidebarRow(
+            look: DashboardLook.sidebarRow(isActive: false, isCursor: isCursor, areaFocused: areaFocused),
             onTap: onClick
         )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.age.isEmpty ? row.title : "\(row.title), \(row.age)")
         .accessibilityHint("Open in the Quest Log")
         .accessibilityAddTraits(.isButton)
-    }
-}
-
-private extension View {
-    /// The shell of a sidebar row: its inset, height and full width, the surface behind it, and a click over all of it.
-    func dashboardSidebarRow(height: CGFloat, look: RowLook, onTap: @escaping () -> Void) -> some View {
-        padding(.horizontal, Space.item)
-            .frame(height: height)
-            .frame(maxWidth: .infinity)
-            .background {
-                DashboardSidebarRowSurface(look: look)
-            }
-            .contentShape(Rectangle())
-            .onTapGesture(perform: onTap)
-    }
-}
-
-/// The panel-filled rounded rectangle behind a sidebar row, with the shared row look on top: the cursor while the sidebar
-/// has the keys (an outline), a project filter's selection (the fill and bold), and the hover outline under the pointer.
-struct DashboardSidebarRowSurface: View {
-    let look: RowLook
-    /// Dims the fill alone (a stale Limits row), never the outline.
-    var fillOpacity = 1.0
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: DashboardLayout.rowRadius)
-            .fill(AppPalette.panel.swiftUI)
-            .opacity(fillOpacity)
-            .overlay {
-                Color.clear
-                    .stateRow(look, cornerRadius: DashboardLayout.rowRadius)
-            }
     }
 }
 
@@ -236,9 +181,9 @@ struct DashboardSidebarView: View, Equatable {
         VStack(alignment: .leading, spacing: 0) {
             ScrollViewReader { proxy in
                 ListScrollView(indicators: .never, fadesTopWhileScrolled: true) {
-                    VStack(alignment: .leading, spacing: DashboardLayout.sidebarSpacing) {
+                    VStack(alignment: .leading, spacing: SidebarMetrics.spacing) {
                         if sidebar.showsProjects {
-                            DashboardSectionHeader(title: "Project", trailing: "\(sidebar.projects.count)", titleColor: AppPalette.textBody)
+                            SectionHeader(title: "Project", trailing: "\(sidebar.projects.count)", titleColor: AppPalette.textBody)
                         }
                         ForEach(sidebar.projects) { row in
                             DashboardProjectRowView(
@@ -249,7 +194,7 @@ struct DashboardSidebarView: View, Equatable {
                             .id(DashboardSidebarStop.project(row.id))
                         }
                         if sidebar.showsStatuses {
-                            DashboardSectionHeader(title: "Status", titleColor: AppPalette.textBody)
+                            SectionHeader(title: "Status", titleColor: AppPalette.textBody)
                         }
                         ForEach(sidebar.statuses) { row in
                             DashboardStatusRowView(
@@ -260,7 +205,7 @@ struct DashboardSidebarView: View, Equatable {
                             .id(DashboardSidebarStop.status(row.bucket))
                         }
                         if sidebar.showsAttention {
-                            DashboardSectionHeader(title: "Attention", trailing: "\(sidebar.attention.count)", titleColor: AppPalette.textBody)
+                            SectionHeader(title: "Attention", trailing: "\(sidebar.attention.count)", titleColor: AppPalette.textBody)
                         }
                         ForEach(sidebar.attention) { row in
                             DashboardAttentionRowView(
@@ -270,7 +215,7 @@ struct DashboardSidebarView: View, Equatable {
                             .id(DashboardSidebarStop.attention(row.id))
                         }
                         if sidebar.showsUnrated {
-                            DashboardSectionHeader(title: "Unrated Quests", trailing: "\(sidebar.unratedTotal)", titleColor: AppPalette.textBody)
+                            SectionHeader(title: "Unrated Quests", trailing: "\(sidebar.unratedTotal)", titleColor: AppPalette.textBody)
                         }
                         ForEach(sidebar.unrated) { row in
                             DashboardQuestRowView(

@@ -68,6 +68,8 @@ targets += [
             .copy("Resources/Familiars"),
             // The line and filled drawings keep their folders (`Icons/line`, `Icons/filled`), as `AppIcon` reads them.
             .copy("Resources/Icons"),
+            // Each family keeps its folder, beside its licence.
+            .copy("Resources/Fonts"),
         ],
         linkerSettings: [
             .linkedFramework("AppKit"),

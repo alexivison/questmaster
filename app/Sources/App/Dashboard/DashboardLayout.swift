@@ -219,13 +219,10 @@ enum DashboardLayout {
     static let pillBrainGlyph: CGFloat = 12.5
     static let pillFolderGlyph: CGFloat = 14
 
-    /// The sidebar at the page's left: its width, the gap between its rows and sections, a project row's colour bar, an Attention row's height
+    /// The sidebar at the page's left: its width, a row's height (its other pieces are `SidebarMetrics`), an Attention row's height
     /// and its portrait (the ring is drawn on its edge), and a quest row's scroll in its column (the glyph overflows the column by a little).
     static let sidebarWidth = CGFloat(DashboardPageGeometry.sidebarWidth)
-    static let sidebarSpacing = Space.item
-    static let projectRowHeight = ControlHeight.control
-    static let projectBarWidth = Token.Size.hairline
-    static let projectBarHeight: CGFloat = 10
+    static let projectRowHeight = SidebarMetrics.rowHeight
     static let attentionRowHeight = ControlHeight.row
     static let attentionPortraitDiameter: CGFloat = 30
     static let attentionRingWidth = Token.Size.hairline
@@ -252,10 +249,8 @@ enum DashboardLayout {
     static let summaryBarSpacing = Space.item
     static let summaryBarGap = Space.row
 
-    /// The header line and the state lines: the clock, the age, then the state label and the turn's time.
     /// The clock glyph's side: 12, as the design draws it.
     static let clockGlyphSide: CGFloat = 12
-    static let stateLineHeight: CGFloat = 19
 
     /// The clock glyph's face is a ring; its hands run from the centre up and to the right, as fractions of the face.
     static func clockHands(in side: CGFloat) -> Path {

@@ -5,7 +5,7 @@ import Observation
 /// description, kept verbatim (blank lines and typed "- " bullets included). The footer reads
 /// "Created: YYYY/MM/DD ◆ Updated: YYYY/MM/DD".
 public struct QuestLogPage: Equatable {
-    /// A quest with a description gets the bold title between vines; a quest that is only its first line
+    /// A quest with a description gets the bold title over it; a quest that is only its first line
     /// shows that line as plain text.
     public enum Layout: Equatable {
         case titled
@@ -14,7 +14,6 @@ public struct QuestLogPage: Equatable {
 
     public var title: String
     public var body: String
-    public var project: String
     /// "YYYY/MM/DD", or "" when the timestamp is missing or unreadable.
     public var created: String
     public var updated: String
@@ -30,15 +29,14 @@ public struct QuestLogPage: Equatable {
             .filter { !$0.isEmpty }
     }
 
-    public init(title: String, body: String, project: String, created: String, updated: String) {
+    public init(title: String, body: String, created: String, updated: String) {
         self.title = title
         self.body = body
-        self.project = project
         self.created = created
         self.updated = updated
     }
 
-    public init(quest: QuestItem, project: String) {
+    public init(quest: QuestItem) {
         let lines = quest.content.components(separatedBy: "\n")
         let firstLine = lines.firstIndex { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? 0
         let title = (lines.indices.contains(firstLine) ? lines[firstLine] : "")
@@ -47,7 +45,7 @@ public struct QuestLogPage: Equatable {
             .trimmingCharacters(in: .whitespaces)
         let rest = lines.dropFirst(firstLine + 1).drop { $0.trimmingCharacters(in: .whitespaces).isEmpty }
         let body = rest.joined(separator: "\n").replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression)
-        self.init(title: title, body: body, project: project, created: Self.day(quest.createdAt), updated: Self.day(quest.updatedAt))
+        self.init(title: title, body: body, created: Self.day(quest.createdAt), updated: Self.day(quest.updatedAt))
         attachments = quest.attachments
     }
 
@@ -148,8 +146,8 @@ public enum QuestLogCopyText {
     }
 }
 
-/// The Quest Log modal's state: whether it is open, the list of quests the tab and the filter keep, the selected
-/// project tab, the selection and the quests marked with space.
+/// The Quest Log modal's state: whether it is open, the list of quests the project and the filter keep, the selected
+/// project, the selection and the quests marked with space.
 @Observable
 public final class QuestLogStore {
     /// TrackerRepo also carries live sessions; the Quest Log only depends on these display fields.
@@ -162,11 +160,12 @@ public final class QuestLogStore {
     public private(set) var isOpen = false
     /// Counts openings, so the view can play its opening once per open and not on later changes.
     public private(set) var openGeneration = 0
-    /// The quests the tab and the filter keep, newest created first.
+    /// The quests the project and the filter keep, newest created first.
     public private(set) var visibleQuests: [QuestItem] = []
-    /// The project tabs after All, in the user's project order.
-    public private(set) var projectTabs: [QuestProjectTab] = []
-    /// The project tab in use, nil for All. It survives closing the log and falls back to All when its project has no quests left.
+    /// The projects with quests, in the user's project order.
+    public private(set) var projectRows: [QuestLogProject] = []
+    /// The project the list is filtered to, nil for every quest. It survives closing the log and falls back to nil when its
+    /// project has no quests left.
     public private(set) var selectedProjectID: String?
     public private(set) var selectedID: String?
     public private(set) var focusedAttachmentID: String?
@@ -178,15 +177,12 @@ public final class QuestLogStore {
     @ObservationIgnored private var allQuests: [QuestItem] = []
     @ObservationIgnored private var repoDisplayInputs: [ProjectDisplayInput] = []
     @ObservationIgnored private var projectDisplayInputs: [ProjectDisplayInput] = []
-    private var projectTitles: [String: String] = [:]
     private var projectColors: [String: String] = [:]
     @ObservationIgnored private var filter = QuestListFilter()
 
     /// A page step keeps a line of overlap; a half page is vim's.
     static let pageStep = 0.9
     static let halfPageStep = 0.5
-    /// The title of the tab that keeps every quest.
-    public static let allTabTitle = "All"
 
     public init() {}
 
@@ -262,33 +258,24 @@ public final class QuestLogStore {
         markedIDs = []
     }
 
-    /// The tab titles in order: All, then one per project tab.
-    public var tabTitles: [String] {
-        [Self.allTabTitle] + projectTabs.map(\.title)
-    }
-
-    /// The selected tab's index in `tabTitles`; 0 is All.
-    public var selectedTabIndex: Int {
-        guard let selectedProjectID, let index = projectTabs.firstIndex(where: { $0.projectID == selectedProjectID }) else {
-            return 0
-        }
-        return index + 1
-    }
-
-    /// Selects the tab at `index` in `tabTitles`. An index outside the tabs does nothing.
-    public func selectTab(_ index: Int) {
-        guard (0...projectTabs.count).contains(index) else {
+    /// A click on a project's row: filters the list to it, or back to every quest on the one in use. An ID with no row
+    /// does nothing.
+    public func toggleProject(_ id: String) {
+        guard projectRows.contains(where: { $0.id == id }) else {
             return
         }
-        let projectID = index == 0 ? nil : projectTabs[index - 1].projectID
-        guard projectID != selectedProjectID else {
+        showProject(id == selectedProjectID ? nil : id)
+    }
+
+    private func showProject(_ id: String?) {
+        guard id != selectedProjectID else {
             return
         }
-        selectedProjectID = projectID
+        selectedProjectID = id
         regroup()
     }
 
-    /// Takes the snapshot's quests and regroups them under the tab and the filter, recovering the selection.
+    /// Takes the snapshot's quests and regroups them under the project and the filter, recovering the selection.
     public func sync(
         quests: [QuestItem],
         repos: [TrackerRepo],
@@ -314,25 +301,18 @@ public final class QuestLogStore {
             repoDisplayInputs = nextRepoInputs
             projectDisplayInputs = nextProjectInputs
 
-            let titles = QuestDisplayState.projectTitles(quests: quests, repos: repos, projects: projects)
-            if titles != projectTitles {
-                projectTitles = titles
-            }
-            var colors = Dictionary(uniqueKeysWithValues: repos.map { ($0.id, $0.color) })
-            for project in projects {
-                colors[project.id] = project.color
-            }
+            let colors = QuestDisplayState.projectColors(repos: repos, projects: projects)
             if colors != projectColors {
                 projectColors = colors
             }
-            let tabs = QuestDisplayState.projectTabs(quests: quests, repos: repos, projects: projects)
-            if tabs != projectTabs {
-                projectTabs = tabs
+            let rows = QuestDisplayState.projectRows(quests: quests, repos: repos, projects: projects)
+            if rows != projectRows {
+                projectRows = rows
             }
         }
         if projectInputsChanged,
            let selectedProjectID,
-           !projectTabs.contains(where: { $0.projectID == selectedProjectID }) {
+           !projectRows.contains(where: { $0.id == selectedProjectID }) {
             self.selectedProjectID = nil
         }
         if questsChanged || filterChanged || selectedProjectID != previousSelectedProjectID {
@@ -360,10 +340,11 @@ public final class QuestLogStore {
         markedIDs.formIntersection(next.map(\.id))
     }
 
-    /// Steps to the previous or next tab, wrapping.
-    private func stepTab(_ delta: Int) {
-        let count = projectTabs.count + 1
-        selectTab((selectedTabIndex + delta + count) % count)
+    /// Steps through every quest, then each project in the sidebar's order, wrapping.
+    private func stepProject(_ delta: Int) {
+        let stops: [String?] = [nil] + projectRows.map(\.id)
+        let index = stops.firstIndex(of: selectedProjectID) ?? 0
+        showProject(stops[wrappedToEnds(index + delta, count: stops.count)])
     }
 
     /// Why the list shows nothing: no quests at all, or a search or filter that hid every one.
@@ -384,15 +365,7 @@ public final class QuestLogStore {
         guard let quest = visibleQuests.first(where: { $0.id == selectedID }) else {
             return nil
         }
-        return QuestLogPage(quest: quest, project: projectName(for: quest))
-    }
-
-    /// The project's name on a row and the page's footer; a quest without a project says so.
-    public func projectName(for quest: QuestItem) -> String {
-        guard let projectID = QuestDisplayState.projectKey(of: quest) else {
-            return "No project"
-        }
-        return projectTitles[projectID] ?? ""
+        return QuestLogPage(quest: quest)
     }
 
     public func projectColor(for quest: QuestItem) -> String {
@@ -438,12 +411,12 @@ public final class QuestLogStore {
         case .previousTab:
             attachmentsFocused = false
             focusedAttachmentID = nil
-            stepTab(-1)
+            stepProject(-1)
             return nil
         case .nextTab:
             attachmentsFocused = false
             focusedAttachmentID = nil
-            stepTab(1)
+            stepProject(1)
             return nil
         case .page(let direction):
             return scrollPage(direction, step: Self.pageStep)

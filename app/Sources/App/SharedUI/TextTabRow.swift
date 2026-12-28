@@ -9,7 +9,7 @@ import SwiftUI
 enum TextTabMetrics {
     static let height = ControlHeight.compact
     /// Each side of the separator. The user asked for 10 (`Space.item`) in place of the design's 5 (2026-11-17), in every text
-    /// tab row: the Worker Log's, the Quest Log's and the Artifacts'.
+    /// tab row: the Worker Log's and the Artifacts'.
     static let separatorGap = Space.item
     static let labelBaseline: CGFloat = 17
     /// The separator's 2 x 2 square is 2.83 across once turned, its centre 4.8 over the baseline: the design's 4 at 10pt,
@@ -23,7 +23,7 @@ enum TextTabMetrics {
 
 /// A row of text tabs with a diamond between each pair. A row wider than its frame scrolls sideways with no scroller,
 /// and a side with hidden tabs fades out. The selection scrolls to the middle when it changes, so the selected tab is
-/// never left under a fade. The Quest Log and the Artifacts use it.
+/// never left under a fade. The Artifacts use it.
 struct TextTabRow: View {
     let titles: [String]
     /// The selected tab's index in `titles`.
