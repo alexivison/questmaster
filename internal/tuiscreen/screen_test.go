@@ -294,3 +294,30 @@ func TestUserRefusalLetsAWorkingClaudeQueueTheUsersMessage(t *testing.T) {
 		})
 	}
 }
+
+func TestClaudeTurn(t *testing.T) {
+	const working = "  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt"
+	cases := []struct {
+		name   string
+		screen string
+		want   Turn
+		why    string // a substring of the reason for TurnUnknown
+	}{
+		{"working", screen("  The tide rose.", testRule, "❯ ", testRule, working), TurnRunning, ""},
+		{"idle", screen("● Done.", testRule, "❯ ", testRule, "  ? for shortcuts"), TurnIdle, ""},
+		{"the hint only in the transcript", screen("  press esc to interrupt", testRule, "❯ ", testRule, "  ? for shortcuts"), TurnIdle, ""},
+		{"typed text", screen("● Done.", testRule, "❯ half a thought", testRule, "  ? for shortcuts"), TurnDraft, ""},
+		{"dialog", screen(testRule, " Do you want to proceed?", " ❯ 1. Yes", "   2. No", testRule, "  Esc to cancel · esc to interrupt"), TurnUnknown, "the screen shows"},
+		{"no input box", screen("  The tide rose.", "  esc to interrupt"), TurnUnknown, "no input box"},
+		{"vim insert mode", screen(testRule, "❯ ", testRule, "  -- INSERT -- ⏵⏵ bypass permissions on · esc to interrupt"), TurnUnknown, "vim insert mode"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, why := ClaudeTurn(tc.screen)
+			if got != tc.want || !strings.Contains(why, tc.why) || (tc.want != TurnUnknown && why != "") {
+				t.Fatalf("ClaudeTurn = %v %q, want %v %q", got, why, tc.want, tc.why)
+			}
+		})
+	}
+}

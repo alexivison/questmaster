@@ -65,8 +65,14 @@ const questmasterOutputLimit = 512 * 1024;
 // longer than this is dropped and the call runs.
 const guardTimeoutMs = 2_000;
 const guardOutputLimit = 64 * 1024;
+// An interrupt request waits this long for the aborted run to end, under
+// Questmaster's own bound on the reply.
+const interruptWaitMs = 5_000;
+const interruptPollMs = 50;
 
 type Request = { id: string; message: string };
+// What session.interrupt came to here; Questmaster reads these words.
+type Interruption = { status: "interrupted" | "requested" | "idle" | "refused"; reason?: string };
 type AckStatus = "accepted" | "queued" | "rejected";
 type QueuedHook = { action: string; payload: Record<string, unknown>; bytes: number };
 type CardKind = "worker" | "master" | "peer" | "pr" | "message";
@@ -78,6 +84,9 @@ type PiContext = {
 	getContextUsage?: () => { tokens?: number | null; contextWindow?: number; percent?: number | null } | undefined;
 	hasUI?: boolean;
 	ui?: { setStatus?: (key: string, text: string | undefined) => void };
+	abort?: () => void;
+	isIdle?: () => boolean;
+	hasPendingMessages?: () => boolean;
 };
 type PiMessage = { role?: string; content?: unknown; model?: unknown; provider?: unknown; api?: unknown; usage?: unknown; stopReason?: unknown; errorMessage?: unknown };
 type PiTurn = { index?: number; status?: "running" | "done"; started_at_ms?: number; ended_at_ms?: number; tool_calls?: number; errors?: number };
@@ -942,6 +951,8 @@ export default function (pi: ExtensionAPI) {
 	const waitingCards = new Set<Card>();
 	let queuedCardBytes = 0;
 	let queuedCardsPath = "";
+	// The context of the running session, which an interrupt request acts on.
+	let sessionContext: PiContext | undefined;
 	const identity = readIdentity(process.env);
 
 	function refreshMetadata(ctx?: PiContext): void {
@@ -1118,6 +1129,64 @@ export default function (pi: ExtensionAPI) {
 		if (active) await new Promise<void>((resolve) => active.close(() => resolve()));
 	}
 
+	// restoreCards puts back the cards an abort took out of Pi's queue, each once
+	// and without starting a turn: the agent reads them with its next message.
+	// One Pi started meanwhile is no longer listed. Pi tells extensions nothing of
+	// a card appended to an idle session, so its receipt goes out here.
+	function restoreCards(cards: Card[]): void {
+		for (const card of cards) {
+			if (!queuedCards.includes(card)) continue;
+			try {
+				pi.sendMessage(card, { triggerTurn: false });
+			} catch {
+				untrackCard((candidate) => candidate === card);
+				dropWaiting(card);
+				continue;
+			}
+			untrackCard((candidate) => candidate === card);
+			if (waitingCards.delete(card)) void emitHook("message_taken", { prompt_text: boundedString(card.content, promptTextLimit) }, true);
+		}
+	}
+
+	// interruptRun stops the run in flight, as Esc does. Pi's abort empties its
+	// queue: typed text goes back into the input box, and the cards are dropped,
+	// so they are added back once the run has ended.
+	async function interruptRun(): Promise<Interruption> {
+		const ctx = sessionContext;
+		if (typeof ctx?.abort !== "function" || typeof ctx.isIdle !== "function") {
+			return { status: "refused", reason: "This Pi cannot be paused from outside its terminal." };
+		}
+		if (promptWaiting) return { status: "refused", reason: "It is waiting on an answer to a question or prompt." };
+		if (compacting) return { status: "refused", reason: "Pi is compacting its context; pause it again when that is done." };
+		if (ctx.isIdle()) return { status: "idle" };
+		const waiting = [...queuedCards];
+		// Held cards would start a turn once their timer fires; they are restored instead.
+		held = [];
+		const typed = ctx.hasPendingMessages?.() === true;
+		ctx.abort();
+		const deadline = Date.now() + interruptWaitMs;
+		while (!ctx.isIdle() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, interruptPollMs));
+		const stopped = ctx.isIdle();
+		restoreCards(waiting);
+		if (!stopped) return { status: "requested", reason: "The abort was sent, but Pi did not confirm that it stopped." };
+		return typed ? { status: "interrupted", reason: "Text that was queued in Pi is back in its input box, unsent." } : { status: "interrupted" };
+	}
+
+	function parseInterrupt(line: Buffer): string | undefined {
+		if (line.length > maxRequestBytes) return undefined;
+		let value: unknown;
+		try {
+			value = JSON.parse(line.toString("utf8"));
+		} catch {
+			return undefined;
+		}
+		if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+		const request = value as { id?: unknown; interrupt?: unknown };
+		if (Object.keys(value).length !== 2 || request.interrupt !== true) return undefined;
+		if (typeof request.id !== "string" || request.id === "" || Buffer.byteLength(request.id) > maxIDBytes) return undefined;
+		return request.id;
+	}
+
 	function parseRequest(line: Buffer): Request | undefined {
 		if (line.length > maxRequestBytes) return undefined;
 		let value: unknown;
@@ -1259,6 +1328,11 @@ export default function (pi: ExtensionAPI) {
 			if (newline < 0) return;
 			complete = true;
 			if (newline !== received.length-1) return reject();
+			const interrupt = parseInterrupt(received.subarray(0, newline));
+			if (interrupt !== undefined) {
+				void interruptRun().then((result) => connection.end(JSON.stringify({ id: interrupt, ...result }) + "\n"), reject);
+				return;
+			}
 			const request = parseRequest(received.subarray(0, newline));
 			if (!request) return reject();
 			connection.end(JSON.stringify({ id: request.id, status: acceptMessage(request.message) }) + "\n");
@@ -1321,6 +1395,7 @@ export default function (pi: ExtensionAPI) {
 			}
 		}
 		await stop();
+		sessionContext = rawContext as PiContext | undefined;
 		const runtimeDir = await ownedRuntimeDirectory();
 		queuedCardsPath = runtimeDir ? join(runtimeDir, queuedCardsFile) : "";
 		clearQueuedCards();
@@ -1577,7 +1652,8 @@ export default function (pi: ExtensionAPI) {
 		finalRun = {};
 		const payload = {
 			...run,
-			...(event.aborted === true && !run.stopReason ? { stopReason: "aborted" } : {}),
+			// An abort during a tool leaves the last assistant message's own reason.
+			...(event.aborted === true ? { stopReason: "aborted" } : {}),
 		};
 		await emitHook("agent_settled", Object.keys(payload).length ? payload : undefined, true, occurredAtMS);
 	});

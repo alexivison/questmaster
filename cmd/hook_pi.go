@@ -290,7 +290,10 @@ func preparePiLike(r *HookRunner, sessionID string, opts hookOptions, stderr io.
 	case "agent_settled":
 		setState = "done"
 		clearTool = true
-		if !piAgentEndAborted(payload) {
+		if piAgentEndAborted(payload) {
+			// Stopped, not replied to: the row an interrupt leaves (turn-end.md).
+			setState, setActivity = "idle", interruptedActivity
+		} else {
 			if errorMessage := piAgentEndError(payload); errorMessage != "" {
 				setState = "blocked"
 				setActivity = truncatePromptLine("Error: " + errorMessage)

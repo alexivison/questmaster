@@ -12,8 +12,11 @@ Code: `cmd/hook_turn_end.go` and `handleClaude` / `handleCodex` in `cmd/hook_cla
 | API error | `StopFailure` (`failed`) | `blocked`, activity `Error: <text>` | `message` entry `Error: <text>`, as a headless failure |
 | Exit | `SessionEnd` (`stopped`) | `stopped` | |
 
-- Codex has `Interrupt` (hook key `interrupt`) with the same meaning, and no failure hook. Pi's extension already settles an
-  abort as `done` and a provider error as `blocked`.
+- Codex has `Interrupt` (hook key `interrupt`) with the same meaning, and no failure hook. Pi's extension settles an
+  abort (Esc, a pause, any `ctx.abort`) with `stopReason: aborted`, which ends the row `idle`, `Interrupted`, with no
+  status feed entry, and a provider error as `blocked`. So an aborted Pi turn draws no turn-end bow and forces no pull
+  request refresh, and an abort the user did not make with `session.interrupt` still raises the silent-worker alert.
+- A pause (`references/interrupt.md`) writes the interrupted row itself when no hook did.
 - A headless session's failure is the launcher's (`recordWorkerFailure`), so the `failed` hook is dropped there and one
   failure is recorded once. An interrupt that a jump to the TUI causes is dropped too (`switchingToTUI`).
 - `Interrupt` also fires when the user presses Esc on a permission dialog or a question (`reason: permission_denied`). No

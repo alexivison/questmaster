@@ -114,6 +114,8 @@ type mutationPayload struct {
 	Answers  []pendingprompt.QuestionAnswer `json:"answers"`
 	Decision string                         `json:"decision"`
 	Message  string                         `json:"message"`
+	// IncludeWorkers is session.interrupt's, for a master.
+	IncludeWorkers bool `json:"include_workers"`
 }
 
 type mutationHandler func(*Server, context.Context, Request, mutationPayload) (any, error)
@@ -176,6 +178,9 @@ var mutationRegistry = map[string]mutationHandler{
 	},
 	"session.send": func(s *Server, ctx context.Context, _ Request, payload mutationPayload) (any, error) {
 		return s.mutateSessionSend(ctx, payload)
+	},
+	"session.interrupt": func(s *Server, ctx context.Context, _ Request, payload mutationPayload) (any, error) {
+		return s.mutateSessionInterrupt(ctx, payload)
 	},
 	"prompt.answer": func(s *Server, ctx context.Context, _ Request, payload mutationPayload) (any, error) {
 		return s.mutatePromptAnswer(ctx, payload)

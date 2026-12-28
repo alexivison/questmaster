@@ -9,10 +9,14 @@
 // Control protocol: one newline-terminated JSON request per connection and one
 // JSON reply, each at most 256 KiB. The reply is flushed before the handler's
 // follow-up runs, so a command that replaces the launcher process still answers
-// its caller. Two requests exist:
+// its caller. Three requests exist:
 //
 //	{"op":"tui"}                 reply {"ok":true,"mode":"tui"}
 //	{"op":"answer","text":"..."} reply {"ok":true,"answered":true|false}
+//	{"op":"interrupt"}           reply {"ok":true,"outcome":"...","reason":"..."}
+//
+// "interrupt" stops the turn in flight and leaves the harness running, ready for
+// the next message. outcome is one of the Outcome constants.
 //
 // "answer" hands text to the question the harness is waiting on (a Pi extension
 // dialog, a Codex request). Claude's launcher has none: its worker's ask-user
@@ -58,6 +62,21 @@ const (
 	OpTUI = "tui"
 	// OpAnswer gives the question the harness is waiting on its answer.
 	OpAnswer = "answer"
+	// OpInterrupt stops the turn in flight and leaves the harness running.
+	OpInterrupt = "interrupt"
+
+	// What an interrupt came to. OutcomeInterrupted: the turn was seen to end, or
+	// the harness acknowledged it. OutcomeRequested: sent, its effect not
+	// confirmed. OutcomeIdle: no turn was running, nothing sent. OutcomeRefused:
+	// nothing sent. Every outcome but the first and the third has a reason.
+	OutcomeInterrupted = "interrupted"
+	OutcomeRequested   = "requested"
+	OutcomeIdle        = "idle"
+	OutcomeRefused     = "refused"
+
+	// QueuedStoppedReason is what an interrupted outcome says when the turns that
+	// queued messages started were stopped too.
+	QueuedStoppedReason = "Messages that were queued for it were stopped too; it reads them with its next message."
 
 	// MaxTextBytes bounds the text of an answer; the caller treats a longer
 	// message as an ordinary one.
@@ -90,6 +109,9 @@ type Response struct {
 	Error string `json:"error,omitempty"`
 	// Answered is true when an answer was taken by an open question.
 	Answered bool `json:"answered,omitempty"`
+	// Outcome and Reason are what an interrupt came to.
+	Outcome string `json:"outcome,omitempty"`
+	Reason  string `json:"reason,omitempty"`
 }
 
 // Handler runs one command. It returns the reply and, optionally, a function

@@ -240,6 +240,69 @@ try {
 	await settle();
 	assert.deepEqual(since(at), [["message_queued", "waiting at the end"], ["message_dropped", "waiting at the end"]]);
 
+	// An interrupt request aborts the run and adds back, once each and without
+	// starting a turn, the cards the abort dropped from Pi's queue.
+	const interrupt = () => new Promise((resolve, reject) => {
+		const socket = connect(socketPath);
+		let response = "";
+		socket.on("error", reject);
+		socket.on("data", (data) => { response += data; });
+		socket.on("end", () => resolve(JSON.parse(response)));
+		socket.on("connect", () => socket.write(JSON.stringify({ id: "stop", interrupt: true }) + "\n"));
+	});
+	await handlers.get("session_compact_failed")({ reason: "manual" }, context);
+	await handlers.get("session_start")({}, context);
+	await settle();
+	assert.equal((await interrupt()).status, "refused", "a context with no abort cannot be paused");
+	let running = false;
+	let aborts = 0;
+	let typed = false;
+	const interactive = {
+		...context,
+		abort: () => { aborts += 1; setTimeout(() => { running = false; }, 30); },
+		isIdle: () => !running,
+		hasPendingMessages: () => typed,
+	};
+	await handlers.get("session_start")({}, interactive);
+	await settle();
+	assert.deepEqual(await interrupt(), { id: "stop", status: "idle" });
+	assert.equal(aborts, 0, "an idle agent is left alone");
+	running = true;
+	await handlers.get("agent_start")({}, interactive);
+	at = mark();
+	assert.equal((await send("[MASTER:qm-master-1] queued one")).status, "accepted");
+	assert.equal((await send("queued two")).status, "accepted");
+	assert.equal((await send("started meanwhile")).status, "accepted");
+	await start(messages.at(-1).message);
+	let sentBefore = messages.length;
+	assert.deepEqual(await interrupt(), { id: "stop", status: "interrupted" });
+	assert.equal(aborts, 1);
+	assert.deepEqual(messages.slice(sentBefore).map((sent) => [sent.message.content, sent.options]), [
+		["[MASTER:qm-master-1] queued one", { triggerTurn: false }],
+		["queued two", { triggerTurn: false }],
+	]);
+	assert.equal(await listed(), null, "a restored card is not waiting");
+	await settle();
+	const taken = since(at).filter(([action]) => action === "message_taken").map(([, text]) => text).sort();
+	assert.deepEqual(taken, ["[MASTER:qm-master-1] queued one", "queued two", "started meanwhile"]);
+	// A second interrupt has nothing left to add back; queued typed text is named.
+	running = true;
+	typed = true;
+	sentBefore = messages.length;
+	const again = await interrupt();
+	assert.equal(again.status, "interrupted");
+	assert.match(again.reason, /input box/);
+	assert.equal(messages.length, sentBefore);
+	// A dialog or a compaction is left alone.
+	running = true;
+	await handlers.get("ui_prompt_start")({ title: "Pick one" }, interactive);
+	assert.equal((await interrupt()).status, "refused");
+	await handlers.get("ui_prompt_end")({}, interactive);
+	await handlers.get("session_before_compact")({ reason: "manual" }, interactive);
+	assert.equal((await interrupt()).status, "refused");
+	await handlers.get("session_compact")({ reason: "manual" }, interactive);
+	assert.equal(aborts, 2);
+
 	// Shutdown leaves no list behind.
 	await handlers.get("session_shutdown")();
 	stopped = true;

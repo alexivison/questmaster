@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/alexivison/questmaster/internal/dirsuggest"
+	"github.com/alexivison/questmaster/internal/interrupt"
+	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/modelsuggest"
 	"github.com/alexivison/questmaster/internal/pendingprompt"
 	"github.com/alexivison/questmaster/internal/prstatus"
@@ -671,6 +673,18 @@ func serveContractFixtures() []contractFixture {
 			ProtocolVersion: ServeProtocolVersion,
 			Type:            "response", ID: json.RawMessage(`"prompt-answer-request"`), OK: boolPtr(true), Topic: "prompt.answer",
 			Data: PromptAnswerResult{SessionID: "qm-demo", PromptID: "9f2c4a1be07d5c36", Reason: pendingprompt.ReasonGone},
+		}},
+		// Pausing a session: the request for a master and its workers, and a reply with every outcome.
+		{name: "session_interrupt_request.json", value: Request{ID: json.RawMessage(`"session-interrupt-request"`), Method: "session.interrupt", Data: json.RawMessage(`{"session_id":"qm-demo","include_workers":true}`), ProtocolVersion: ServeProtocolVersion}},
+		{name: "session_interrupt_response_envelope.json", value: Envelope{
+			ProtocolVersion: ServeProtocolVersion,
+			Type:            "response", ID: json.RawMessage(`"session-interrupt-request"`), OK: boolPtr(true), Topic: "session.interrupt",
+			Data: SessionInterruptResult{SessionID: "qm-demo", Results: []interrupt.Result{
+				{SessionID: "qm-demo", Outcome: launcher.OutcomeInterrupted, Reason: launcher.QueuedStoppedReason},
+				{SessionID: "qm-demo-worker-1", Outcome: launcher.OutcomeRequested, Reason: "The interrupt was sent, but no answer came back."},
+				{SessionID: "qm-demo-worker-2", Outcome: launcher.OutcomeIdle},
+				{SessionID: "qm-demo-worker-3", Outcome: launcher.OutcomeRefused, Reason: "There is unsent text in its input box."},
+			}},
 		}},
 		// Reading Claude's plan usage on demand: the request, and the replies for a read that was stored and one that failed.
 		{name: "usage_refresh_request.json", value: Request{ID: json.RawMessage(`"usage-refresh-request"`), Method: "usage.refresh", ProtocolVersion: ServeProtocolVersion}},

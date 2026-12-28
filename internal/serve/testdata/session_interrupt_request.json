@@ -1,0 +1,9 @@
+{
+  "id": "session-interrupt-request",
+  "method": "session.interrupt",
+  "data": {
+    "session_id": "qm-demo",
+    "include_workers": true
+  },
+  "protocol_version": 4
+}

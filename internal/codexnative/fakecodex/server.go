@@ -339,7 +339,21 @@ func (s *Server) request(p *peer, id json.RawMessage, method string, params json
 		reply(map[string]any{"turn": map[string]any{"id": turn, "status": "inProgress"}})
 		go s.runTurn(turn, stop)
 	case "turn/interrupt":
+		var in struct {
+			TurnID string `json:"turnId"`
+		}
+		_ = json.Unmarshal(params, &in)
 		s.mu.Lock()
+		// As Codex does, refuse a turn that is not the running one and name that one.
+		if active := s.active; in.TurnID != "" && in.TurnID != active {
+			s.mu.Unlock()
+			message := "no active turn to interrupt"
+			if active != "" {
+				message = "expected active turn id " + in.TurnID + " but found " + active
+			}
+			p.send(map[string]any{"id": id, "error": map[string]any{"code": -32600, "message": message}})
+			return
+		}
 		if s.interrupt != nil {
 			close(s.interrupt)
 			s.interrupt = nil
