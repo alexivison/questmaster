@@ -20,8 +20,8 @@ public enum HeaderButton: Hashable, Sendable, CaseIterable {
 }
 
 /// Which buttons the header carries on a page and how they are grouped. The page switch, centred between the two sides, and, on the Battle Report,
-/// the tally are the header's own and not listed. A button that shows or hides a section stands at that section's end of the header: the left
-/// panel's first, the right side's last. The commands stand inside them, in the same place on both pages.
+/// the tally are the header's own and not listed. A button that shows or hides a section stands on that section's side of the header: the left
+/// panel's first, the right side's before Settings and caffeinate, which end the header. The commands keep their place on both pages.
 public struct HeaderButtons: Equatable, Sendable {
     /// The groups at the leading end, the outermost first: the buttons of a group a seam apart and the groups a gap apart.
     public let leading: [[HeaderButton]]
@@ -39,7 +39,7 @@ public struct HeaderButtons: Equatable, Sendable {
         }
         return HeaderButtons(
             leading: [[.leftPanel], [.newSession, .questLog, .newQuest]],
-            trailing: [[.settings, .caffeinate], rightSide]
+            trailing: [rightSide, [.settings, .caffeinate]]
         )
     }
 }

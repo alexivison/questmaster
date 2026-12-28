@@ -4,20 +4,20 @@ import Testing
 
 /// The header's buttons per page and what each shell chord does per page.
 struct PageChromeTests {
-    @Test static func eachSectionsToggleStandsAtItsOwnEnd() {
+    @Test static func eachSectionsToggleStandsOnItsOwnSide() {
         for page in HeaderPageSwitch.Page.allCases {
             let layout = HeaderButtons.on(page)
             expect(layout.leading.first == [.leftPanel], "the left section's toggle is the first button on \(page)")
         }
-        expect(HeaderButtons.on(.terminal).trailing.last == [.artifacts, .workerLog, .watcher], "the dock's toggles end the terminal header")
-        expect(HeaderButtons.on(.battleReport).trailing.last == [.artifacts, .dashboardTerminal, .rightColumn], "the columns' end the page's, the right column's last")
+        expect(HeaderButtons.on(.terminal).trailing.first == [.artifacts, .workerLog, .watcher], "the dock's toggles stand at the right in the terminal view")
+        expect(HeaderButtons.on(.battleReport).trailing.first == [.artifacts, .dashboardTerminal, .rightColumn], "and the columns' on the page")
     }
 
     @Test static func theCommandsKeepTheirPlaceAcrossThePages() {
         for page in HeaderPageSwitch.Page.allCases {
             let layout = HeaderButtons.on(page)
             expect(layout.leading.dropFirst() == [[.newSession, .questLog, .newQuest]], "session and quests lead on \(page)")
-            expect(layout.trailing.dropLast() == [[.settings, .caffeinate]], "the app's own trail on \(page)")
+            expect(layout.trailing.dropFirst() == [[.settings, .caffeinate]], "Settings and caffeinate end the header on \(page)")
         }
         expect(HeaderButtons.on(.terminal).trailing.map(\.count) == HeaderButtons.on(.battleReport).trailing.map(\.count), "as many buttons on both pages, so none moves")
     }
