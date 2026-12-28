@@ -33,7 +33,7 @@ public struct DashboardPullRequestLine: Equatable, Identifiable, Sendable {
     }
 }
 
-/// The pull requests a Battle Report group draws, one line each in the group's right column: the pull requests of the group's master and the workers
+/// The pull requests a Battle Report group draws, one line each in the group's section: the pull requests of the group's master and the workers
 /// shown under it, every one the Watcher lists, in the Watcher's order. There is no cap: a tall card is rare.
 public struct DashboardPullRequestColumn: Equatable, Sendable {
     /// Every pull request drawn, in order.

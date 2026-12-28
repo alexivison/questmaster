@@ -2,25 +2,6 @@ import AppKit
 import QuestmasterCore
 import SwiftUI
 
-/// The group's pull requests, one line each, in the group's right column (`DashboardGroupView`). The lines take their own clicks (they open the pull
-/// request in the browser); they are no stops of the cursor and carry no owner mark.
-struct DashboardPullRequestColumnView: View {
-    let column: DashboardPullRequestColumn
-    let width: CGFloat
-    let onOpen: (URL) -> Void
-    let onMenu: (PullRequestMenuAction, String, URL?) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(column.lines) { line in
-                DashboardPullRequestLineView(line: line, onOpen: onOpen, onMenu: onMenu)
-                    .transition(.opacity)
-            }
-        }
-        .frame(width: width, alignment: .topLeading)
-    }
-}
-
 /// One pull request, the compact form of the Watcher's row: its git state icon, the review icon and `CI` in the CI colour, then `#number title` (cut
 /// at its tail). The marks are the Watcher's (`PullRequestDisplayRow`), so the line, the pane's rows and the Watcher show one fact one way; the line
 /// leaves out the diff counter, the author and the watchers for room. Hover is the standard look; a click opens the pull request, and a right click
@@ -86,7 +67,7 @@ struct DashboardPullRequestLineView: View {
 }
 
 /// A row's pull request counts as chips, an icon and a number each, 10 apart: open, draft, conflicting, merged, and the pull requests whose CI is
-/// failing. A count of zero draws no chip. A narrow list draws them on each row in place of the group's pull request column.
+/// failing. A count of zero draws no chip. A narrow list draws them on each row in place of the group's pull request lines.
 struct DashboardPullRequestChipsView: View {
     let chips: DashboardPullRequestChips
 

@@ -8,8 +8,8 @@ import Testing
 /// On the main actor: a `DashboardStore` rebuilds on the main queue, and a test holds that queue until it is done.
 @MainActor
 struct DashboardCardContentTests {
-    private static func columns(_ workers: Int, _ pulls: Int, _ artifacts: Int, shown: Bool = true, content: Set<DashboardCardContent>) -> DashboardGroupColumns {
-        DashboardGroupColumns(workerCount: workers, pullRequestCount: pulls, artifactCount: artifacts, columnShown: shown, shown: content)
+    private static func columns(_ workers: Int, _ pulls: Int, _ artifacts: Int, shown: Bool = true, content: Set<DashboardCardContent>) -> DashboardGroupSection {
+        DashboardGroupSection(workerCount: workers, pullRequestCount: pulls, artifactCount: artifacts, sectionShown: shown, shown: content)
     }
 
     private static let all = DashboardCardContent.all
@@ -26,19 +26,19 @@ struct DashboardCardContentTests {
 
     @Test static func bothShownIsTheDefaultLayout() {
         for (workers, pulls, artifacts) in [(0, 0, 0), (0, 2, 0), (0, 5, 5), (0, 0, 9), (1, 0, 0), (2, 3, 0), (4, 5, 9)] {
-            let plain = DashboardGroupColumns(workerCount: workers, pullRequestCount: pulls, artifactCount: artifacts, columnShown: true)
+            let plain = DashboardGroupSection(workerCount: workers, pullRequestCount: pulls, artifactCount: artifacts, sectionShown: true)
             expect(plain == columns(workers, pulls, artifacts, content: all), "showing every kind changes nothing for \(workers) workers, \(pulls) pull requests, \(artifacts) artifacts")
         }
     }
 
-    /// With the pull request lines off the card is the group with no pull requests: DashboardGroupColumns picks the layout.
+    /// With the pull request lines off the card is the group with no pull requests: DashboardGroupSection picks the layout.
     @Test static func hiddenPullRequestsLayOutAsIfThereWereNone() {
         for (workers, artifacts) in [(0, 0), (0, 3), (0, 9), (2, 0), (2, 5)] {
             let hidden = columns(workers, 7, artifacts, content: noPullRequests)
             let none = columns(workers, 0, artifacts, content: all)
-            expect(hidden.rightPullRequests == none.rightPullRequests && hidden.rightArtifacts == none.rightArtifacts, "no pull request lines: \(workers) workers, \(artifacts) artifacts lay out as with no pull requests")
-            expect(hidden.artifactCells == none.artifactCells && hidden.hiddenArtifacts == none.hiddenArtifacts, "and the artifacts are listed the same (\(workers), \(artifacts))")
-            expect(hidden.hasRight == none.hasRight && hidden.hasLower == none.hasLower, "and so does the card's room (\(workers), \(artifacts))")
+            expect(hidden.left == none.left && hidden.right == none.right, "no pull request lines: \(workers) workers, \(artifacts) artifacts lay out as with no pull requests")
+            expect(hidden.hiddenArtifacts == none.hiddenArtifacts, "and the artifacts are listed the same (\(workers), \(artifacts))")
+            expect(hidden.hasLines == none.hasLines && hidden.hasLower == none.hasLower, "and so does the card's room (\(workers), \(artifacts))")
         }
         expect(!columns(0, 7, 0, content: noPullRequests).hasLower, "no workers, no artifacts: the card is the master's row alone")
     }
@@ -47,28 +47,28 @@ struct DashboardCardContentTests {
         for (workers, pulls) in [(0, 0), (0, 3), (2, 0), (2, 4)] {
             let hidden = columns(workers, pulls, 9, content: noArtifacts)
             let none = columns(workers, pulls, 0, content: all)
-            expect(hidden.rightPullRequests == none.rightPullRequests && !hidden.rightArtifacts, "no artifact lines: \(workers) workers, \(pulls) pull requests lay out as with no artifacts")
-            expect(hidden.artifactCells == 0 && hidden.shownArtifacts == 0 && hidden.hiddenArtifacts == 0, "no lines and no +N (\(workers), \(pulls))")
-            expect(hidden.hasRight == none.hasRight && hidden.hasLower == none.hasLower, "and the same room (\(workers), \(pulls))")
+            expect(hidden.left == none.left && hidden.right == none.right, "no artifact lines: \(workers) workers, \(pulls) pull requests lay out as with no artifacts")
+            expect(hidden.shownArtifacts == 0 && hidden.hiddenArtifacts == 0, "no lines and no +N (\(workers), \(pulls))")
+            expect(hidden.hasLines == none.hasLines && hidden.hasLower == none.hasLower, "and the same room (\(workers), \(pulls))")
         }
     }
 
-    /// Neither kind: the master's row and its workers, whose rows take the card's width, with no room kept for a column.
-    @Test static func bothHiddenLeavesTheMasterAndItsWorkersAndNoRoom() {
+    /// Neither kind: the master's row and its workers, with no section between them.
+    @Test static func bothHiddenLeavesTheMasterAndItsWorkersAndNoSection() {
         let workers = columns(3, 4, 9, content: neither)
-        expect(workers.hasWorkers && !workers.hasRight, "workers stay, with no column")
-        expect(!columns(3, 4, 0, content: noPullRequests).hasRight && !columns(3, 0, 9, content: noArtifacts).hasRight, "nor when the only kind the group has is hidden")
+        expect(workers.hasWorkers && !workers.hasLines, "workers stay, with no section")
+        expect(!columns(3, 4, 0, content: noPullRequests).hasLines && !columns(3, 0, 9, content: noArtifacts).hasLines, "nor when the only kind the group has is hidden")
         let alone = columns(0, 4, 9, content: neither)
-        expect(!alone.hasLower && !alone.hasRight, "no workers: the card is the master's row alone")
+        expect(!alone.hasLower && !alone.hasLines, "no workers: the card is the master's row alone")
         expect(!columns(0, 4, 9, shown: false, content: neither).hasLower, "a narrow list too")
     }
 
     @Test static func theChipsGoWithThePullRequestLines() {
-        typealias C = DashboardGroupColumns
-        expect(C.showsPullRequestChips(columnShown: false, shown: all), "a narrow list counts its pull requests as chips")
-        expect(!C.showsPullRequestChips(columnShown: true, shown: all), "a wide list has the lines instead")
-        expect(!C.showsPullRequestChips(columnShown: false, shown: noPullRequests) && !C.showsPullRequestChips(columnShown: false, shown: neither), "with the pull request lines off the chips are hidden too")
-        expect(C.showsPullRequestChips(columnShown: false, shown: noArtifacts), "the artifact switch leaves them")
+        typealias C = DashboardGroupSection
+        expect(C.showsPullRequestChips(sectionShown: false, shown: all), "a narrow list counts its pull requests as chips")
+        expect(!C.showsPullRequestChips(sectionShown: true, shown: all), "a wide list has the lines instead")
+        expect(!C.showsPullRequestChips(sectionShown: false, shown: noPullRequests) && !C.showsPullRequestChips(sectionShown: false, shown: neither), "with the pull request lines off the chips are hidden too")
+        expect(C.showsPullRequestChips(sectionShown: false, shown: noArtifacts), "the artifact switch leaves them")
         expect(columns(2, 3, 3, shown: false, content: noPullRequests).showsPullRequestChips == false && columns(2, 3, 3, shown: false, content: all).showsPullRequestChips, "the layout answers the same")
     }
 
@@ -79,15 +79,15 @@ struct DashboardCardContentTests {
         let page = try DashboardModel.build(repos: [TrackerRepo(id: "r", name: "A", sessions: [master, worker])], pullRequests: [pullRequest()], workerLines: [:])
         let base = page.heightSignature(shown: all)
         expect(base == page.heightSignature(), "the default is both shown")
-        expect(try base.at(0).pullRequests == 1 && base.at(0).artifacts == 3, try "both shown: one pull request line and three artifact cells, got \(base.at(0).pullRequests), \(base.at(0).artifacts)")
+        expect(try base.at(0).sectionRows == 3, try "both shown: one pull request beside three artifacts takes three rows, got \(base.at(0).sectionRows)")
         let noPulls = page.heightSignature(shown: noPullRequests)
-        expect(try noPulls.at(0).pullRequests == 0 && noPulls.at(0).artifacts == 3, "pull requests off: they count none")
+        expect(try noPulls.at(0).sectionRows == 2, "pull requests off: the three artifacts take two rows")
         let noArts = page.heightSignature(shown: noArtifacts)
-        expect(try noArts.at(0).pullRequests == 1 && noArts.at(0).artifacts == 0, "artifacts off: the cells count none")
-        expect(base != noPulls && base != noArts && noPulls != noArts && base != page.heightSignature(shown: neither), "each switch changes the signature")
+        expect(try noArts.at(0).sectionRows == 1, "artifacts off: the one pull request takes one")
+        expect(base != noPulls && base != noArts && noPulls != noArts && base != page.heightSignature(shown: neither), "each switch here changes the rows, so the signature")
         expect(DashboardHeightMotion.animates(from: base, to: noPulls) && DashboardHeightMotion.animates(from: noPulls, to: base), "so a toggle animates the card's height, both ways")
         let bare = DashboardModel.build(repos: [TrackerRepo(id: "r", name: "A", sessions: [master, worker])], pullRequests: [], workerLines: [:])
-        expect(try bare.heightSignature(shown: noArtifacts).at(0).artifacts == 0 && bare.heightSignature(shown: noArtifacts).at(0).pullRequests == 0, "a card with nothing to hide keeps its signature")
+        expect(try bare.heightSignature(shown: noArtifacts).at(0).sectionRows == 0, "with its artifacts hidden and no pull request, the card has no section")
         // Rows' text and the groups' own lists do not change with the switches: the pane lists every pull request and artifact whatever they say.
         expect(try page.groups.at(0).allPullRequests.count == 1 && page.groups.at(0).artifacts.count == 3, "the group's own lists, which the pane reads, are whole")
     }

@@ -14,7 +14,7 @@ import SwiftUI
 @MainActor
 final class DashboardListScroller {
     private var probes: [String: DashboardRowProbeView] = [:]
-    /// Where each whole group stands, by its master's id: a group's right column may reach below its last row, so a group's bottom is the lower of the two.
+    /// Where each whole group stands, by its master's id: a card may reach below its last row (a section with no workers under it), so a group's bottom is the lower of the two.
     private var groupProbes: [String: DashboardRowProbeView] = [:]
     /// The group a jump brings into view, from its first row to its last, until the layout has settled.
     private var revealing: (first: String, last: String)?
