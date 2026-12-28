@@ -63,6 +63,8 @@ public final class DashboardNavigator {
     public private(set) var paneReveal: DashboardPaneReveal?
     /// The last scroll the Log's keys asked for (Ctrl-F/B and Ctrl-D/U, whatever the pane's cursor is on).
     public private(set) var logScroll: DashboardPaneScroll?
+    /// The last scroll the Log's keys asked for while the prompt box had the keys: they scroll the prompt's content then.
+    public private(set) var promptScroll: DashboardPaneScroll?
     /// The last scroll the Artifacts viewer's keys asked for.
     public private(set) var viewerScroll: DashboardPaneScroll?
     /// The pane's cursor: the stop of the detail pane j and k are on (`DashboardPaneStops`), nil while the pane lists none. It shows only while the pane has
@@ -765,6 +767,17 @@ public final class DashboardNavigator {
         }
         focus(.detail)
         setPaneCursor(stop)
+    }
+
+    /// The page keys (Ctrl-F/B and Ctrl-D/U) while the prompt box has the keys. True when the press was one.
+    func scrollPrompt(_ press: Keymap.KeyPress) -> Bool {
+        let steps: [(Keymap.Action, Double)] = [(.pageDown, 1), (.pageUp, -1), (.halfPageDown, 0.5), (.halfPageUp, -0.5)]
+        guard let pages = steps.first(where: { Keymap.matches(press, $0.0) })?.1 else {
+            return false
+        }
+        scrollSerial &+= 1
+        promptScroll = DashboardPaneScroll(step: .pages(pages), serial: scrollSerial)
+        return true
     }
 
     /// Ctrl-F/B and Ctrl-D/U: the Log's own scroll view, whichever stop the cursor is on (the Log is no stop).

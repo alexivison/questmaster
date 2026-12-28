@@ -61,7 +61,7 @@ struct DashboardPromptTests {
             store.handle(keyPress(character, keyCode: keyCode), isRepeat: isRepeat)
         }
 
-        @discardableResult func enter() -> DashboardKeyAction { press("\r", keyCode: 36) }
+        @discardableResult func enter(isRepeat: Bool = false) -> DashboardKeyAction { press("\r", keyCode: 36, isRepeat: isRepeat) }
         @discardableResult func escape() -> DashboardKeyAction { press("\u{1b}", keyCode: 53) }
 
         /// Return in the box's text row.
@@ -305,6 +305,67 @@ struct DashboardPromptTests {
         _ = fixture.store.clickPromptRow(0, clickCount: 1)
         _ = fixture.store.clickPromptRow(0, clickCount: 2)
         expect(fixture.answers.count == 1, "a double click approves once")
+    }
+
+    @Test static func theLastAnswersReturnHeldDownNeverJumps() throws {
+        let fixture = Fixture()
+        fixture.press("i")
+        fixture.press("j")
+        fixture.enter()
+        expect(fixture.enter(isRepeat: true) == .none, "held while the answer is out")
+        try fixture.reply("accepted")
+        expect(fixture.area == .sessions && fixture.enter(isRepeat: true) == .none, "and after the box has gone, it does not reach the list")
+        expect(fixture.enter(isRepeat: true) == .none, "however long it is held")
+        expect(fixture.enter() == .jump("m1"), "a new press is the list's own")
+        expect(fixture.enter(isRepeat: true) == .jump("m1"), "as is its repeat")
+    }
+
+    @Test static func anApprovalsReturnHeldDownStaysOffThePane() throws {
+        let fixture = Fixture(plan)
+        fixture.store.navigator.focus(.detail)
+        fixture.press("G")
+        fixture.enter()
+        fixture.press("j")
+        fixture.enter()
+        try fixture.reply("accepted")
+        expect(fixture.area == .detail && fixture.enter(isRepeat: true) == .none && fixture.area == .detail, "the field's stop is not entered by the held key")
+    }
+
+    @Test static func theTextRowsReturnHeldDownNeverJumps() throws {
+        let fixture = Fixture()
+        fixture.press("i")
+        fixture.press("3")
+        fixture.store.setPromptText("there", sessionID: "m1")
+        fixture.textReturn()
+        try fixture.reply("accepted")
+        expect(fixture.enter(isRepeat: true) == .none, "the field's Return, still held")
+        expect(fixture.enter() == .jump("m1"), "until it is let go")
+    }
+
+    @Test static func aFieldSendsReturnHeldDownNeverJumps() {
+        let fixture = Fixture(nil)
+        fixture.press("i")
+        fixture.store.compose.setDraft("go on", for: "m1")
+        fixture.push(prompt("p1"))
+        expect(fixture.store.composeKey(keyPress("\r", keyCode: 36)) == .send, "Return sends the draft")
+        fixture.store.send()
+        fixture.store.compose.finish(sessionID: "m1", result: .success(SessionSendPayload(sessionID: "m1", delivery: "", reason: "a dialog is open")))
+        expect(fixture.enter(isRepeat: true) == .none && fixture.box != nil, "held into the box's arrival, it does nothing")
+    }
+
+    // MARK: - Reading a long prompt
+
+    @Test static func thePageKeysScrollThePromptWhileItHasTheKeys() {
+        let fixture = Fixture(plan)
+        fixture.press("i")
+        for (character, pages) in [("d", 0.5), ("u", -0.5), ("f", 1.0), ("b", -1.0)] {
+            _ = fixture.store.handle(keyPress(character, [.control]))
+            expect(fixture.store.navigator.promptScroll?.step == .pages(pages), "⌃\(character), got \(String(describing: fixture.store.navigator.promptScroll))")
+        }
+        expect(fixture.store.navigator.logScroll == nil, "and leave the Log where it is")
+        fixture.escape()
+        _ = fixture.store.handle(keyPress("d", [.control]))
+        expect(fixture.store.navigator.logScroll?.step == .pages(0.5), "without the box's keys they are the Log's")
     }
 
     // MARK: - A message being written

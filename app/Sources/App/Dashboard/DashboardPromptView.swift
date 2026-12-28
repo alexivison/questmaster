@@ -10,8 +10,8 @@ struct DashboardPromptBinding {
 }
 
 /// A master's prompt in the message field's place: the figure at the left, and to its right the header line, the question or plan and its
-/// rows, numbered. No buttons. As tall as the field at least, as its content up to `DashboardLayout.promptMaxHeight`. Past that a question
-/// scrolls with its rows, the outlined one in view; a plan scrolls above its rows, which always show, with a fade while text lies below.
+/// rows, numbered. No buttons. As tall as the field at least, as its content up to `DashboardLayout.promptMaxHeight`. Past that the question
+/// or plan scrolls above the rows, with a fade while text lies below; rows too tall for the box scroll too, the outlined one in view.
 /// It appears, resizes and goes at once.
 struct DashboardPromptView: View {
     let box: DashboardPromptBox
@@ -71,20 +71,45 @@ struct DashboardPromptView: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: Space.item) {
             header
-            if box.plan.isEmpty {
-                question
-            } else {
+            DashboardPromptSplit {
                 ListScrollView(fadesTopWhileScrolled: true) {
-                    DashboardChatMarkdown(text: box.plan, role: .user)
+                    text
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(DashboardPaneScroller(request: store.navigator.promptScroll))
                 }
-                // Another plan reads from its start.
-                .id("\(box.sessionID)-\(box.promptID)")
-                rows
+                ScrollViewReader { proxy in
+                    ListScrollView(fadesTopWhileScrolled: true) {
+                        rows
+                    }
+                    .onChange(of: box.rows.first(where: \.isCursor)?.index, initial: true) { _, index in
+                        if let index {
+                            proxy.scrollTo(index)
+                        }
+                    }
+                }
             }
+            // Another prompt or question reads from its start.
+            .id("\(box.sessionID)-\(box.promptID)-\(box.questionIndex)")
             if let refusal = box.refusal {
                 DashboardComposeStatusLine(outcome: refusal)
             }
+        }
+    }
+
+    /// The question and its description, or the plan: what the rows answer.
+    @ViewBuilder
+    private var text: some View {
+        if box.plan.isEmpty {
+            VStack(alignment: .leading, spacing: Space.item) {
+                if !box.text.isEmpty {
+                    line(box.text, AppPalette.textBody)
+                }
+                if !box.detail.isEmpty {
+                    line(box.detail, AppPalette.textMeta)
+                }
+            }
+        } else {
+            DashboardChatMarkdown(text: box.plan, role: .user)
         }
     }
 
@@ -95,30 +120,6 @@ struct DashboardPromptView: View {
             }
         }
         .allowsHitTesting(!box.isSending)
-    }
-
-    private var question: some View {
-        ScrollViewReader { proxy in
-            ListScrollView(fadesTopWhileScrolled: true) {
-                VStack(alignment: .leading, spacing: Space.item) {
-                    if !box.text.isEmpty {
-                        line(box.text, AppPalette.textBody)
-                    }
-                    if !box.detail.isEmpty {
-                        line(box.detail, AppPalette.textMeta)
-                    }
-                    rows
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .onChange(of: box.rows.first(where: \.isCursor)?.index, initial: true) { _, index in
-                if let index {
-                    proxy.scrollTo(index)
-                }
-            }
-        }
-        // Another question reads from its start.
-        .id("\(box.sessionID)-\(box.promptID)-\(box.questionIndex)")
     }
 
     /// The click being handled, as the system counts it. AppKit raises when asked this of any other event.
@@ -222,6 +223,33 @@ struct DashboardPromptView: View {
             onCommand: { store.promptTextKey($0, isRepeat: isKeyRepeat, sessionID: sessionID) }
         )
         .environment(\.formFieldHeight, ControlHeight.control)
+    }
+}
+
+/// The prompt's content over its rows. The rows keep their height and the content takes what is left, scrolling; rows too tall for that
+/// scroll too, under a few lines of the content.
+private struct DashboardPromptSplit: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions().width
+        let ideal = heights(subviews, width: width)
+        let total = ideal.content + Space.item + ideal.rows
+        return CGSize(width: width, height: min(proposal.height ?? total, total))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let ideal = heights(subviews, width: bounds.width)
+        let available = max(0, bounds.height - Space.item)
+        let rows = max(0, min(ideal.rows, available - min(ideal.content, DashboardLayout.promptMinContentHeight)))
+        let content = min(ideal.content, available - rows)
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: content))
+        subviews[1].place(
+            at: CGPoint(x: bounds.minX, y: bounds.minY + content + Space.item), proposal: ProposedViewSize(width: bounds.width, height: rows)
+        )
+    }
+
+    private func heights(_ subviews: Subviews, width: CGFloat) -> (content: CGFloat, rows: CGFloat) {
+        let proposal = ProposedViewSize(width: width, height: nil)
+        return (subviews[0].sizeThatFits(proposal).height, subviews[1].sizeThatFits(proposal).height)
     }
 }
 

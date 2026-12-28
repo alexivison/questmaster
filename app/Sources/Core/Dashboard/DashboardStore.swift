@@ -106,6 +106,8 @@ public final class DashboardStore {
     @ObservationIgnored public var onSendRequest: ((String, ServeMutationRequest) -> Void)?
     /// Runs a `prompt.answer`; the App sets it (`DashboardController`) and answers with `receivePromptAnswer`.
     @ObservationIgnored public var onAnswerRequest: ((String, ServeMutationRequest) -> Void)?
+    /// A Return pressed in the message field's place is still held: its repeats do nothing on the page, wherever the keys have gone since.
+    @ObservationIgnored private var returnHeld = false
     @ObservationIgnored private var repos: [TrackerRepo] = []
     /// What the last sync gave the sidebar besides the rows: the listed projects and the quests.
     @ObservationIgnored private var listedProjects: [TrackerProject] = []
@@ -306,8 +308,15 @@ public final class DashboardStore {
     /// A plain key on the page. An open filter menu takes its own keys first, as the Worker Log's does (`WorkerLogFilterKey`): j and k
     /// (and the arrows) move its cursor, Return and Space tick the row, Esc and `f` close it, so none of them reaches the list. Otherwise
     /// the navigator decides it, and this adds what touches the filter menu: `f` opens it. What is left for the App comes back (`none`
-    /// for those). `isRepeat` is a key held down, which the prompt box heeds.
+    /// for those). `isRepeat` is a key held down: the prompt box acts on no repeat of a pick or a Return, and a Return that began in the field's
+    /// place does nothing anywhere on the page until it is let go, so the last answer's never jumps to a session.
     public func handle(_ press: Keymap.KeyPress, isRepeat: Bool = false) -> DashboardKeyAction {
+        let isReturn = Keymap.matches(press, .submit)
+        if !isRepeat {
+            returnHeld = isReturn && navigator.area == .compose
+        } else if isReturn, returnHeld {
+            return .none
+        }
         if navigator.awaitsTerminal {
             // Typed for the terminal, so no open menu takes it either.
             return .none
@@ -319,6 +328,9 @@ public final class DashboardStore {
             return .none
         }
         if navigator.promptHasKeys, let id = navigator.shownID {
+            if navigator.scrollPrompt(press) {
+                return .none
+            }
             return apply(prompts.handle(press, isRepeat: isRepeat, for: id), for: id)
         }
         switch navigator.handle(press) {
@@ -391,7 +403,11 @@ public final class DashboardStore {
 
     /// A press in the field: the navigator says whether Return sends, Esc leaves it, or the text takes the key.
     public func composeKey(_ press: Keymap.KeyPress) -> DashboardComposeKey {
-        navigator.composeKey(press)
+        let key = navigator.composeKey(press)
+        if key == .send {
+            returnHeld = true
+        }
+        return key
     }
 
     /// Sends the pane's session its draft, if it has one and none is already out. The field clears when the daemon says it went.
@@ -488,6 +504,7 @@ public final class DashboardStore {
             guard !isRepeat else {
                 return true
             }
+            returnHeld = true
             _ = apply(prompts.submitText(sessionID), for: sessionID)
             if prompts.isEditingText(sessionID) {
                 return true

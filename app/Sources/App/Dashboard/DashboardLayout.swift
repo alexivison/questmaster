@@ -128,6 +128,8 @@ enum DashboardLayout {
     static let composeHeight: CGFloat = 90
     /// How tall the field's place grows for a master's prompt before the prompt scrolls.
     static let promptMaxHeight: CGFloat = 420
+    /// What a prompt's content keeps above its rows when the rows alone would fill the box.
+    static let promptMinContentHeight: CGFloat = 60
     static let composeSpacing = Space.row
     /// The quill's inset from the field's right edge, and above and below it (the strip is the quill's height and twice the latter).
     static let composeSendInset = Space.item

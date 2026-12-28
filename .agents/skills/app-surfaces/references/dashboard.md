@@ -225,7 +225,8 @@ left, a list of groups beside it, the page's own terminal while its column is op
     `pending_prompt`, `tmux-lifecycle` `references/pending-prompt.md`). The figure stays at the left; to its right a header line (`[Question]` in
     the Blocked colour, the question's header, `1 of 3`, how long it has waited), the question, then numbered rows: the options, and `Something
     else...` where the question takes text. A Blocked border (2pt while the box has the keys), no quill, no buttons; as tall as the field at
-    least and `DashboardLayout.promptMaxHeight` (420) at most, past which the content scrolls with the outlined row in view. It comes, resizes
+    least and `DashboardLayout.promptMaxHeight` (420) at most, past which the question or plan scrolls above the rows (rows too tall for the
+    box scroll too, the outlined one in view); Ctrl-F/B and Ctrl-D/U scroll it while the box has the keys, as they scroll the Log otherwise. It comes, resizes
     and goes with no animation. `answerable: false` shows the reason and one row, `Open Terminal` (a jump). A kind the app does not know, a
     worker and a master with no prompt keep the field.
     - *A plan* (`kind` `plan`) takes the same place: `[Plan]` `Ready to build`, the plan as Markdown (the chat's theme and parse cache), which
@@ -233,7 +234,8 @@ left, a list of groups beside it, the page's own terminal while its column is op
       Only picking Approve approves; the text row rejects with the text as the reason (`promptDecision`). Its Log bubble is `Plan approved` or
       `Plan rejected: reason`.
     - *One gesture acts once.* Picking moves on at once and the next rows land in the same place, so a held key (`isRepeat`) picks, ticks and
-      submits nothing (j and k repeat), and only the first click of a run acts (`clickPromptRow(_:clickCount:)`).
+      submits nothing (j and k repeat), and only the first click of a run acts (`clickPromptRow(_:clickCount:)`). A Return that began in the
+      field's place stays off the whole page until it is let go, so the last answer's never jumps to a session.
     - *Keys.* `i`, a click or Return on the field's stop give the box the keys. `1`-`9` (`Keymap.Action.pickChoice`) pick that row, j and k
       move the outline (none at first, so a stray Return does nothing; they stop at the ends), Return acts on it, `h` and `l` go back and
       forward between questions (`l` only over an answered one), Esc leaves the box. Picking answers a question that takes one; where it takes
