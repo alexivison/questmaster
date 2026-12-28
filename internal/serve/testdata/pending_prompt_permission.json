@@ -1,0 +1,8 @@
+{
+  "id": "e05b7c2d19a4f683",
+  "kind": "permission",
+  "asked_at": "2026-06-19T04:19:30Z",
+  "answerable": true,
+  "tool": "Bash",
+  "input": "{\n  \"command\": \"git push origin feat/search\",\n  \"description\": \"Push the branch\"\n}"
+}

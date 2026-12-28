@@ -22,6 +22,8 @@ const (
 	KindQuestion = "question"
 	// KindPlan is a plan waiting for the user's approval.
 	KindPlan = "plan"
+	// KindPermission is a tool call waiting for the user's permission.
+	KindPermission = "permission"
 )
 
 // The decisions on a prompt that is approved or rejected.
@@ -50,6 +52,10 @@ type Prompt struct {
 	Questions []Question `json:"questions,omitempty"`
 	// Plan is a plan prompt's whole plan, in Markdown.
 	Plan string `json:"plan,omitempty"`
+	// Tool and Input are a permission prompt's tool call: its name and its whole
+	// input, as indented JSON.
+	Tool  string `json:"tool,omitempty"`
+	Input string `json:"input,omitempty"`
 }
 
 // Question is one question of a question prompt.
@@ -70,12 +76,12 @@ type Option struct {
 }
 
 // Answer is the user's answer to a prompt: answers to a question prompt, a
-// decision on a plan.
+// decision on a plan or a permission.
 type Answer struct {
 	// Answers holds one entry per question, in the prompt's order.
 	Answers  []QuestionAnswer `json:"answers,omitempty"`
 	Decision string           `json:"decision,omitempty"`
-	// Message tells the agent why a plan was rejected.
+	// Message tells the agent why it was rejected.
 	Message string `json:"message,omitempty"`
 }
 
@@ -101,7 +107,7 @@ func (p Prompt) Check(a Answer) (Answer, error) {
 		if a.Decision != "" || a.Message != "" {
 			return Answer{}, invalid("a question takes answers, not a decision")
 		}
-	case KindPlan:
+	case KindPlan, KindPermission:
 		return checkDecision(a)
 	default:
 		return Answer{}, invalid("a %q prompt takes no answer", p.Kind)

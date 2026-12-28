@@ -354,7 +354,7 @@ public enum ServeMutationRequests {
         ServeMutationRequest(method: "prompt.answer", data: ["session_id": try required("session_id", sessionID), "prompt_id": try required("prompt_id", promptID)], answers: answers)
     }
 
-    /// Approves or rejects the plan a master is waiting on: `prompt.answer` with a decision. A rejection may say why.
+    /// Approves or rejects the plan or the tool call a master is waiting on: `prompt.answer` with a decision. A rejection may say why.
     public static func promptDecision(sessionID: String, promptID: String, approve: Bool, message: String = "") throws -> ServeMutationRequest {
         ServeMutationRequest(
             method: "prompt.answer",
