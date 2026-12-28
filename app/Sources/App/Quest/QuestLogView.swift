@@ -474,10 +474,11 @@ private struct QuestLogInk: View {
     }
 
     private var title: some View {
-        Text(QuestLogPage.wrapped(page.title, columns: columns(layout.bodyWidth, AppFonts.questLogTitle)))
+        Text(page.title)
             .font(AppFonts.questLogTitle.swiftUI)
             .foregroundStyle(AppPalette.panel.swiftUI)
             .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(width: layout.bodyWidth)
             .frame(maxWidth: .infinity)
     }
