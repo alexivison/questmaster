@@ -233,7 +233,8 @@ public final class DashboardNavigator {
         }
         if pending.isExpired(at: now) {
             pendingSelection = nil
-        } else if rowIDs.contains(pending.id) {
+        } else if area != .compose, rowIDs.contains(pending.id) {
+            // Not under the field's keys: the shown session does not change by itself.
             pendingSelection = nil
             land(on: pending.id)
         }

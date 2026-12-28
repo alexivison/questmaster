@@ -47,7 +47,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         store: pullRequestStore,
         client: { [weak self] in self?.workerFeedClient }
     )
-    private var heldReturnMonitor: Any?
+    private var heldKeyMonitor: Any?
     /// Its filter sets the Worker Log's app-wide Action ticks, so it holds the log's own store.
     private lazy var dashboardStore = DashboardStore(
         appLog: workerChatStore,
@@ -246,9 +246,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
                 focusRegionRight: #selector(focusRegionRight)
             )
         )
-        heldReturnMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        heldKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             // Before any view takes the key, the terminal's too.
-            self?.dashboardStore.dropsHeldReturn(event.keymapPress, isRepeat: event.isARepeat) == true ? nil : event
+            self?.dashboardStore.dropsHeldJumpKey(event.keymapPress, isRepeat: event.isARepeat) == true ? nil : event
         }
         menuController.installCommandKeyMonitor(CommandKeyActions(
             focusRegionLeft: CommandKeyAction(
@@ -374,8 +374,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         dashboardTerminal.stop()
         cleanupTmuxStartupDirectories()
         menuController.stop()
-        if let heldReturnMonitor {
-            NSEvent.removeMonitor(heldReturnMonitor)
+        if let heldKeyMonitor {
+            NSEvent.removeMonitor(heldKeyMonitor)
         }
         signalHandler.stop()
     }

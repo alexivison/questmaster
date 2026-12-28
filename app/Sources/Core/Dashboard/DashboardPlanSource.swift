@@ -1,24 +1,64 @@
 import Foundation
 
-/// A plan as the box renders it. Rendering must not hide any of what is approved: a plan with anything the renderer would leave out shows as
-/// its source, and characters that would not show are named.
-public enum DashboardPlanSource {
-    /// The plan as Markdown; as its own source in a code block when rendering it would drop a link's address or title, a reference
-    /// definition, an image, a fence's words, a table's cells, or turn an entity into a character that does not show. HTML is shown as written.
-    public static func markdown(_ plan: String) -> String {
-        let source = plan.replacingOccurrences(of: "\r\n", with: "\n")
-        return hidesWhenRendered(source) ? DashboardToolInput.block(named(source)) : named(source)
+/// A stretch of a plan as the box draws it: whole lines of one style, each with its line break.
+public struct DashboardPlanRun: Equatable, Sendable {
+    public enum Style: Sendable {
+        case body, heading, code
     }
 
-    /// Control and format characters named, but for the joiners and tags an emoji is made of.
+    public let style: Style
+    public let text: String
+}
+
+/// A plan as the box draws it: its own source, styled line by line. Nothing is rendered, so no character of what is approved is left out,
+/// and one that would not show is named.
+public enum DashboardPlanSource {
+    public static func runs(_ plan: String) -> [DashboardPlanRun] {
+        let lines = named(plan.replacingOccurrences(of: "\r\n", with: "\n")).components(separatedBy: "\n")
+        var runs: [DashboardPlanRun] = []
+        var fence: (mark: Character, count: Int)?
+        for (index, line) in lines.enumerated() {
+            let style = style(of: line, fence: &fence)
+            let text = index < lines.count - 1 ? line + "\n" : line
+            if runs.last?.style == style {
+                runs[runs.count - 1] = DashboardPlanRun(style: style, text: runs[runs.count - 1].text + text)
+            } else {
+                runs.append(DashboardPlanRun(style: style, text: text))
+            }
+        }
+        return runs
+    }
+
+    /// Fenced and indented lines are code, a `#` line is a heading, the rest is body text.
+    private static func style(of line: String, fence: inout (mark: Character, count: Int)?) -> DashboardPlanRun.Style {
+        let body = line.drop { $0 == " " }
+        if let open = fence {
+            if body.prefix(while: { $0 == open.mark }).count >= open.count, body.allSatisfy({ $0 == open.mark || $0 == " " || $0 == "\t" }) {
+                fence = nil
+            }
+            return .code
+        }
+        if let mark = body.first, mark == "`" || mark == "~" {
+            let count = body.prefix { $0 == mark }.count
+            if count >= 3, mark == "~" || !body.dropFirst(count).contains("`") {
+                fence = (mark, count)
+                return .code
+            }
+        }
+        if line.hasPrefix("    ") || line.hasPrefix("\t") {
+            return .code
+        }
+        let marks = body.prefix { $0 == "#" }.count
+        let after = body.dropFirst(marks).first
+        return (1...6).contains(marks) && (after == nil || after == " " || after == "\t") ? .heading : .body
+    }
+
+    /// Characters that would not show named as in a tool call, but for the ones an emoji is made of.
     private static func named(_ source: String) -> String {
         let scalars = Array(source.unicodeScalars)
         var shown = String.UnicodeScalarView()
         for (index, scalar) in scalars.enumerated() {
-            let category = scalar.properties.generalCategory
-            let hides = category == .format || category == .lineSeparator || category == .paragraphSeparator
-                || category == .control && scalar != "\n" && scalar != "\t"
-            if hides, !joinsEmoji(scalars, at: index) {
+            if DashboardToolInput.hides(scalar), !joinsEmoji(scalars, at: index) {
                 shown.append(contentsOf: DashboardToolInput.name(of: scalar).unicodeScalars)
             } else {
                 shown.append(scalar)
@@ -27,15 +67,25 @@ public enum DashboardPlanSource {
         return String(shown)
     }
 
-    /// A zero width joiner between two emoji, or a tag of a flag's: U+1F3F4, a few tags, the closing U+E007F.
+    /// A variation selector after an emoji, a zero width joiner between two, or a tag of a flag's: U+1F3F4, a few tags, the closing U+E007F.
     private static func joinsEmoji(_ scalars: [Unicode.Scalar], at index: Int) -> Bool {
         func isPicture(_ scalar: Unicode.Scalar) -> Bool { scalar.value >= 0x2000 && scalar.properties.isEmoji }
         let tags: ClosedRange<UInt32> = 0xE0020...0xE007F
-        if scalars[index].value == 0x200D {
+        let value = scalars[index].value
+        if value == 0xFE0E || value == 0xFE0F {
+            guard index > 0 else {
+                return false
+            }
+            let base = scalars[index - 1]
+            // A digit, `#` or `*` is an emoji only in a keycap; © and ® are emoji below the rest.
+            let isKeycap = index + 1 < scalars.count && scalars[index + 1].value == 0x20E3
+            return base.properties.isEmoji && (isPicture(base) || isKeycap || base.value == 0xA9 || base.value == 0xAE)
+        }
+        if value == 0x200D {
             let before = scalars[..<index].last { $0.value != 0xFE0F && !$0.properties.isEmojiModifier }
             return before.map(isPicture) == true && index + 1 < scalars.count && isPicture(scalars[index + 1])
         }
-        guard tags.contains(scalars[index].value) else {
+        guard tags.contains(value) else {
             return false
         }
         var start = index
@@ -47,69 +97,5 @@ public enum DashboardPlanSource {
             end += 1
         }
         return start > 0 && scalars[start - 1].value == 0x1F3F4 && end < scalars.count && scalars[end].value == 0xE007F && end - start <= 7 && index <= end
-    }
-
-    /// Errs towards yes: showing a plan's source loses its formatting, and hiding a line of it loses what was approved.
-    private static func hidesWhenRendered(_ source: String) -> Bool {
-        let lines = source.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        // A line of HTML can swallow a fence, so then every line is read as prose.
-        let readsFences = !lines.contains { $0.drop { $0 == " " }.hasPrefix("<") }
-        var fence: (mark: Character, count: Int)?
-        var tableColumns: Int?
-        var previous = ""
-        for line in lines {
-            let indent = line.prefix { $0 == " " }.count
-            if let open = fence {
-                let run = line.dropFirst(indent).prefix { $0 == open.mark }.count
-                if indent <= 3, run >= open.count, line.dropFirst(indent + run).allSatisfy({ $0 == " " || $0 == "\t" }) {
-                    fence = nil
-                }
-                continue
-            }
-            // Past the marks of quotes and lists, a fence may carry words that are not drawn.
-            let body = line.drop { " \t>-*+.0123456789".contains($0) }
-            if let mark = body.first, mark == "`" || mark == "~" {
-                let run = body.prefix { $0 == mark }.count
-                if run >= 3 {
-                    let info = body.dropFirst(run).trimmingCharacters(in: .whitespaces)
-                    if info.contains(where: \.isWhitespace) {
-                        return true
-                    }
-                    // Only a fence at the margin is sure to hold every line up to its close: one in a list ends with its item.
-                    if readsFences, line.first == mark, mark == "~" || !info.contains("`") {
-                        fence = (mark, run)
-                        tableColumns = nil
-                        previous = ""
-                        continue
-                    }
-                }
-            }
-            if line.contains("](") || line.contains("]:") || line.range(of: "&(#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);", options: .regularExpression) != nil {
-                return true
-            }
-            if line.trimmingCharacters(in: .whitespaces).isEmpty {
-                tableColumns = nil
-            } else if let columns = tableColumns {
-                if cells(line) > columns {
-                    return true
-                }
-            } else if line.contains("-"), line.allSatisfy({ " \t|:->".contains($0) }), previous.contains("|") || line.contains("|") {
-                tableColumns = cells(previous)
-            }
-            previous = line
-        }
-        return false
-    }
-
-    /// A table row's cells: the text between its pipes, those escaped aside, with the outer pipes left out.
-    private static func cells(_ line: String) -> Int {
-        var row = line.drop { " \t>".contains($0) }.replacingOccurrences(of: "\\|", with: "").trimmingCharacters(in: .whitespaces)
-        if row.hasPrefix("|") {
-            row.removeFirst()
-        }
-        if row.hasSuffix("|") {
-            row.removeLast()
-        }
-        return row.split(separator: "|", omittingEmptySubsequences: false).count
     }
 }

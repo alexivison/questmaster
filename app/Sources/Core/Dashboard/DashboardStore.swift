@@ -104,20 +104,21 @@ public final class DashboardStore {
     @ObservationIgnored public var onConversationRequest: ((ConversationRequest) -> Void)?
     /// Runs a `session.send` for the session's draft; the App sets it (`DashboardController`) and answers with `compose.finish`.
     @ObservationIgnored public var onSendRequest: ((String, ServeMutationRequest) -> Void)?
-    /// Runs a `prompt.answer`; the App sets it (`DashboardController`) and answers with `receivePromptAnswer`.
-    @ObservationIgnored public var onAnswerRequest: ((String, ServeMutationRequest) -> Void)?
+    /// Runs a `prompt.answer` for a session's prompt; the App sets it (`DashboardController`) and answers with `receivePromptAnswer`.
+    @ObservationIgnored public var onAnswerRequest: ((String, String, ServeMutationRequest) -> Void)?
     /// A Return pressed in the message field's place is still held: its repeats do nothing on the page, wherever the keys have gone since.
     @ObservationIgnored private var returnHeld = false
-    /// A Return jumped from the page and no new one has been pressed since (`dropsHeldReturn`).
-    @ObservationIgnored private var returnJumped = false
+    /// The key that jumped from the page, while no new press has come since (`dropsHeldJumpKey`).
+    @ObservationIgnored private var jumpKeyCode: UInt16?
     /// The box on the page and since when: it takes no answer until it has stood there for `DashboardPrompts.seenAfter`.
-    @ObservationIgnored private var drawn: (sessionID: String, promptID: String, since: Date)?
-    /// Until when the page takes no key: a prompt has just gone from under the box's keys, and the next ones were typed for it.
-    @ObservationIgnored private var keysHeldUntil: Date?
+    @ObservationIgnored private var drawn: (sessionID: String, promptID: String, since: TimeInterval)?
+    /// Until when, on `uptime`, the page takes no key and the field's Return sends nothing: what the keys were on has just gone, and the
+    /// next presses were typed for it.
+    @ObservationIgnored private var keysHeldUntil: TimeInterval?
     /// A press was held back, so its repeats are too.
     @ObservationIgnored private var dropsRepeats = false
-    /// Until when the field's Return sends nothing: its session's prompt has just gone and left the field the keyboard.
-    @ObservationIgnored private var sendHeld: (sessionID: String, until: Date)?
+    /// The last rebuild kept the shown session's row for the field's keys, whatever the filter said.
+    @ObservationIgnored private var holdsRow = false
     @ObservationIgnored private var repos: [TrackerRepo] = []
     /// What the last sync gave the sidebar besides the rows: the listed projects and the quests.
     @ObservationIgnored private var listedProjects: [TrackerProject] = []
@@ -134,6 +135,7 @@ public final class DashboardStore {
     @ObservationIgnored private var plainMessages = DashboardPlainTextCache()
     @ObservationIgnored private var workerLines = DashboardWorkerLinesCache()
     @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let uptime: () -> TimeInterval
     @ObservationIgnored private let schedule: (@escaping () -> Void) -> Void
     @ObservationIgnored private var rebuildPending = false
     /// How many rebuilds ran, how many workers' lines they built and how many messages they stripped: what the caches save, for the tests.
@@ -141,7 +143,7 @@ public final class DashboardStore {
     @ObservationIgnored public var lineBuildCount: Int { workerLines.builds }
     @ObservationIgnored public var stripCount: Int { plainMessages.strips }
 
-    /// `now` is the clock the line cache's day comes from. `schedule` runs the coalesced rebuild a reply asks for: the main queue's next
+    /// `now` is the clock the line cache's day comes from, `uptime` the monotonic one that times a box's stand on the page. `schedule` runs the coalesced rebuild a reply asks for: the main queue's next
     /// turn unless a test says otherwise (`flushPendingRebuild`).
     public init(
         calendar: Calendar = .autoupdatingCurrent,
@@ -154,6 +156,7 @@ public final class DashboardStore {
         sidebarWanted: Bool = true,
         saveSidebarWanted: @escaping (Bool) -> Void = { _ in },
         now: @escaping () -> Date = Date.init,
+        uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         schedule: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
     ) {
         self.calendar = calendar
@@ -166,6 +169,7 @@ public final class DashboardStore {
         self.sidebarWanted = sidebarWanted
         self.saveSidebarWanted = saveSidebarWanted
         self.now = now
+        self.uptime = uptime
         self.schedule = schedule
         navigator.onShownChange = { [weak self] in self?.shownChanged() }
         navigator.onBoxChange = { [weak self] in self?.boxChanged() }
@@ -331,31 +335,28 @@ public final class DashboardStore {
         if !isRepeat {
             dropsRepeats = false
         }
-        if let keysHeldUntil, now() < keysHeldUntil {
+        if keysAreHeld {
             dropsRepeats = true
         }
         if dropsRepeats {
             return .none
         }
         let action = take(press, isRepeat: isRepeat)
-        if isReturn, case .jump = action {
-            returnJumped = true
+        if case .jump = action {
+            jumpKeyCode = press.keyCode
         }
         return action
     }
 
-    /// Every key press in the app passes here before anything takes it; true drops it. A Return that jumped from the page, by the list or the
-    /// box's Open Terminal, is still held: in the terminal its repeats would answer Claude's own dialog, which defaults to yes. The next new
-    /// press types as ever. No other key is touched.
-    public func dropsHeldReturn(_ press: Keymap.KeyPress, isRepeat: Bool) -> Bool {
-        // Return with whatever modifiers have joined it.
-        guard Keymap.matches(Keymap.KeyPress(keyCode: press.keyCode, character: press.character), .submit) else {
-            return false
-        }
+    /// Every key press in the app passes here before anything takes it; true drops it. The key that jumped from the page, Return on the list
+    /// or Return or `1` on the box's Open Terminal, is still held: in the terminal its repeats would answer Claude's own dialog, where both
+    /// mean yes. The next new press types as ever. No other key is touched.
+    public func dropsHeldJumpKey(_ press: Keymap.KeyPress, isRepeat: Bool) -> Bool {
         if !isRepeat {
-            returnJumped = false
+            jumpKeyCode = nil
         }
-        return returnJumped
+        // The key whatever modifiers have joined it.
+        return press.keyCode == jumpKeyCode
     }
 
     /// What `handle` does with a press that is not held back.
@@ -448,17 +449,30 @@ public final class DashboardStore {
     /// field are the shown session's), so `i` and a send never target another session than the pane's header names.
     public var composeSessionID: String? { navigator.shownID }
 
-    /// A press in the field: the navigator says whether Return sends, Esc leaves it, or the text takes the key.
-    public func composeKey(_ press: Keymap.KeyPress) -> DashboardComposeKey {
-        var key = navigator.composeKey(press)
-        if key == .send, let sendHeld, sendHeld.sessionID == navigator.shownID, now() < sendHeld.until {
-            returnHeld = true
-            key = .ignore
+    /// A press in the field: the navigator says whether Return sends, Esc leaves it, or the text takes the key. A held Return sends
+    /// nothing, and neither does one pressed while the keys are held back.
+    public func composeKey(_ press: Keymap.KeyPress, isRepeat: Bool = false) -> DashboardComposeKey {
+        let key = navigator.composeKey(press)
+        guard key == .send else {
+            return key
         }
-        if key == .send {
-            returnHeld = true
-        }
-        return key
+        returnHeld = true
+        return isRepeat || keysAreHeld ? .ignore : .send
+    }
+
+    private var keysAreHeld: Bool {
+        keysHeldUntil.map { uptime() < $0 } ?? false
+    }
+
+    private func holdKeys() {
+        keysHeldUntil = uptime() + DashboardPrompts.seenAfter
+    }
+
+    /// The session the field's place had the keys for is gone: they leave it, and what was still being typed acts on nothing.
+    private func dropComposeKeys() {
+        holdKeys()
+        navigator.leaveCompose()
+        pageKeysRequest &+= 1
     }
 
     /// Sends the pane's session its draft, if it has one and none is already out. The field clears when the daemon says it went.
@@ -518,25 +532,29 @@ public final class DashboardStore {
         guard let drawn, drawn.sessionID == navigator.shownID, drawn.promptID == navigator.boxPromptID else {
             return false
         }
-        return now().timeIntervalSince(drawn.since) >= DashboardPrompts.seenAfter
+        return uptime() - drawn.since >= DashboardPrompts.seenAfter
     }
 
     /// Something that decides what the field's place shows changed: the box's time on the page starts afresh when another one stands there,
     /// and a text row no field is left for stops being typed in.
     private func boxChanged() {
         prompts.endEditing(unlessShown: navigator.promptHasKeys ? navigator.shownID : nil)
+        if holdsRow, navigator.area != .compose {
+            holdsRow = false
+            rebuildSoon()
+        }
         guard isVisible, navigator.column.showsDetail, navigator.showsPrompt, let id = navigator.shownID, let promptID = navigator.boxPromptID else {
             drawn = nil
             return
         }
         if drawn?.sessionID != id || drawn?.promptID != promptID {
-            drawn = (id, promptID, now())
+            drawn = (id, promptID, uptime())
         }
     }
 
     /// The window came to the front: what it shows has to be seen again, so the click that brought it forward acts on no row.
     public func windowCameForward() {
-        drawn?.since = now()
+        drawn?.since = uptime()
     }
 
     /// A click on the box, its text included: it takes the keys. A click on a box that has them moves nothing, so a selection in its text
@@ -607,9 +625,10 @@ public final class DashboardStore {
     }
 
     /// The daemon's answer to a `prompt.answer`, or its failure.
-    public func receivePromptAnswer(sessionID: String, result: Result<PromptAnswerPayload, Error>) {
-        if let outcome = prompts.finish(sessionID: sessionID, result: result, at: now()) {
-            compose.report(outcome, for: sessionID, standsAlone: true)
+    public func receivePromptAnswer(sessionID: String, promptID: String, result: Result<PromptAnswerPayload, Error>) {
+        if let missed = prompts.finish(sessionID: sessionID, promptID: promptID, result: result, at: now()) {
+            compose.append(missed.typed, for: sessionID)
+            compose.report(missed.outcome, for: sessionID, standsAlone: true)
         }
         refreshBoxPrompt()
         refreshPane()
@@ -623,8 +642,8 @@ public final class DashboardStore {
             navigator.leaveCompose()
             return .none
         case .openTerminal: return .jump(sessionID)
-        case .send(let request):
-            onAnswerRequest?(sessionID, request)
+        case .send(let promptID, let request):
+            onAnswerRequest?(sessionID, promptID, request)
             return .none
         }
     }
@@ -643,13 +662,13 @@ public final class DashboardStore {
     private func keep(_ lost: [DashboardLostPrompt], shown: String?, hadKeys: Bool) {
         for prompt in lost {
             compose.append(prompt.text, for: prompt.sessionID)
-            let fieldTakesKeys = prompt.wasEditing && prompt.sessionID == shown && navigator.shownID == shown && navigator.area == .compose
+            let fieldTakesKeys = prompt.wasEditing && prompt.sessionID == shown && navigator.area == .compose
             if fieldTakesKeys {
                 navigator.releaseKeysToField()
                 compose.requestFocus()
-                sendHeld = (prompt.sessionID, now().addingTimeInterval(DashboardPrompts.seenAfter))
-            } else if hadKeys, prompt.sessionID == shown {
-                keysHeldUntil = now().addingTimeInterval(DashboardPrompts.seenAfter)
+                holdKeys()
+            } else if hadKeys, !prompt.answered, prompt.sessionID == shown {
+                holdKeys()
             }
             if fieldTakesKeys || !prompt.text.isEmpty {
                 compose.report(.promptGone(textKept: !prompt.text.isEmpty), for: prompt.sessionID, standsAlone: true)
@@ -941,12 +960,15 @@ public final class DashboardStore {
             projectFilter.formIntersection(listed)
             refreshSidebar()
         }
-        compose.keep(Set(sessions.map(\.id)))
+        let present = Set(sessions.map(\.id))
+        compose.keep(present)
+        if navigator.area == .compose, let shown = navigator.shownID, !present.contains(shown) {
+            dropComposeKeys()
+        }
         let shown = navigator.shownID
         let hadKeys = navigator.promptHasKeys
-        let present = Set(sessions.map(\.id))
         // Before the box's prompt is told to the navigator, which takes back the keys a lost one held.
-        keep(prompts.sync(sessions).filter { present.contains($0.sessionID) || $0.sessionID == shown }, shown: shown, hadKeys: hadKeys)
+        keep(prompts.sync(sessions).filter { present.contains($0.sessionID) }, shown: shown, hadKeys: hadKeys)
         refreshBoxPrompt()
         let masterIDs = sessions.filter { SessionRoleKind(role: $0.role) == .master }.map(\.id)
         let live = Set(masterIDs)
@@ -1092,14 +1114,21 @@ public final class DashboardStore {
             projectColors: projectColors,
             plainMessage: { plainMessages.plain($1, for: $0) }
         )
+        // While the field's place has the keys the shown session does not change by itself: a status it moves to hides it only once they leave.
+        let held = navigator.area == .compose ? navigator.shownID : nil
+        holdsRow = held != nil
         if !projectFilter.isEmpty {
             next = next.filtered(toProjects: projectFilter)
         }
         if !statusFilter.isEmpty {
-            next = next.filtered(toStatuses: statusFilter)
+            next = next.filtered(toStatuses: statusFilter, keeping: held)
         }
         if next != page {
             page = next
+        }
+        // Still tracked and no longer listed (a worker whose master has gone) is gone as well.
+        if let held, !next.rowIDs.contains(held) {
+            dropComposeKeys()
         }
         navigator.update(rows: next.navRows, attachedSessionID: landingOnFirst ? nil : attachedSessionID, neighbourOnLoss: !landingOnFirst, now: now())
         // The selected master may have said something new since its conversation or whole message was read. Asked before the pane is made,

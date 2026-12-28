@@ -80,7 +80,7 @@ enum DashboardFigureBenchmark {
         let selection = Selection("qm-m-\(classes[0])")
         let compose = DashboardCompose()
         let binding = DashboardComposeBinding(
-            compose: compose, focused: false, onKey: { _ in .type }, onSend: {}, onLeave: {}, onFocusChanged: { _ in false }
+            compose: compose, focused: false, onKey: { _, _ in .type }, onSend: {}, onLeave: {}, onFocusChanged: { _ in false }
         )
         feed()
         let size = CGSize(width: DashboardLayout.paneWidth, height: 400)

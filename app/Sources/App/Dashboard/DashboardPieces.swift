@@ -703,8 +703,8 @@ struct DashboardComposeBinding {
     let compose: DashboardCompose
     /// The field has the keys (`DashboardArea.compose`): its border takes the focused look.
     let focused: Bool
-    /// The navigator's reading of a press: Return sends, Esc leaves, the rest is the text's.
-    let onKey: (Keymap.KeyPress) -> DashboardComposeKey
+    /// The store's reading of a press, and whether the key is held down: Return sends, Esc leaves, the rest is the text's.
+    let onKey: (Keymap.KeyPress, Bool) -> DashboardComposeKey
     let onSend: () -> Void
     /// The keys go back to the page's view, after Esc.
     let onLeave: () -> Void
@@ -783,7 +783,7 @@ struct DashboardComposeView: View {
                         }
                     },
                     onKeyDown: { event in
-                        switch binding.onKey(event.keymapPress) {
+                        switch binding.onKey(event.keymapPress, event.isARepeat) {
                         case .type: return false
                         case .send:
                             binding.onSend()

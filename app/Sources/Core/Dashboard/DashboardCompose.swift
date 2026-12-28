@@ -198,7 +198,7 @@ public final class DashboardCompose {
     }
 
     /// The daemon answered, or the send failed. A message that went needs nothing more (the draft cleared at `begin`); one that was held or
-    /// failed puts its text back for an edit and a resend, only while the draft is still empty: new text is never overwritten.
+    /// failed puts its text back for an edit and a resend, before whatever has joined the draft since: nothing is overwritten.
     public func finish(sessionID: String, result: Result<SessionSendPayload, Error>) {
         let sentText = sending.removeValue(forKey: sessionID)
         let outcome: DashboardSendOutcome
@@ -206,8 +206,9 @@ public final class DashboardCompose {
         case .success(let payload): outcome = DashboardSendOutcome(payload)
         case .failure(let error): outcome = .failed(Self.message(for: error))
         }
-        if !outcome.sent, let sentText, draft(for: sessionID).isEmpty {
-            drafts[sessionID] = sentText
+        if !outcome.sent, let sentText {
+            let joined = draft(for: sessionID)
+            drafts[sessionID] = joined.isEmpty ? sentText : "\(sentText)\n\(joined)"
         }
         if let id = trackedSends.removeValue(forKey: sessionID), var sends = pendingSends[sessionID], let index = sends.firstIndex(where: { $0.id == id }) {
             switch outcome {

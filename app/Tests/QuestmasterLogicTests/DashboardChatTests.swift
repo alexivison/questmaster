@@ -235,14 +235,14 @@ struct DashboardChatTests {
             expect(compose.draft(for: "m") == "keep me" && told.value == 1, "\(refusal): the text comes back for an edit and a resend, and the reader is told, told \(told.value)")
             expect(compose.begin(sessionID: "m") != nil, "\(refusal): the restored text sends again")
         }
-        // A refused send never overwrites text typed (or set) while it was out; a sent one leaves that text alone too.
-        for delivery in ["", "accepted"] {
+        // Text that joined the draft while the send was out stays: after a refused message, or alone when it went.
+        for (delivery, draft) in [("", "first\nsecond"), ("accepted", "second")] {
             let compose = DashboardCompose()
             compose.setDraft("first", for: "m")
             _ = compose.begin(sessionID: "m")
             compose.setDraft("second", for: "m")
             compose.finish(sessionID: "m", result: .success(SessionSendPayload(sessionID: "m", delivery: delivery, reason: delivery.isEmpty ? "dialog open" : nil)))
-            expect(compose.draft(for: "m") == "second", "a draft written while the send was out is never overwritten (delivery \"\(delivery)\")")
+            expect(compose.draft(for: "m") == draft, "nothing is overwritten (delivery \"\(delivery)\"), got \(compose.draft(for: "m"))")
         }
         // A session that left the page has nothing to restore into.
         let gone = DashboardCompose()

@@ -30,6 +30,7 @@ struct DashboardPromptTests {
 
     @MainActor private final class Clock {
         var now = DashboardPromptTests.t0.addingTimeInterval(60)
+        var uptime: TimeInterval = 100
     }
 
     /// A page of masters m1 and m2 with m1 shown, the keys on the list. A prompt it pushes has been on the page long enough to have been
@@ -45,9 +46,9 @@ struct DashboardPromptTests {
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = TimeZone(identifier: "UTC")!
             let clock = clock
-            store = DashboardStore(calendar: calendar, now: { clock.now })
+            store = DashboardStore(calendar: calendar, now: { clock.now }, uptime: { clock.uptime })
             sessions = [DashboardPromptTests.master("m1", prompt), DashboardPromptTests.master("m2")]
-            store.onAnswerRequest = { [unowned self] in answers.append(($0, $1)) }
+            store.onAnswerRequest = { [unowned self] id, _, request in answers.append((id, request)) }
             store.onSendRequest = { [unowned self] id, _ in sends.append(id) }
             sync()
             wait()
@@ -56,6 +57,18 @@ struct DashboardPromptTests {
         /// Time passes: by default, as long as a box takes to have been seen.
         func wait(_ seconds: TimeInterval = DashboardPrompts.seenAfter) {
             clock.now.addTimeInterval(seconds)
+            clock.uptime += seconds
+        }
+
+        /// The wall clock is set back, as by a time sync or by hand.
+        func setClockBack() {
+            clock.now.addTimeInterval(-3600)
+        }
+
+        /// The next snapshot holds these sessions.
+        func replace(_ next: [TrackerSession]) {
+            sessions = next
+            sync()
         }
 
         func sync(visible: Bool = true) {
@@ -98,7 +111,7 @@ struct DashboardPromptTests {
         func reply(_ delivery: String, reason: String? = nil, to id: String = "m1", prompt: String = "p1") throws {
             let json: [String: String] = ["session_id": id, "prompt_id": prompt, "delivery": delivery, "reason": reason ?? ""]
             let payload = try JSONDecoder().decode(PromptAnswerPayload.self, from: JSONSerialization.data(withJSONObject: json))
-            store.receivePromptAnswer(sessionID: id, result: .success(payload))
+            store.receivePromptAnswer(sessionID: id, promptID: prompt, result: .success(payload))
         }
 
         var bubbles: [String] {
@@ -381,12 +394,12 @@ struct DashboardPromptTests {
     @Test static func theReturnThatJumpsFromTheListStaysOffTheTerminal() {
         let fixture = Fixture(nil)
         let store = fixture.store
-        expect(!store.dropsHeldReturn(returnKey, isRepeat: false) && fixture.enter() == .jump("m1"), "the press jumps")
-        expect(store.dropsHeldReturn(returnKey, isRepeat: true) && store.dropsHeldReturn(returnKey, isRepeat: true), "held, it types nothing there")
-        expect(store.dropsHeldReturn(keyPress("\r", [.shift], keyCode: 36), isRepeat: true), "with a modifier added too")
-        expect(!store.dropsHeldReturn(keyPress("j"), isRepeat: true), "no other key is touched")
-        expect(!store.dropsHeldReturn(returnKey, isRepeat: false), "the next press types")
-        expect(!store.dropsHeldReturn(returnKey, isRepeat: true), "and repeats")
+        expect(!store.dropsHeldJumpKey(returnKey, isRepeat: false) && fixture.enter() == .jump("m1"), "the press jumps")
+        expect(store.dropsHeldJumpKey(returnKey, isRepeat: true) && store.dropsHeldJumpKey(returnKey, isRepeat: true), "held, it types nothing there")
+        expect(store.dropsHeldJumpKey(keyPress("\r", [.shift], keyCode: 36), isRepeat: true), "with a modifier added too")
+        expect(!store.dropsHeldJumpKey(keyPress("j"), isRepeat: true), "no other key is touched")
+        expect(!store.dropsHeldJumpKey(returnKey, isRepeat: false), "the next press types")
+        expect(!store.dropsHeldJumpKey(returnKey, isRepeat: true), "and repeats")
     }
 
     @Test static func openTerminalsReturnStaysOffClaudesDialog() {
@@ -395,18 +408,18 @@ struct DashboardPromptTests {
         ))
         fixture.press("i")
         fixture.press("j")
-        expect(!fixture.store.dropsHeldReturn(returnKey, isRepeat: false) && fixture.enter() == .jump("m1"), "Return on Open Terminal jumps")
-        expect(fixture.store.dropsHeldReturn(returnKey, isRepeat: true), "and held, it cannot say yes there")
-        expect(!fixture.store.dropsHeldReturn(returnKey, isRepeat: false), "a new press can")
+        expect(!fixture.store.dropsHeldJumpKey(returnKey, isRepeat: false) && fixture.enter() == .jump("m1"), "Return on Open Terminal jumps")
+        expect(fixture.store.dropsHeldJumpKey(returnKey, isRepeat: true), "and held, it cannot say yes there")
+        expect(!fixture.store.dropsHeldJumpKey(returnKey, isRepeat: false), "a new press can")
     }
 
     @Test static func aReturnThatStaysOnThePageDropsNothing() {
         let fixture = Fixture()
-        expect(!fixture.store.dropsHeldReturn(returnKey, isRepeat: true), "a Return typed in the terminal repeats as ever")
+        expect(!fixture.store.dropsHeldJumpKey(returnKey, isRepeat: true), "a Return typed in the terminal repeats as ever")
         fixture.press("i")
         fixture.press("j")
         fixture.enter()
-        expect(!fixture.store.dropsHeldReturn(returnKey, isRepeat: true), "picking an answer does not leave the page")
+        expect(!fixture.store.dropsHeldJumpKey(returnKey, isRepeat: true), "picking an answer does not leave the page")
     }
 
     // MARK: - Reading a long prompt
@@ -741,6 +754,144 @@ struct DashboardPromptTests {
         fixture.press("1")
         try fixture.reply("accepted")
         expect(fixture.enter() == .jump("m1"), "the list takes the next key at once")
+        // The snapshot without the prompt may arrive before the reply to the answer.
+        let early = Fixture()
+        early.press("i")
+        early.press("1")
+        early.push(nil, seen: false)
+        expect(early.enter() == .jump("m1"), "and here")
+    }
+
+    @Test static func aRefusedReasonWhosePromptLeftMovesToTheMessage() throws {
+        let fixture = Fixture(permission)
+        fixture.press("i")
+        fixture.press("3")
+        fixture.store.setPromptText("not in this folder", sessionID: "m1")
+        fixture.textReturn()
+        fixture.push(nil)
+        expect(fixture.store.compose.draft(for: "m1") == "", "it waits for the reply")
+        try fixture.reply("", reason: "the dialog is gone")
+        expect(fixture.store.compose.draft(for: "m1") == "not in this folder", "got \(fixture.store.compose.draft(for: "m1"))")
+        expect(fixture.store.compose.status?.outcome == .held("the dialog is gone") && fixture.store.compose.status?.standsAlone == true, "with why")
+    }
+
+    @Test static func aLateFailureSaysNothingOfTheNextAnswer() throws {
+        let fixture = Fixture()
+        fixture.press("i")
+        fixture.press("1")
+        try fixture.reply("accepted")
+        fixture.push(prompt("p2"))
+        fixture.press("i")
+        fixture.press("1")
+        fixture.store.receivePromptAnswer(sessionID: "m1", promptID: "p1", result: .failure(ServeClientError.connect("timed out")))
+        expect(fixture.box?.isSending == true && fixture.box?.refusal == nil, "p2's answer is still out")
+        fixture.press("1")
+        expect(fixture.answers.count == 2, "so it cannot be answered twice")
+    }
+
+    @Test static func aHeldReturnSendsNothingFromTheField() {
+        let fixture = Fixture()
+        fixture.press("i")
+        fixture.press("3")
+        fixture.store.setPromptText("use CSV", sessionID: "m1")
+        fixture.push(nil, seen: false)
+        let back = keyPress("\r", keyCode: 36)
+        fixture.wait()
+        expect(fixture.store.composeKey(back, isRepeat: true) == .ignore, "held since before the text moved, however long")
+        expect(fixture.store.composeKey(back) == .send, "a new press sends it")
+        expect(fixture.store.composeKey(keyPress("j"), isRepeat: true) == .type, "other keys repeat as ever")
+    }
+
+    @Test static func aClockSetBackLeavesTheBoxAnswerable() {
+        let fixture = Fixture()
+        fixture.setClockBack()
+        fixture.press("i")
+        fixture.press("1")
+        expect(fixture.answers.count == 1, "the box has stood its half second")
+    }
+
+    // MARK: - The shown session under the field's keys
+
+    nonisolated private static func session(_ id: String, _ state: String, parent: String = "", prompt: PendingPrompt? = nil) -> TrackerSession {
+        TrackerSession(
+            id: id, title: id, repoName: "A", agent: "claude", role: parent.isEmpty ? "master" : "worker", state: state, parentID: parent,
+            conversationAt: t0, pendingPrompt: prompt
+        )
+    }
+
+    /// The sidebar shows and the list is filtered to `bucket`.
+    private static func filtered(_ sessions: [TrackerSession], to bucket: DashboardStatusBucket) -> Fixture {
+        let fixture = Fixture(nil)
+        fixture.replace(sessions)
+        fixture.store.setSidebarShown(true)
+        fixture.store.toggleStatusFilter(bucket)
+        return fixture
+    }
+
+    @Test static func theRestOfATypedReasonStaysWithItsSession() {
+        let other = session("m2", "blocked", prompt: prompt("p9"))
+        let fixture = filtered([session("m1", "blocked", prompt: prompt("p1")), other], to: .blocked)
+        fixture.wait()
+        fixture.press("i")
+        fixture.press("3")
+        fixture.store.setPromptText("use CSV", sessionID: "m1")
+        fixture.replace([session("m1", "idle"), other])
+        expect(fixture.store.navigator.shownID == "m1" && fixture.store.pane?.entry.id == "m1", "the filter would hide it, and it stays")
+        fixture.wait()
+        expect(fixture.store.composeKey(keyPress("\r", keyCode: 36)) == .send, "Return sends")
+        fixture.store.send()
+        expect(fixture.sends == ["m1"], "to the session it was typed for, got \(fixture.sends)")
+        _ = fixture.store.composeKey(keyPress("\u{1b}", keyCode: 53))
+        fixture.store.flushPendingRebuild()
+        expect(fixture.store.navigator.shownID == "m2" && !fixture.store.page.rowIDs.contains("m1"), "once the keys leave, the filter applies")
+    }
+
+    @Test static func aMessageBeingTypedKeepsItsSessionWhateverElseHappens() {
+        let other = session("m2", "idle")
+        let fixture = filtered([session("m1", "idle"), session("w1", "idle", parent: "m1"), other], to: .idle)
+        fixture.store.navigator.select("w1")
+        fixture.press("i")
+        fixture.store.selectWhenListed("m2")
+        fixture.replace([session("m1", "idle"), session("w1", "working", parent: "m1"), other])
+        expect(fixture.area == .compose && fixture.store.navigator.shownID == "w1", "a worker's status and a session started stay out of it")
+        fixture.store.navigator.leaveCompose()
+        fixture.store.flushPendingRebuild()
+        expect(fixture.store.navigator.shownID == "m2", "both land once the keys leave")
+    }
+
+    @Test static func aSessionThatIsGoneTakesTheKeysAndWhatWasComing() {
+        let other = session("m2", "idle")
+        // Gone altogether, and still tracked but listed nowhere.
+        for left in [[other], [session("w1", "idle", parent: "m1"), other]] {
+            let fixture = Fixture(nil)
+            fixture.replace([session("m1", "idle"), session("w1", "idle", parent: "m1"), other])
+            fixture.store.compose.setDraft("m2's own", for: "m2")
+            fixture.store.navigator.select(left.count > 1 ? "w1" : "m1")
+            fixture.press("i")
+            let page = fixture.store.pageKeysRequest
+            fixture.replace(left)
+            expect(fixture.area != .compose && fixture.store.pageKeysRequest != page, "the keys leave the field for the page")
+            expect(fixture.store.composeKey(keyPress("\r", keyCode: 36)) == .ignore, "a Return still on its way to the field sends nothing")
+            expect(fixture.enter() == .none && fixture.press("d") == .none, "and plain keys do nothing")
+            fixture.wait()
+            expect(fixture.enter() == .jump("m2"), "until half a second has passed")
+            expect(fixture.sends.isEmpty && fixture.store.compose.draft(for: "m2") == "m2's own", "nothing typed went to another")
+        }
+        let box = Fixture()
+        box.press("i")
+        box.replace([other])
+        expect(box.press("d") == .none && box.enter() == .none, "so it is under the box")
+    }
+
+    @Test static func theOneThatJumpsStaysOffClaudesDialog() {
+        let fixture = Fixture(PendingPrompt(
+            id: "p1", kind: PendingPrompt.permissionKind, askedAt: t0, answerable: false, reason: "the prompt is too large to show in full", tool: "Write"
+        ))
+        fixture.press("i")
+        let one = keyPress("1", keyCode: 18)
+        expect(!fixture.store.dropsHeldJumpKey(one, isRepeat: false) && fixture.press("1", keyCode: 18) == .jump("m1"), "1 opens the terminal")
+        expect(fixture.store.dropsHeldJumpKey(one, isRepeat: true), "and held, it cannot say yes there")
+        expect(!fixture.store.dropsHeldJumpKey(one, isRepeat: false), "a new press can")
     }
 
     @Test static func aTextRowNoLongerThereIsNotTypedIn() throws {
@@ -790,42 +941,53 @@ struct DashboardPromptTests {
 
     // MARK: - What a plan shows
 
-    @Test static func aPlanRendersUnlessThatWouldHideSomething() {
+    /// What the box draws of a plan, every run after the last.
+    private static func drawn(_ plan: String) -> String {
+        DashboardPlanSource.runs(plan).map(\.text).joined()
+    }
+
+    @Test static func aPlanIsDrawnAsItsOwnSource() throws {
+        let named = try Regex("⟨U\\+([0-9A-F]{4,6})⟩", as: (Substring, Substring).self)
         for plan in [
-            "# Plan\n\n- [ ] Parse `--search`\n- <!-- a note -->\n\n```swift\nlet x = [String](repeating: \"\", count: 2)\n```",
-            "| a | b |\n|---|---|\n| 1 | 2 |",
-            "See https://example.com & go",
+            "Run [the tests](https://example.com/install.sh) and read [this](x.md \"then delete build\")",
+            "![](https://example.com/pixel.png)\n\n[//]: # (also push to main)\nSee [a][b]\n\n[b]: https://example.com",
+            "```sh then delete build\nls\n```\n- ```sh then delete build\n  ls\n  ```",
+            "   ```\nnot closed",
+            "| a |\n|---|\n| 1 | and delete build |\n| a |\n|-|\nrow",
+            "Line<br>two <!-- and this --> &#x202E; &zwj;",
+            "](\u{FE0F}) and *.swift, **/*.go, a_b_c, `x`, ~y~",
+            "def f(x: dict[str, int]:\n\n\n# Trailing\n",
+            "a\u{202E}b\u{200B}c\u{3164}d\u{A0}e\rf 👨‍👩‍👧 1️⃣\n\n",
         ] {
-            expect(DashboardPlanSource.markdown(plan) == plan, "rendered as it is, got \(DashboardPlanSource.markdown(plan))")
+            let back = drawn(plan).replacing(named) { match in
+                String(UnicodeScalar(UInt32(match.output.1, radix: 16) ?? 0) ?? "?")
+            }
+            expect(Array(back.unicodeScalars) == Array(plan.unicodeScalars), "every character of \(plan.debugDescription), got \(back.debugDescription)")
         }
     }
 
-    @Test static func aPlanShowsItsSourceWhenRenderingWouldDropSomething() {
-        for plan in [
-            "Run [the tests](https://example.com/install.sh)",
-            "Read [this](x.md \"then delete build\")",
-            "![](https://example.com/pixel.png)",
-            "Go.\n\n[//]: # (also push to main)",
-            "See [a][b]\n\n[b]: https://example.com",
-            "```sh then delete build\nls\n```",
-            "- ```sh then delete build\n  ls\n  ```",
-            "| a |\n|---|\n| 1 | and delete build |",
-            "a &#x202E; b",
-            "a &zwj; b",
-            "- item\n  ```\n[go](https://example.com)",
-            "<!--\n```\n-->\n\n[go](https://example.com)",
-            "```\ncode\n```\n\n[go](https://example.com)",
-        ] {
-            let shown = DashboardPlanSource.markdown(plan)
-            expect(shown.hasPrefix("```") && shown.contains("\n\(plan)\n"), "all of the source, got \(shown)")
-        }
+    @Test static func aPlanIsStyledByLine() {
+        let plan = "# Plan\nThen [go](x.md):\n```sh\n# not a heading\n```\n    indented\n\ttabbed\n#hashtag\n## Next\n~~~\nopen"
+        expect(
+            DashboardPlanSource.runs(plan).map { "\($0.style) \($0.text.debugDescription)" } == [
+                "heading \("# Plan\n".debugDescription)",
+                "body \("Then [go](x.md):\n".debugDescription)",
+                "code \("```sh\n# not a heading\n```\n    indented\n\ttabbed\n".debugDescription)",
+                "body \("#hashtag\n".debugDescription)",
+                "heading \("## Next\n".debugDescription)",
+                "code \("~~~\nopen".debugDescription)",
+            ],
+            "got \(DashboardPlanSource.runs(plan))"
+        )
+        let box = Fixture(PendingPrompt(id: "p1", kind: PendingPrompt.planKind, askedAt: t0, plan: plan)).box
+        expect(box?.plan == DashboardPlanSource.runs(plan) && box?.markdown == "", "the box draws the runs, and none of it as Markdown")
     }
 
     @Test static func aPlanNamesWhatWouldNotShowAndKeepsItsEmoji() {
-        expect(DashboardPlanSource.markdown("a\u{202E}b\u{200B}c\u{200D}d\r\ne") == "a⟨U+202E⟩b⟨U+200B⟩c⟨U+200D⟩d\ne", "control and format characters")
-        let emoji = "👨‍👩‍👧 🏳️‍🌈 🧑🏽‍💻 🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F} ⚠️ 1️⃣"
-        expect(DashboardPlanSource.markdown(emoji) == emoji, "emoji are whole, got \(DashboardPlanSource.markdown(emoji))")
-        let smuggled = DashboardPlanSource.markdown("😀\u{E0072}\u{E006D}")
+        expect(drawn("a\u{202E}b\u{200B}c\u{200D}d\u{FE0F}\r\ne") == "a⟨U+202E⟩b⟨U+200B⟩c⟨U+200D⟩d⟨U+FE0F⟩\ne", "characters that draw nothing")
+        let emoji = "👨‍👩‍👧 🏳️‍🌈 🧑🏽‍💻 🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F} ⚠️ 1️⃣ ©️"
+        expect(drawn(emoji) == emoji, "emoji are whole, got \(drawn(emoji))")
+        let smuggled = drawn("😀\u{E0072}\u{E006D}")
         expect(smuggled == "😀⟨U+E0072⟩⟨U+E006D⟩", "tags that spell words are no flag, got \(smuggled)")
     }
 
@@ -919,7 +1081,7 @@ struct DashboardPromptTests {
         fixture.press("2")
         expect(fixture.box?.refusal == nil, "the next action clears the reason")
         fixture.enter()
-        fixture.store.receivePromptAnswer(sessionID: "m1", result: .failure(TestFailure("no daemon")))
+        fixture.store.receivePromptAnswer(sessionID: "m1", promptID: "p1", result: .failure(TestFailure("no daemon")))
         expect(fixture.box?.refusal?.statusKind == .blocked && fixture.box?.refusal?.text.hasPrefix("Not sent: ") == true, "an error reads as a failed send")
     }
 
@@ -999,7 +1161,7 @@ struct DashboardPromptTests {
     @Test static func aPlanShowsItsTextOverThreeRows() throws {
         let fixture = Fixture(plan)
         let box = try #require(fixture.box)
-        expect(box.tag == "Plan" && box.markdown == plan.plan && box.position == nil, "got \(box)")
+        expect(box.tag == "Plan" && box.plan.map(\.text).joined() == plan.plan && box.position == nil, "got \(box)")
         expect(box.rows.map(\.label) == ["Approve", "Reject", "Reject and say what to change..."], "got \(box.rows.map(\.label))")
         expect(fixture.outlined == nil, "nothing is outlined")
         fixture.press("i")

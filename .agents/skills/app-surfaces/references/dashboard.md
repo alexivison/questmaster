@@ -137,7 +137,11 @@ left, a list of groups beside it, the page's own terminal while its column is op
     and the Artifacts panel's) has Open Artifact, Open Externally, Copy Artifact ID and Copy Path. A deleted worker's row hands the cursor to the next worker of the group, else the group's master.
   - *After a delete* (`DashboardCursorRecovery`, applied by `DashboardNavigator.update(rows:attachedSessionID:neighbourOnLoss:)` to any rebuild that loses the cursor's
     row, a filter excepted): a worker's cursor goes to the next worker of its group, else its master; a master's to the next master, else the one before it (its workers go
-    with it); a candidate that is gone too is skipped, and with none left the cursor lands as on opening. A shown session that leaves the list (deleted, or filtered out) hands the pane to the cursor's row, after that recovery. The attached session does not
+    with it); a candidate that is gone too is skipped, and with none left the cursor lands as on opening. A shown session that leaves the list (deleted, or filtered out) hands the pane to the cursor's row, after that recovery. **Not while
+    the message field or the prompt box has the keys:** the shown session then does not change by itself. A status filter keeps its row
+    until the keys leave, and a session started meanwhile is selected after that. One that is gone altogether (or no longer listed at
+    all) takes the keys out of the field, and for `DashboardPrompts.seenAfter` no plain key or Return acts, so what was typed for it
+    reaches no other. The attached session does not
     decide it.
   - *Back to the list*: ⇧⌘H or ⇧⌘L that brings the keys back to the sessions list from another area brings the cursor's group into view
     (`DashboardNavigator.moveArea`, `revealCursorGroup`), so a cursor the user scrolled away meanwhile shows the list has the keys.
@@ -203,7 +207,8 @@ left, a list of groups beside it, the page's own terminal while its column is op
     leaves the page takes its draft. One send per session at a time. *The field clears at once when Return sends*, not when the reply lands:
     `DashboardCompose.begin` drops the draft and keeps the text in `sending[sessionID]` (a master's pending bubble already shows it in the Log; a worker has none, the same rule).
     `accepted` or `submitted` needs nothing more. `held` (the reply's `reason`, which is the screen check's: dialog open, text in the prompt, unknown screen) or an error makes `finish` put the text back into the draft
-    for an edit and a resend, only while the draft is still empty: text written meanwhile is never overwritten. `DashboardCompose.drafts` is observed, so the field's view redraws at both moments. A
+    for an edit and a resend, before whatever has joined the draft since (a prompt's typed text): nothing is overwritten. A held Return
+    never sends. `DashboardCompose.drafts` is observed, so the field's view redraws at both moments. A
     session whose pane shows a chat (a master; `DashboardPane.showsChat`) carries the outcome in the chat's bubble (below) and has no status line. Any
     other (a worker, or a master on a daemon without the conversation read) has the status line above the field in `AppFonts.chat`: `Accepted` or
     `Submitted` in `textMeta` for 3 s, `Held: <reason>` or `Not sent: <error>` in the Blocked colour for 8 s (`DashboardSendOutcome.lifetime`;
@@ -231,11 +236,11 @@ left, a list of groups beside it, the page's own terminal while its column is op
     at the minimum window). The sharing is `DashboardPromptSizing`. Ctrl-F/B and Ctrl-D/U scroll it while the box has the keys, as they scroll the Log otherwise. It comes, resizes
     and goes with no animation. `answerable: false` shows the reason and one row, `Open Terminal` (a jump). A kind the app does not know, a
     worker and a master with no prompt keep the field.
-    - *A plan* (`kind` `plan`) takes the same place: `[Plan]` `Ready to build`, the plan as Markdown (the chat's theme and parse cache), which
-      scrolls above `Approve`, `Reject` and `Reject and say what to change...`; the list's fade says text lies below. Nothing in the source may
-      vanish in the drawing (`DashboardPlanSource`, tested): a plan with a link, reference definition, character entity, fence info line or
-      surplus table cell shows its whole source in a code block, and hidden characters are named as in a tool call, emoji sequences kept.
-      HTML, comments included, is drawn as its own text.
+    - *A plan* (`kind` `plan`) takes the same place: `[Plan]` `Ready to build`, the plan, which scrolls above `Approve`, `Reject` and
+      `Reject and say what to change...`; the list's fade says text lies below. **A plan is never run through Markdown**
+      (`DashboardPlanSource`, tested): its own source is drawn in one selectable text, styled by line only (`#` headings bold, fenced and
+      indented lines on the code ground, the rest body text), so no character is left out. Hidden characters are named as in a tool call,
+      but for those an emoji is made of. A question's text and option labels are plain text too.
       Only picking Approve approves; the text row rejects with the text as the reason (`promptDecision`). Its Log bubble is `Plan approved` or
       `Plan rejected: reason`.
     - *A permission* (`kind` `permission`) is decided the same way: `[Permission]`, the tool's name, then its input in code blocks
@@ -244,14 +249,15 @@ left, a list of groups beside it, the page's own terminal while its column is op
       bubble is `Permission approved: tool` or `Permission rejected: tool` with any reason. The wire gives no reason for the question, so none
       is claimed.
     - *Only a seen prompt is answered.* A box is seen once it has been drawn on the shown page, under its prompt id, for
-      `DashboardPrompts.seenAfter` (0.5 s); hiding the page or column, or bringing the window forward, starts it over. Until then `i` and
+      `DashboardPrompts.seenAfter` (0.5 s, on the monotonic clock); hiding the page or column, or bringing the window forward, starts it
+      over. Until then `i` and
       Send Message open the message field (with the waiting line below), and no digit, Return or click answers. Moving between the questions
       of one prompt has no wait. A click carries the prompt id and question it was drawn for and does nothing to another.
     - *One gesture acts once.* Picking moves on at once and the next rows land in the same place, so a held key (`isRepeat`) picks, ticks and
       submits nothing (j and k repeat), and only the first click of a run acts (`clickPromptRow(_:clickCount:)`). A Return that began in the
-      field's place stays off the whole page until it is let go, so the last answer's never jumps to a session. A Return that jumps from the page
-      (the list or `Open Terminal`) types nothing in the terminal while held, where Claude's dialog would take it as yes: an app-wide key
-      monitor asks `DashboardStore.dropsHeldReturn`, which drops its repeats until a new Return press.
+      field's place stays off the whole page until it is let go, so the last answer's never jumps to a session. The key that jumps from the page
+      (Return on the list, Return or `1` on `Open Terminal`) types nothing in the terminal while held, where Claude's dialog would take it
+      as yes: an app-wide key monitor asks `DashboardStore.dropsHeldJumpKey`, which drops its repeats until a new press.
     - *Keys.* `i`, a click on the header, text or a row, or Return on the field's stop give the box the keys. An open Filter or View menu keeps the digits. `1`-`9` (`Keymap.Action.pickChoice`) pick that row, j and k
       move the outline (none at first, so a stray Return does nothing; they stop at the ends), Return acts on it, `h` and `l` go back and
       forward between questions (`l` only over an answered one), Esc leaves the box. Picking answers a question that takes one; where it takes
@@ -264,12 +270,13 @@ left, a list of groups beside it, the page's own terminal while its column is op
       field, under the same line. The draft waits and returns when the prompt goes.
     - *Reply.* The box is disabled while the answer is out (one a session). `accepted` hides that prompt id for good and puts the answer in the
       Log as a user bubble the app alone holds (`header: picks`, a line a question), with no receipt mark. Anything else says why in the box and
-      keeps the picks; if the prompt is already gone, the line shows above the field.
+      keeps the picks; if the prompt is already gone, the line shows above the field and what was typed for the answer joins the message
+      draft.
     - A prompt answered elsewhere, or replaced by a new id, takes the keys back with it, so a number meant for one never answers another. State
-      is per session and per prompt id, and a late reply counts only for its own id. Text being typed in the text row moves into the
+      is per session and per prompt id, and a late reply or failure counts only for its own id. Text being typed in the text row moves into the
       session's message draft (on a new line after any draft) and the field takes the keyboard under `The prompt is gone. Your text is in the
       message.`, Return doing nothing for `seenAfter`. Keys in the box but not the text row are dropped for that long before the page
-      takes them.
+      takes them, unless it was the user's own answer that took the prompt.
 - **Looks** (`DashboardLook`, Core; the one place for the marks). Two roles, two marks. The row the pane shows
   (`shownID`) keeps the selection's marks: its group's `panel` surface (`DashboardLook.groupIsLit(containsShown:modalDrawn:)`, one panel under the whole card, rounded at the
   group's ends), lit whichever area has the keys (the list, the pane or the message field) and gone only while a modal is drawn, and the row's own highlight fill

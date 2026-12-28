@@ -34,7 +34,7 @@ public enum DashboardToolInput {
         String(format: "⟨U+%04X⟩", scalar.value)
     }
 
-    private static func hides(_ scalar: Unicode.Scalar) -> Bool {
+    static func hides(_ scalar: Unicode.Scalar) -> Bool {
         if scalar == " " || scalar == "\n" || scalar == "\t" {
             return false
         }
@@ -73,7 +73,7 @@ public enum DashboardToolInput {
     }
 
     /// A fence longer than any run of backticks inside, so the text cannot close its own block.
-    static func block(_ text: String) -> String {
+    private static func block(_ text: String) -> String {
         var longest = 0
         var run = 0
         for scalar in text.unicodeScalars {

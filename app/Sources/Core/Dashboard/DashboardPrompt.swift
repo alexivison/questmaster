@@ -38,8 +38,10 @@ public struct DashboardPromptBox: Equatable, Sendable {
     public let text: String
     /// The question's description, or why the app cannot answer.
     public let detail: String
-    /// What there is to approve, in Markdown: the plan, or the tool call (`DashboardToolInput`). Empty for a question.
+    /// A permission's tool call, in Markdown (`DashboardToolInput`). Empty for any other prompt.
     public let markdown: String
+    /// A plan's source, styled by line (`DashboardPlanSource`). Empty for any other prompt.
+    public let plan: [DashboardPlanRun]
     public let questionIndex: Int
     public let rows: [DashboardPromptRow]
     /// The user's own words for this question, sent or not.
@@ -64,7 +66,8 @@ public enum DashboardPromptEffect: Equatable {
     /// Esc: the keys leave the box. The prompt stays.
     case leave
     case openTerminal
-    case send(ServeMutationRequest)
+    /// The answer to this prompt ID.
+    case send(String, ServeMutationRequest)
 }
 
 /// A prompt that went away with nothing sent for it: what the user had typed in its text rows, and whether one of them had the keyboard.
@@ -72,6 +75,8 @@ public struct DashboardLostPrompt: Equatable, Sendable {
     public let sessionID: String
     public let text: String
     public let wasEditing: Bool
+    /// The user's own answer to it is out: it went because of them.
+    public let answered: Bool
 }
 
 /// The prompts masters wait on, as the Dashboard's message field answers them: per session, the question showing, what is picked, ticked
@@ -105,19 +110,20 @@ public final class DashboardPrompts {
         var prompt: PendingPrompt {
             didSet {
                 if prompt.plan != oldValue.plan || prompt.input != oldValue.input {
-                    markdown = Self.markdown(of: prompt)
+                    (markdown, plan) = Self.drawn(prompt)
                 }
             }
         }
-        /// Made once, not at each draw: a tool call's input is parsed for it.
+        /// A tool call's input and a plan as they are drawn, made once, not at each draw.
         private(set) var markdown: String
+        private(set) var plan: [DashboardPlanRun]
         var question = 0
         var choices: [Choice]
         var refusal: DashboardSendOutcome?
 
         init(_ prompt: PendingPrompt) {
             self.prompt = prompt
-            markdown = Self.markdown(of: prompt)
+            (markdown, plan) = Self.drawn(prompt)
             // A prompt the app cannot answer may carry no question; its one row still needs a place for the outline.
             choices = Array(repeating: Choice(), count: max(prompt.questions.count, 1))
         }
@@ -127,13 +133,16 @@ public final class DashboardPrompts {
         /// Approved or rejected, not answered.
         var isDecision: Bool { isPlan || isPermission }
 
-        private static func markdown(of prompt: PendingPrompt) -> String {
+        private static func drawn(_ prompt: PendingPrompt) -> (String, [DashboardPlanRun]) {
             switch prompt.kind {
-            case PendingPrompt.planKind: DashboardPlanSource.markdown(prompt.plan)
-            case PendingPrompt.permissionKind: DashboardToolInput.markdown(prompt.input)
-            default: ""
+            case PendingPrompt.planKind: ("", DashboardPlanSource.runs(prompt.plan))
+            case PendingPrompt.permissionKind: (DashboardToolInput.markdown(prompt.input), [])
+            default: ("", [])
             }
         }
+
+        /// What was typed for the prompt, a line a question.
+        var typedText: String { choices.map(\.trimmedText).filter { !$0.isEmpty }.joined(separator: "\n") }
 
         var current: PendingPrompt.Question? {
             guard prompt.answerable else {
@@ -162,6 +171,8 @@ public final class DashboardPrompts {
         let promptID: String
         /// The answer as the Log will show it, made from the picks as they were sent.
         let summary: String
+        /// What was typed for it, which goes to the message if the answer is refused after its prompt has left.
+        let typed: String
     }
 
     private static let decisionQuestion = PendingPrompt.Question(text: "", options: [.init(label: "Approve"), .init(label: "Reject")])
@@ -198,8 +209,10 @@ public final class DashboardPrompts {
         }
         for (sessionID, entry) in entries where !(next[sessionID].map { Self.isSame($0.prompt, entry.prompt) } ?? false) {
             // An answer in flight holds what was typed for it.
-            let text = inFlight[sessionID]?.promptID == entry.prompt.id ? "" : entry.choices.map(\.trimmedText).filter { !$0.isEmpty }.joined(separator: "\n")
-            lost.append(DashboardLostPrompt(sessionID: sessionID, text: text, wasEditing: editingSession == sessionID))
+            let answered = inFlight[sessionID]?.promptID == entry.prompt.id
+            lost.append(DashboardLostPrompt(
+                sessionID: sessionID, text: answered ? "" : entry.typedText, wasEditing: editingSession == sessionID, answered: answered
+            ))
         }
         if let editing = editingSession, lost.contains(where: { $0.sessionID == editing }) || next[editing]?.textRow == nil {
             editingSession = nil
@@ -275,6 +288,7 @@ public final class DashboardPrompts {
             text: question?.text ?? "",
             detail: prompt.answerable ? question?.description ?? "" : prompt.reason,
             markdown: prompt.answerable ? entry.markdown : "",
+            plan: prompt.answerable ? entry.plan : [],
             questionIndex: entry.question,
             rows: rows,
             typed: choice.text,
@@ -497,8 +511,8 @@ public final class DashboardPrompts {
               let answer = entry.isDecision ? Self.decision(entry, sessionID) : Self.answers(entry, sessionID) else {
             return .none
         }
-        inFlight[sessionID] = InFlight(promptID: entry.prompt.id, summary: answer.summary)
-        return .send(answer.request)
+        inFlight[sessionID] = InFlight(promptID: entry.prompt.id, summary: answer.summary, typed: entry.typedText)
+        return .send(entry.prompt.id, answer.request)
     }
 
     /// A plan's or a permission's decision: only picking Approve approves. The user's own words reject, and go as the reason.
@@ -544,14 +558,14 @@ public final class DashboardPrompts {
 
     // MARK: - The reply
 
-    /// The daemon answered, or the send failed. Accepted hides the prompt and puts the answer in the Log; anything else keeps the picks and
-    /// says why in the box. Returns that reason when the prompt is already gone, so it is said elsewhere.
-    public func finish(sessionID: String, result: Result<PromptAnswerPayload, Error>, at date: Date) -> DashboardSendOutcome? {
-        // A late reply for an earlier prompt says nothing of the answer that is out now.
-        if case .success(let payload) = result, payload.promptID != inFlight[sessionID]?.promptID {
-            return nil
-        }
-        guard let sent = inFlight.removeValue(forKey: sessionID) else {
+    /// The daemon answered the answer to `promptID`, or its send failed. Accepted hides the prompt and puts the answer in the Log; anything
+    /// else keeps the picks and says why in the box. When the prompt is already gone, returns that reason and what was typed for it, for the
+    /// message.
+    public func finish(
+        sessionID: String, promptID: String, result: Result<PromptAnswerPayload, Error>, at date: Date
+    ) -> (outcome: DashboardSendOutcome, typed: String)? {
+        // A late reply or failure for an earlier prompt says nothing of the answer that is out now.
+        guard inFlight[sessionID]?.promptID == promptID, let sent = inFlight.removeValue(forKey: sessionID) else {
             return nil
         }
         let outcome: DashboardSendOutcome
@@ -569,7 +583,7 @@ public final class DashboardPrompts {
         let isShowing = entries[sessionID]?.prompt.id == sent.promptID
         guard outcome == .accepted else {
             guard isShowing else {
-                return outcome
+                return (outcome, sent.typed)
             }
             entries[sessionID]?.refusal = outcome
             return nil

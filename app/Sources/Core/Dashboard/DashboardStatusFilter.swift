@@ -117,15 +117,15 @@ public struct DashboardFilterChip: Equatable, Identifiable {
 extension DashboardGroup {
     /// The group under a status filter, or nil when nothing in it matches. The master stays as the header while any of the group matches
     /// (itself or a worker); the workers shown are the matching ones. The pull requests and artifacts it lists stay those of all its workers.
-    func filtered(toStatuses statuses: Set<DashboardStatusBucket>) -> DashboardGroup? {
+    func filtered(toStatuses statuses: Set<DashboardStatusBucket>, keeping heldID: String? = nil) -> DashboardGroup? {
         let (workers, hidden) = workers.reduce(into: (shown: [DashboardRow](), hidden: [DashboardRow]())) { split, worker in
-            if DashboardStatusBucket.bucket(of: worker.session).map(statuses.contains) == true {
+            if worker.id == heldID || DashboardStatusBucket.bucket(of: worker.session).map(statuses.contains) == true {
                 split.shown.append(worker)
             } else {
                 split.hidden.append(worker)
             }
         }
-        guard !workers.isEmpty || DashboardStatusBucket.bucket(of: master.session).map(statuses.contains) == true else {
+        guard !workers.isEmpty || master.id == heldID || DashboardStatusBucket.bucket(of: master.session).map(statuses.contains) == true else {
             return nil
         }
         return DashboardGroup(projectName: projectName, master: master, workers: workers, hiddenWorkers: hidden)
@@ -135,7 +135,7 @@ extension DashboardGroup {
 extension DashboardPage {
     /// The page of some statuses: a group stays when its master or any of its workers is in one of them, the master always as its header, and
     /// only the matching workers under it.
-    public func filtered(toStatuses statuses: Set<DashboardStatusBucket>) -> DashboardPage {
-        DashboardPage(groups: groups.compactMap { $0.filtered(toStatuses: statuses) })
+    public func filtered(toStatuses statuses: Set<DashboardStatusBucket>, keeping heldID: String? = nil) -> DashboardPage {
+        DashboardPage(groups: groups.compactMap { $0.filtered(toStatuses: statuses, keeping: heldID) })
     }
 }

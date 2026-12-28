@@ -233,7 +233,7 @@ struct DashboardRootView: View {
         DashboardComposeBinding(
             compose: store.compose,
             focused: store.navigator.hasKeys(.compose, modalDrawn: navigation.isModalDrawn),
-            onKey: store.composeKey,
+            onKey: { store.composeKey($0, isRepeat: $1) },
             onSend: store.send,
             onLeave: onFocusPage,
             onFocusChanged: { store.composeFocusChanged($0) },

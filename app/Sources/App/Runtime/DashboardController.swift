@@ -16,7 +16,7 @@ final class DashboardController {
         store.onMessageRequest = { [weak self] request in self?.pull(request) }
         store.onConversationRequest = { [weak self] request in self?.pull(request) }
         store.onSendRequest = { [weak self] sessionID, request in self?.send(request, to: sessionID) }
-        store.onAnswerRequest = { [weak self] sessionID, request in self?.answer(request, for: sessionID) }
+        store.onAnswerRequest = { [weak self] sessionID, promptID, request in self?.answer(request, for: sessionID, promptID: promptID) }
         store.usageRefresh.onRequest = { [weak self] request in self?.refreshUsage(request) }
         store.compose.onStatus = { serial, lifetime in
             DispatchQueue.main.asyncAfter(deadline: .now() + lifetime) { [weak store] in
@@ -50,15 +50,15 @@ final class DashboardController {
     }
 
     /// Answers a master's prompt (`prompt.answer`) and hands the reply to the store: `accepted`, or why nothing was delivered.
-    private func answer(_ request: ServeMutationRequest, for sessionID: String) {
+    private func answer(_ request: ServeMutationRequest, for sessionID: String, promptID: String) {
         guard let client = client() else {
-            store.receivePromptAnswer(sessionID: sessionID, result: .failure(ServeClientError.connect("no daemon client")))
+            store.receivePromptAnswer(sessionID: sessionID, promptID: promptID, result: .failure(ServeClientError.connect("no daemon client")))
             return
         }
         client.send(request) { [weak self] result in
             let reply = result.flatMap { ack in Result { try ack.decoded(PromptAnswerPayload.self) } }
             Task { @MainActor in
-                self?.store.receivePromptAnswer(sessionID: sessionID, result: reply)
+                self?.store.receivePromptAnswer(sessionID: sessionID, promptID: promptID, result: reply)
             }
         }
     }

@@ -107,7 +107,14 @@ struct DashboardPromptView: View {
     /// The question and its description, or the plan or tool call: what the rows answer.
     @ViewBuilder
     private var text: some View {
-        if box.markdown.isEmpty {
+        if !box.plan.isEmpty {
+            // One text, so a selection runs across the whole plan.
+            Text(planText)
+                .font(AppFonts.chat.swiftUI)
+                .foregroundStyle(AppPalette.textBody.swiftUI)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        } else if box.markdown.isEmpty {
             VStack(alignment: .leading, spacing: Space.item) {
                 if !box.text.isEmpty {
                     line(box.text, AppPalette.textBody)
@@ -118,6 +125,19 @@ struct DashboardPromptView: View {
             }
         } else {
             DashboardChatMarkdown(text: box.markdown, role: .user)
+        }
+    }
+
+    /// The plan's source, nothing rendered: headings bold, code on the code ground.
+    private var planText: AttributedString {
+        box.plan.reduce(into: AttributedString()) { text, run in
+            var piece = AttributedString(run.text)
+            switch run.style {
+            case .heading: piece.font = AppFonts.chatName.swiftUI
+            case .code: piece.backgroundColor = AppPalette.panel.swiftUI
+            case .body: break
+            }
+            text.append(piece)
         }
     }
 
