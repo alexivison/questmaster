@@ -18,8 +18,8 @@ import Observation
 public final class DashboardNavigator {
     public private(set) var area = DashboardArea.sessions {
         didSet {
-            if area != .compose, composePromptID != nil {
-                composePromptID = nil
+            if area != .compose {
+                fieldWaits = false
             }
             onBoxChange?()
         }
@@ -28,16 +28,8 @@ public final class DashboardNavigator {
     public private(set) var boxPromptID: String? {
         didSet { onBoxChange?() }
     }
-    /// The prompt the message field's keys are on, nil while they are the text's: a prompt that arrives while the user types takes nothing.
-    public private(set) var composePromptID: String? {
-        didSet { onBoxChange?() }
-    }
-    /// Whether the field's place shows the prompt: always, but not while the user is typing in the field.
-    public var showsPrompt: Bool { boxPromptID != nil && (area != .compose || composePromptID != nil) }
-    /// Whether the prompt has the keys.
-    public var promptHasKeys: Bool { area == .compose && composePromptID != nil }
-    /// Whether a prompt waits behind the message being typed.
-    public var promptWaits: Bool { boxPromptID != nil && !showsPrompt }
+    /// Whether the prompt has the keys. It stands in the message field's place, so it has whatever keys that place has.
+    public var promptHasKeys: Bool { area == .compose && boxPromptID != nil }
     /// The row the cursor is on, nil on a page with no rows.
     public private(set) var cursorID: String? {
         didSet {
@@ -101,8 +93,6 @@ public final class DashboardNavigator {
     @ObservationIgnored public var onShownChange: (() -> Void)?
     /// Called when anything that decides what the field's place shows may have changed, for the store.
     @ObservationIgnored var onBoxChange: (() -> Void)?
-    /// Whether the prompt's box has been on the page long enough to have been seen; the store says.
-    @ObservationIgnored var promptIsSeen: () -> Bool = { true }
     /// Called with what the list does with its scroll when the cursor moves into another group (`DashboardScrollAnchor`): bring that group into view.
     @ObservationIgnored public var onScrollAnchor: ((DashboardScrollIntent) -> Void)?
 
@@ -123,6 +113,8 @@ public final class DashboardNavigator {
     @ObservationIgnored private var columnPanel = DashboardArea.column.first ?? .sessions
     /// The area that had the keys when the message field took them, which Esc returns them to. The cursor stays where it was meanwhile.
     @ObservationIgnored private var composeReturn = DashboardArea.sessions
+    /// The message field had the keys when a prompt took its place, so it gets them back when the prompt goes.
+    @ObservationIgnored private var fieldWaits = false
     /// True while the right column is closed only because the terminal took its room: it reopens when the terminal closes or the page widens.
     @ObservationIgnored private var columnYielded = false
     @ObservationIgnored private var keys = ListKeyResolver()
@@ -404,9 +396,9 @@ public final class DashboardNavigator {
     }
 
     /// A click in the field or the box, or `composeAction`: the field's place takes the keys, if a session is selected for it to send to. The
-    /// area it left is kept. Without `answering` they are the message's, and a prompt waits behind it.
+    /// area it left is kept.
     @discardableResult
-    public func enterCompose(answering: Bool = true) -> Bool {
+    public func enterCompose() -> Bool {
         guard shownID != nil, column.showsDetail else {
             return false
         }
@@ -419,25 +411,33 @@ public final class DashboardNavigator {
                 paneCursorMoved = true
             }
             keys.reset()
-            composePromptID = answering ? boxPromptID : nil
             area = .compose
         }
         return true
     }
 
-    /// The box's keys go to the message field, which takes its place.
-    func releaseKeysToField() {
-        composePromptID = nil
+    /// The box's prompt went while its text was typed: the message field takes its place and its keys.
+    func returnKeysToField() {
+        fieldWaits = area == .compose
+        setBoxPrompt(nil)
     }
 
-    /// The shown session's prompt changed. Keys that were on a prompt that is gone or replaced leave the field's place, so a number typed for
-    /// it never answers another.
+    /// The shown session's prompt changed. One that arrives over the message field takes its keys, and gives them back when it goes. Keys that
+    /// were on a prompt that is replaced, or gone with no field waiting, leave the field's place, so a number typed for it never answers another.
     public func setBoxPrompt(_ id: String?) {
         guard id != boxPromptID else {
             return
         }
+        let hadPrompt = boxPromptID != nil
         boxPromptID = id
-        if area == .compose, let held = composePromptID, held != id {
+        guard area == .compose else {
+            return
+        }
+        if !hadPrompt {
+            fieldWaits = true
+        } else if id == nil, fieldWaits {
+            fieldWaits = false
+        } else {
             leaveCompose()
         }
     }
@@ -451,15 +451,11 @@ public final class DashboardNavigator {
         area = composeReturn
     }
 
-    /// A press in the message field: Return (or ⌘Return) sends, Esc leaves it (for the prompt, when one waits); the rest, Shift-Return
-    /// included, is the text's.
+    /// A press in the message field: Return (or ⌘Return) sends, Esc leaves it; the rest, Shift-Return included, is the
+    /// text's.
     public func composeKey(_ press: Keymap.KeyPress) -> DashboardComposeKey {
         if Keymap.matches(press, .cancel) {
-            if promptWaits {
-                composePromptID = boxPromptID
-            } else {
-                leaveCompose()
-            }
+            leaveCompose()
             return .leave
         }
         return Keymap.matches(press, .submit) ? .send : .type
@@ -1076,10 +1072,9 @@ public final class DashboardNavigator {
         return composeAction()
     }
 
-    /// `i`, Return on the field's stop and Send Message. They reach the box only once it has been seen: pressed as it appears, they were
-    /// meant for the message field, and open that.
+    /// `i`, Return on the field's stop and Send Message: the field's place takes the keys.
     private func composeAction() -> DashboardKeyAction {
-        enterCompose(answering: promptIsSeen()) ? .focusCompose : .none
+        enterCompose() ? .focusCompose : .none
     }
 
     private func scroll(_ step: DashboardPaneScroll.Step) {

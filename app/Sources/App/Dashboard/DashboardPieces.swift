@@ -735,7 +735,7 @@ struct DashboardComposeFigure {
 /// text area runs to its right (`DashboardComposeField`); the field's height is the one every figure fits (`fieldHeight`). The figure takes no
 /// clicks (its effects may draw past the box), and a click anywhere in the box puts the keys in the text. It sends to the session the pane shows, one message at a time: Return sends, Shift-Return makes a new line, Esc leaves the field.
 /// The text is the store's draft for that session, so it stays when the cursor moves away and back. A master's prompt takes the field's
-/// place (`DashboardPromptView`); one that arrives while the user types only says so above the field.
+/// place (`DashboardPromptView`) as it arrives, also while the user types; the draft waits for the field to come back.
 struct DashboardComposeView: View {
     let sessionID: String
     /// Whether the pane's chat carries the send's outcome (its bubble's mark), so the field has no status line of its own.
@@ -762,12 +762,6 @@ struct DashboardComposeView: View {
             if let prompt = binding.prompt, let box = prompt.store.promptBox, box.sessionID == sessionID {
                 DashboardPromptView(box: box, binding: prompt, figure: figure, minimumHeight: fieldHeight, isCursor: isCursor)
             } else {
-                if let waiting = binding.prompt?.store.promptWaitingLine {
-                    Text(waiting)
-                        .font(AppFonts.chat.swiftUI)
-                        .foregroundStyle(TrackerRenderer.color(for: .blocked).swiftUI)
-                        .lineLimit(1)
-                }
                 field(leading: leading, slot: slot)
             }
         }

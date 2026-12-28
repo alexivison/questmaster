@@ -263,6 +263,29 @@ struct DashboardPromptTests {
         try expect(fixture.answers.at(0).request.answers == [PromptQuestionAnswer(selected: ["JSON"])], "Return sends the ticks")
     }
 
+    @Test static func spaceTicksTheOutlinedRow() throws {
+        let fixture = Fixture(prompt("p1", [formats]))
+        fixture.press("i")
+        fixture.press(" ")
+        expect(fixture.box?.rows.map(\.ticked) == [false, false, false, nil], "nothing is outlined")
+        fixture.press("j")
+        fixture.press(" ")
+        fixture.press(" ", isRepeat: true)
+        fixture.press("j")
+        fixture.press(" ")
+        fixture.press(" ")
+        fixture.press("j")
+        fixture.press(" ")
+        expect(fixture.box?.rows.map(\.ticked) == [true, false, true, nil], "it ticks and unticks, and held down acts once")
+        fixture.enter()
+        try expect(fixture.answers.at(0).request.answers == [PromptQuestionAnswer(selected: ["CSV", "Spreadsheet"])], "Return sends them from any row")
+        let one = Fixture()
+        one.press("i")
+        one.press("j")
+        one.press(" ")
+        expect(one.answers.isEmpty, "a question that takes one has nothing to tick")
+    }
+
     // MARK: - Several questions
 
     @Test static func severalQuestionsGoTogether() throws {
@@ -507,14 +530,6 @@ struct DashboardPromptTests {
         expect(fixture.box == nil, "no input, nothing to approve")
     }
 
-    @Test static func aWaitingPermissionIsNamed() {
-        let fixture = Fixture(nil)
-        fixture.press("i")
-        fixture.store.compose.setDraft("half a thought", for: "m1")
-        fixture.push(permission)
-        expect(fixture.store.promptWaitingLine == "A permission prompt is waiting, Esc to answer.", "got \(String(describing: fixture.store.promptWaitingLine))")
-    }
-
     // MARK: - A tool's input
 
     @Test static func aCommandShowsWithItsLineBreaks() {
@@ -618,33 +633,38 @@ struct DashboardPromptTests {
 
     // MARK: - A box that has just appeared
 
-    @Test static func iAsTheBoxAppearsOpensTheMessageField() {
+    @Test static func whatFollowsIAsTheBoxAppearsAnswersNothing() {
         for open in ["i", "Send Message"] {
             let fixture = Fixture(nil)
             fixture.push(prompt("p2", [confirm]), on: "m2")
             fixture.press("j")
-            let focus = fixture.store.compose.focusRequest
             if open == "i" {
                 fixture.press("i")
             } else {
                 _ = fixture.store.runRowMenu(.message, on: "m2")
             }
-            expect(fixture.area == .compose && !fixture.store.navigator.promptHasKeys && fixture.box == nil, "\(open): another master's prompt, shown by this press, gets no keys")
-            expect(fixture.store.compose.focusRequest != focus && fixture.store.promptWaitingLine == "A question is waiting, Esc to answer.", "\(open): the field does")
-            expect(fixture.store.composeKey(keyPress("1")) == .type && fixture.answers.isEmpty, "\(open): and a number is text")
+            expect(fixture.box?.promptID == "p2" && fixture.store.navigator.promptHasKeys, "\(open): the box, shown by this press, has the keys")
+            for character in ["d", "o", " ", "1", "\r"] {
+                fixture.wait(0.3)
+                fixture.press(character, keyCode: character == "\r" ? 36 : 0)
+            }
+            expect(fixture.answers.isEmpty && fixture.box?.isEditingText == false && fixture.outlined == nil, "\(open): a message typed at once does nothing to it")
+            fixture.wait()
+            fixture.press("1")
+            expect(fixture.answers.count == 1, "\(open): after a pause a number answers")
         }
     }
 
     @Test static func aBoxTakesNoAnswerUntilItHasBeenSeen() {
         let fixture = Fixture(nil)
-        fixture.press("i")
-        fixture.push(prompt("p1"), seen: false)
-        _ = fixture.store.composeKey(keyPress("\u{1b}", keyCode: 53))
+        fixture.push(prompt("p1", [formats]), seen: false)
+        fixture.store.focusPrompt()
         fixture.press("1")
         fixture.press("j")
+        fixture.press(" ")
         fixture.enter()
         fixture.click(0)
-        expect(fixture.answers.isEmpty && fixture.outlined == 1, "no number, Return or click answers it; the outline moves")
+        expect(fixture.box?.rows.first?.ticked == false && fixture.answers.isEmpty && fixture.outlined == 1, "no number, Space, Return or click acts; the outline moves")
         fixture.press("i")
         fixture.store.setPromptText("please run the tests", sessionID: "m1")
         fixture.textReturn()
@@ -733,13 +753,17 @@ struct DashboardPromptTests {
         expect(fixture.store.composeKey(keyPress("\r", keyCode: 36)) == .send, "after a pause, it sends")
     }
 
-    @Test static func aReplacedPromptWaitsBehindTheMovedText() {
+    @Test static func aPromptThatReplacesOneBeingTypedInHoldsTheKeys() {
         let fixture = Fixture()
         fixture.press("i")
         fixture.press("3")
         fixture.store.setPromptText("use CSV", sessionID: "m1")
-        fixture.push(prompt("p2"))
-        expect(fixture.store.compose.draft(for: "m1") == "use CSV" && fixture.store.navigator.promptWaits && !fixture.store.navigator.promptHasKeys, "the new question waits behind the message")
+        fixture.push(prompt("p2"), seen: false)
+        expect(fixture.store.compose.draft(for: "m1") == "use CSV" && fixture.box?.promptID == "p2" && fixture.store.navigator.promptHasKeys, "the text is in the message, and the new question shows")
+        fixture.press("1")
+        expect(fixture.answers.isEmpty, "the rest of the typing answers nothing")
+        fixture.push(nil)
+        expect(fixture.area == .compose && fixture.box == nil, "the field, where the text is, has the keys once it goes")
     }
 
     @Test static func aPromptGoneFromUnderTheBoxHoldsTheKeys() {
@@ -1050,43 +1074,100 @@ struct DashboardPromptTests {
 
     // MARK: - A message being written
 
-    @Test static func aPromptTakesNothingFromAMessageBeingTyped() {
+    @Test static func aPromptShowsAtOnceOverAMessageBeingTyped() throws {
         let fixture = Fixture(nil)
         fixture.press("i")
         fixture.store.compose.setDraft("half a thought", for: "m1")
-        fixture.push(prompt("p1"))
-        expect(fixture.box == nil && fixture.store.navigator.promptWaits && !fixture.store.navigator.promptHasKeys, "the field keeps its place and says a question waits")
-        expect(fixture.store.composeKey(keyPress("1")) == .type, "a number is text")
-        expect(fixture.store.composeKey(keyPress("\u{1b}", keyCode: 53)) == .leave, "Esc leaves the text")
-        expect(fixture.box != nil && fixture.store.navigator.promptHasKeys, "for the question")
+        let page = fixture.store.pageKeysRequest
+        fixture.push(prompt("p1"), seen: false)
+        expect(fixture.box != nil && fixture.store.navigator.promptHasKeys && fixture.store.pageKeysRequest != page, "the box shows with the keys, and no Esc")
+        for character in ["1", " ", "2", "\r"] {
+            fixture.wait(0.3)
+            fixture.press(character, keyCode: character == "\r" ? 36 : 0)
+        }
+        expect(fixture.answers.isEmpty && fixture.outlined == nil, "the rest of the message answers nothing, however long it goes on")
+        expect(fixture.store.composeKey(keyPress("\r", keyCode: 36)) == .ignore, "nor does a Return still on its way to the field send it")
         expect(fixture.store.compose.draft(for: "m1") == "half a thought", "the draft waits")
         fixture.wait()
         fixture.press("1")
-        expect(fixture.answers.count == 1, "which is answered")
+        expect(fixture.answers.count == 1, "after a pause a number answers")
+        let focus = fixture.store.compose.focusRequest
+        try fixture.reply("accepted")
+        expect(fixture.box == nil && fixture.area == .compose && fixture.store.compose.focusRequest != focus, "then the field has the keys again")
+        expect(fixture.store.compose.draft(for: "m1") == "half a thought", "with the draft")
     }
 
-    @Test static func leavingTheFieldGivesThePromptItsPlace() {
+    @Test static func thePressAfterAnAnswerDoesNotSendTheDraft() throws {
+        let back = keyPress("\r", keyCode: 36)
+        // The daemon's reply comes first, or the tracker drops the prompt before it.
+        for replyFirst in [true, false] {
+            let fixture = Fixture(nil)
+            fixture.press("i")
+            fixture.store.compose.setDraft("half a mess", for: "m1")
+            fixture.push(prompt("p1", [formats]))
+            fixture.press("j")
+            fixture.press(" ")
+            fixture.enter()
+            if replyFirst {
+                try fixture.reply("accepted")
+            } else {
+                fixture.push(nil, seen: false)
+            }
+            expect(fixture.area == .compose && fixture.answers.count == 1, "answered, and the field has the keys")
+            expect(fixture.store.composeKey(keyPress("1"), isRepeat: true) == .ignore, "a held number types nothing")
+            fixture.wait(0.1)
+            expect(fixture.store.composeKey(back) == .ignore, "a second Return sends nothing")
+            for character in ["o", "k"] {
+                fixture.wait(0.3)
+                expect(fixture.store.composeKey(keyPress(character)) == .type, "the message goes on")
+            }
+            fixture.wait(0.1)
+            expect(fixture.store.composeKey(back) == .send, "and its Return sends, with no pause before it")
+        }
+    }
+
+    @Test static func aKeyOnThePageWhileTheFieldHasTheKeysIsNotTheLists() {
         let fixture = Fixture(nil)
         fixture.press("i")
         fixture.push(prompt("p1"))
-        fixture.store.composeFocusChanged(false)
-        expect(fixture.box != nil && fixture.area == .sessions, "the field lost the keyboard: the box stands there, without the keys")
+        // A modal is open: the field gets the keys, and the page's view the keyboard once it closes.
+        fixture.push(nil)
+        expect(fixture.area == .compose, "the field has the keys")
+        let focus = fixture.store.compose.focusRequest
+        expect(fixture.press("d") == .none && fixture.enter() == .none, "no session is deleted or opened")
+        expect(fixture.store.compose.focusRequest != focus && fixture.area == .compose, "the field takes the keyboard")
+        fixture.escape()
+        expect(fixture.area == .sessions && fixture.enter() == .jump("m1"), "Esc leaves it")
     }
 
-    @Test static func aHeldSendKeepsTheKeysOnTheMessage() {
+    @Test static func escLeavesABoxThatTookTheFieldsPlace() {
+        let fixture = Fixture(nil)
+        fixture.press("i")
+        fixture.push(prompt("p1"))
+        fixture.escape()
+        expect(fixture.box != nil && fixture.area == .sessions, "the keys are the list's")
+        fixture.press("i")
+        fixture.push(nil)
+        expect(fixture.area == .sessions, "and entered from there, they return there")
+    }
+
+    @Test static func theFieldThatWentTakesNoKeysFromTheBox() {
+        let fixture = Fixture(nil)
+        fixture.press("i")
+        fixture.push(prompt("p1"))
+        expect(!fixture.store.composeFocusChanged(false) && fixture.store.navigator.promptHasKeys, "the field that was removed lost the keyboard to the box")
+    }
+
+    @Test static func aHeldSendsTextWaitsUnderTheBox() {
         let fixture = Fixture(nil)
         fixture.press("i")
         fixture.store.compose.setDraft("go on", for: "m1")
-        fixture.push(prompt("p1"))
         fixture.store.send()
-        expect(fixture.box == nil, "the send is out: the field still shows")
-        let keys = fixture.store.pageKeysRequest
+        fixture.push(prompt("p1"))
         fixture.store.compose.finish(sessionID: "m1", result: .success(SessionSendPayload(sessionID: "m1", delivery: "", reason: "a dialog is open")))
-        expect(fixture.area == .compose && !fixture.store.navigator.promptHasKeys && fixture.store.pageKeysRequest == keys, "held: the field keeps the keys")
-        expect(fixture.box == nil && fixture.store.compose.draft(for: "m1") == "go on" && fixture.store.promptWaitingLine != nil, "and its text, under the waiting line")
-        expect(fixture.store.composeKey(keyPress("\u{1b}", keyCode: 53)) == .leave && fixture.store.navigator.promptHasKeys, "Esc goes to the box")
+        expect(fixture.box != nil && fixture.store.navigator.promptHasKeys, "the box stands")
         fixture.push(nil)
-        expect(fixture.box == nil && fixture.store.compose.draft(for: "m1") == "go on", "the draft returns when the prompt goes")
+        expect(fixture.box == nil && fixture.area == .compose && fixture.store.compose.draft(for: "m1") == "go on", "the text returns when the prompt goes")
     }
 
     @Test static func anUnfocusedDraftGivesWayAtOnce() {
@@ -1252,13 +1333,6 @@ struct DashboardPromptTests {
         _ = fixture.store.promptTextKey(keyPress("\u{1b}", keyCode: 53), sessionID: "m1")
         fixture.press("1")
         try expect(fixture.answers.at(0).request == ServeMutationRequests.promptDecision(sessionID: "m1", promptID: "p1", approve: true), "got \(fixture.answers)")
-    }
-
-    @Test static func aPlanWaitsBehindAMessageBeingTyped() {
-        let fixture = Fixture(nil)
-        fixture.press("i")
-        fixture.push(plan)
-        expect(fixture.store.promptWaitingLine == "A plan is waiting, Esc to answer.", "got \(String(describing: fixture.store.promptWaitingLine))")
     }
 
     // MARK: - Only the terminal can answer

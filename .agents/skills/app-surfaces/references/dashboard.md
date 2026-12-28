@@ -252,8 +252,8 @@ left, a list of groups beside it, the page's own terminal while its column is op
       is claimed.
     - *Only a seen prompt is answered.* A box is seen once it has been drawn on the shown page, under its prompt id, for
       `DashboardPrompts.seenAfter` (0.5 s, on the monotonic clock); hiding the page or column, or bringing the window forward, starts it
-      over. Until then `i` and
-      Send Message open the message field (with the waiting line below), and no digit, Return or click answers. Moving between the questions
+      over. Until then no digit, Space, Return or click answers, and `i` or Send Message gives the box the keys held (below): what
+      follows was meant as a message. Moving between the questions
       of one prompt has no wait. A click carries the prompt id and question it was drawn for and does nothing to another.
     - *One gesture acts once.* Picking moves on at once and the next rows land in the same place, so a held key (`isRepeat`) picks, ticks and
       submits nothing (j and k repeat), and only the first click of a run acts (`clickPromptRow(_:clickCount:)`). A Return that began in the
@@ -263,13 +263,15 @@ left, a list of groups beside it, the page's own terminal while its column is op
     - *Keys.* `i`, a click on the header, text or a row, or Return on the field's stop give the box the keys. An open Filter or View menu keeps the digits. `1`-`9` (`Keymap.Action.pickChoice`) pick that row, j and k
       move the outline (none at first, so a stray Return does nothing; they stop at the ends), Return acts on it, `h` and `l` go back and
       forward between questions (`l` only over an answered one), Esc leaves the box. Picking answers a question that takes one; where it takes
-      several, picking ticks and Return sends the ticks and any text. `i` or the text row's number opens the text row, where Return sends text
+      several, picking ticks, Space ticks the outlined row, and Return on any row sends the ticks and any text (no Send row, decided 2026-12-28). `i` or the text row's number opens the text row, where Return sends text
       that is not blank and Esc returns to the rows. With several questions nothing is sent before the last is answered; then all go in one
       `prompt.answer`.
-    - *A message being typed* keeps its place and keys when a prompt arrives, under the line `A question is waiting, Esc to answer.` (`A plan
-      is...`, `A permission prompt is...`). Esc gives
-      the box the keys; leaving the field any other way gives it the box without them. A send that did not go keeps the keys and the text in the
-      field, under the same line. The draft waits and returns when the prompt goes.
+    - *A message being typed* gives way: the box shows at once, with the keys, and no Esc is needed (decided 2026-12-28). The keys are held
+      (below), so the typing still under way answers nothing; after a pause a number answers at once, unfinished draft or not (decided
+      2026-12-28: the user sees the field change). The draft waits, as does the text of a send that did not go. When the prompt goes the field
+      returns with it and has the keys again, unless Esc or a click took them out of the box first. For half a second its Return sends nothing,
+      and repeats of a key held since the answer type nothing, so the press that answered never sends the draft. A field that got the keys under
+      an open modal has no keyboard: the first plain key on the page then focuses it and does nothing else.
     - *Reply.* The box is disabled while the answer is out (one a session). `accepted` hides that prompt id for good and puts the answer in the
       Log as a user bubble the app alone holds (`header: picks`, a line a question), with no receipt mark. Anything else says why in the box and
       keeps the picks; if the prompt is already gone, the line shows above the field and what was typed for the answer joins the message
@@ -277,7 +279,7 @@ left, a list of groups beside it, the page's own terminal while its column is op
     - A prompt answered elsewhere, or replaced by a new id, takes the keys back with it, so a number meant for one never answers another. State
       is per session and per prompt id, and a late reply or failure counts only for its own id. Text being typed in the text row moves into the
       session's message draft (on a new line after any draft) and the field takes the keyboard under `The prompt is gone. Your text is in the
-      message.`, the keys held. Keys in the box but not the text row are held before the page takes them, unless it was the user's own
+      message.`, the keys held; a prompt that replaced it shows over the field at once, as over any message. Keys in the box but not the text row are held before the page takes them, unless it was the user's own
       answer that took the prompt.
     - *Held keys* (the one rule wherever a session or prompt went from under the keys). The page takes no plain key or Return, and the
       field's Return sends nothing, until a pause of `seenAfter`: every press starts it over, the field's typing included. A click anywhere

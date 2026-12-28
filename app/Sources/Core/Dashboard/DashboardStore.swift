@@ -116,7 +116,9 @@ public final class DashboardStore {
     /// next presses were typed for it. Each press starts the time over, so it ends at a pause in the typing; a click or Esc ends it at once
     /// (`endKeyHold`).
     @ObservationIgnored private var keysHeldUntil: TimeInterval?
-    /// A press was held back, so its repeats are too.
+    /// Whether a press starts that time over (`holdKeys`).
+    @ObservationIgnored private var holdRestarts = true
+    /// A press was held back, or answered the prompt the field came back from, so its repeats do nothing.
     @ObservationIgnored private var dropsRepeats = false
     /// The last rebuild kept the shown session's row for the field's keys, whatever the filter said.
     @ObservationIgnored private var holdsRow = false
@@ -174,7 +176,6 @@ public final class DashboardStore {
         self.schedule = schedule
         navigator.onShownChange = { [weak self] in self?.shownChanged() }
         navigator.onBoxChange = { [weak self] in self?.boxChanged() }
-        navigator.promptIsSeen = { [weak self] in self?.promptSeen ?? false }
         compose.onPendingChange = { [weak self] in self?.refreshPane() }
     }
 
@@ -380,10 +381,19 @@ public final class DashboardStore {
             if filterMenu.isOpen || viewMenu.isOpen {
                 return .none
             }
-            if navigator.scrollPrompt(press) || !promptSeen && (Keymap.matches(press, .pickChoice) || Keymap.matches(press, .submit)) {
+            if navigator.scrollPrompt(press) || !promptSeen && DashboardPrompts.answers(press) {
                 return .none
             }
             return apply(prompts.handle(press, isRepeat: isRepeat, for: id), for: id)
+        }
+        if navigator.area == .compose {
+            // Meant for the message field, which has the keys but not the keyboard: a modal was open when it got them. Not the list's.
+            if Keymap.matches(press, .cancel) {
+                navigator.leaveCompose()
+            } else {
+                compose.requestFocus()
+            }
+            return .none
         }
         switch navigator.handle(press) {
         case .toggleFilter:
@@ -459,6 +469,11 @@ public final class DashboardStore {
         if Keymap.matches(press, .cancel) {
             endKeyHold()
         }
+        if !isRepeat {
+            dropsRepeats = false
+        } else if dropsRepeats {
+            return .ignore
+        }
         // Asked of every press: typing on starts the time over, though the text takes it.
         let held = holdsPress()
         let key = navigator.composeKey(press)
@@ -474,7 +489,9 @@ public final class DashboardStore {
         guard let keysHeldUntil, uptime() < keysHeldUntil else {
             return false
         }
-        holdKeys()
+        if holdRestarts {
+            holdKeys()
+        }
         return true
     }
 
@@ -483,8 +500,10 @@ public final class DashboardStore {
         keysHeldUntil = nil
     }
 
-    private func holdKeys() {
+    /// `restarts` is whether each press starts the time over, for someone who may still be typing.
+    private func holdKeys(restarts: Bool = true) {
         keysHeldUntil = uptime() + DashboardPrompts.seenAfter
+        holdRestarts = restarts
     }
 
     /// The session the field's place had the keys for is gone: they leave it, and what was still being typed acts on nothing.
@@ -520,10 +539,12 @@ public final class DashboardStore {
     }
 
     /// `i`, Return on the field's stop or a row's Send Message: the field takes the keyboard. A prompt in its place has no field, and the
-    /// page's view keeps it.
+    /// page's view keeps it; one not seen yet holds the keys, since what follows was meant as a message.
     private func focusComposeField() {
         if !navigator.promptHasKeys {
             compose.requestFocus()
+        } else if !promptSeen {
+            holdKeys()
         }
     }
 
@@ -531,19 +552,10 @@ public final class DashboardStore {
 
     /// What the message field's place draws instead of the field, nil while the field shows.
     public var promptBox: DashboardPromptBox? {
-        guard navigator.showsPrompt, let id = navigator.shownID else {
+        guard let id = navigator.shownID else {
             return nil
         }
         return prompts.box(for: id)
-    }
-
-    /// The line above the field while a prompt waits behind the message being typed.
-    public var promptWaitingLine: String? {
-        guard navigator.promptWaits, let id = navigator.shownID, let box = prompts.box(for: id) else {
-            return nil
-        }
-        let what = box.tag == "Permission" ? "permission prompt" : box.tag.lowercased()
-        return "A \(what) is waiting, Esc to answer."
     }
 
     /// Whether the box on the page has stood there long enough to have been seen.
@@ -562,7 +574,7 @@ public final class DashboardStore {
             holdsRow = false
             rebuildSoon()
         }
-        guard isVisible, navigator.column.showsDetail, navigator.showsPrompt, let id = navigator.shownID, let promptID = navigator.boxPromptID else {
+        guard isVisible, navigator.column.showsDetail, let id = navigator.shownID, let promptID = navigator.boxPromptID else {
             drawn = nil
             return
         }
@@ -579,7 +591,7 @@ public final class DashboardStore {
     /// A click on the box, its text included: it takes the keys. A click on a box that has them moves nothing, so a selection in its text
     /// keeps the keyboard.
     public func focusPrompt() {
-        guard let id = navigator.shownID, navigator.showsPrompt else {
+        guard let id = navigator.shownID, navigator.boxPromptID != nil else {
             return
         }
         let moves = !navigator.promptHasKeys || prompts.isEditingText(id)
@@ -667,12 +679,28 @@ public final class DashboardStore {
         }
     }
 
-    /// Tells the navigator which prompt stands for the shown session. Keys it takes back go to the page's view.
+    /// Tells the navigator which prompt stands for the shown session, and moves the keyboard with the keys. A box that arrives under them
+    /// holds them: what is still being typed was for the message, and answers nothing.
     private func refreshBoxPrompt() {
         let had = navigator.promptHasKeys
+        let before = navigator.boxPromptID
         navigator.setBoxPrompt(navigator.shownID.flatMap { prompts.box(for: $0)?.promptID })
-        if had, !navigator.promptHasKeys {
-            pageKeysRequest &+= 1
+        if navigator.promptHasKeys {
+            if navigator.boxPromptID != before {
+                holdKeys()
+                pageKeysRequest &+= 1
+            }
+        } else if had {
+            if navigator.area == .compose {
+                compose.requestFocus()
+                // The key that answered, held or pressed once more, must not send the draft or type in it. A message typed right after does send.
+                dropsRepeats = true
+                if !(keysHeldUntil.map { uptime() < $0 } ?? false) {
+                    holdKeys(restarts: false)
+                }
+            } else {
+                pageKeysRequest &+= 1
+            }
         }
     }
 
@@ -683,7 +711,7 @@ public final class DashboardStore {
             compose.append(prompt.text, for: prompt.sessionID)
             let fieldTakesKeys = prompt.wasEditing && prompt.sessionID == shown && navigator.area == .compose
             if fieldTakesKeys {
-                navigator.releaseKeysToField()
+                navigator.returnKeysToField()
                 compose.requestFocus()
                 holdKeys()
             } else if hadKeys, !prompt.answered, prompt.sessionID == shown {

@@ -307,6 +307,11 @@ public final class DashboardPrompts {
 
     // MARK: - Keys and clicks
 
+    /// Whether the press picks, ticks or sends, rather than moves.
+    static func answers(_ press: Keymap.KeyPress) -> Bool {
+        Keymap.matches(press, .pickChoice) || Keymap.matches(press, .toggleMark) || Keymap.matches(press, .submit)
+    }
+
     /// Picking moves on at once, and the next question's rows land where the last one's were, so one gesture must act once: a key held down
     /// (`isRepeat`) picks, ticks and submits nothing, and neither does the second click of a double click (`click(on:count:_:)`).
     ///
@@ -326,7 +331,7 @@ public final class DashboardPrompts {
         guard editingSession != sessionID, inFlight[sessionID] == nil else {
             return .none
         }
-        if isRepeat, Keymap.matches(press, .pickChoice) || Keymap.matches(press, .submit) {
+        if isRepeat, Self.answers(press) {
             return .none
         }
         let cursor = entry.choices[entry.question].cursor
@@ -343,6 +348,8 @@ public final class DashboardPrompts {
             step(by: 1, sessionID)
         } else if Keymap.matches(press, .composeMessage) {
             beginText(sessionID)
+        } else if Keymap.matches(press, .toggleMark), entry.current?.multi == true, let cursor {
+            return act(on: cursor, sessionID)
         } else if Keymap.matches(press, .submit), let cursor {
             return submit(at: cursor, sessionID)
         }
@@ -354,7 +361,7 @@ public final class DashboardPrompts {
         count > 1 ? .none : act(on: index, sessionID)
     }
 
-    /// A row picked by its number, Return or a click: an option is picked (ticked or unticked where several go), the text row takes the keyboard.
+    /// A row picked by its number, Space where several go, Return where one does, or a click: an option is picked (ticked or unticked where several go), the text row takes the keyboard.
     private func act(on index: Int, _ sessionID: String) -> DashboardPromptEffect {
         guard var entry = entries[sessionID], inFlight[sessionID] == nil, (0..<entry.rowCount).contains(index) else {
             return .none
