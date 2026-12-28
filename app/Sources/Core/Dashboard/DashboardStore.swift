@@ -174,7 +174,6 @@ public final class DashboardStore {
         self.schedule = schedule
         navigator.onShownChange = { [weak self] in self?.shownChanged() }
         navigator.onBoxChange = { [weak self] in self?.boxChanged() }
-        navigator.promptIsSeen = { [weak self] in self?.promptSeen ?? false }
         compose.onPendingChange = { [weak self] in self?.refreshPane() }
     }
 
@@ -380,7 +379,7 @@ public final class DashboardStore {
             if filterMenu.isOpen || viewMenu.isOpen {
                 return .none
             }
-            if navigator.scrollPrompt(press) || !promptSeen && (Keymap.matches(press, .pickChoice) || Keymap.matches(press, .submit)) {
+            if navigator.scrollPrompt(press) || !promptSeen && DashboardPrompts.answers(press) {
                 return .none
             }
             return apply(prompts.handle(press, isRepeat: isRepeat, for: id), for: id)
@@ -520,10 +519,12 @@ public final class DashboardStore {
     }
 
     /// `i`, Return on the field's stop or a row's Send Message: the field takes the keyboard. A prompt in its place has no field, and the
-    /// page's view keeps it.
+    /// page's view keeps it; one not seen yet holds the keys, since what follows was meant as a message.
     private func focusComposeField() {
         if !navigator.promptHasKeys {
             compose.requestFocus()
+        } else if !promptSeen {
+            holdKeys()
         }
     }
 
@@ -531,19 +532,10 @@ public final class DashboardStore {
 
     /// What the message field's place draws instead of the field, nil while the field shows.
     public var promptBox: DashboardPromptBox? {
-        guard navigator.showsPrompt, let id = navigator.shownID else {
+        guard let id = navigator.shownID else {
             return nil
         }
         return prompts.box(for: id)
-    }
-
-    /// The line above the field while a prompt waits behind the message being typed.
-    public var promptWaitingLine: String? {
-        guard navigator.promptWaits, let id = navigator.shownID, let box = prompts.box(for: id) else {
-            return nil
-        }
-        let what = box.tag == "Permission" ? "permission prompt" : box.tag.lowercased()
-        return "A \(what) is waiting, Esc to answer."
     }
 
     /// Whether the box on the page has stood there long enough to have been seen.
@@ -562,7 +554,7 @@ public final class DashboardStore {
             holdsRow = false
             rebuildSoon()
         }
-        guard isVisible, navigator.column.showsDetail, navigator.showsPrompt, let id = navigator.shownID, let promptID = navigator.boxPromptID else {
+        guard isVisible, navigator.column.showsDetail, let id = navigator.shownID, let promptID = navigator.boxPromptID else {
             drawn = nil
             return
         }
@@ -579,7 +571,7 @@ public final class DashboardStore {
     /// A click on the box, its text included: it takes the keys. A click on a box that has them moves nothing, so a selection in its text
     /// keeps the keyboard.
     public func focusPrompt() {
-        guard let id = navigator.shownID, navigator.showsPrompt else {
+        guard let id = navigator.shownID, navigator.boxPromptID != nil else {
             return
         }
         let moves = !navigator.promptHasKeys || prompts.isEditingText(id)
@@ -667,12 +659,23 @@ public final class DashboardStore {
         }
     }
 
-    /// Tells the navigator which prompt stands for the shown session. Keys it takes back go to the page's view.
+    /// Tells the navigator which prompt stands for the shown session, and moves the keyboard with the keys. A box that arrives under them
+    /// holds them: what is still being typed was for the message, and answers nothing.
     private func refreshBoxPrompt() {
         let had = navigator.promptHasKeys
+        let before = navigator.boxPromptID
         navigator.setBoxPrompt(navigator.shownID.flatMap { prompts.box(for: $0)?.promptID })
-        if had, !navigator.promptHasKeys {
-            pageKeysRequest &+= 1
+        if navigator.promptHasKeys {
+            if navigator.boxPromptID != before {
+                holdKeys()
+                pageKeysRequest &+= 1
+            }
+        } else if had {
+            if navigator.area == .compose {
+                compose.requestFocus()
+            } else {
+                pageKeysRequest &+= 1
+            }
         }
     }
 
@@ -683,7 +686,7 @@ public final class DashboardStore {
             compose.append(prompt.text, for: prompt.sessionID)
             let fieldTakesKeys = prompt.wasEditing && prompt.sessionID == shown && navigator.area == .compose
             if fieldTakesKeys {
-                navigator.releaseKeysToField()
+                navigator.returnKeysToField()
                 compose.requestFocus()
                 holdKeys()
             } else if hadKeys, !prompt.answered, prompt.sessionID == shown {
