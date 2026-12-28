@@ -238,6 +238,7 @@ func sameClockTrackerRow(a, b SessionSnapshot) bool {
 		a.LatestActivity == b.LatestActivity &&
 		a.Narration == b.Narration &&
 		sameLastMessage(a.LastMessage, b.LastMessage) &&
+		sameTime(a.SpokenAt, b.SpokenAt) &&
 		sameTime(a.ConversationAt, b.ConversationAt) &&
 		sameCompacting(a.Compacting, b.Compacting) &&
 		a.PiProgress == b.PiProgress &&

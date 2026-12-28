@@ -306,6 +306,8 @@ public enum TrackerAvatarAnimationError: Error, Equatable {
     case unsupportedVersion(Int)
     case unknownPose(String)
     case missingPose(String)
+    /// A class's file names both the bow and talking, or neither.
+    case notOneOfBowAndTalking
     /// A pose's blocks don't match how it plays: an enter or a finish on a pose without a loop (a one-shot, or idle), a loop on a
     /// one-shot, or a one-shot on a steady pose.
     case misplacedBlock(String)
@@ -340,18 +342,26 @@ public enum TrackerAvatarAnimationError: Error, Equatable {
     case invalidEntrance(String)
 }
 
-/// A class's avatar art and timings, read from its `animation.json` (`Resources/Sprites/<class>/`). The file names every pose, and
+/// A class's avatar art and timings, read from its `animation.json` (`Resources/Sprites/<class>/`). The file names its poses, and
 /// each pose's blocks must fit how the avatar plays it, so a file that would leave the avatar without a timing fails to read.
 /// Which art a session's avatar draws: a master's class art, or a worker's familiar (its master's class's). Each names its own poses.
 public enum TrackerAvatarArtKind: Hashable, Sendable {
     case master
     case familiar
 
-    /// The poses this kind's `animation.json` must name, and may name no others.
+    /// The poses this kind's `animation.json` may name, and no others.
     public var poses: [TrackerAvatarPose] {
         switch self {
         case .master: TrackerAvatarPose.masterPoses
         case .familiar: TrackerAvatarPose.familiarPoses
+        }
+    }
+
+    /// The poses this kind's `animation.json` must name. A familiar names all of its own.
+    public var requiredPoses: [TrackerAvatarPose] {
+        switch self {
+        case .master: poses.filter { !TrackerAvatarPose.optionalMasterPoses.contains($0) }
+        case .familiar: poses
         }
     }
 }

@@ -156,6 +156,7 @@ type SessionSnapshot struct {
 	ActiveSubagents int               `json:"active_subagents,omitempty"`
 	Narration       string            `json:"narration,omitempty"`
 	LastMessage     *LastMessageRow   `json:"last_message,omitempty"`
+	SpokenAt        *time.Time        `json:"spoken_at,omitempty"` // the last say or reply; last_message may be newer thinking
 	ConversationAt  *time.Time        `json:"conversation_at,omitempty"`
 	Compacting      *state.Compacting `json:"compacting,omitempty"`
 	PiProgress      string            `json:"pi_progress,omitempty"`

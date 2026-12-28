@@ -74,6 +74,24 @@ enum AvatarAnimationFixture {
         try decode(bardJSON())
     }
 
+    /// A redone class's small set of poses, made from the director's fixture: no spellsong, release, catching or bow, and talking
+    /// in the bow's shape and timing.
+    static func smallSetJSON() throws -> [String: Any] {
+        var json = try bardJSON()
+        var poses = json["poses"] as? [String: Any] ?? [:]
+        poses["12-talking"] = poses["12-bow"]
+        for name in ["07-spellsong", "08-release", "10-catching", "12-bow"] {
+            poses.removeValue(forKey: name)
+        }
+        json["poses"] = poses
+        return json
+    }
+
+    /// A catalog that gives the bard the small set.
+    static func smallSetCatalog() -> TrackerAvatarCatalog {
+        catalog { try catalog(decode(smallSetJSON())) }
+    }
+
     /// The bard's file with one pose's JSON edited, decoded.
     static func bard(editing name: String, _ edit: @escaping (inout [String: Any]) -> Void) throws -> TrackerAvatarAnimation {
         try bard(editing: [name: edit])

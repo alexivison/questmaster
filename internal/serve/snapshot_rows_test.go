@@ -356,6 +356,9 @@ func TestStoppedTrackerRowsCopyOnlyNarrationFromSessionState(t *testing.T) {
 		if row.LastMessage == nil || row.LastMessage.Text != "latest message" {
 			t.Fatalf("%s stopped row last message = %+v", path, row.LastMessage)
 		}
+		if row.SpokenAt == nil || !row.SpokenAt.Equal(lastChatAt) {
+			t.Fatalf("%s stopped row spoken_at = %v", path, row.SpokenAt)
+		}
 		if row.ElapsedMS != 0 || row.ElapsedSince != nil || row.LatestActivity != "" || row.LastKind != "" || row.LastChatAt != nil || row.LastExchange != nil || row.Cast != nil || row.PiProgress != "" || row.Compacting != nil {
 			t.Fatalf("%s stopped row retained live state: %#v", path, row)
 		}

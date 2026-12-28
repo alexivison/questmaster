@@ -38,8 +38,12 @@ public struct TrackerAvatarAnimation: Equatable, Sendable {
             }
             poses[kindOfPose] = try Self.poseAnimation(pose, named: name, kind: kindOfPose)
         }
-        for pose in kind.poses where poses[pose] == nil {
+        for pose in kind.requiredPoses where poses[pose] == nil {
             throw TrackerAvatarAnimationError.missingPose(pose.resourceName)
+        }
+        // A turn closes on the bow, or the figure talks as it speaks: a class ships exactly one of them.
+        if kind == .master, (poses[.bow] == nil) == (poses[.talking] == nil) {
+            throw TrackerAvatarAnimationError.notOneOfBowAndTalking
         }
         self.poses = poses
         scalePercent = try Self.scalePercent(file.scale, kind: kind)
@@ -56,7 +60,8 @@ public struct TrackerAvatarAnimation: Equatable, Sendable {
         }
     }
 
-    /// The pose's art and timings. A file that decodes names every pose.
+    /// The pose's art and timings. Nil for a pose the file leaves out: a familiar names every one of its poses, a class every
+    /// one but those it may omit (`TrackerAvatarPose.optionalMasterPoses`).
     public func animation(for pose: TrackerAvatarPose) -> TrackerAvatarPoseAnimation? {
         poses[pose]
     }

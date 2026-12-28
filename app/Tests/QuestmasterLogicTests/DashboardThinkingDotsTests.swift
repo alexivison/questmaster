@@ -21,7 +21,8 @@ struct DashboardThinkingDotsTests {
         let expected: [TrackerAvatarPose: String] = [
             .pondering: "Pondering", .studying: "Studying", .inscribing: "Inscribing", .channelling: "Channelling", .scrying: "Scrying",
             .spellsong: "Invoking", .summoning: "Summoning", .callingOut: "Calling out",
-            .idle: "Pondering", .release: "Pondering", .catching: "Pondering", .bow: "Pondering", .working: "Pondering",
+            .idle: "Pondering", .release: "Pondering", .catching: "Pondering", .bow: "Pondering", .talking: "Pondering",
+            .working: "Pondering",
         ]
         expect(Set(expected.keys) == Set(TrackerAvatarPose.allCases), "the table names every pose")
         for pose in TrackerAvatarPose.allCases {

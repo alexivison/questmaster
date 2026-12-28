@@ -203,6 +203,7 @@ func serveContractFixtures() []contractFixture {
 			ActiveSubagents: 2,
 			Narration:       "It seems that something is still ...",
 			LastMessage:     &LastMessageRow{Text: "The tests pass.\n\nI will open the PR next.", At: lastChatAt, Final: false},
+			SpokenAt:        &lastChatAt,
 			ConversationAt:  &lastChatAt,
 			PendingPrompt:   &pendingBoth,
 			Cast: &CastSnapshot{
