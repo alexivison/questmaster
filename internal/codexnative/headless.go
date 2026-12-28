@@ -31,6 +31,7 @@ package codexnative
 // hook_runtime.rs), on whichever client drives the thread.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -108,8 +109,10 @@ type headless struct {
 
 	mu       sync.Mutex
 	threadID string
-	// active is the turn in progress, from turn/started to turn/completed.
-	active string
+	// active is the turn in progress, from turn/started to turn/completed, and
+	// lastTurn the newest one that started.
+	active   string
+	lastTurn string
 	// changed closes and is replaced whenever active changes.
 	changed chan struct{}
 	// stored is true once the thread has a turn on record: a resumed thread, one
@@ -634,6 +637,9 @@ func (h *headless) ours(threadID string) bool {
 func (h *headless) setActive(turn string) {
 	h.mu.Lock()
 	h.active = turn
+	if turn != "" {
+		h.lastTurn = turn
+	}
 	close(h.changed)
 	h.changed = make(chan struct{})
 	h.mu.Unlock()
@@ -748,8 +754,35 @@ func (h *headless) handle(ctx context.Context, req launcher.Request) (launcher.R
 		return h.switchToTUI(ctx)
 	case launcher.OpAnswer:
 		return h.answer(ctx, req.Text)
+	case launcher.OpInterrupt:
+		return h.pause(ctx), nil, nil
 	}
 	return launcher.Response{}, nil, fmt.Errorf("unknown command %q", req.Op)
+}
+
+// pause stops the turn in flight and leaves the thread open for the next one.
+func (h *headless) pause(ctx context.Context) launcher.Response {
+	h.mu.Lock()
+	turn, asking, starting := h.active, len(h.questions) > 0, h.starting
+	// Codex took the first prompt and has not said its turn began.
+	awaited := turn == "" && h.promptSent && !h.turnSeen
+	h.mu.Unlock()
+	switch {
+	case asking:
+		return launcher.Response{OK: true, Outcome: launcher.OutcomeRefused, Reason: "Codex is waiting on an answer to a question."}
+	case starting:
+		return launcher.Response{OK: true, Outcome: launcher.OutcomeRefused, Reason: "Codex is still starting."}
+	case turn == "" && !awaited:
+		return launcher.Response{OK: true, Outcome: launcher.OutcomeIdle}
+	}
+	h.interrupt(ctx)
+	h.mu.Lock()
+	turn, active := cmp.Or(turn, h.lastTurn), h.active
+	h.mu.Unlock()
+	if active != "" {
+		return launcher.Response{OK: true, Outcome: launcher.OutcomeRequested, Reason: "The interrupt was sent, but Codex did not report that it stopped."}
+	}
+	return launcher.Response{OK: true, Outcome: launcher.OutcomeInterrupted, Reason: SteeredReason(h.opts.RuntimeDir, turn)}
 }
 
 // switchToTUI stops startup if it is still running, ends the turn in flight,

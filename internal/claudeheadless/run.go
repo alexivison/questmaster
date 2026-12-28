@@ -250,6 +250,11 @@ type run struct {
 	// interrupted is set when such an error result arrives: the stop cut a turn
 	// short, which the TUI is told to carry on (see tuiPrompt).
 	interrupted atomic.Bool
+	// pausing is set while a pause stops the turn in flight, and paused once one
+	// has: neither's error result is a failed turn, and a paused turn is not
+	// carried on. paused covers a result that arrives after the pause gave up
+	// waiting, which its terminal_reason names as aborted.
+	pausing, paused atomic.Bool
 	// mark is the resumed conversation's transcript as it stood at launch.
 	mark transcriptMark
 	// usage is the quota Claude last reported; only the reader touches it.
@@ -586,6 +591,8 @@ type resultEvent struct {
 	IsError        bool   `json:"is_error"`
 	Result         string `json:"result"`
 	APIErrorStatus int    `json:"api_error_status"`
+	// TerminalReason is "aborted_…" for a turn an interrupt ended.
+	TerminalReason string `json:"terminal_reason"`
 }
 
 // handleResult ends the turn a result closes: a stop waiting on it goes on, and
@@ -610,7 +617,7 @@ func (r *run) handleResult(line []byte) {
 		r.renewUsage()
 		return
 	}
-	if r.stopping.Load() {
+	if r.stopping.Load() || r.pausing.Load() || r.paused.Load() && strings.HasPrefix(ev.TerminalReason, "aborted") {
 		return
 	}
 	text := failureText(ev)
@@ -778,8 +785,11 @@ func (r *run) tuiPrompt(id string) string {
 
 // handle runs one control command from Questmaster.
 func (r *run) handle(_ context.Context, req launcher.Request) (launcher.Response, func(), error) {
-	if req.Op == launcher.OpTUI {
+	switch req.Op {
+	case launcher.OpTUI:
 		return r.switchToTUI()
+	case launcher.OpInterrupt:
+		return r.pause(), nil, nil
 	}
 	return launcher.Response{}, nil, fmt.Errorf("unknown command %q", req.Op)
 }
@@ -874,6 +884,43 @@ func (r *run) stopChild() bool {
 // it) only the first interrupt is waited for.
 func (r *run) interruptAndDrain() {
 	r.stopping.Store(true)
+	r.drain()
+}
+
+// pause stops the turn in flight and leaves Claude running, idle and ready for
+// the next message. It drains as a stop does: a message queued behind the turn
+// would otherwise start at once, so the turn would not have stopped. Those turns
+// are in the conversation as interrupted ones, which Claude reads with its next
+// message.
+func (r *run) pause() launcher.Response {
+	r.mu.Lock()
+	running, reported, turns := r.running, r.stateEvents, r.inits
+	r.mu.Unlock()
+	// A Claude that has reported nothing yet has a turn only if it was given one.
+	if reported && !running || !reported && turns == 0 && r.opts.Prompt == "" {
+		return launcher.Response{OK: true, Outcome: launcher.OutcomeIdle}
+	}
+	r.pausing.Store(true)
+	r.paused.Store(true)
+	defer r.pausing.Store(false)
+	if !r.drain() {
+		return launcher.Response{OK: true, Outcome: launcher.OutcomeRequested,
+			Reason: "The interrupt was sent, but Claude did not report that it stopped."}
+	}
+	resp := launcher.Response{OK: true, Outcome: launcher.OutcomeInterrupted}
+	r.mu.Lock()
+	queued := r.inits > turns && reported
+	r.mu.Unlock()
+	if queued {
+		resp.Reason = launcher.QueuedStoppedReason
+	}
+	return resp
+}
+
+// drain sends the interrupt and waits for Claude to be idle, interrupting each
+// turn that starts meanwhile. It reports whether Claude was seen to stop: idle
+// by its own report, or, from a Claude that sends none, the interrupt answered.
+func (r *run) drain() bool {
 	select {
 	case <-r.settled: // a finished turn's signal must not end the wait early
 	default:
@@ -884,10 +931,12 @@ func (r *run) interruptAndDrain() {
 	// The write runs apart from this goroutine: a Claude that stopped reading
 	// can hold the write lock, and closing stdin below is what frees it.
 	r.interrupt()
+	answered := false
 	select {
 	case <-r.settled:
+		answered = true
 	case <-r.done:
-		return
+		return true
 	case <-time.After(interruptGrace):
 	}
 	timer := time.NewTimer(drainGrace)
@@ -896,8 +945,11 @@ func (r *run) interruptAndDrain() {
 		r.mu.Lock()
 		running, reported, inits := r.running, r.stateEvents, r.inits
 		r.mu.Unlock()
-		if !reported || !running {
-			return
+		if !reported {
+			return answered
+		}
+		if !running {
+			return true
 		}
 		if inits > sent { // a queued turn started: interrupt it too
 			sent = inits
@@ -906,10 +958,10 @@ func (r *run) interruptAndDrain() {
 		select {
 		case <-r.wake:
 		case <-r.done:
-			return
+			return true
 		case <-timer.C:
-			r.logf("Claude still busy %s after the interrupt; stopping it", drainGrace)
-			return
+			r.logf("Claude still busy %s after the interrupt", drainGrace)
+			return false
 		}
 	}
 }

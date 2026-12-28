@@ -896,7 +896,6 @@ func TestHookPiAgentEndAbortDoesNotReportError(t *testing.T) {
 	runHookWithStdin(r, "pi", "tool_execution_start", "qm-chat", map[string]interface{}{
 		"tool": map[string]interface{}{"name": "bash", "summary": "bash: echo done"},
 	})
-	previousActivity := rec.lastState.Panes["agent"].Activity
 	runHookWithStdin(r, "pi", "agent_start", "qm-chat", nil)
 	runHookWithStdin(r, "pi", "agent_settled", "qm-chat", map[string]interface{}{
 		"prompt":       "You are a smoke-test worker",
@@ -908,14 +907,13 @@ func TestHookPiAgentEndAbortDoesNotReportError(t *testing.T) {
 	})
 
 	final := rec.events[len(rec.events)-1]
-	if got := rec.lastState.Panes["agent"].State; got != "done" || chatTextFor(final, "status") != "done" {
-		t.Fatalf("aborted turn state/status = %q/%q, want done/done", got, chatTextFor(final, "status"))
+	// Stopped, not replied to: idle as an interrupt leaves a row, with no
+	// "done" feed entry.
+	if pane := rec.lastState.Panes["agent"]; pane.State != "idle" || pane.Activity != "Interrupted" || chatTextFor(final, "status") != "" {
+		t.Fatalf("aborted turn state/activity/status = %q/%q/%q, want idle/Interrupted and no status", pane.State, pane.Activity, chatTextFor(final, "status"))
 	}
 	if got := chatTextFor(final, "message"); got != "" {
 		t.Fatalf("aborted turn message = %q, want no message", got)
-	}
-	if got := rec.lastState.Panes["agent"].Activity; got != previousActivity {
-		t.Fatalf("aborted turn activity = %q, want previous %q", got, previousActivity)
 	}
 }
 
