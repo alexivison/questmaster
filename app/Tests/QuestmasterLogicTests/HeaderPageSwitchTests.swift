@@ -2,7 +2,7 @@ import Foundation
 import QuestmasterCore
 import Testing
 
-/// The action bar's page switch (the pill's spans, the two forms' widths, the form a header has room for) and the tally's forms.
+/// The action bar's page switch (the pill's spans, the two forms' widths, the form a header has room for, where it stands) and the tally's forms.
 struct HeaderPageSwitchTests {
     private static let measure = HeaderPageSwitch(terminalLabelWidth: 50, battleReportLabelWidth: 80, labelPadding: 15, iconSegmentWidth: 30)
 
@@ -28,16 +28,30 @@ struct HeaderPageSwitchTests {
                "labelled, the pill changes width as it slides")
     }
 
-    @Test static func theFormFollowsTheRoomTheContentNeeds() {
-        // 395 of other content: the labelled switch (190) fits from a header 585 wide.
-        expect(measure.form(headerWidth: 585, otherContent: 395) == .labelled, "exactly enough room takes the labelled form")
-        expect(measure.form(headerWidth: 584.5, otherContent: 395) == .icon, "a half point short takes the icon form")
-        expect(measure.form(headerWidth: 1000, otherContent: 395) == .labelled, "plenty of room is labelled")
-        expect(measure.form(headerWidth: 100, otherContent: 395) == .icon, "less than the content alone is still the icon form")
+    @Test static func theNamesAreDrawnOnlyWhereTheSwitchStandsCentred() {
+        // The wider side keeps 200, so the labelled switch (190) stands centred from a header 590 wide.
+        expect(measure.form(headerWidth: 590, leading: 160, trailing: 200) == .labelled, "exactly enough room takes the labelled form")
+        expect(measure.form(headerWidth: 589.5, leading: 160, trailing: 200) == .icon, "a half point short takes the icon form")
+        expect(measure.form(headerWidth: 590, leading: 200, trailing: 160) == .labelled, "whichever side is the wider")
+        expect(measure.form(headerWidth: 100, leading: 160, trailing: 200) == .icon, "less than the sides alone is still the icon form")
         // A wider font widens the names and moves the threshold with them.
         let wide = HeaderPageSwitch(terminalLabelWidth: 60, battleReportLabelWidth: 100, labelPadding: 15, iconSegmentWidth: 30)
-        expect(wide.form(headerWidth: 585, otherContent: 395) == .icon, "wider names need a wider header")
-        expect(wide.form(headerWidth: 615, otherContent: 395) == .labelled, "and take the labelled form from their own measure")
+        expect(wide.form(headerWidth: 590, leading: 160, trailing: 200) == .icon, "wider names need a wider header")
+        expect(wide.form(headerWidth: 620, leading: 160, trailing: 200) == .labelled, "and take the labelled form from their own measure")
+    }
+
+    @Test static func theSwitchStandsInTheHeadersCentreWhateverTheSides() {
+        expect(measure.x(headerWidth: 1000, leading: 160, trailing: 200, form: .labelled) == 405, "(1000 - 190) / 2")
+        expect(measure.x(headerWidth: 1000, leading: 200, trailing: 160, form: .labelled) == 405, "the sides' widths don't move it")
+        expect(measure.x(headerWidth: 1001, leading: 160, trailing: 200, form: .labelled) == 405, "on a whole point")
+        expect(measure.x(headerWidth: 590, leading: 160, trailing: 200, form: .labelled) == 200, "still centred at the labelled form's threshold")
+    }
+
+    @Test static func aNarrowHeaderMovesTheSwitchClearOfTheButtons() {
+        expect(measure.x(headerWidth: 460, leading: 160, trailing: 200, form: .icon) == 200, "centred while the wider side leaves it room")
+        expect(measure.x(headerWidth: 430, leading: 160, trailing: 200, form: .icon) == 170, "then it gives way to the trailing buttons")
+        expect(measure.x(headerWidth: 430, leading: 200, trailing: 160, form: .icon) == 200, "or to the leading ones")
+        expect(measure.x(headerWidth: 340, leading: 160, trailing: 200, form: .icon) == 160, "and never stands over the leading ones")
     }
 
     private static func summary(_ counts: [(TrackerStatusKind, Int)]) -> DashboardSummary {

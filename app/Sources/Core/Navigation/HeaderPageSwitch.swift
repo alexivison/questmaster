@@ -1,7 +1,7 @@
 import Foundation
 
 /// The action bar's page switch (Terminal | Battle Report): which page each segment shows, how wide each form is, where the selection pill
-/// stands and which form the header has room for. The App measures the two labels in the font in use and hands the widths in; the
+/// stands, which form the header has room for and where the switch stands in it. The App measures the two labels in the font in use and hands the widths in; the
 /// threshold between the two forms is then the content's own, not a guess.
 public struct HeaderPageSwitch: Equatable, Sendable {
     public enum Page: Equatable, Sendable, CaseIterable {
@@ -68,10 +68,18 @@ public struct HeaderPageSwitch: Equatable, Sendable {
         }
     }
 
-    /// The form a header `headerWidth` wide has room for. `otherContent` is everything in the header that is not the switch (its end insets, the
-    /// buttons, the gaps, the least room left between the switch and the trailing group): the labelled form is taken when the switch fits beside it,
-    /// else the icon form. A header narrower than even the icon form's total still gets the icon form: there is nothing smaller.
-    public func form(headerWidth: Double, otherContent: Double) -> Form {
-        headerWidth >= otherContent + width(form: .labelled) ? .labelled : .icon
+    /// The form a header `headerWidth` wide has room for. `leading` and `trailing` are the room each side keeps from its edge of the header: its
+    /// inset, its buttons and the least gap before the switch. The names are drawn only where the labelled switch stands centred between them, else
+    /// the icon form. A header too narrow for even that still gets the icon form: there is nothing smaller.
+    public func form(headerWidth: Double, leading: Double, trailing: Double) -> Form {
+        headerWidth >= 2 * max(leading, trailing) + width(form: .labelled) ? .labelled : .icon
+    }
+
+    /// Where the switch's leading edge stands: the header's centre, on a whole point. The sides differ in width, so in a narrow header the switch
+    /// gives way to the wider one, and never stands over the leading side.
+    public func x(headerWidth: Double, leading: Double, trailing: Double, form: Form) -> Double {
+        let width = width(form: form)
+        let centred = ((headerWidth - width) / 2).rounded(.down)
+        return max(leading, min(centred, headerWidth - trailing - width))
     }
 }
