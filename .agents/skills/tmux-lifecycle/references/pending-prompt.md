@@ -9,7 +9,7 @@ worker, shell or other session returns at once with no decision. There is no CLI
 command that answers. That is a **guardrail, not a security boundary**: every
 process of the same user can reach the socket and the files.
 
-Only Claude questions and plan approvals are built so far. MCP elicitation is left out: Claude
+Only Claude is built so far. MCP elicitation is left out: Claude
 sends it to a separate `Elicitation` hook with a JSON schema form or a URL, which
 needs a prompt kind of its own (read in the hooks docs, not probed).
 
@@ -17,16 +17,16 @@ needs a prompt kind of its own (read in the hooks docs, not probed).
 
 - The row of an active master may carry `pending_prompt` `{id, kind, asked_at,
   answerable, reason?, questions?: [{header?, text, description?, multi, free_text,
-  options: [{label, description?}]}], plan?}`, the oldest open one. `kind` is
-  `question` or `plan`.
+  options: [{label, description?}]}], plan?, tool?, input?}`, the oldest open one.
+  `kind` is `question`, `plan` or `permission`.
 - `prompt.answer` `{session_id, prompt_id, answers: [{selected?, text?}]}`, one
   answer per question in order. A single-select takes one pick or text; a
   multi-select any picks and text. Reply `{session_id, prompt_id, delivery,
   reason?}`: `accepted` means the waiting hook took the answer and wrote it to the
   harness, never that the agent received it. A gone or already answered prompt is a
   reply with a reason; an answer that does not fit the prompt is an error.
-- A plan is answered `{session_id, prompt_id, decision: "approve" | "reject",
-  message?}`; `message` goes with a rejection and is what Claude reads.
+- A plan or a permission is answered `{session_id, prompt_id, decision: "approve"
+  | "reject", message?}`; `message` goes with a rejection and is what Claude reads.
 - Content is never cut: over `MaxContentBytes`, or in a form the adapter cannot
   answer faithfully, the prompt is published with `answerable: false` and a reason.
 
@@ -40,9 +40,9 @@ ending, so of two answers one is delivered.
 
 ## Claude (read on Claude Code 2.1.358)
 
-`PermissionRequest` runs `questmaster-prompt.sh` (matcher
-`AskUserQuestion|ExitPlanMode`, timeout 24 h), which execs `questmaster hook claude prompt`. It must never exit
-non-zero: exit 2 denies the call. An allow is printed only for an app answer.
+`PermissionRequest` runs `questmaster-prompt.sh` (every tool, timeout 24 h), which
+execs `questmaster hook claude prompt`. It must never exit non-zero: exit 2 denies
+the call. An allow is printed only for an app answer.
 
 - The dialog is shown while the hook runs, and Claude does not stop the hook when
   the terminal answers. The wait ends on any of: a signal (Esc, exit and a killed
@@ -69,3 +69,12 @@ non-zero: exit 2 denies the call. An allow is printed only for an app answer.
   carries the input back unchanged. A master started in bypass mode returns to it.
   The terminal can edit a plan before approving, so `PostToolUse` ends a plan
   prompt by tool name.
+- A permission allow is a bare `{"behavior":"allow"}` and grants that call only.
+  Claude honours it on its built-in dangerous-`rm` check too, so the only allow
+  ever printed is one the user sent.
+- That check denies itself after 2 minutes in bypass mode: the hook is not stopped,
+  no tool event fires, and only the session record changes. The record ends the
+  prompt; without it the prompt stays until `Stop`, and an approval sent in between
+  reads `accepted` while Claude ignores it (probed: the command did not run).
+- The payload does not say why Claude asks, so the app cannot show the dialog's
+  warning or that countdown.

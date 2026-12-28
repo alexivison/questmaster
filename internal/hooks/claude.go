@@ -78,7 +78,6 @@ const claudeHookTimeoutSec = 5
 const (
 	claudePromptScriptName  = "questmaster-prompt.sh"
 	claudePromptCommandPath = "~/.claude/hooks/" + claudePromptScriptName
-	claudePromptMatcher     = "AskUserQuestion|ExitPlanMode"
 	claudePromptTimeoutSec  = 24 * 60 * 60
 )
 
@@ -91,7 +90,7 @@ type claudeBlock struct {
 
 var claudeBlocks = []claudeBlock{
 	{Event: "PreToolUse", Matcher: claudeGuardMatcher, Script: claudeGuardScriptName, Command: claudeGuardCommandPath, TimeoutSec: claudeHookTimeoutSec},
-	{Event: "PermissionRequest", Matcher: claudePromptMatcher, Script: claudePromptScriptName, Command: claudePromptCommandPath, TimeoutSec: claudePromptTimeoutSec},
+	{Event: "PermissionRequest", Script: claudePromptScriptName, Command: claudePromptCommandPath, TimeoutSec: claudePromptTimeoutSec},
 }
 
 // ClaudeInstaller manages the Claude Code hook surface. Writes the
@@ -457,8 +456,7 @@ func (c *ClaudeInstaller) buildEntry(e claudeEntry) map[string]interface{} {
 // buildBlockEntry returns a block's hook entry: synchronous, since what it
 // prints decides the call.
 func buildBlockEntry(b claudeBlock) map[string]interface{} {
-	return map[string]interface{}{
-		"matcher": b.Matcher,
+	entry := map[string]interface{}{
 		"hooks": []interface{}{
 			map[string]interface{}{
 				"type":    "command",
@@ -467,6 +465,10 @@ func buildBlockEntry(b claudeBlock) map[string]interface{} {
 			},
 		},
 	}
+	if b.Matcher != "" {
+		entry["matcher"] = b.Matcher
+	}
+	return entry
 }
 
 func claudeCommand(e claudeEntry) string {

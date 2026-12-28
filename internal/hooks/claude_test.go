@@ -203,7 +203,7 @@ func TestClaudeInstallSkipsCurrentSettingsWithoutReformatting(t *testing.T) {
     "PostToolUseFailure": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh tool_end", "type": "command"}]}],
     "MessageDisplay": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh say", "type": "command", "async": true}]}],
     "UserPromptSubmit": [{"hooks": [{"timeout": 5, "command": "~/.claude/hooks/questmaster-state.sh working", "type": "command"}]}],
-    "PermissionRequest": [{"matcher": "AskUserQuestion|ExitPlanMode", "hooks": [{"timeout": 86400, "command": "~/.claude/hooks/questmaster-prompt.sh", "type": "command"}]}]
+    "PermissionRequest": [{"hooks": [{"timeout": 86400, "command": "~/.claude/hooks/questmaster-prompt.sh", "type": "command"}]}]
   },
   "a_unrelated": ["preserve", "order"]
 }

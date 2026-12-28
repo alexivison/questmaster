@@ -23,9 +23,6 @@ const (
 	claudeQuestionTool = "AskUserQuestion"
 	claudePlanTool     = "ExitPlanMode"
 
-	// claudeRejection is what Claude reads when a rejection has no message.
-	claudeRejection = "The user rejected this plan."
-
 	reasonTooLarge    = "the prompt is too large to show in full"
 	reasonUnknownForm = "the prompt has a form the app does not know"
 )
@@ -49,6 +46,12 @@ type claudeQuestion struct {
 	MultiSelect bool `json:"multiSelect"`
 }
 
+// What Claude reads when a rejection has no message.
+const (
+	claudePlanRejection = "The user rejected this plan."
+	claudeRejection     = "The user rejected this tool call."
+)
+
 // ClaudeRequest is one PermissionRequest hook payload.
 type ClaudeRequest struct{ in claudeInput }
 
@@ -66,6 +69,9 @@ func ParseClaude(payload []byte) (ClaudeRequest, error) {
 // sub-agent's hook before it shows the dialog, so waiting would hide it, and
 // the payload does not say which sub-agents run in the background.
 func (r ClaudeRequest) Prompt() (Prompt, bool) {
+	if r.in.AgentID != "" || r.in.ToolName == "" {
+		return Prompt{}, false
+	}
 	var p Prompt
 	switch r.in.ToolName {
 	case claudeQuestionTool:
@@ -73,20 +79,20 @@ func (r ClaudeRequest) Prompt() (Prompt, bool) {
 	case claudePlanTool:
 		p.Kind = KindPlan
 	default:
-		return Prompt{}, false
-	}
-	if r.in.AgentID != "" {
-		return Prompt{}, false
+		p.Kind, p.Tool = KindPermission, r.in.ToolName
 	}
 	if len(r.in.ToolInput) > MaxContentBytes {
 		p.Reason = reasonTooLarge
 		return p, true
 	}
 	var known bool
-	if p.Kind == KindPlan {
-		p.Plan, known = r.plan()
-	} else {
+	switch p.Kind {
+	case KindQuestion:
 		p.Questions, known = r.questions()
+	case KindPlan:
+		p.Plan, known = r.plan()
+	default:
+		p.Input, known = r.indentedInput()
 	}
 	if !known {
 		p.Reason = reasonUnknownForm
@@ -107,6 +113,15 @@ func (r ClaudeRequest) plan() (string, bool) {
 		return "", false
 	}
 	return input.Plan, true
+}
+
+// indentedInput is the whole tool input, only re-indented.
+func (r ClaudeRequest) indentedInput() (string, bool) {
+	var out bytes.Buffer
+	if err := json.Indent(&out, r.in.ToolInput, "", "  "); err != nil {
+		return "", false
+	}
+	return out.String(), true
 }
 
 // questions reads the tool input. known is false when an answer could not be
@@ -147,7 +162,7 @@ func (r ClaudeRequest) Match() Match {
 // Output is what the hook prints to give Claude an answer already checked
 // against the prompt.
 func (r ClaudeRequest) Output(a Answer) ([]byte, error) {
-	if r.in.ToolName == claudePlanTool {
+	if r.in.ToolName != claudeQuestionTool {
 		return r.decide(a)
 	}
 	var input map[string]json.RawMessage
@@ -174,15 +189,25 @@ func (r ClaudeRequest) Output(a Answer) ([]byte, error) {
 	return claudeDecision(map[string]any{"behavior": "allow", "updatedInput": input})
 }
 
-// decide approves or rejects. Claude ignores an allow of a plan without the
-// input, so an approval carries it back unchanged.
+// decide approves or rejects a plan or a tool call. Only an approval the user
+// sent allows anything. Claude ignores an allow of a plan without the input, so
+// that one carries it back unchanged.
 func (r ClaudeRequest) decide(a Answer) ([]byte, error) {
+	plan := r.in.ToolName == claudePlanTool
 	switch a.Decision {
 	case DecisionApprove:
-		return claudeDecision(map[string]any{"behavior": "allow", "updatedInput": r.in.ToolInput})
+		allow := map[string]any{"behavior": "allow"}
+		if plan {
+			allow["updatedInput"] = r.in.ToolInput
+		}
+		return claudeDecision(allow)
 	case DecisionReject:
 		message := a.Message
-		if message == "" {
+		switch {
+		case message != "":
+		case plan:
+			message = claudePlanRejection
+		default:
 			message = claudeRejection
 		}
 		return claudeDecision(map[string]any{"behavior": "deny", "message": message})

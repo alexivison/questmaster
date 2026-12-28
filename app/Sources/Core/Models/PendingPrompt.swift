@@ -4,6 +4,7 @@ import Foundation
 public struct PendingPrompt: Decodable, Equatable, Sendable {
     public static let questionKind = "question"
     public static let planKind = "plan"
+    public static let permissionKind = "permission"
 
     public struct Option: Decodable, Equatable, Sendable {
         public let label: String
@@ -70,13 +71,17 @@ public struct PendingPrompt: Decodable, Equatable, Sendable {
     public let questions: [Question]
     /// A plan prompt's whole plan, in Markdown.
     public let plan: String
+    /// A permission prompt's tool call: its name, and its whole input as indented JSON.
+    public let tool: String
+    public let input: String
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, answerable, reason, questions, plan
+        case id, kind, answerable, reason, questions, plan, tool, input
         case askedAt = "asked_at"
     }
 
-    public init(id: String, kind: String = PendingPrompt.questionKind, askedAt: Date, answerable: Bool = true, reason: String = "", questions: [Question] = [], plan: String = "") {
+    public init(id: String, kind: String = PendingPrompt.questionKind, askedAt: Date, answerable: Bool = true, reason: String = "", questions: [Question] = [], plan: String = "",
+                tool: String = "", input: String = "") {
         self.id = id
         self.kind = kind
         self.askedAt = askedAt
@@ -84,6 +89,8 @@ public struct PendingPrompt: Decodable, Equatable, Sendable {
         self.reason = reason
         self.questions = questions
         self.plan = plan
+        self.tool = tool
+        self.input = input
     }
 
     public init(from decoder: Decoder) throws {
@@ -98,6 +105,8 @@ public struct PendingPrompt: Decodable, Equatable, Sendable {
         reason = try container.decodeIfPresent(String.self, forKey: .reason) ?? ""
         questions = try container.decodeIfPresent([Question].self, forKey: .questions) ?? []
         plan = try container.decodeIfPresent(String.self, forKey: .plan) ?? ""
+        tool = try container.decodeIfPresent(String.self, forKey: .tool) ?? ""
+        input = try container.decodeIfPresent(String.self, forKey: .input) ?? ""
     }
 }
 

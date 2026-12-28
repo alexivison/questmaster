@@ -54,8 +54,9 @@ func TestClaudeQuestionPrompt(t *testing.T) {
 func TestClaudePromptNotPublished(t *testing.T) {
 	t.Parallel()
 	for name, fields := range map[string]map[string]any{
-		"sub-agent":  {"agent_id": "agent-1"},
-		"other tool": {"tool_name": "Bash", "tool_input": map[string]any{"command": "ls"}},
+		"sub-agent":            {"agent_id": "agent-1"},
+		"sub-agent permission": {"agent_id": "agent-1", "tool_name": "Bash", "tool_input": map[string]any{"command": "ls"}},
+		"no tool":              {"tool_name": ""},
 	} {
 		if p, ok := claudeRequest(t, fields).Prompt(); ok {
 			t.Errorf("%s: Prompt() = %+v, want none", name, p)
@@ -283,7 +284,7 @@ func TestClaudePlanOutput(t *testing.T) {
 		want   string
 	}{
 		"approve":              {Answer{Decision: DecisionApprove}, `"behavior":"allow","updatedInput":{"plan":"a < b","planFilePath":"/tmp/plans/example.md"}`},
-		"reject":               {Answer{Decision: DecisionReject}, `"behavior":"deny","message":"` + claudeRejection + `"`},
+		"reject":               {Answer{Decision: DecisionReject}, `"behavior":"deny","message":"` + claudePlanRejection + `"`},
 		"reject with a reason": {Answer{Decision: DecisionReject, Message: "add a test"}, `"behavior":"deny","message":"add a test"`},
 	} {
 		out, err := r.Output(tc.answer)
@@ -304,5 +305,51 @@ func TestClaudePlanEnded(t *testing.T) {
 	ends := ClaudeEnded(ClaudeEvent{Action: "tool_end", Conversation: "conv-1", Tool: "ExitPlanMode", ToolInput: json.RawMessage(`{"plan":"1. Do it better"}`)})
 	if !ends(p, r.Match()) {
 		t.Fatal("the plan's tool end does not end its prompt")
+	}
+}
+
+func TestClaudePermission(t *testing.T) {
+	t.Parallel()
+	bash := func(input string) ClaudeRequest {
+		return claudeRequest(t, map[string]any{"tool_name": "Bash", "tool_input": json.RawMessage(input)})
+	}
+	r := bash(`{"command":"make <all> && echo done","description":"Build"}`)
+	p, ok := r.Prompt()
+	if !ok || !p.Answerable || p.Kind != KindPermission || p.Tool != "Bash" ||
+		p.Input != "{\n  \"command\": \"make <all> && echo done\",\n  \"description\": \"Build\"\n}" {
+		t.Fatalf("Prompt() = %+v, %v", p, ok)
+	}
+	p, ok = bash(`{"command":"` + strings.Repeat("a", MaxContentBytes) + `"}`).Prompt()
+	if !ok || p.Answerable || p.Reason != reasonTooLarge || p.Input != "" || p.Tool != "Bash" {
+		t.Fatalf("too large: Prompt() = answerable %v reason %q input %d bytes", p.Answerable, p.Reason, len(p.Input))
+	}
+
+	const head = `{"hookSpecificOutput":{"decision":{`
+	const tail = `},"hookEventName":"PermissionRequest"}}`
+	for name, tc := range map[string]struct {
+		answer Answer
+		want   string
+	}{
+		"approve": {Answer{Decision: DecisionApprove}, `"behavior":"allow"`},
+		"reject":  {Answer{Decision: DecisionReject}, `"behavior":"deny","message":"` + claudeRejection + `"`},
+	} {
+		out, err := r.Output(tc.answer)
+		if err != nil || string(out) != head+tc.want+tail {
+			t.Errorf("%s: Output() = %s, %v", name, out, err)
+		}
+	}
+	for _, a := range []Answer{{}, {Decision: "allow"}, {Answers: []QuestionAnswer{{Text: "yes"}}}} {
+		if out, err := r.Output(a); err == nil {
+			t.Errorf("Output(%+v) = %s, want an error", a, out)
+		}
+	}
+
+	ran := ClaudeEvent{Action: "tool_end", Conversation: "conv-1", Tool: "Bash", ToolInput: json.RawMessage(`{"description":"Build","command":"make <all> && echo done"}`)}
+	if !ClaudeEnded(ran)(p, r.Match()) {
+		t.Error("the call's tool end does not end its prompt")
+	}
+	ran.ToolInput = json.RawMessage(`{"command":"make other"}`)
+	if ClaudeEnded(ran)(p, r.Match()) {
+		t.Error("another call's tool end ends the prompt")
 	}
 }

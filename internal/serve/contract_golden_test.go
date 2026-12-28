@@ -654,6 +654,10 @@ func serveContractFixtures() []contractFixture {
 			ID: "7a1d0c9be2f54836", Kind: pendingprompt.KindPlan, AskedAt: observedAt.Add(-30 * time.Second), Answerable: true,
 			Plan: "# Add a search flag\n\n1. Parse `--search` in the quest list command.\n2. Cover it with a test.",
 		}},
+		{name: "pending_prompt_permission.json", value: pendingprompt.Prompt{
+			ID: "e05b7c2d19a4f683", Kind: pendingprompt.KindPermission, AskedAt: observedAt.Add(-30 * time.Second), Answerable: true,
+			Tool: "Bash", Input: "{\n  \"command\": \"git push origin feat/search\",\n  \"description\": \"Push the branch\"\n}",
+		}},
 		{name: "prompt_answer_plan_approve_request.json", value: Request{ID: json.RawMessage(`"prompt-answer-request"`), Method: "prompt.answer", Data: json.RawMessage(`{"session_id":"qm-demo","prompt_id":"7a1d0c9be2f54836","decision":"approve"}`), ProtocolVersion: ServeProtocolVersion}},
 		{name: "prompt_answer_plan_reject_request.json", value: Request{ID: json.RawMessage(`"prompt-answer-request"`), Method: "prompt.answer", Data: json.RawMessage(`{"session_id":"qm-demo","prompt_id":"7a1d0c9be2f54836","decision":"reject","message":"Add a test for an empty search first."}`), ProtocolVersion: ServeProtocolVersion}},
 		{name: "prompt_answer_request.json", value: Request{ID: json.RawMessage(`"prompt-answer-request"`), Method: "prompt.answer", Data: json.RawMessage(`{"session_id":"qm-demo","prompt_id":"9f2c4a1be07d5c36","answers":[{"selected":["Blue"]},{"selected":["Unit tests","Lint"],"text":"and a manual look"}]}`), ProtocolVersion: ServeProtocolVersion}},

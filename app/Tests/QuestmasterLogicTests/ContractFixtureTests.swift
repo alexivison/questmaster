@@ -465,6 +465,11 @@ struct ContractFixtureTests {
             expect(golden["method"] as? String == decision.method && data.isEqual(decision.jsonObject(id: "1")["data"]), "\(name) drifted from the golden: \(decision.jsonObject(id: "1"))")
         }
 
+        let permission = try decodeFixture(PendingPrompt.self, "pending_prompt_permission.json")
+        expect(permission.kind == PendingPrompt.permissionKind && permission.answerable && permission.tool == "Bash", "permission drifted")
+        let input = try #require(JSONSerialization.jsonObject(with: Data(permission.input.utf8)) as? [String: String])
+        expect(input["command"] == "git push origin feat/search", "the tool input drifted")
+
         let request = try ServeMutationRequests.promptAnswer(sessionID: "qm-demo", promptID: onRow.id, answers: [
             PromptQuestionAnswer(selected: ["Blue"]),
             PromptQuestionAnswer(selected: ["Unit tests", "Lint"], text: "and a manual look"),
