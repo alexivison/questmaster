@@ -104,7 +104,7 @@ struct WatcherList: View {
 }
 
 /// The Watcher row's text and line metrics: the text's size, the lines' pitch and the rows' height. The dock's is the default, and the detail pane's
-/// Pull Requests are those rows. `dashboard` is the Battle Report's 12pt line, which its artifact lines (`DashboardArtifactRow`, `DashboardGroupColumns`) draw by.
+/// Pull Requests are those rows. `dashboard` is the Battle Report's 12pt line, which its artifact lines (`DashboardArtifactRow`, `DashboardMoreArtifacts`) draw by.
 struct WatcherRowStyle: Equatable {
     var font = AppFonts.artifactTitle
     var lineHeight = WatcherMetrics.lineHeight

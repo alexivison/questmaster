@@ -2,37 +2,11 @@ import Foundation
 import QuestmasterCore
 import Testing
 
-/// A card lists its artifacts as lines in the right column, with or without workers: four lines, and a fifth artifact turns the fourth into the `+N`. A line drops
-/// its project and date when they leave the title too little room. A click on the `+N` opens the Artifacts panel on the list.
+/// An artifact line of a card drops its project and date when they leave the title too little room; the pane's section counts what it does not list; a
+/// click on a `+N` opens the Artifacts panel on the list.
 /// On the main actor, as `DashboardNavigator` is.
 @MainActor
 struct DashboardArtifactCapTests {
-    private static func columns(_ workers: Int, _ pulls: Int, _ artifacts: Int, shown: Bool = true) -> DashboardGroupColumns {
-        DashboardGroupColumns(workerCount: workers, pullRequestCount: pulls, artifactCount: artifacts, columnShown: shown)
-    }
-
-    @Test static func aColumnHoldsFourLinesAndTheFifthArtifactMakesTheLastOneAPlusN() {
-        for workers in [0, 2] {
-            let four = columns(workers, 3, 4)
-            expect(four.shownArtifacts == 4 && four.hiddenArtifacts == 0 && four.artifactCells == 4, "\(workers) workers, 4 artifacts: all four lines, no +N")
-            let five = columns(workers, 3, 5)
-            expect(five.shownArtifacts == 3 && five.hiddenArtifacts == 2 && five.artifactCells == 4, "\(workers) workers, 5 artifacts: three and a +2 on the fourth line, got \(five.shownArtifacts) and \(five.hiddenArtifacts)")
-        }
-        let seven = columns(1, 0, 7)
-        expect(seven.shownArtifacts == 3 && seven.hiddenArtifacts == 4 && seven.artifactCells == 4, "7 artifacts: three and a +4 (the total less three)")
-        expect(DashboardGroupColumns.columnCapacity == 4, "four lines")
-        expect(DashboardGroupColumns.moreLabel(hidden: 3) == "+3", "the mark reads +N")
-    }
-
-    @Test static func aCardThatListsNoArtifactsHasNoPlusN() {
-        // A narrow list drops the column, and the pane has the artifacts.
-        for workers in [0, 2] {
-            let narrow = columns(workers, 3, 12, shown: false)
-            expect(!narrow.rightArtifacts && narrow.shownArtifacts == 0 && narrow.hiddenArtifacts == 0 && narrow.artifactCells == 0, "\(workers) workers: a narrow list lists no artifacts and shows no +N")
-        }
-        expect(!columns(2, 3, 0).rightArtifacts && columns(0, 3, 0).artifactCells == 0, "no artifacts, no lines and no +N")
-    }
-
     @Test static func aLineKeepsItsProjectAndDateOnlyWhileTheTitleKeepsItsFloor() {
         typealias L = DashboardArtifactLine
         let meta = 156.0
@@ -40,25 +14,8 @@ struct DashboardArtifactCapTests {
         let enough = L.titleFloor + DashboardPageGeometry.groupLineFixed + DashboardPageGeometry.groupLineItemGap + meta
         expect(L.showsMeta(lineWidth: enough, metaWidth: meta), "a line with the title's floor to spare shows them")
         expect(!L.showsMeta(lineWidth: enough - 1, metaWidth: meta), "a line a point short drops both")
-        expect(L.showsMeta(lineWidth: DashboardSideColumn.width(listWidth: 1200), metaWidth: 171), "the 1200 card's column holds a project and a date")
-        expect(!L.showsMeta(lineWidth: DashboardSideColumn.width(listWidth: 1022), metaWidth: 171), "the 1022 list's 300 column drops them")
-    }
-
-    /// The lines a card's artifacts take decide the height signature: a fifth artifact turns a line into the `+N` and adds none, so the list does not animate
-    /// for it; one that adds a line does.
-    @Test static func theSignatureCountsLinesPastWhichThePlusNAddsNone() {
-        func signature(workers: Int, artifacts count: Int) -> [DashboardHeightKey] {
-            let artifacts = (0..<count).map { ArtifactReference(kind: "markdown", path: "/tmp/a\($0).md", label: "a\($0)", sessionID: "m1", projectID: "p1", addedAt: String(format: "2026-12-%02dT09:00:00Z", $0 + 1)) }
-            let master = TrackerSession(id: "m1", title: "m1", repoName: "A", agent: "claude", role: "master", state: "working", artifacts: artifacts)
-            let rows = [master] + (0..<workers).map { TrackerSession(id: "w\($0)", title: "w\($0)", repoName: "A", agent: "claude", role: "worker", state: "working", parentID: "m1") }
-            return DashboardModel.build(repos: [TrackerRepo(id: "r", name: "A", sessions: rows)], pullRequests: [], workerLines: [:]).heightSignature()
-        }
-        for workers in [0, 2] {
-            expect(signature(workers: workers, artifacts: 3) != signature(workers: workers, artifacts: 4), "a fourth artifact adds a line (\(workers) workers)")
-            expect(signature(workers: workers, artifacts: 4) == signature(workers: workers, artifacts: 5) && signature(workers: workers, artifacts: 5) == signature(workers: workers, artifacts: 9), "a fifth or a ninth makes the fourth line a +N and adds none (\(workers) workers)")
-            expect(!DashboardHeightMotion.animates(from: signature(workers: workers, artifacts: 5), to: signature(workers: workers, artifacts: 9)), "and the list does not animate it (\(workers) workers)")
-        }
-        expect(DashboardHeightMotion.animates(from: signature(workers: 0, artifacts: 1), to: signature(workers: 0, artifacts: 9)), "one to nine does")
+        expect(L.showsMeta(lineWidth: DashboardPageGeometry.groupSectionColumnWidth(listWidth: 1002), metaWidth: 171), "a column of the 1002 list holds a project and a date")
+        expect(!L.showsMeta(lineWidth: DashboardPageGeometry.groupSectionColumnWidth(listWidth: 630), metaWidth: 171), "the narrowest list's 300 column drops them")
     }
 
     @Test static func thePaneCountsWhatItsSectionDoesNotList() {

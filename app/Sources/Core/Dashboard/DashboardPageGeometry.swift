@@ -1,7 +1,7 @@
 import Foundation
 
 /// The Battle Report's page geometry that decides how wide its columns may get: the page's insets and fixed columns, a card's fixed parts, and
-/// the width under which the group's right column (`DashboardGroupColumns`: its pull requests and artifacts) drops from every group at once (`groupColumnShown`),
+/// the width under which a group's section (`DashboardGroupSection`: its pull requests and artifacts) drops from every group at once (`groupSectionShown`),
 /// and the rows count their pull requests as chips instead. One place, so the list's rows, the sidebar's visibility and the tests read the same numbers.
 /// The App's `DashboardLayout` takes its widths from here.
 public enum DashboardPageGeometry {
@@ -23,14 +23,14 @@ public enum DashboardPageGeometry {
     /// A master's portrait, and the gap from it to the text column beside it.
     static let masterPortrait = 50.0
     static let portraitToText = 10.0
-    /// The workers' frames stop this far from the group panel's right edge (with no right column), and the panel has this under its last expanded worker.
+    /// The workers' frames stop this far from the group panel's right edge, and the panel has this under its last expanded worker.
     public static let workerInset = 10.0
     /// An expanded worker's row frame starts this far in from the panel's left edge, so its portrait stands under the master's title and the room under the
     /// master's portrait stays empty (decided 2026-12-24, the user: masters and workers should be more distinct; it was 10, the portraits centred).
     public static let workerIndent = masterPortrait + portraitToText
 
-    /// Between the workers' frames and the group's right column.
-    public static let groupColumnGap = 10.0
+    /// Between two things side by side in a card: two workers' frames, and the section's two columns.
+    public static let cardColumnGap = 10.0
 
     /// A line of the group's artifacts (`DashboardArtifactRow(shape: .group)`): its padding on each side, the icon's column, and the gap after the icon and
     /// between the title, the project and the date.
@@ -40,13 +40,27 @@ public enum DashboardPageGeometry {
     /// What a line holds besides its title and what follows it: the padding on both sides, the icon and the gap after it.
     public static var groupLineFixed: Double { 2 * groupLinePadding + groupLineIcon + groupLineItemGap }
 
-    /// The narrowest list that keeps the group's right column. Below it the column drops from every group (its artifacts are not shown, the pane has them),
-    /// and the pull requests show as count chips on each row (`DashboardPullRequestChips`). Two columns of collapsed items fit beside the column from here.
-    public static let groupColumnMinListWidth = 805.0
+    /// The least a column of a group's section keeps.
+    public static let groupSectionColumnMinWidth = 300.0
 
-    /// Whether a list `listWidth` wide shows the group's right column. One answer for the whole list.
-    public static func groupColumnShown(listWidth: Double) -> Bool {
-        listWidth >= groupColumnMinListWidth
+    /// The narrowest list that keeps the group's section: the card's padding, its two columns at their least and the gap between them. Below it the section
+    /// drops from every group (the artifacts are not listed, the pane has them), and the pull requests show as count chips on each row
+    /// (`DashboardPullRequestChips`).
+    public static let groupSectionMinListWidth = 2 * rowPadding + 2 * groupSectionColumnMinWidth + cardColumnGap
+
+    /// Whether a list `listWidth` wide shows the group's section. One answer for the whole list.
+    public static func groupSectionShown(listWidth: Double) -> Bool {
+        listWidth >= groupSectionMinListWidth
+    }
+
+    /// The room a card's workers have from `indent` in, to `workerInset` before the card's right edge.
+    static func workersRoom(listWidth: Double, indent: Double) -> Double {
+        listWidth - workerInset - indent
+    }
+
+    /// Each of the section's two columns in a list `listWidth` wide, whole points.
+    public static func groupSectionColumnWidth(listWidth: Double) -> Double {
+        ((listWidth - 2 * rowPadding - cardColumnGap) / 2).rounded(.down)
     }
 
     /// The narrowest list the page is laid out for; the sidebar hides below it.

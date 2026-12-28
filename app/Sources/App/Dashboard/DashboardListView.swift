@@ -2,7 +2,7 @@ import AppKit
 import QuestmasterCore
 import SwiftUI
 
-/// The sessions list: every group, each a card of its rows and its right column, in a scroll view that follows the cursor. The rows sit in a plain stack, not a lazy one: the
+/// The sessions list: every group, each a card of its rows and its section, in a scroll view that follows the cursor. The rows sit in a plain stack, not a lazy one: the
 /// page lists a few dozen sessions, so laziness saves nothing, and a `LazyVStack` estimates the heights of the rows it has not drawn and
 /// places them again as it learns them. That cycle (measure, place, update item phases) ran for minutes on the main thread while the
 /// list scrolled (the hang of 2026-12-08). A plain stack lays every row out once and measures nothing twice.
@@ -15,7 +15,7 @@ struct DashboardListView: View {
     let areaFocused: Bool
     /// A modal is drawn over the page: it takes the keys from every area, and no group is lit.
     let modalDrawn: Bool
-    /// The list's width, which each row reads for whether the group's right column stands.
+    /// The list's width, which each row reads for whether the group's section stands.
     let listWidth: CGFloat
     /// The kinds of content the cards draw (`DashboardStore.cardContent`), and each card's form (`DashboardStore.cardForms`).
     var cardContent: Set<DashboardCardContent> = DashboardCardContent.all
@@ -23,7 +23,7 @@ struct DashboardListView: View {
     /// A click on a row with its count (1, or 2 on the second click of a double click).
     let onClick: (String, Int) -> Void
     var onRowMenu: (DashboardRowMenuAction, String) -> Void = { _, _ in }
-    /// A click on a pull request line of a group's column, and on an artifact line.
+    /// A click on a pull request line of a group's section, and on an artifact line.
     var onOpenPullRequest: (URL) -> Void = { _ in }
     var onPullRequestMenu: (PullRequestMenuAction, String, URL?) -> Void = { _, _, _ in }
     var onOpenArtifact: (String) -> Void = { _ in }
@@ -68,7 +68,6 @@ struct DashboardListView: View {
         let entries = page.entries
         let shownGroupID = entries.first { $0.id == navigator.shownID }?.groupID
         let ends = Self.groupEnds(of: navigator.cursorID, in: entries)
-        // One item width for every collapsed card, so their right columns stand at one x.
         ListScrollView(indicators: .never, fadesTopWhileScrolled: true) {
             // The groups are the stack's own children.
             VStack(alignment: .leading, spacing: 0) {

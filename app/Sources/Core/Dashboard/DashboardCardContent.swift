@@ -2,10 +2,10 @@ import Foundation
 
 /// A kind of content a Battle Report group card can draw under its master's row, and the View menu's rows (decided 2026-12-21, the user: a menu of tick rows, one per
 /// kind, since more kinds are expected). The set of kinds the list shows is a `Set<DashboardCardContent>`, all of them by default. A kind that is not in the set lays the card
-/// out as if the group had none of it (`DashboardGroupColumns` reads the set), and the card's height signature and the narrow list's count chips follow. The detail pane
+/// out as if the group had none of it (`DashboardGroupSection` reads the set), and the card's height signature and the narrow list's count chips follow. The detail pane
 /// is not affected.
 ///
-/// Adding a kind is one new case here, its card rule in `DashboardGroupColumns` and a drawing for its `iconName`.
+/// Adding a kind is one new case here, its card rule in `DashboardGroupSection` and a drawing for its `iconName`.
 public enum DashboardCardContent: String, CaseIterable, Hashable, Sendable {
     case pullRequests
     case artifacts
