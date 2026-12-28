@@ -343,7 +343,7 @@ left, a list of groups beside it, the page's own terminal while its column is op
   artwork (`TrackerPlateDesign.panelPortrait`) has its disc at 70 so the ornaments draw at scale 1, as the list's master row draws them. The tab's
   project name is in the project's colour (the portrait's bar colour, `barColor`, as the list's project pill), the `qm` id `textMeta`. The plate carries no turn time: the list's rows draw it (and the state line). A worker's plate (`DashboardWorkerPlate`, `DashboardWorkerPlateDesign`: 45 disc, 35 high body, 19 strip, 10 bar, no id in the pane's own; the agent badge on the disc and the `TUI` badge, a terminal glyph, before the title
   while the worker is in its TUI and nothing for headless). Then a line (`pillHeight`, 20) with the age pill (`DashboardAgePill`, the list's), `[State](turn time)` and the
-  model pill (`DashboardModelPill`, the same component as a master's header), all at 12pt (`AppFonts.dashboardItem`; the pills take a `font`, 11pt in the list). Below, scrolling together, sections with a title, a rule and a count at the right (`DashboardSectionHeader`),
+  model pill (`DashboardModelPill`, the same component as a master's header), all at 12pt (`AppFonts.dashboardItem`; the pills take a `font`, 11pt in the list). Below, scrolling together, sections with a title, a rule and a count at the right (`SectionHeader`),
   each 5 under its header, in the design's order, laid out by `DashboardPaneColumn` (a `Layout`): the sections at their natural height, then the
   Log, whose body fills what is left down to the message field (at least `logMinHeight`, 100; shorter room makes the column scroll as the pane
   always has). The Log is a scroll view of its own (below), inside the pane's:
@@ -504,7 +504,7 @@ left, a list of groups beside it, the page's own terminal while its column is op
   conversation yet.
 - **Sidebar** (`DashboardSidebarView` in `DashboardSidebarView.swift`; Core `DashboardSidebar`, `DashboardStore.sidebar`). A 240 wide
   column (`DashboardLayout.sidebarWidth`) at the page's left, 20 off the list, its top level with the summary bar. Four sections (Attention and Unrated Quests only while they have rows) under the
-  pane's section header (`DashboardSectionHeader`: title, rule, count at the right in `line`; the sidebar's titles are `textBody` through its `titleColor`, the pane's `textSelected`), 10 apart in a plain `VStack` in a `ListScrollView` (never lazy), rows on
+  pane's section header (`SectionHeader`: title, rule, count at the right in `line`; the sidebar's titles are `textBody` through its `titleColor`, the pane's `textSelected`), 10 apart in a plain `VStack` in a `ListScrollView` (never lazy), rows on
   the `panel` fill with the shared looks on top (the cursor's outline only while the sidebar has the keys, the hover outline under the
   pointer).
   - *Project* (the header reads `Project`, not `Projects`): one row per listed (non-hidden) project **that has a live master** in Settings' order (`TrackerSnapshot.projects`; a project with none is left out, and with none at all the section is left out, header and all: `DashboardSidebar.showsProjects`), 30 high: a short bar in the

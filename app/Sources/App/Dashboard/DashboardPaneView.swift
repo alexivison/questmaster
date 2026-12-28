@@ -138,9 +138,9 @@ struct DashboardPaneView: View {
     /// A master with no conversation yet shows its latest message under that title, with its time; everything else is the Log.
     private func logHeader(_ pane: DashboardPane) -> some View {
         if pane.logPhase == .ready, case .message(let message?) = pane.body {
-            return DashboardSectionHeader(title: "Latest Message", trailing: message.time.isEmpty ? nil : message.time).columnRole(.logHeader)
+            return SectionHeader(title: "Latest Message", trailing: message.time.isEmpty ? nil : message.time).columnRole(.logHeader)
         }
-        return DashboardSectionHeader(title: "Log").columnRole(.logHeader)
+        return SectionHeader(title: "Log").columnRole(.logHeader)
     }
 
     private func logContent(_ pane: DashboardPane) -> DashboardLogContent {
@@ -159,7 +159,7 @@ struct DashboardPaneView: View {
     private func artifactSection(_ pane: DashboardPane) -> some View {
         if !pane.artifacts.isEmpty {
             VStack(alignment: .leading, spacing: DashboardLayout.artifactHeaderGap) {
-                DashboardSectionHeader(title: "Artifacts", trailing: "\(pane.artifacts.total)") {
+                SectionHeader(title: "Artifacts", trailing: "\(pane.artifacts.total)") {
                     if pane.artifacts.hidden > 0 {
                         DashboardMoreArtifacts(
                             hidden: pane.artifacts.hidden, onShow: { onShowArtifacts(pane.entry.id) },
@@ -182,7 +182,7 @@ struct DashboardPaneView: View {
     private func pullRequestSection(_ pane: DashboardPane) -> some View {
         if pane.pullRequestCount > 0 {
             VStack(alignment: .leading, spacing: DashboardLayout.svgSectionHeaderGap) {
-                DashboardSectionHeader(title: "Pull Requests", trailing: "\(pane.pullRequestCount)")
+                SectionHeader(title: "Pull Requests", trailing: "\(pane.pullRequestCount)")
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(pane.pullRequests, id: \.pullRequest.key) { pull in
                         WatcherRow(
