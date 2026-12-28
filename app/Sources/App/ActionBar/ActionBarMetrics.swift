@@ -4,8 +4,8 @@ import QuestmasterCore
 /// Geometry for the action bar header, from the design's `Main Chat Header.svg`: a scooped panel over the terminal
 /// column, its 30pt buttons `Space.item` from its top and bottom and `Space.section` in from its ends. The page switch
 /// (Terminal | Battle Report) stands in the centre. At each end the buttons stand in two groups, a 1pt seam between the
-/// buttons of a group and `Space.item` between the groups: the outer group shows and hides the sections on that side,
-/// the inner one holds commands (`HeaderButtons.on` says which, per page). While the Battle Report shows, its session tally
+/// buttons of a group and `Space.item` between the groups: one shows and hides the sections on that side,
+/// the other holds commands (`HeaderButtons.on` says which, per page). While the Battle Report shows, its session tally
 /// takes the room between the leading groups and the switch.
 enum ActionBarMetrics {
     static let height = ControlHeight.row

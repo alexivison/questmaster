@@ -32,11 +32,12 @@
   `Space.section` under it. `ShellSplitLayoutPlanner` gives its frame (`headerFrame`) and `MainSplitView` lays it out
   and animates it with the panes. Its buttons sit centred (`ActionBarMetrics.buttonSize`) and `endInset` in from
   its ends, `buttonSeam` apart in a group and `groupGap` between the groups. **The page switch stands in the centre, and a button that shows or
-  hides a section stands at that section's end of the header** (Core `HeaderButtons.on`, tested):
+  hides a section stands on that section's side of the header** (Core `HeaderButtons.on`, tested):
   - *Leading:* the left panel's toggle (`HeaderButton.leftPanel`, `AppIcon.leftPanel`, ⌘\; the tracker in the terminal view, the sidebar on the
     Battle Report, raised while it shows), then New Session, Quest Log and New Quest (opens the same modal as ⌘T).
-  - *Trailing:* Settings and caffeinate, then the right side's toggles, outermost: Artifacts, Worker Log and Watcher in the terminal view;
-    Artifacts, the terminal column's (`AppIcon.terminalPanel`, ⇧⌘S; raised while the column shows) and the right column's (`AppIcon.rightPanel`, ⇧⌘I) on the Battle Report.
+  - *Trailing:* the right side's toggles (Artifacts, Worker Log and Watcher in the terminal view;
+    Artifacts, the terminal column's (`AppIcon.terminalPanel`, ⇧⌘S; raised while the column shows) and the right column's (`AppIcon.rightPanel`, ⇧⌘I) on the Battle Report),
+    then Settings and caffeinate, which end the header.
 
   The header carries only what works on its page: Worker Log and Watcher are gone on the Battle Report, which adds the tally. Both pages have as
   many buttons at each end, so no button that stays moves within its end when the page switches. Artifacts there is the column's Artifacts panel (raised while the column shows it), not the dock's. A button that leaves or arrives
