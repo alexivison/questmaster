@@ -14,7 +14,8 @@ left, a list of groups beside it, the page's own terminal while its column is op
   nor takes the keys from a message being typed. The cursor goes to that session once listed (`selectWhenListed`), unless the user moves it first. Until the first
   tracker the list is a skeleton (`DashboardListSkeleton`) and the pane an empty frame; a backend that does not fit shows its message (Core `DashboardListContent`).
 - **Layout.** `MainSplitView` keeps the tracker, terminal and dock at their own frames and covers them with the page: the page's frame is
-  the planner's terminal frame for a window with no tracker and no dock, and the header takes that plan's full width. The terminal is not
+  everything under the header, out to the window's edges (`ShellSplitLayoutPlanner.pageFrame`; its own 20 margin, `DashboardLayout.inset`, is then the whole gap, level with
+  the header's and the side cards' edges; never the terminal's frame, whose insets leave room for Ghostty's padding), and the header takes the full width of a plan with no tracker and no dock. The terminal is not
   resized, so tmux does not reflow. The tracker, the dock and the terminal pane are hidden while it shows (hidden, never removed: the
   Ghostty surface and its tmux client stay). Every page switch goes through `MainSplitView.show(_:)`, which tells the terminal first
   (`onTerminalWillShow`: un-occlude and draw) and, once the pane is hidden, `onTerminalDidHide` (occlude). With the shell's `dashboardMotion` the switch is

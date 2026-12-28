@@ -176,6 +176,28 @@ struct ShellSplitLayoutTests {
         expect(dockHidden.headerFrame.maxX == 1500, "with the dock hidden the header stops sideCardInset short of the window's edge, got \(dockHidden.headerFrame.maxX)")
     }
 
+    /// A page over the panes reaches the window's edges and the header, whatever the terminal's insets are: with its own margin of
+    /// `sideCardInset` it stands as far from the window's bottom and side edges as the tracker, the dock and the header do.
+    @Test static func aPageTakesNoneOfTheTerminalsInsets() {
+        func frame(terminalInset: Double) -> ShellSplitRect {
+            ShellSplitLayoutPlanner.pageFrame(
+                size: ShellSplitSize(width: 1520, height: 900),
+                metrics: ShellSplitLayoutMetrics(
+                    sideCardInset: 20,
+                    dockDividerHitWidth: 10,
+                    trackerMaxWidth: 300,
+                    trackerLeadingInset: 0,
+                    trackerTrailingGap: 8,
+                    terminalToDockGap: terminalInset,
+                    terminalVerticalInset: terminalInset,
+                    headerHeight: 50
+                )
+            )
+        }
+        expect(frame(terminalInset: 10) == ShellSplitRect(x: 0, y: 0, width: 1520, height: 830), "page should fill the window under the header, got \(frame(terminalInset: 10))")
+        expect(frame(terminalInset: 0) == frame(terminalInset: 10), "the terminal's insets should not move the page")
+    }
+
     /// A nonzero `terminalToDockGap` (the G=20/padding=10 case) should shrink the terminal and
     /// open a gap before the dock, while leaving the dock's own position/width — and so its outer
     /// margin from the window's right edge — exactly as it was with no gap at all.
