@@ -2,13 +2,11 @@ import AppKit
 import QuestmasterCore
 
 /// Geometry for the action bar header, from the design's `Main Chat Header.svg`: a scooped panel over the terminal
-/// column, its 30pt buttons `Space.item` from its top and bottom and `Space.section` in from its ends. The tracker
-/// toggle sits alone at the leading end. The rest sit at the trailing end in two groups, a 1pt seam between
-/// the buttons of a group and `Space.item` between the groups, with the caffeinate toggle `Space.section` past them.
-/// The first trailing group is New Session, Quest Log, New Quest and Settings; the second is Artifacts, Worker Log and Watcher. While the Battle Report
-/// shows, the header carries only what works on it (`HeaderButtons.on`): no tracker toggle, and the second group is the sidebar's toggle, Artifacts and the right column's toggle.
-/// The page switch (Terminal | Battle Report) sits after the tracker toggle, `toggleGap` past it; while the Battle Report shows, its session
-/// tally takes the room between the switch and the trailing groups.
+/// column, its 30pt buttons `Space.item` from its top and bottom and `Space.section` in from its ends. The page switch
+/// (Terminal | Battle Report) stands in the centre. At each end the buttons stand in two groups, a 1pt seam between the
+/// buttons of a group and `Space.item` between the groups: the outer group shows and hides the sections on that side,
+/// the inner one holds commands (`HeaderButtons.on` says which, per page). While the Battle Report shows, its session tally
+/// takes the room between the leading groups and the switch.
 enum ActionBarMetrics {
     static let height = ControlHeight.row
     /// The scooped corners' radius: the dock panels' 25 would round off a 50pt bar's whole ends.
@@ -21,7 +19,10 @@ enum ActionBarMetrics {
     /// Buttons in a group nearly touch: one point apart.
     static let buttonSeam: CGFloat = 1
     static let groupGap = Space.item
-    static let toggleGap = Space.section
+    /// The least room between the page switch and the buttons either side of it.
+    static let switchGap = Space.item
+    /// The room between the leading buttons and the tally, and the least between the tally and the page switch.
+    static let tallyGap = Space.section
     /// The working spinner traces the button's 1pt border.
     static let spinnerStroke: CGFloat = 1
 
@@ -39,20 +40,9 @@ enum ActionBarMetrics {
     static let tallyDotGap = Space.row
     static let tallyEntryGap = Space.item
 
-    /// The trailing buttons' width on `page`: its groups, `groupGap` apart, and the buttons after them, each `toggleGap` past the one before.
-    static func trailingWidth(on page: HeaderPageSwitch.Page) -> CGFloat {
-        let layout = HeaderButtons.on(page)
-        let groups = layout.groups.map { groupWidth(buttons: $0.count) }.reduce(0, +) + CGFloat(max(0, layout.groups.count - 1)) * groupGap
-        return groups + CGFloat(layout.trailing.count) * (toggleGap + buttonSize)
-    }
-
-    /// Everything in the header but the page switch on `page`, for the width the switch's two forms are chosen from: the two end insets, the leading
-    /// buttons (the tracker toggle, on the terminal page only) and the gap after them, the trailing buttons, and the least gap kept between the
-    /// switch and them.
-    static func contentBesideSwitch(on page: HeaderPageSwitch.Page) -> CGFloat {
-        let layout = HeaderButtons.on(page)
-        let leading = layout.leading.isEmpty ? 0 : CGFloat(layout.leading.count) * buttonSize + toggleGap
-        return 2 * endInset + leading + toggleGap + trailingWidth(on: page)
+    /// The room a side's groups keep from their end of the header: the end inset, the groups, `groupGap` apart, and the least gap before the switch.
+    static func sideRoom(_ groups: [[HeaderButton]]) -> CGFloat {
+        endInset + groups.map { groupWidth(buttons: $0.count) }.reduce(0, +) + CGFloat(max(0, groups.count - 1)) * groupGap + switchGap
     }
 
     private static func groupWidth(buttons: Int) -> CGFloat {

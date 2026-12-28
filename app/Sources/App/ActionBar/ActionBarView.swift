@@ -2,8 +2,8 @@ import AppKit
 import QuestmasterCore
 import SwiftUI
 
-/// The action bar header over the terminal column: the tracker toggle at the leading end and the grouped buttons at
-/// the trailing end, on the scooped panel `ActionBarShellView` draws. See `ActionBarMetrics` for the geometry and
+/// The action bar header over the terminal column: the page switch in the centre and the grouped buttons at both ends,
+/// on the scooped panel `ActionBarShellView` draws. See `ActionBarMetrics` for the geometry and
 /// `ActionBarButtonLook` for the states.
 
 private func tooltip(_ label: String, _ binding: Keymap.CommandBinding) -> String {
@@ -58,9 +58,7 @@ struct ActionBarView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            bar(form: ActionBarPageSwitch.measure().form(
-                headerWidth: Double(proxy.size.width), otherContent: Double(ActionBarMetrics.contentBesideSwitch(on: page))
-            ))
+            bar(width: Double(proxy.size.width))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(WindowDragArea())
@@ -68,46 +66,46 @@ struct ActionBarView: View {
         .ignoresSafeArea()
     }
 
-    /// The header carries what works on the page it is over (`HeaderButtons.on`). A button that goes with the page fades in or out
-    /// (`standard`), and what stays and moves over (the switch, the second group) travels on the flight easing, with the page switch's own slide.
-    private func bar(form: HeaderPageSwitch.Form) -> some View {
+    /// The header carries what works on the page it is over (`HeaderButtons.on`), with the page switch in its centre. A button that goes with the
+    /// page fades in or out (`standard`), and what stays and moves over travels on the flight easing, with the page switch's own slide.
+    private func bar(width: Double) -> some View {
         let layout = HeaderButtons.on(page)
+        let measure = ActionBarPageSwitch.measure()
+        let leading = Double(ActionBarMetrics.sideRoom(layout.leading))
+        let trailing = Double(ActionBarMetrics.sideRoom(layout.trailing))
+        let form = measure.form(headerWidth: width, leading: leading, trailing: trailing)
+        let switchX = measure.x(headerWidth: width, leading: leading, trailing: trailing, form: form)
         return HStack(spacing: 0) {
-            ForEach(layout.leading, id: \.self) { button in
-                ActionBarButton(spec: spec(for: button)).transition(Self.fade)
-            }
-            ActionBarPageSwitch(
-                measure: ActionBarPageSwitch.measure(),
-                form: form,
-                selected: model.isDashboardOpen ? .battleReport : .terminal,
-                onSwitch: onToggleDashboard
-            )
-            .padding(.leading, layout.leading.isEmpty ? 0 : ActionBarMetrics.toggleGap)
-            if model.isDashboardOpen, let dashboard = model.dashboard {
-                ActionBarTally(summary: dashboard.page.summary)
-                    .padding(.leading, ActionBarMetrics.toggleGap)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .transition(Self.fade)
-            } else {
-                Spacer(minLength: 0)
-            }
-            HStack(spacing: ActionBarMetrics.groupGap) {
-                ForEach(Array(layout.groups.enumerated()), id: \.offset) { _, buttons in
-                    HStack(spacing: ActionBarMetrics.buttonSeam) {
-                        ForEach(buttons, id: \.self) { button in
-                            ActionBarButton(spec: spec(for: button)).transition(Self.fade)
-                        }
+            buttonGroups(layout.leading)
+            // The tally is drawn over the room before the switch, so its width never moves the switch.
+            Spacer(minLength: 0)
+                .frame(width: CGFloat(switchX - leading) + ActionBarMetrics.switchGap)
+                .overlay(alignment: .leading) {
+                    if model.isDashboardOpen, let dashboard = model.dashboard {
+                        ActionBarTally(summary: dashboard.page.summary)
+                            .padding(.horizontal, ActionBarMetrics.tallyGap)
+                            .transition(Self.fade)
                     }
                 }
-            }
-            ForEach(layout.trailing, id: \.self) { button in
-                ActionBarButton(spec: spec(for: button))
-                    .padding(.leading, ActionBarMetrics.toggleGap)
-            }
+            ActionBarPageSwitch(measure: measure, form: form, selected: page, onSwitch: onToggleDashboard)
+            Spacer(minLength: 0)
+            buttonGroups(layout.trailing)
         }
         .padding(.horizontal, ActionBarMetrics.endInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(Motion.snappyAnimation(.standard), value: model.isDashboardOpen)
+    }
+
+    private func buttonGroups(_ groups: [[HeaderButton]]) -> some View {
+        HStack(spacing: ActionBarMetrics.groupGap) {
+            ForEach(Array(groups.enumerated()), id: \.offset) { _, buttons in
+                HStack(spacing: ActionBarMetrics.buttonSeam) {
+                    ForEach(buttons, id: \.self) { button in
+                        ActionBarButton(spec: spec(for: button)).transition(Self.fade)
+                    }
+                }
+            }
+        }
     }
 
     private static var fade: AnyTransition { .opacity.animation(Motion.animation(.standard)) }
@@ -118,12 +116,15 @@ struct ActionBarView: View {
         let column = model.dashboard?.column ?? DashboardColumn()
         let onPage = model.isDashboardOpen
         switch button {
-        case .trackerToggle:
+        case .leftPanel:
+            // ⌘\ on both pages: the tracker in the terminal view, the sidebar on the page (`PageChordPolicy`).
+            let shown = onPage ? model.dashboard?.sidebarShown ?? true : navState.trackerVisible
+            let label = (shown ? "Hide " : "Show ") + (onPage ? "Sidebar" : "Tracker")
             return ActionBarButtonSpec(
-                icon: .trackerBanner,
-                tooltip: tooltip(navState.trackerVisible ? "Hide Tracker" : "Show Tracker", Keymap.Command.toggleTracker),
-                isActive: navState.trackerVisible,
-                action: navState.trackerVisible ? onHideTracker : onShowTracker
+                icon: .leftPanel,
+                tooltip: tooltip(label, Keymap.Command.toggleTracker),
+                isActive: shown,
+                action: onPage ? onToggleSidebar : (shown ? onHideTracker : onShowTracker)
             )
         case .newSession:
             return ActionBarButtonSpec(icon: .newSessionHelm, tooltip: tooltip("New Session", Keymap.Command.newSession), action: onNewSession)
@@ -148,15 +149,6 @@ struct ActionBarView: View {
         case .watcher:
             return ActionBarButtonSpec(
                 icon: .watcherEye, tooltip: tooltip("Open Watcher", Keymap.Command.toggleWatcherDock), isActive: model.dockPanels.top, action: onOpenWatcher
-            )
-        case .sidebar:
-            // The tracker's binding on purpose: ⌘\ is the chord that works here (`PageChordPolicy`).
-            let shown = model.dashboard?.sidebarShown ?? true
-            return ActionBarButtonSpec(
-                icon: .leftPanel,
-                tooltip: tooltip(shown ? "Hide Sidebar" : "Show Sidebar", Keymap.Command.toggleTracker),
-                isActive: shown,
-                action: onToggleSidebar
             )
         case .dashboardTerminal:
             let open = model.dashboard?.terminalOpen ?? false

@@ -5,7 +5,7 @@ The user sees this page as **Battle Report**: the View menu item (`Keymap.Comman
 A full-window page the user toggles to, for watching every master and its workers at once: a sidebar (Project, Status, Attention and Unrated Quests) at the
 left, a list of groups beside it, the page's own terminal while its column is open, and a detail pane at the right. Not a region: the page keeps its own keyboard state (below).
 
-- **Toggle.** The header's page switch (Terminal | Battle Report, leading end, after the tracker toggle; `dock-and-action-bar.md`) and `Keymap.Command.toggleDashboard` (⇧⌘B, as the other surface toggles are ⇧⌘ and a letter; no other ⇧⌘B in `Keymap` or the
+- **Toggle.** The header's page switch (Terminal | Battle Report, in the header's centre; `dock-and-action-bar.md`) and `Keymap.Command.toggleDashboard` (⇧⌘B, as the other surface toggles are ⇧⌘ and a letter; no other ⇧⌘B in `Keymap` or the
   menus; View menu, and a `CommandKeyActions` entry because the terminal eats the chord). `NavigationStore.isDashboardMode` is a mode flag like Zen
   Mode: `focusedRegion` reads `.terminal`, the native-control moves step aside, the four navigation chords become the page's own
   (`CommandChordRoute.dashboard`, Keys below), and the page and Zen Mode exclude each other. The page does not change `AppNavigationState`, so toggling back restores the layout and the focused region exactly.

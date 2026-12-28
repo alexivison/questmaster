@@ -4,25 +4,34 @@ import Testing
 
 /// The header's buttons per page and what each shell chord does per page.
 struct PageChromeTests {
-    @Test static func theTerminalHeaderKeepsEveryButton() {
-        let terminal = HeaderButtons.on(.terminal)
-        expect(terminal.leading == [.trackerToggle], "the tracker toggle leads")
-        expect(terminal.groups == [[.newSession, .questLog, .newQuest, .settings], [.artifacts, .workerLog, .watcher]], "the two groups, as before")
-        expect(terminal.trailing == [.caffeinate], "caffeinate trails")
-        expect(!terminal.all.contains(.rightColumn) && !terminal.all.contains(.sidebar) && !terminal.all.contains(.dashboardTerminal), "no column or sidebar button: the terminal view has none of them")
+    @Test static func eachSectionsToggleStandsAtItsOwnEnd() {
+        for page in HeaderPageSwitch.Page.allCases {
+            let layout = HeaderButtons.on(page)
+            expect(layout.leading.first == [.leftPanel], "the left section's toggle is the first button on \(page)")
+        }
+        expect(HeaderButtons.on(.terminal).trailing.last == [.artifacts, .workerLog, .watcher], "the dock's toggles end the terminal header")
+        expect(HeaderButtons.on(.battleReport).trailing.last == [.artifacts, .dashboardTerminal, .rightColumn], "the columns' end the page's, the right column's last")
     }
 
-    @Test static func theBattleReportHeaderShowsOnlyWhatWorksOnIt() {
-        let page = HeaderButtons.on(.battleReport)
-        expect(page.leading.isEmpty, "no tracker toggle on the page")
-        expect(page.groups == [[.newSession, .questLog, .newQuest, .settings], [.sidebar, .artifacts, .dashboardTerminal, .rightColumn]], "the sidebar's toggle, Artifacts and the two columns'")
-        expect(page.trailing == [.caffeinate], "caffeinate stays")
-        for hidden in [HeaderButton.trackerToggle, .workerLog, .watcher] {
-            expect(!page.all.contains(hidden), "\(hidden) is covered by the page and not shown")
+    @Test static func theCommandsKeepTheirPlaceAcrossThePages() {
+        for page in HeaderPageSwitch.Page.allCases {
+            let layout = HeaderButtons.on(page)
+            expect(layout.leading.dropFirst() == [[.newSession, .questLog, .newQuest]], "session and quests lead on \(page)")
+            expect(layout.trailing.dropLast() == [[.settings, .caffeinate]], "the app's own trail on \(page)")
         }
-        for kept in [HeaderButton.newSession, .questLog, .newQuest, .settings, .sidebar, .artifacts, .caffeinate, .rightColumn, .dashboardTerminal] {
-            expect(page.all.contains(kept), "\(kept) works on the page and shows")
+        expect(HeaderButtons.on(.terminal).trailing.map(\.count) == HeaderButtons.on(.battleReport).trailing.map(\.count), "as many buttons on both pages, so none moves")
+    }
+
+    @Test static func aHeaderShowsOnlyWhatWorksOnItsPage() {
+        let terminal = HeaderButtons.on(.terminal).all
+        let page = HeaderButtons.on(.battleReport).all
+        for hidden in [HeaderButton.rightColumn, .dashboardTerminal] {
+            expect(!terminal.contains(hidden) && page.contains(hidden), "\(hidden) is the Battle Report's")
         }
+        for hidden in [HeaderButton.workerLog, .watcher] {
+            expect(terminal.contains(hidden) && !page.contains(hidden), "\(hidden) is covered by the page")
+        }
+        expect(Set(terminal + page) == Set(HeaderButton.allCases), "every button shows on some page")
     }
 
     @Test static func eachChordHasOneMeaningPerPage() {
@@ -53,11 +62,11 @@ struct PageChromeTests {
 
     /// A button that is covered must have a chord that does nothing, so the two never disagree.
     @Test static func everyHeaderButtonOfAPageHasItsChordRule() {
-        let covered: [HeaderButton: PageChord] = [.trackerToggle: .toggleTracker, .workerLog: .toggleWorkerLog, .watcher: .toggleWatcher]
+        let covered: [HeaderButton: PageChord] = [.leftPanel: .toggleTracker, .workerLog: .toggleWorkerLog, .watcher: .toggleWatcher, .rightColumn: .toggleRightColumn, .dashboardTerminal: .toggleDashboardTerminal]
         for page in HeaderPageSwitch.Page.allCases {
             let shown = Set(HeaderButtons.on(page).all)
             for (button, chord) in covered {
-                expect(shown.contains(button) == (PageChordPolicy.action(for: chord, on: page) == .run), "\(button) shows on \(page) exactly when its chord runs")
+                expect(shown.contains(button) == (PageChordPolicy.action(for: chord, on: page) != .ignore), "\(button) shows on \(page) exactly when its chord does something")
             }
         }
     }
