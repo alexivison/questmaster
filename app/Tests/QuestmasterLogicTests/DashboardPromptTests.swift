@@ -57,8 +57,8 @@ struct DashboardPromptTests {
         }
 
         @discardableResult
-        func press(_ character: String, keyCode: UInt16 = 0) -> DashboardKeyAction {
-            store.handle(keyPress(character, keyCode: keyCode))
+        func press(_ character: String, keyCode: UInt16 = 0, isRepeat: Bool = false) -> DashboardKeyAction {
+            store.handle(keyPress(character, keyCode: keyCode), isRepeat: isRepeat)
         }
 
         @discardableResult func enter() -> DashboardKeyAction { press("\r", keyCode: 36) }
@@ -249,6 +249,62 @@ struct DashboardPromptTests {
         try expect(fixture.answers.at(0).request.answers == [
             PromptQuestionAnswer(selected: ["App support folder"]), PromptQuestionAnswer(selected: ["CSV"]), PromptQuestionAnswer(selected: ["Yes"]),
         ], "all of them in one answer")
+    }
+
+    // MARK: - One gesture acts once
+
+    @Test static func aDoubleClickAnswersOneQuestion() {
+        let fixture = Fixture(prompt("p1", [storage, confirm, formats]))
+        _ = fixture.store.clickPromptRow(0, clickCount: 1)
+        _ = fixture.store.clickPromptRow(0, clickCount: 2)
+        _ = fixture.store.clickPromptRow(0, clickCount: 3)
+        expect(fixture.box?.position == "2 of 3" && fixture.outlined == nil && fixture.answers.isEmpty, "got \(String(describing: fixture.box))")
+        fixture.press("l")
+        expect(fixture.box?.position == "2 of 3", "question 2 is unanswered")
+        _ = fixture.store.clickPromptRow(0, clickCount: 1)
+        expect(fixture.box?.position == "3 of 3", "a click of its own answers it")
+    }
+
+    @Test static func aHeldKeyAnswersOneQuestion() throws {
+        let fixture = Fixture(prompt("p1", [storage, confirm, formats]))
+        fixture.press("i")
+        fixture.press("1")
+        fixture.press("1", isRepeat: true)
+        fixture.press("1", isRepeat: true)
+        expect(fixture.box?.position == "2 of 3" && fixture.outlined == nil && fixture.answers.isEmpty, "a held number picks once")
+        fixture.press("j", isRepeat: true)
+        fixture.press("j", isRepeat: true)
+        expect(fixture.outlined == 2, "j repeats")
+        fixture.press("\r", keyCode: 36, isRepeat: true)
+        expect(fixture.box?.position == "2 of 3", "a held Return submits nothing")
+        fixture.press("l")
+        expect(fixture.box?.position == "2 of 3", "question 2 is unanswered")
+        fixture.press("1")
+        fixture.press("1")
+        fixture.press("1", isRepeat: true)
+        try expect(fixture.box?.rows.at(0).ticked == true && fixture.answers.isEmpty, "a held number ticks once")
+    }
+
+    @Test static func aHeldReturnInTheTextRowSendsNothing() {
+        let fixture = Fixture()
+        fixture.press("i")
+        fixture.press("3")
+        fixture.store.setPromptText("there", sessionID: "m1")
+        _ = fixture.store.promptTextKey(keyPress("\r", keyCode: 36), isRepeat: true, sessionID: "m1")
+        expect(fixture.answers.isEmpty && fixture.box?.isEditingText == true, "the repeat is swallowed")
+    }
+
+    @Test static func oneGestureApprovesAPlanNoMoreThanOnce() {
+        let fixture = Fixture(plan)
+        _ = fixture.store.clickPromptRow(0, clickCount: 2)
+        fixture.press("i")
+        fixture.press("1", isRepeat: true)
+        fixture.press("j")
+        fixture.press("\r", keyCode: 36, isRepeat: true)
+        expect(fixture.answers.isEmpty, "neither a second click nor a held key approves, got \(fixture.answers)")
+        _ = fixture.store.clickPromptRow(0, clickCount: 1)
+        _ = fixture.store.clickPromptRow(0, clickCount: 2)
+        expect(fixture.answers.count == 1, "a double click approves once")
     }
 
     // MARK: - A message being written

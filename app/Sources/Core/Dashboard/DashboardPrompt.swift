@@ -245,9 +245,12 @@ public final class DashboardPrompts {
 
     // MARK: - Keys and clicks
 
+    /// Picking moves on at once, and the next question's rows land where the last one's were, so one gesture must act once: a key held down
+    /// (`isRepeat`) picks, ticks and submits nothing, and neither does the second click of a double click (`click(on:count:_:)`).
+    ///
     /// A press while the box has the keys. While the text row has the keyboard only Esc reaches here as a command: any other press is on its
     /// way to the field, and must not pick a row.
-    public func handle(_ press: Keymap.KeyPress, for sessionID: String) -> DashboardPromptEffect {
+    public func handle(_ press: Keymap.KeyPress, isRepeat: Bool = false, for sessionID: String) -> DashboardPromptEffect {
         guard let entry = entries[sessionID] else {
             return .none
         }
@@ -259,6 +262,9 @@ public final class DashboardPrompts {
             return .leave
         }
         guard editingSession != sessionID, inFlight[sessionID] == nil else {
+            return .none
+        }
+        if isRepeat, Keymap.matches(press, .pickChoice) || Keymap.matches(press, .submit) {
             return .none
         }
         let cursor = entry.choices[entry.question].cursor
@@ -281,8 +287,13 @@ public final class DashboardPrompts {
         return .none
     }
 
-    /// A click on a row, or its number: an option is picked (ticked or unticked where several go), the text row takes the keyboard.
-    public func act(on index: Int, _ sessionID: String) -> DashboardPromptEffect {
+    /// A click on a row; `count` is its place in a run of clicks, and only the first acts.
+    public func click(on index: Int, count: Int, _ sessionID: String) -> DashboardPromptEffect {
+        count > 1 ? .none : act(on: index, sessionID)
+    }
+
+    /// A row picked by its number, Return or a click: an option is picked (ticked or unticked where several go), the text row takes the keyboard.
+    private func act(on index: Int, _ sessionID: String) -> DashboardPromptEffect {
         guard var entry = entries[sessionID], inFlight[sessionID] == nil, (0..<entry.rowCount).contains(index) else {
             return .none
         }

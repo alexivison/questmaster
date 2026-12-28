@@ -407,11 +407,11 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         handles.actionBar.onToggleDashboard = { [weak self] in self?.toggleDashboard() }
         handles.actionBar.dashboard = dashboardStore
         handles.splitView.onDashboardWillShow = { [weak self] in self?.syncDashboard() }
-        handles.dashboardHosting.onPress = { [weak self] press in self?.handleDashboardPress(press) }
-        handles.dashboardHosting.onViewerPress = { [weak self] press in
+        handles.dashboardHosting.onPress = { [weak self] press, isRepeat in self?.handleDashboardPress(press, isRepeat: isRepeat) }
+        handles.dashboardHosting.onViewerPress = { [weak self] press, isRepeat in
             // A click into the viewer's web view puts the keys with the column, whatever area the page had them in.
             self?.dashboardStore.navigator.focus(.detail)
-            self?.handleDashboardPress(press)
+            self?.handleDashboardPress(press, isRepeat: isRepeat)
         }
         handles.actionBar.onOpenArtifacts = { [weak self] in self?.openArtifactsFromHeader() }
         handles.actionBar.onToggleSidebar = { [weak self] in self?.toggleDashboardSidebar() }
@@ -636,8 +636,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     }
 
     /// A plain key on the page: the navigator moves the cursor and says what is left for the app to do.
-    private func handleDashboardPress(_ press: Keymap.KeyPress) {
-        switch dashboardStore.handle(press) {
+    private func handleDashboardPress(_ press: Keymap.KeyPress, isRepeat: Bool) {
+        switch dashboardStore.handle(press, isRepeat: isRepeat) {
         case .none, .toggleFilter, .focusCompose:
             break
         case .toggleProjectFilter, .toggleStatusFilter:

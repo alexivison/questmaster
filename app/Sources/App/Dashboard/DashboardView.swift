@@ -373,7 +373,8 @@ struct DashboardWiring {
 /// Hosts the page. It takes the keys while it shows and hands each plain press to `onPress` (the navigator decides what it means); the
 /// press is always taken, so none reaches the terminal beneath. ⌘ chords are the menu's and the key monitor's.
 final class DashboardHostingView: NSHostingView<DashboardRootView> {
-    var onPress: ((Keymap.KeyPress) -> Void)?
+    /// The press, and whether it is a key held down.
+    var onPress: ((Keymap.KeyPress, Bool) -> Void)?
 
     override var acceptsFirstResponder: Bool { true }
 
@@ -382,17 +383,17 @@ final class DashboardHostingView: NSHostingView<DashboardRootView> {
     /// A plain press made while a web view in the page (the Artifacts viewer) has the keys, which `performKeyEquivalent` takes before the
     /// web view's own `keyDown`, as the dock's pane does for its viewer. It reaches the page's keys through `onViewerPress`, which first
     /// gives the column the keys.
-    var onViewerPress: ((Keymap.KeyPress) -> Void)?
+    var onViewerPress: ((Keymap.KeyPress, Bool) -> Void)?
 
     override func keyDown(with event: NSEvent) {
-        onPress?(event.keymapPress)
+        onPress?(event.keymapPress, event.isARepeat)
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard Self.viewerOwnsKeyFocus(in: self), event.modifierFlags.intersection([.command, .control, .option]).isEmpty else {
             return super.performKeyEquivalent(with: event)
         }
-        onViewerPress?(event.keymapPress)
+        onViewerPress?(event.keymapPress, event.isARepeat)
         return true
     }
 

@@ -228,13 +228,20 @@ left, a list of groups beside it, the page's own terminal while its column is op
     least and `DashboardLayout.promptMaxHeight` (420) at most, past which the content scrolls with the outlined row in view. It comes, resizes
     and goes with no animation. `answerable: false` shows the reason and one row, `Open Terminal` (a jump). A kind the app does not know, a
     worker and a master with no prompt keep the field.
+    - *A plan* (`kind` `plan`) takes the same place: `[Plan]` `Ready to build`, the plan as Markdown (the chat's theme and parse cache), which
+      scrolls above `Approve`, `Reject` and `Reject and say what to change...`; the rows always show, and the list's fade says text lies below.
+      Only picking Approve approves; the text row rejects with the text as the reason (`promptDecision`). Its Log bubble is `Plan approved` or
+      `Plan rejected: reason`.
+    - *One gesture acts once.* Picking moves on at once and the next rows land in the same place, so a held key (`isRepeat`) picks, ticks and
+      submits nothing (j and k repeat), and only the first click of a run acts (`clickPromptRow(_:clickCount:)`).
     - *Keys.* `i`, a click or Return on the field's stop give the box the keys. `1`-`9` (`Keymap.Action.pickChoice`) pick that row, j and k
       move the outline (none at first, so a stray Return does nothing; they stop at the ends), Return acts on it, `h` and `l` go back and
       forward between questions (`l` only over an answered one), Esc leaves the box. Picking answers a question that takes one; where it takes
       several, picking ticks and Return sends the ticks and any text. `i` or the text row's number opens the text row, where Return sends text
       that is not blank and Esc returns to the rows. With several questions nothing is sent before the last is answered; then all go in one
       `prompt.answer`.
-    - *A message being typed* keeps its place and keys when a prompt arrives, under the line `A question is waiting, Esc to answer.` Esc gives
+    - *A message being typed* keeps its place and keys when a prompt arrives, under the line `A question is waiting, Esc to answer.` (`A plan
+      is...`). Esc gives
       the box the keys; leaving the field any other way, or a send that did not go, gives it the box without them. The draft waits and returns
       when the prompt goes.
     - *Reply.* The box is disabled while the answer is out (one a session). `accepted` hides that prompt id for good and puts the answer in the

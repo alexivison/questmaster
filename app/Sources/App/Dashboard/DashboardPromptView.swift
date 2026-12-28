@@ -121,6 +121,22 @@ struct DashboardPromptView: View {
         .id("\(box.sessionID)-\(box.promptID)-\(box.questionIndex)")
     }
 
+    /// The click being handled, as the system counts it. AppKit raises when asked this of any other event.
+    private var currentClickCount: Int {
+        guard let event = NSApp.currentEvent, event.type == .leftMouseUp || event.type == .leftMouseDown else {
+            return 1
+        }
+        return event.clickCount
+    }
+
+    /// Whether the key being handled is held down, which the text system's commands do not say.
+    private var isKeyRepeat: Bool {
+        guard let event = NSApp.currentEvent, event.type == .keyDown else {
+            return false
+        }
+        return event.isARepeat
+    }
+
     private var header: some View {
         HStack(spacing: Space.item) {
             DashboardBracketTag(label: box.tag, color: TrackerRenderer.color(for: .blocked), font: AppFonts.chatName)
@@ -180,7 +196,7 @@ struct DashboardPromptView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .stateRow(look, cornerRadius: FormFieldMetrics.cornerRadius)
         .onTapGesture {
-            if case .jump(let target) = store.clickPromptRow(row.index) {
+            if case .jump(let target) = store.clickPromptRow(row.index, clickCount: currentClickCount) {
                 binding.onJump(target)
             }
         }
@@ -203,7 +219,7 @@ struct DashboardPromptView: View {
             focusNonce: store.prompts.textFocusRequest,
             focused: box.isEditingText,
             onFocusChanged: { store.promptTextFocusChanged($0, sessionID: sessionID) },
-            onCommand: { store.promptTextKey($0, sessionID: sessionID) }
+            onCommand: { store.promptTextKey($0, isRepeat: isKeyRepeat, sessionID: sessionID) }
         )
         .environment(\.formFieldHeight, ControlHeight.control)
     }

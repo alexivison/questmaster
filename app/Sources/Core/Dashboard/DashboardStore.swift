@@ -306,8 +306,8 @@ public final class DashboardStore {
     /// A plain key on the page. An open filter menu takes its own keys first, as the Worker Log's does (`WorkerLogFilterKey`): j and k
     /// (and the arrows) move its cursor, Return and Space tick the row, Esc and `f` close it, so none of them reaches the list. Otherwise
     /// the navigator decides it, and this adds what touches the filter menu: `f` opens it. What is left for the App comes back (`none`
-    /// for those).
-    public func handle(_ press: Keymap.KeyPress) -> DashboardKeyAction {
+    /// for those). `isRepeat` is a key held down, which the prompt box heeds.
+    public func handle(_ press: Keymap.KeyPress, isRepeat: Bool = false) -> DashboardKeyAction {
         if navigator.awaitsTerminal {
             // Typed for the terminal, so no open menu takes it either.
             return .none
@@ -319,7 +319,7 @@ public final class DashboardStore {
             return .none
         }
         if navigator.promptHasKeys, let id = navigator.shownID {
-            return apply(prompts.handle(press, for: id), for: id)
+            return apply(prompts.handle(press, isRepeat: isRepeat, for: id), for: id)
         }
         switch navigator.handle(press) {
         case .toggleFilter:
@@ -454,12 +454,12 @@ public final class DashboardStore {
         pageKeysRequest &+= 1
     }
 
-    /// A click on a row of the box.
-    public func clickPromptRow(_ index: Int) -> DashboardKeyAction {
+    /// A click on a row of the box; `clickCount` is the event's, so a double click acts once.
+    public func clickPromptRow(_ index: Int, clickCount: Int = 1) -> DashboardKeyAction {
         guard let id = navigator.shownID, navigator.showsPrompt, navigator.enterCompose() else {
             return .none
         }
-        let effect = prompts.act(on: index, id)
+        let effect = prompts.click(on: index, count: clickCount, id)
         if !prompts.isEditingText(id) {
             pageKeysRequest &+= 1
         }
@@ -480,10 +480,14 @@ public final class DashboardStore {
     }
 
     /// Return or Esc in the text row: true when the box took it.
-    public func promptTextKey(_ press: Keymap.KeyPress, sessionID: String) -> Bool {
+    public func promptTextKey(_ press: Keymap.KeyPress, isRepeat: Bool = false, sessionID: String) -> Bool {
         if Keymap.matches(press, .cancel) {
             prompts.endText(sessionID)
         } else if Keymap.matches(press, .submit) {
+            // A Return held down must not send the next question's text.
+            guard !isRepeat else {
+                return true
+            }
             _ = apply(prompts.submitText(sessionID), for: sessionID)
             if prompts.isEditingText(sessionID) {
                 return true
