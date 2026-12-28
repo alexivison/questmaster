@@ -1311,7 +1311,15 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_start", async (event, rawContext) => {
 		const occurredAtMS = Date.now();
 		// Workers ask through their master, and only a TUI has a dialog to share.
-		if (identity.role === "master" && (rawContext as { mode?: string } | undefined)?.mode === "tui") registerAskUser(pi);
+		const launch = rawContext as { mode?: string; ui?: { notify?: (message: string, type?: "warning") => void } } | undefined;
+		if (identity.role === "master" && launch?.mode === "tui") {
+			// A Pi that refuses the name here must not take messaging down with it.
+			try {
+				registerAskUser(pi);
+			} catch (error) {
+				launch.ui?.notify?.(`Questmaster's ask_user is unavailable: ${errorText(error)}`, "warning");
+			}
+		}
 		await stop();
 		const runtimeDir = await ownedRuntimeDirectory();
 		queuedCardsPath = runtimeDir ? join(runtimeDir, queuedCardsFile) : "";

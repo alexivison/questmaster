@@ -34,7 +34,9 @@ syncBuiltinESMExports();
 
 const { default: extension } = await import(pathToFileURL(extensionPath));
 
-async function start(role, mode) {
+const notices = [];
+const statuses = [];
+async function start(role, mode, refuse) {
 	process.env.QUESTMASTER_ROLE = role;
 	const handlers = new Map();
 	const tools = [];
@@ -44,13 +46,20 @@ async function start(role, mode) {
 		registerMessageRenderer() {},
 		registerEntryRenderer() {},
 		registerCommand() {},
-		registerTool(tool) { tools.push(tool); },
+		registerTool(tool) {
+			if (refuse) throw new Error(refuse);
+			tools.push(tool);
+		},
 		appendEntry() {},
 		sendMessage() {},
 		getThinkingLevel() { return "high"; },
 	});
 	assert.equal(tools.length, 0, "a tool registered while loading stops Pi when another ask_user exists");
-	await handlers.get("session_start")({}, { mode, cwd: "/workspace", hasUI: true, ui: { setStatus() {} }, sessionManager: {} });
+	const ui = {
+		setStatus(key) { statuses.push(key); },
+		notify(message, type) { notices.push([message, type]); },
+	};
+	await handlers.get("session_start")({}, { mode, cwd: "/workspace", hasUI: true, ui, sessionManager: {} });
 	await handlers.get("session_shutdown")();
 	return tools;
 }
@@ -61,6 +70,13 @@ assert.deepEqual(await start("", "tui"), []);
 const tools = await start("master", "tui");
 assert.deepEqual(tools.map((tool) => tool.name), ["ask_user"]);
 const askUser = tools[0];
+
+// A Pi that refuses the name costs the tool only: the session still starts.
+assert.deepEqual(notices, []);
+statuses.length = 0;
+assert.deepEqual(await start("master", "tui", "Tool \"ask_user\" conflicts"), []);
+assert.deepEqual(notices, [["Questmaster's ask_user is unavailable: Tool \"ask_user\" conflicts", "warning"]]);
+assert.deepEqual(statuses, ["questmaster"], "the rest of session_start still runs");
 
 // A dialog stays open until the test resolves it or its signal aborts.
 function dialogs() {
