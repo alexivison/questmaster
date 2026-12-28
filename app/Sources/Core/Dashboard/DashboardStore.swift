@@ -108,6 +108,8 @@ public final class DashboardStore {
     @ObservationIgnored public var onAnswerRequest: ((String, ServeMutationRequest) -> Void)?
     /// A Return pressed in the message field's place is still held: its repeats do nothing on the page, wherever the keys have gone since.
     @ObservationIgnored private var returnHeld = false
+    /// A Return jumped from the page and no new one has been pressed since (`dropsHeldReturn`).
+    @ObservationIgnored private var returnJumped = false
     @ObservationIgnored private var repos: [TrackerRepo] = []
     /// What the last sync gave the sidebar besides the rows: the listed projects and the quests.
     @ObservationIgnored private var listedProjects: [TrackerProject] = []
@@ -317,6 +319,29 @@ public final class DashboardStore {
         } else if isReturn, returnHeld {
             return .none
         }
+        let action = take(press, isRepeat: isRepeat)
+        if isReturn, case .jump = action {
+            returnJumped = true
+        }
+        return action
+    }
+
+    /// Every key press in the app passes here before anything takes it; true drops it. A Return that jumped from the page, by the list or the
+    /// box's Open Terminal, is still held: in the terminal its repeats would answer Claude's own dialog, which defaults to yes. The next new
+    /// press types as ever. No other key is touched.
+    public func dropsHeldReturn(_ press: Keymap.KeyPress, isRepeat: Bool) -> Bool {
+        // Return with whatever modifiers have joined it.
+        guard Keymap.matches(Keymap.KeyPress(keyCode: press.keyCode, character: press.character), .submit) else {
+            return false
+        }
+        if !isRepeat {
+            returnJumped = false
+        }
+        return returnJumped
+    }
+
+    /// What `handle` does with a press that is not held back.
+    private func take(_ press: Keymap.KeyPress, isRepeat: Bool) -> DashboardKeyAction {
         if navigator.awaitsTerminal {
             // Typed for the terminal, so no open menu takes it either.
             return .none

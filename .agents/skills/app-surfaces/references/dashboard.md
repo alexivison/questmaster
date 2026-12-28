@@ -240,7 +240,9 @@ left, a list of groups beside it, the page's own terminal while its column is op
       is claimed.
     - *One gesture acts once.* Picking moves on at once and the next rows land in the same place, so a held key (`isRepeat`) picks, ticks and
       submits nothing (j and k repeat), and only the first click of a run acts (`clickPromptRow(_:clickCount:)`). A Return that began in the
-      field's place stays off the whole page until it is let go, so the last answer's never jumps to a session.
+      field's place stays off the whole page until it is let go, so the last answer's never jumps to a session. A Return that jumps from the page
+      (the list or `Open Terminal`) types nothing in the terminal while held, where Claude's dialog would take it as yes: an app-wide key
+      monitor asks `DashboardStore.dropsHeldReturn`, which drops its repeats until a new Return press.
     - *Keys.* `i`, a click or Return on the field's stop give the box the keys. `1`-`9` (`Keymap.Action.pickChoice`) pick that row, j and k
       move the outline (none at first, so a stray Return does nothing; they stop at the ends), Return acts on it, `h` and `l` go back and
       forward between questions (`l` only over an answered one), Esc leaves the box. Picking answers a question that takes one; where it takes

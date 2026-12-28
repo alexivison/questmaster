@@ -317,7 +317,6 @@ struct DashboardPromptTests {
         expect(fixture.area == .sessions && fixture.enter(isRepeat: true) == .none, "and after the box has gone, it does not reach the list")
         expect(fixture.enter(isRepeat: true) == .none, "however long it is held")
         expect(fixture.enter() == .jump("m1"), "a new press is the list's own")
-        expect(fixture.enter(isRepeat: true) == .jump("m1"), "as is its repeat")
     }
 
     @Test static func anApprovalsReturnHeldDownStaysOffThePane() throws {
@@ -351,6 +350,41 @@ struct DashboardPromptTests {
         fixture.store.send()
         fixture.store.compose.finish(sessionID: "m1", result: .success(SessionSendPayload(sessionID: "m1", delivery: "", reason: "a dialog is open")))
         expect(fixture.enter(isRepeat: true) == .none && fixture.box != nil, "held into the box's arrival, it does nothing")
+    }
+
+    // MARK: - The Return that leaves for the terminal
+
+    private static let returnKey = keyPress("\r", keyCode: 36)
+
+    @Test static func theReturnThatJumpsFromTheListStaysOffTheTerminal() {
+        let fixture = Fixture(nil)
+        let store = fixture.store
+        expect(!store.dropsHeldReturn(returnKey, isRepeat: false) && fixture.enter() == .jump("m1"), "the press jumps")
+        expect(store.dropsHeldReturn(returnKey, isRepeat: true) && store.dropsHeldReturn(returnKey, isRepeat: true), "held, it types nothing there")
+        expect(store.dropsHeldReturn(keyPress("\r", [.shift], keyCode: 36), isRepeat: true), "with a modifier added too")
+        expect(!store.dropsHeldReturn(keyPress("j"), isRepeat: true), "no other key is touched")
+        expect(!store.dropsHeldReturn(returnKey, isRepeat: false), "the next press types")
+        expect(!store.dropsHeldReturn(returnKey, isRepeat: true), "and repeats")
+    }
+
+    @Test static func openTerminalsReturnStaysOffClaudesDialog() {
+        let fixture = Fixture(PendingPrompt(
+            id: "p1", kind: PendingPrompt.permissionKind, askedAt: t0, answerable: false, reason: "the prompt is too large to show in full", tool: "Write"
+        ))
+        fixture.press("i")
+        fixture.press("j")
+        expect(!fixture.store.dropsHeldReturn(returnKey, isRepeat: false) && fixture.enter() == .jump("m1"), "Return on Open Terminal jumps")
+        expect(fixture.store.dropsHeldReturn(returnKey, isRepeat: true), "and held, it cannot say yes there")
+        expect(!fixture.store.dropsHeldReturn(returnKey, isRepeat: false), "a new press can")
+    }
+
+    @Test static func aReturnThatStaysOnThePageDropsNothing() {
+        let fixture = Fixture()
+        expect(!fixture.store.dropsHeldReturn(returnKey, isRepeat: true), "a Return typed in the terminal repeats as ever")
+        fixture.press("i")
+        fixture.press("j")
+        fixture.enter()
+        expect(!fixture.store.dropsHeldReturn(returnKey, isRepeat: true), "picking an answer does not leave the page")
     }
 
     // MARK: - Reading a long prompt
