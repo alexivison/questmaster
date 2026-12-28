@@ -136,10 +136,12 @@ left, a list of groups beside it, the page's own terminal while its column is op
     the list after (`deferFocus`). The tracker is hidden but alive under the page, and its projection is held, so its by-id sheet lookups read the latest snapshot
     while the page is covered (`TrackerRootView.latestSession`).
   - *Pause* (`Keymap.Action.pauseSession` `s`, `.pauseGroup` `S`; Core `DashboardPause.swift`, `DashboardPauseTests`): stops the running turn, as
-    Esc in the session's terminal does (decided 2026-12-28). There is no paused state, no held messages and no Resume: the row turns idle from the daemon's
+    Esc in the session's terminal does (decided 2026-12-28; how each harness stops and when the daemon refuses: `tmux-lifecycle`
+    `references/interrupt.md`). There is no paused state, no held messages and no Resume: the row turns idle from the daemon's
     own state, never ahead of it, and the session carries on when anything messages it. No confirmation. A turn runs while the row is working, blocked or needing
     input, or is compacting (`DashboardRow.isTurnRunning`). `s` needs the row's own turn; `S` needs the master's or one of its workers', those a status
-    filter hides included (`DashboardGroup.pauseOptions`). With none, or on a repeat of a held key, nothing happens. The App sends `session.interrupt`
+    filter hides included (`DashboardGroup.pauseOptions`). With none, or on a repeat of a held key, nothing happens. Offering a pause promises no stop: the app judges by row state alone, and the daemon
+    refuses some of those rows, among them a session waiting on a question, prompt or dialog and a compacting Pi, with the reason shown. The App sends `session.interrupt`
     `{session_id, include_workers?}`, on a concurrent queue (the reply waits for the turn to end); the same pause is not sent again while its reply is out.
     `idle`, and `interrupted` with no reason, say nothing. A reply makes at most one message, a line for each outcome and reason, naming its sessions:
     `interrupted` with a reason, something the user should know (`Paused <names>: <reason>`), `refused` (`Could not pause <names>: <reason>`) and
