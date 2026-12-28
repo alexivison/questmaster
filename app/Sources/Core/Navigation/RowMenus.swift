@@ -56,15 +56,26 @@ public enum DashboardRowMenuAction: Hashable, Sendable {
     case message
     /// `c`: collapses or expands the card the row is on.
     case toggleCard
+    /// `s`, and with `includeWorkers` `S`.
+    case pause(includeWorkers: Bool)
 }
 
 extension RowMenu where Action == DashboardRowMenuAction {
-    public static func dashboardRow(editsRepo: Bool, cardForm: DashboardCardForm) -> RowMenu {
+    /// `pause` is what the row can pause now: an item with no running turn to stop is left out.
+    public static func dashboardRow(editsRepo: Bool, cardForm: DashboardCardForm, pause: DashboardPauseOptions) -> RowMenu {
         var sections = RowMenu<SessionMenuAction>.session(editsRepo: editsRepo).sections.map { section in
             section.map { Item(.session($0.action), $0.title, isDestructive: $0.isDestructive) }
         }
         sections[0].append(Item(.message, "Message Session"))
         sections.insert([Item(.toggleCard, cardForm.isCollapsed ? "Expand Card" : "Collapse Card")], at: sections.count - 1)
+        var pauses: [Item] = []
+        if pause.session {
+            pauses.append(Item(.pause(includeWorkers: false), "Pause Session"))
+        }
+        if pause.group && pause.hasWorkers {
+            pauses.append(Item(.pause(includeWorkers: true), "Pause Session And Workers"))
+        }
+        sections.insert(pauses, at: 1)
         return RowMenu(sections)
     }
 }

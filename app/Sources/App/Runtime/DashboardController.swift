@@ -8,11 +8,19 @@ final class DashboardController {
     private let store: DashboardStore
     private let client: () -> UnixSocketMutationClient?
     private let showToast: (String) -> Void
+    private let showError: (String) -> Void
+    private let showSuccess: (String) -> Void
 
-    init(store: DashboardStore, client: @escaping () -> UnixSocketMutationClient?, showToast: @escaping (String) -> Void) {
+    init(
+        store: DashboardStore, client: @escaping () -> UnixSocketMutationClient?, showToast: @escaping (String) -> Void,
+        showError: @escaping (String) -> Void, showSuccess: @escaping (String) -> Void
+    ) {
         self.store = store
         self.client = client
         self.showToast = showToast
+        self.showError = showError
+        self.showSuccess = showSuccess
+        store.pause.onRequest = { [weak self] request, mutation in self?.pause(request, mutation) }
         store.onMessageRequest = { [weak self] request in self?.pull(request) }
         store.onConversationRequest = { [weak self] request in self?.pull(request) }
         store.onSendRequest = { [weak self] sessionID, request in self?.send(request, to: sessionID) }
@@ -61,6 +69,28 @@ final class DashboardController {
                 self?.store.receivePromptAnswer(sessionID: sessionID, promptID: promptID, result: reply)
             }
         }
+    }
+
+    /// Stops a session's running turn (`session.interrupt`). What was refused, unconfirmed or failed goes in the mutation error banner; a
+    /// message about stopped turns alone goes in a toast.
+    private func pause(_ request: DashboardPauseRequest, _ mutation: ServeMutationRequest) {
+        guard let client = client() else {
+            finishPause(request, .failure(ServeClientError.connect("no daemon client")))
+            return
+        }
+        client.send(mutation) { [weak self] result in
+            let reply = result.flatMap { ack in Result { try ack.decoded(SessionInterruptPayload.self) } }
+            Task { @MainActor in
+                self?.finishPause(request, reply)
+            }
+        }
+    }
+
+    private func finishPause(_ request: DashboardPauseRequest, _ result: Result<SessionInterruptPayload, Error>) {
+        guard let notice = store.finishPause(request, result: result) else {
+            return
+        }
+        (notice.isSuccess ? showSuccess : showError)(notice.text)
     }
 
     private func refreshUsage(_ request: ServeMutationRequest) {

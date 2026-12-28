@@ -63,6 +63,9 @@ public enum DashboardKeyAction: Equatable, Sendable {
     case toggleFilter
     /// `c` (`Keymap.Action.toggleCard`) on the sessions list: expand or collapse the card of this master, the cursor's row's. `DashboardStore.handle` acts on it.
     case toggleCardForm(String)
+    /// `s` or `S` (`Keymap.Action.pauseSession`, `.pauseGroup`) on the sessions list: stop the turn of the cursor's session, with `S` a master's
+    /// workers' too. `DashboardStore.handle` checks that there is one to stop and asks for it.
+    case pause(String, includeWorkers: Bool)
     /// `i` (`Keymap.Action.composeMessage`): the keys go to the message field. `DashboardStore.handle` acts on it.
     case focusCompose
     /// Return on a project's row in the sidebar: filter the list to that project, or clear the filter when it is the active one.

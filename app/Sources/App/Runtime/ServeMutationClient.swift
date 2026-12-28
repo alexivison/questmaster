@@ -136,6 +136,8 @@ final class UnixSocketMutationClient: ServeMutationSending {
     private let jumpQueue = DispatchQueue(label: "Questmaster.UnixSocketMutationClient.jumps", attributes: .concurrent)
     /// A usage read waits for a subprocess that talks to the account, so it has its own queue.
     private let usageQueue = DispatchQueue(label: "Questmaster.UnixSocketMutationClient.usage")
+    /// An interrupt waits to see the turn end, so pauses run side by side and hold up no other mutation.
+    private let interruptQueue = DispatchQueue(label: "Questmaster.UnixSocketMutationClient.interrupts", attributes: .concurrent)
     /// A one-shot request may race daemon startup or an upgrade. Retry only
     /// before writing bytes, so a mutation in flight is never repeated.
     static let connectRetryDelays: [TimeInterval] = [0, 0.15, 0.3, 0.6, 1.0]
@@ -149,6 +151,7 @@ final class UnixSocketMutationClient: ServeMutationSending {
         let target = switch request.method {
         case "tui": jumpQueue
         case "usage.refresh": usageQueue
+        case "session.interrupt": interruptQueue
         default: queue
         }
         target.async { [connection] in

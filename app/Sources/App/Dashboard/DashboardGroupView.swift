@@ -112,6 +112,7 @@ struct DashboardGroupView: View, Equatable {
             itemWidth: itemWidth,
             flushBottom: flushBottom,
             surface: surface,
+            pause: group.pauseOptions(for: entry.id),
             scroller: scroller,
             onClick: onClick,
             onRowMenu: onRowMenu

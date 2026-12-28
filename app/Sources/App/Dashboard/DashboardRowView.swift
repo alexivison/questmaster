@@ -32,6 +32,8 @@ struct DashboardRowView: View, Equatable {
     /// The surface the row's card draws on (`DashboardLook.groupSurface`): the fills of the row's pieces take their greys from it, so they keep their step above the lit
     /// card's raised background. An input of the row, so a card lighting or unlighting redraws it.
     let surface: SurfaceLevel
+    /// What the row's menu can pause now.
+    var pause = DashboardPauseOptions()
     /// Tells the list where the row stands, so it can bring the cursor's into view or show a group.
     var scroller: DashboardListScroller?
     /// A click on the row with its count (1, or 2 on the second click of a double click).
@@ -50,6 +52,7 @@ struct DashboardRowView: View, Equatable {
             && lhs.itemWidth == rhs.itemWidth
             && lhs.flushBottom == rhs.flushBottom
             && lhs.surface == rhs.surface
+            && lhs.pause == rhs.pause
     }
 
     private var row: DashboardRow { entry.row }
@@ -161,7 +164,7 @@ struct DashboardRowView: View, Equatable {
             .onTapGesture { onClick(row.id, 1) }
             .simultaneousGesture(TapGesture(count: 2).onEnded { onClick(row.id, 2) })
             .contextMenu {
-                RowMenuItems(.dashboardRow(editsRepo: row.drawn.hasRepo, cardForm: form)) { onRowMenu($0, row.id) }
+                RowMenuItems(.dashboardRow(editsRepo: row.drawn.hasRepo, cardForm: form, pause: pause)) { onRowMenu($0, row.id) }
             }
     }
 

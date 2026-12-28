@@ -233,6 +233,15 @@ public enum ServeMutationRequests {
         return ServeMutationRequest(method: "start", data: data)
     }
 
+    /// Stops the session's running turn, as Esc in its terminal does; `includeWorkers` does the same for a master's workers.
+    public static func sessionInterrupt(sessionID: String, includeWorkers: Bool) throws -> ServeMutationRequest {
+        ServeMutationRequest(
+            method: "session.interrupt",
+            data: ["session_id": try required("session_id", sessionID)],
+            flags: includeWorkers ? ["include_workers": true] : [:]
+        )
+    }
+
     /// The Battle Report's own tmux session: the reply is its route (`TmuxRoute`). The backend makes the session in `cwd` when it is not there.
     public static func dashboardTerminal(cwd: String) throws -> ServeMutationRequest {
         ServeMutationRequest(method: "dashboard.terminal", data: ["cwd": try required("cwd", cwd)])

@@ -89,6 +89,8 @@ left, a list of groups beside it, the page's own terminal while its column is op
   | | `e` / `E` | the Edit Session / Edit Repo sheet for the cursor's session (where the eyes are, not the pane's), a worker's too (the tracker's keys) |
   | | `d` | delete the cursor's session, after the tracker's confirmation |
   | | `y` | copy the cursor's session ID |
+  | | `s` | pause the cursor's session, a worker's too: stop its running turn (*Pause*, under *Session actions*). Nothing with no turn running |
+  | | `S` | on a master: pause it and its workers. Nothing on a worker |
   | pane | j / k (and the arrows) | next / previous stop of the pane's cursor (`DashboardPaneStops`, below), wrapping at the ends (the list does not); the pane scrolls to keep the stop in view |
   | | `gg`, `G` | first / last stop (the first scrolls the pane to its top) |
   | | Return (keypad Enter) | a pull request: open its page in the browser (as a click). An artifact row: open it in the Artifacts panel's viewer (as a click). The `+N`: open the panel on its list (as a click). The message field: put the keys in it (as `i`). The Log: nothing |
@@ -133,8 +135,21 @@ left, a list of groups beside it, the page's own terminal while its column is op
     tracker's own. The sheets and the confirmation open over the page as in-window modals: Esc closes the modal and not the page, and the keys return to
     the list after (`deferFocus`). The tracker is hidden but alive under the page, and its projection is held, so its by-id sheet lookups read the latest snapshot
     while the page is covered (`TrackerRootView.latestSession`).
+  - *Pause* (`Keymap.Action.pauseSession` `s`, `.pauseGroup` `S`; Core `DashboardPause.swift`, `DashboardPauseTests`): stops the running turn, as
+    Esc in the session's terminal does (decided 2026-12-28; how each harness stops and when the daemon refuses: `tmux-lifecycle`
+    `references/interrupt.md`). There is no paused state, no held messages and no Resume: the row turns idle from the daemon's
+    own state, never ahead of it, and the session carries on when anything messages it. No confirmation. A turn runs while the row is working, blocked or needing
+    input, or is compacting (`DashboardRow.isTurnRunning`). `s` needs the row's own turn; `S` needs the master's or one of its workers', those a status
+    filter hides included (`DashboardGroup.pauseOptions`). With none, or on a repeat of a held key, nothing happens. Offering a pause promises no stop: the app judges by row state alone, and the daemon
+    refuses some of those rows, among them a session waiting on a question, prompt or dialog and a compacting Pi, with the reason shown. The App sends `session.interrupt`
+    `{session_id, include_workers?}`, on a concurrent queue (the reply waits for the turn to end); the same pause is not sent again while its reply is out.
+    `idle`, and `interrupted` with no reason, say nothing. A reply makes at most one message, a line for each outcome and reason, naming its sessions:
+    `interrupted` with a reason, something the user should know (`Paused <names>: <reason>`), `refused` (`Could not pause <names>: <reason>`) and
+    `requested` (`Pause requested for <names>: <reason>`). A message of `Paused` lines alone is a toast; any other, a failed call and an older
+    daemon's unknown method included, is the mutation error banner. For a pause both show up to 6 lines for 5 s (other toasts: 2 lines, 2 s; other
+    errors: 2 lines).
   - *Context menu*: right-click on a row (the click target's layer) gives what the row's keys do (`RowMenu.dashboardRow`): Open Session, Message
-    Session, Edit Session…, Edit Repo… (a session in a repo), Copy Session ID, Collapse or Expand Card, Delete Session…. An item selects the row as a first click does, then does
+    Session, Pause Session (while the row's turn runs), Pause Session And Workers (a master with workers, while it or one of them runs), Edit Session…, Edit Repo… (a session in a repo), Copy Session ID, Collapse or Expand Card, Delete Session…. An item selects the row as a first click does, then does
     what its key does (`DashboardStore.runRowMenu`). Message Session opens the detail pane when it is not on screen, where `i` does nothing. An artifact line (a card's, the pane's
     and the Artifacts panel's) has Open Artifact, Open Externally, Copy Artifact ID and Copy Path. A deleted worker's row hands the cursor to the next worker of the group, else the group's master.
   - *After a delete* (`DashboardCursorRecovery`, applied by `DashboardNavigator.update(rows:attachedSessionID:neighbourOnLoss:)` to any rebuild that loses the cursor's
