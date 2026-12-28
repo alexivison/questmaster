@@ -59,32 +59,15 @@ enum SettingsMetrics {
     static let skeletonPulseTo = 0.7
 }
 
-/// The sheet's size for the room its window gives it: the window's size times `windowRatio` (Notion's settings modal takes 71% of
-/// its window's width and 88% of its height), at least `minimumSize` (a smaller window scales the sheet down through the modal
-/// host's fit) and never more than the room. The room is the window less the modal margin on each side, so the window is the
-/// room plus that margin. The page's column grows with the sheet up to `maxColumnWidth`, centred in the space right of the
-/// sidebar. No room is the minimum.
+/// Settings' sheet for the room its window gives it (`WindowSheetSize`). The page's column grows with the sheet up to
+/// `maxColumnWidth`, centred in the space right of the sidebar.
 struct SettingsSheetLayout: Equatable {
-    static let minimumSize = CGSize(width: 1000, height: 760)
-    static let windowRatio = CGSize(width: 0.71, height: 0.88)
     static let maxColumnWidth: CGFloat = 800
 
     let sheetSize: CGSize
 
     init(room: CGSize?) {
-        guard let room else {
-            sheetSize = Self.minimumSize
-            return
-        }
-        let margins = 2 * InWindowModal.margin
-        let wanted = CGSize(
-            width: (room.width + margins) * Self.windowRatio.width,
-            height: (room.height + margins) * Self.windowRatio.height
-        )
-        sheetSize = CGSize(
-            width: max(Self.minimumSize.width, min(room.width, wanted.width).rounded(.down)),
-            height: max(Self.minimumSize.height, min(room.height, wanted.height).rounded(.down))
-        )
+        sheetSize = WindowSheetSize.fitting(room: room, margin: InWindowModal.margin)
     }
 
     /// The space right of the sidebar, inside the sheet's insets.
