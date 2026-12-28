@@ -7,6 +7,8 @@ public enum DashboardComposeKey: Equatable, Sendable {
     case type
     case send
     case leave
+    /// A Return held back: it neither sends nor makes a line.
+    case ignore
 }
 
 /// The daemon's reply to `session.send`: `{session_id, delivery, reason?}`. `delivery` is `accepted` (the agent's socket took the message),
@@ -37,6 +39,8 @@ public enum DashboardSendOutcome: Equatable, Sendable {
     case held(String)
     /// The send itself failed (no daemon, an unknown or stopped session, a bad request).
     case failed(String)
+    /// The prompt being answered went away; `textKept` when what was typed for it is in the message now.
+    case promptGone(textKept: Bool)
 
     public init(_ payload: SessionSendPayload) {
         switch payload.delivery {
@@ -51,7 +55,7 @@ public enum DashboardSendOutcome: Equatable, Sendable {
     public var sent: Bool {
         switch self {
         case .accepted, .submitted: true
-        case .held, .failed: false
+        case .held, .failed, .promptGone: false
         }
     }
 
@@ -62,6 +66,7 @@ public enum DashboardSendOutcome: Equatable, Sendable {
         case .submitted: "Submitted"
         case .held(let reason): "Held: \(reason)"
         case .failed(let message): "Not sent: \(message)"
+        case .promptGone(let textKept): textKept ? "The prompt is gone. Your text is in the message." : "The prompt is gone."
         }
     }
 
@@ -82,6 +87,8 @@ public struct DashboardComposeStatus: Equatable, Sendable {
     public let sessionID: String
     public let outcome: DashboardSendOutcome
     public let serial: Int
+    /// No bubble of the chat carries it (a refused prompt answer whose prompt is gone), so it shows above the field even where there is a chat.
+    public var standsAlone = false
 }
 
 /// The Battle Report's message field, as a store: a draft per session (so a half-written message never goes to another session when the
@@ -150,6 +157,15 @@ public final class DashboardCompose {
         sending[sessionID] != nil
     }
 
+    /// Text typed somewhere else joins the session's draft, on a line of its own.
+    public func append(_ text: String, for sessionID: String) {
+        guard !text.isEmpty else {
+            return
+        }
+        let held = draft(for: sessionID)
+        setDraft(held.isEmpty ? text : "\(held)\n\(text)", for: sessionID)
+    }
+
     /// Whether the field of `sessionID` takes no typing: while its send is in flight (Return pressed, no reply yet) the field is empty and
     /// disabled, and Return sends nothing. The reply (sent, held or failed, and a send that got no reply fails when the socket's read times out,
     /// 35 s) enables it again; a held or failed send puts the text back. Per session: another session's field is its own.
@@ -182,7 +198,7 @@ public final class DashboardCompose {
     }
 
     /// The daemon answered, or the send failed. A message that went needs nothing more (the draft cleared at `begin`); one that was held or
-    /// failed puts its text back for an edit and a resend, only while the draft is still empty: new text is never overwritten.
+    /// failed puts its text back for an edit and a resend, before whatever has joined the draft since: nothing is overwritten.
     public func finish(sessionID: String, result: Result<SessionSendPayload, Error>) {
         let sentText = sending.removeValue(forKey: sessionID)
         let outcome: DashboardSendOutcome
@@ -190,19 +206,26 @@ public final class DashboardCompose {
         case .success(let payload): outcome = DashboardSendOutcome(payload)
         case .failure(let error): outcome = .failed(Self.message(for: error))
         }
-        if !outcome.sent, let sentText, draft(for: sessionID).isEmpty {
-            drafts[sessionID] = sentText
+        if !outcome.sent, let sentText {
+            let joined = draft(for: sessionID)
+            drafts[sessionID] = joined.isEmpty ? sentText : "\(sentText)\n\(joined)"
         }
         if let id = trackedSends.removeValue(forKey: sessionID), var sends = pendingSends[sessionID], let index = sends.firstIndex(where: { $0.id == id }) {
             switch outcome {
             case .accepted, .submitted: sends[index].state = .sent
             case .held(let reason): sends[index].state = .held(reason)
             case .failed(let message): sends[index].state = .failed(message)
+            case .promptGone: break
             }
             pendingSends[sessionID] = sends
         }
+        report(outcome, for: sessionID)
+    }
+
+    /// Says `outcome` in the line near the field, for its lifetime.
+    public func report(_ outcome: DashboardSendOutcome, for sessionID: String, standsAlone: Bool = false) {
         serial &+= 1
-        status = DashboardComposeStatus(sessionID: sessionID, outcome: outcome, serial: serial)
+        status = DashboardComposeStatus(sessionID: sessionID, outcome: outcome, serial: serial, standsAlone: standsAlone)
         onStatus?(serial, outcome.lifetime)
     }
 

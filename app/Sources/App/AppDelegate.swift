@@ -47,6 +47,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         store: pullRequestStore,
         client: { [weak self] in self?.workerFeedClient }
     )
+    private var heldKeyMonitor: Any?
     /// Its filter sets the Worker Log's app-wide Action ticks, so it holds the log's own store.
     private lazy var dashboardStore = DashboardStore(
         appLog: workerChatStore,
@@ -97,6 +98,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             onShowArtifacts: { [weak self] in self?.showArtifactsInColumn(of: $0) },
             onArtifactAction: { [weak self] in self?.runArtifactAction($0, artifactID: $1) },
             onFocusPage: { [weak self] in self?.focusCoordinator.focusCurrentRegion() },
+            onReclaimKeys: { [weak self] in self?.focusCoordinator.reclaimDashboardKeys() },
             terminalView: dashboardTerminal.containerView,
             onTerminalVisible: { [weak self] in self?.dashboardTerminal.setVisible($0) }
         ),
@@ -244,6 +246,14 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
                 focusRegionRight: #selector(focusRegionRight)
             )
         )
+        heldKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            guard event.type == .keyDown else {
+                self?.dashboardStore.endKeyHold()
+                return event
+            }
+            // Before any view takes the key, the terminal's too.
+            return self?.dashboardStore.dropsHeldJumpKey(event.keymapPress, isRepeat: event.isARepeat) == true ? nil : event
+        }
         menuController.installCommandKeyMonitor(CommandKeyActions(
             focusRegionLeft: CommandKeyAction(
                 handles: { [weak self] in self?.takesShellChord(.left) == true },
@@ -368,6 +378,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         dashboardTerminal.stop()
         cleanupTmuxStartupDirectories()
         menuController.stop()
+        if let heldKeyMonitor {
+            NSEvent.removeMonitor(heldKeyMonitor)
+        }
         signalHandler.stop()
     }
 
@@ -406,11 +419,11 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         handles.actionBar.onToggleDashboard = { [weak self] in self?.toggleDashboard() }
         handles.actionBar.dashboard = dashboardStore
         handles.splitView.onDashboardWillShow = { [weak self] in self?.syncDashboard() }
-        handles.dashboardHosting.onPress = { [weak self] press in self?.handleDashboardPress(press) }
-        handles.dashboardHosting.onViewerPress = { [weak self] press in
+        handles.dashboardHosting.onPress = { [weak self] press, isRepeat in self?.handleDashboardPress(press, isRepeat: isRepeat) }
+        handles.dashboardHosting.onViewerPress = { [weak self] press, isRepeat in
             // A click into the viewer's web view puts the keys with the column, whatever area the page had them in.
             self?.dashboardStore.navigator.focus(.detail)
-            self?.handleDashboardPress(press)
+            self?.handleDashboardPress(press, isRepeat: isRepeat)
         }
         handles.actionBar.onOpenArtifacts = { [weak self] in self?.openArtifactsFromHeader() }
         handles.actionBar.onToggleSidebar = { [weak self] in self?.toggleDashboardSidebar() }
@@ -635,8 +648,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     }
 
     /// A plain key on the page: the navigator moves the cursor and says what is left for the app to do.
-    private func handleDashboardPress(_ press: Keymap.KeyPress) {
-        switch dashboardStore.handle(press) {
+    private func handleDashboardPress(_ press: Keymap.KeyPress, isRepeat: Bool) {
+        switch dashboardStore.handle(press, isRepeat: isRepeat) {
         case .none, .toggleFilter, .focusCompose:
             break
         case .toggleProjectFilter, .toggleStatusFilter:

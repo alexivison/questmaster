@@ -107,6 +107,8 @@ struct DashboardRootView: View {
     var onArtifactAction: (DashboardArtifactAction, String) -> Void = { _, _ in }
     /// The keys go back to the page's view: after Esc in the message field, or when the field lost the keyboard.
     let onFocusPage: () -> Void
+    /// The page's view takes the keyboard from what stood in the message field's place, without bringing the app forward.
+    var onReclaimKeys: () -> Void = {}
     /// The Battle Report's own page: its live times stop while the terminal page shows.
     var page: PageVisibility = .alwaysShowing
     /// Where the sidebar and pane stand while the page switch runs (`DashboardSlideState`); nothing for a page built outside the shell.
@@ -138,6 +140,9 @@ struct DashboardRootView: View {
                 if store.navigator.area != before {
                     onFocusPage()
                 }
+            }
+            .onChange(of: store.pageKeysRequest) { _, _ in
+                onReclaimKeys()
             }
             .onChange(of: terminalOpen && self.page.isShowing, initial: true) { _, visible in
                 onTerminalVisible(visible)
@@ -228,10 +233,11 @@ struct DashboardRootView: View {
         DashboardComposeBinding(
             compose: store.compose,
             focused: store.navigator.hasKeys(.compose, modalDrawn: navigation.isModalDrawn),
-            onKey: store.composeKey,
+            onKey: { store.composeKey($0, isRepeat: $1) },
             onSend: store.send,
             onLeave: onFocusPage,
-            onFocusChanged: { store.composeFocusChanged($0) }
+            onFocusChanged: { store.composeFocusChanged($0) },
+            prompt: DashboardPromptBinding(store: store, modalDrawn: navigation.isModalDrawn, onJump: onJump)
         )
     }
 
@@ -359,6 +365,7 @@ struct DashboardWiring {
     let onShowArtifacts: (String) -> Void
     let onArtifactAction: (DashboardArtifactAction, String) -> Void
     let onFocusPage: () -> Void
+    let onReclaimKeys: () -> Void
     let terminalView: NSView
     let onTerminalVisible: (Bool) -> Void
 }
@@ -366,7 +373,8 @@ struct DashboardWiring {
 /// Hosts the page. It takes the keys while it shows and hands each plain press to `onPress` (the navigator decides what it means); the
 /// press is always taken, so none reaches the terminal beneath. ⌘ chords are the menu's and the key monitor's.
 final class DashboardHostingView: NSHostingView<DashboardRootView> {
-    var onPress: ((Keymap.KeyPress) -> Void)?
+    /// The press, and whether it is a key held down.
+    var onPress: ((Keymap.KeyPress, Bool) -> Void)?
 
     override var acceptsFirstResponder: Bool { true }
 
@@ -375,17 +383,17 @@ final class DashboardHostingView: NSHostingView<DashboardRootView> {
     /// A plain press made while a web view in the page (the Artifacts viewer) has the keys, which `performKeyEquivalent` takes before the
     /// web view's own `keyDown`, as the dock's pane does for its viewer. It reaches the page's keys through `onViewerPress`, which first
     /// gives the column the keys.
-    var onViewerPress: ((Keymap.KeyPress) -> Void)?
+    var onViewerPress: ((Keymap.KeyPress, Bool) -> Void)?
 
     override func keyDown(with event: NSEvent) {
-        onPress?(event.keymapPress)
+        onPress?(event.keymapPress, event.isARepeat)
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard Self.viewerOwnsKeyFocus(in: self), event.modifierFlags.intersection([.command, .control, .option]).isEmpty else {
             return super.performKeyEquivalent(with: event)
         }
-        onViewerPress?(event.keymapPress)
+        onViewerPress?(event.keymapPress, event.isARepeat)
         return true
     }
 

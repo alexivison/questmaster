@@ -116,9 +116,13 @@ struct FormTextField<Trailing: View>: View {
     /// A change focuses the field (`CommandTextField`).
     let focusNonce: Int
     let focused: Bool
+    /// The field takes the keyboard as it first shows (`CommandTextField.focusesOnAppear`).
+    var focusesOnAppear = false
     /// The chosen model, drawn by name with its id in place of `text` while nothing edits the field.
     var resting: SessionModelOption?
     var onFocusChanged: (Bool) -> Void = { _ in }
+    /// Return and Esc (`CommandTextField.onCommand`); true means the owner took it.
+    var onCommand: (Keymap.KeyPress) -> Bool = { _ in false }
     @ViewBuilder var trailing: () -> Trailing
     @Environment(\.formFieldHeight) private var height
 
@@ -130,7 +134,8 @@ struct FormTextField<Trailing: View>: View {
                 text: resting == nil ? $text : Binding(get: { "" }, set: { text = $0 }),
                 placeholder: resting == nil ? placeholder : "",
                 focusNonce: focusNonce,
-                onCommand: { _ in false },
+                focusesOnAppear: focusesOnAppear,
+                onCommand: onCommand,
                 onEndEditing: {},
                 onFocusChanged: onFocusChanged,
                 font: AppFonts.questLogBody,
@@ -158,10 +163,13 @@ struct FormTextField<Trailing: View>: View {
 
 extension FormTextField where Trailing == EmptyView {
     init(
-        text: Binding<String>, placeholder: String, focusNonce: Int, focused: Bool, resting: SessionModelOption? = nil,
-        onFocusChanged: @escaping (Bool) -> Void = { _ in }
+        text: Binding<String>, placeholder: String, focusNonce: Int, focused: Bool, focusesOnAppear: Bool = false, resting: SessionModelOption? = nil,
+        onFocusChanged: @escaping (Bool) -> Void = { _ in }, onCommand: @escaping (Keymap.KeyPress) -> Bool = { _ in false }
     ) {
-        self.init(text: text, placeholder: placeholder, focusNonce: focusNonce, focused: focused, resting: resting, onFocusChanged: onFocusChanged, trailing: { EmptyView() })
+        self.init(
+            text: text, placeholder: placeholder, focusNonce: focusNonce, focused: focused, focusesOnAppear: focusesOnAppear, resting: resting, onFocusChanged: onFocusChanged,
+            onCommand: onCommand, trailing: { EmptyView() }
+        )
     }
 }
 

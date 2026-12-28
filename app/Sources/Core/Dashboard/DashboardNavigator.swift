@@ -16,15 +16,36 @@ import Observation
 /// Not thread-safe; callers use it on the main thread.
 @Observable
 public final class DashboardNavigator {
-    public private(set) var area = DashboardArea.sessions
+    public private(set) var area = DashboardArea.sessions {
+        didSet {
+            if area != .compose, composePromptID != nil {
+                composePromptID = nil
+            }
+            onBoxChange?()
+        }
+    }
+    /// The prompt the shown session waits on that the message field can answer, nil when it has none. The store sets it.
+    public private(set) var boxPromptID: String? {
+        didSet { onBoxChange?() }
+    }
+    /// The prompt the message field's keys are on, nil while they are the text's: a prompt that arrives while the user types takes nothing.
+    public private(set) var composePromptID: String? {
+        didSet { onBoxChange?() }
+    }
+    /// Whether the field's place shows the prompt: always, but not while the user is typing in the field.
+    public var showsPrompt: Bool { boxPromptID != nil && (area != .compose || composePromptID != nil) }
+    /// Whether the prompt has the keys.
+    public var promptHasKeys: Bool { area == .compose && composePromptID != nil }
+    /// Whether a prompt waits behind the message being typed.
+    public var promptWaits: Bool { boxPromptID != nil && !showsPrompt }
     /// The row the cursor is on, nil on a page with no rows.
     public private(set) var cursorID: String? {
         didSet {
+            if !movesFromRebuild {
+                // A click or a move of the user's, the cursor changed by it or not: it no longer waits for a row that was not there yet.
+                pendingSelection = nil
+            }
             if cursorID != oldValue {
-                if !movesFromRebuild {
-                    // The user (a key, a click) moved the cursor: it no longer waits for a row that was not there yet.
-                    pendingSelection = nil
-                }
                 announceAnchor(from: oldValue)
             }
         }
@@ -36,6 +57,7 @@ public final class DashboardNavigator {
         didSet {
             if shownID != oldValue {
                 onShownChange?()
+                onBoxChange?()
             }
         }
     }
@@ -47,13 +69,17 @@ public final class DashboardNavigator {
     public private(set) var paneReveal: DashboardPaneReveal?
     /// The last scroll the Log's keys asked for (Ctrl-F/B and Ctrl-D/U, whatever the pane's cursor is on).
     public private(set) var logScroll: DashboardPaneScroll?
+    /// The last scroll the Log's keys asked for while the prompt box had the keys: they scroll the prompt's content then.
+    public private(set) var promptScroll: DashboardPaneScroll?
     /// The last scroll the Artifacts viewer's keys asked for.
     public private(set) var viewerScroll: DashboardPaneScroll?
     /// The pane's cursor: the stop of the detail pane j and k are on (`DashboardPaneStops`), nil while the pane lists none. It shows only while the pane has
     /// the keys and goes to the first stop when the pane shows another session.
     public private(set) var paneCursor: DashboardPaneStop?
     /// The right column: open or closed, and which panel shows. Kept across page opens, as the dock keeps its panels.
-    public private(set) var column = DashboardColumn()
+    public private(set) var column = DashboardColumn() {
+        didSet { onBoxChange?() }
+    }
     /// Whether the page's terminal column is open. Kept across page opens, as the right column is.
     public private(set) var terminalOpen = false
     /// Whether the open terminal can take the keyboard, as its controller last reported it: attached, with its view on screen.
@@ -73,6 +99,10 @@ public final class DashboardNavigator {
 
     /// Called whenever the pane's session changes, for the store, which reads what the new session needs.
     @ObservationIgnored public var onShownChange: (() -> Void)?
+    /// Called when anything that decides what the field's place shows may have changed, for the store.
+    @ObservationIgnored var onBoxChange: (() -> Void)?
+    /// Whether the prompt's box has been on the page long enough to have been seen; the store says.
+    @ObservationIgnored var promptIsSeen: () -> Bool = { true }
     /// Called with what the list does with its scroll when the cursor moves into another group (`DashboardScrollAnchor`): bring that group into view.
     @ObservationIgnored public var onScrollAnchor: ((DashboardScrollIntent) -> Void)?
 
@@ -203,7 +233,8 @@ public final class DashboardNavigator {
         }
         if pending.isExpired(at: now) {
             pendingSelection = nil
-        } else if rowIDs.contains(pending.id) {
+        } else if area != .compose, rowIDs.contains(pending.id) {
+            // Not under the field's keys: the shown session does not change by itself.
             pendingSelection = nil
             land(on: pending.id)
         }
@@ -296,9 +327,8 @@ public final class DashboardNavigator {
         } else {
             target = masters.last { $0 < current }
         }
-        if let target {
-            cursorID = rows[target].id
-        }
+        // Assigned at the ends too: a move ends the wait for a started session.
+        cursorID = target.map { rows[$0].id } ?? cursorID
     }
 
     /// Moves the cursor onto a row and shows it in the pane, as a click on it does.
@@ -373,9 +403,10 @@ public final class DashboardNavigator {
         }
     }
 
-    /// `i`, a click in the field: the message field takes the keys, if a session is selected for it to send to. The area it left is kept.
+    /// A click in the field or the box, or `composeAction`: the field's place takes the keys, if a session is selected for it to send to. The
+    /// area it left is kept. Without `answering` they are the message's, and a prompt waits behind it.
     @discardableResult
-    public func enterCompose() -> Bool {
+    public func enterCompose(answering: Bool = true) -> Bool {
         guard shownID != nil, column.showsDetail else {
             return false
         }
@@ -388,9 +419,27 @@ public final class DashboardNavigator {
                 paneCursorMoved = true
             }
             keys.reset()
+            composePromptID = answering ? boxPromptID : nil
             area = .compose
         }
         return true
+    }
+
+    /// The box's keys go to the message field, which takes its place.
+    func releaseKeysToField() {
+        composePromptID = nil
+    }
+
+    /// The shown session's prompt changed. Keys that were on a prompt that is gone or replaced leave the field's place, so a number typed for
+    /// it never answers another.
+    public func setBoxPrompt(_ id: String?) {
+        guard id != boxPromptID else {
+            return
+        }
+        boxPromptID = id
+        if area == .compose, let held = composePromptID, held != id {
+            leaveCompose()
+        }
     }
 
     /// Esc in the field, or its losing the keyboard: the keys return to the area they came from, with the cursor where it was.
@@ -402,10 +451,15 @@ public final class DashboardNavigator {
         area = composeReturn
     }
 
-    /// A press in the message field: Return (or ⌘Return) sends, Esc leaves it; the rest, Shift-Return included, is the text's.
+    /// A press in the message field: Return (or ⌘Return) sends, Esc leaves it (for the prompt, when one waits); the rest, Shift-Return
+    /// included, is the text's.
     public func composeKey(_ press: Keymap.KeyPress) -> DashboardComposeKey {
         if Keymap.matches(press, .cancel) {
-            leaveCompose()
+            if promptWaits {
+                composePromptID = boxPromptID
+            } else {
+                leaveCompose()
+            }
             return .leave
         }
         return Keymap.matches(press, .submit) ? .send : .type
@@ -519,16 +573,12 @@ public final class DashboardNavigator {
         }
         if Keymap.matches(press, .cycleRight) {
             keys.reset()
-            if let worker = firstWorker(ofMasterAt: cursorIndex) {
-                cursorID = worker.id
-            }
+            cursorID = firstWorker(ofMasterAt: cursorIndex)?.id ?? cursorID
             return .none
         }
         if Keymap.matches(press, .cycleLeft) {
             keys.reset()
-            if let master = masterRow(ofWorkerAt: cursorIndex) {
-                cursorID = master.id
-            }
+            cursorID = masterRow(ofWorkerAt: cursorIndex)?.id ?? cursorID
             return .none
         }
         switch keys.command(for: press, in: Self.sessionKeys) {
@@ -733,6 +783,17 @@ public final class DashboardNavigator {
         setPaneCursor(stop)
     }
 
+    /// The page keys (Ctrl-F/B and Ctrl-D/U) while the prompt box has the keys. True when the press was one.
+    func scrollPrompt(_ press: Keymap.KeyPress) -> Bool {
+        let steps: [(Keymap.Action, Double)] = [(.pageDown, 1), (.pageUp, -1), (.halfPageDown, 0.5), (.halfPageUp, -0.5)]
+        guard let pages = steps.first(where: { Keymap.matches(press, $0.0) })?.1 else {
+            return false
+        }
+        scrollSerial &+= 1
+        promptScroll = DashboardPaneScroll(step: .pages(pages), serial: scrollSerial)
+        return true
+    }
+
     /// Ctrl-F/B and Ctrl-D/U: the Log's own scroll view, whichever stop the cursor is on (the Log is no stop).
     private func scrollPane(_ step: DashboardPaneScroll.Step) {
         scrollSerial &+= 1
@@ -884,6 +945,7 @@ public final class DashboardNavigator {
             return false
         }
         let changed = shownID != sessionID
+        pendingSelection = nil
         columnWillOpen()
         leaveCompose()
         if changed {
@@ -1014,8 +1076,10 @@ public final class DashboardNavigator {
         return composeAction()
     }
 
+    /// `i`, Return on the field's stop and Send Message. They reach the box only once it has been seen: pressed as it appears, they were
+    /// meant for the message field, and open that.
     private func composeAction() -> DashboardKeyAction {
-        enterCompose() ? .focusCompose : .none
+        enterCompose(answering: promptIsSeen()) ? .focusCompose : .none
     }
 
     private func scroll(_ step: DashboardPaneScroll.Step) {

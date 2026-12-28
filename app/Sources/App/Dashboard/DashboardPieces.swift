@@ -713,13 +713,15 @@ struct DashboardComposeBinding {
     let compose: DashboardCompose
     /// The field has the keys (`DashboardArea.compose`): its border takes the focused look.
     let focused: Bool
-    /// The navigator's reading of a press: Return sends, Esc leaves, the rest is the text's.
-    let onKey: (Keymap.KeyPress) -> DashboardComposeKey
+    /// The store's reading of a press, and whether the key is held down: Return sends, Esc leaves, the rest is the text's.
+    let onKey: (Keymap.KeyPress, Bool) -> DashboardComposeKey
     let onSend: () -> Void
     /// The keys go back to the page's view, after Esc.
     let onLeave: () -> Void
     /// The field gained or lost the keyboard; true when the page's view must take it back.
     let onFocusChanged: (Bool) -> Bool
+    /// The shown session's prompt, which takes the field's place.
+    var prompt: DashboardPromptBinding?
 }
 
 /// What stands in the message field: the selected session's figure and the slot it stands in (`DashboardFigureSlot`).
@@ -732,7 +734,8 @@ struct DashboardComposeFigure {
 /// its right end, under the text's room. The selected session's figure stands inside the box at its left, its soles on the bottom padding, and the
 /// text area runs to its right (`DashboardComposeField`); the field's height is the one every figure fits (`fieldHeight`). The figure takes no
 /// clicks (its effects may draw past the box), and a click anywhere in the box puts the keys in the text. It sends to the session the pane shows, one message at a time: Return sends, Shift-Return makes a new line, Esc leaves the field.
-/// The text is the store's draft for that session, so it stays when the cursor moves away and back.
+/// The text is the store's draft for that session, so it stays when the cursor moves away and back. A master's prompt takes the field's
+/// place (`DashboardPromptView`); one that arrives while the user types only says so above the field.
 struct DashboardComposeView: View {
     let sessionID: String
     /// Whether the pane's chat carries the send's outcome (its bubble's mark), so the field has no status line of its own.
@@ -753,10 +756,27 @@ struct DashboardComposeView: View {
             textInset: FormTextAreaMetrics.inset.width
         ))
         VStack(alignment: .leading, spacing: DashboardLayout.composeSpacing) {
-            if !chatShowsOutcome, let status = compose.status, status.sessionID == sessionID {
+            if let status = compose.status, status.sessionID == sessionID, !chatShowsOutcome || status.standsAlone {
                 DashboardComposeStatusLine(outcome: status.outcome)
             }
-            ZStack(alignment: .bottomTrailing) {
+            if let prompt = binding.prompt, let box = prompt.store.promptBox, box.sessionID == sessionID {
+                DashboardPromptView(box: box, binding: prompt, figure: figure, minimumHeight: fieldHeight, isCursor: isCursor)
+            } else {
+                if let waiting = binding.prompt?.store.promptWaitingLine {
+                    Text(waiting)
+                        .font(AppFonts.chat.swiftUI)
+                        .foregroundStyle(TrackerRenderer.color(for: .blocked).swiftUI)
+                        .lineLimit(1)
+                }
+                field(leading: leading, slot: slot)
+            }
+        }
+        .padding(.bottom, DashboardLayout.composeBottomInset)
+    }
+
+    private func field(leading: CGFloat, slot: DashboardFigureSlot) -> some View {
+        let compose = binding.compose
+        return ZStack(alignment: .bottomTrailing) {
                 FormTextArea(
                     text: Binding(
                         get: { compose.draft(for: sessionID) },
@@ -773,13 +793,15 @@ struct DashboardComposeView: View {
                         }
                     },
                     onKeyDown: { event in
-                        switch binding.onKey(event.keymapPress) {
+                        switch binding.onKey(event.keymapPress, event.isARepeat) {
                         case .type: return false
                         case .send:
                             binding.onSend()
                             return true
                         case .leave:
                             binding.onLeave()
+                            return true
+                        case .ignore:
                             return true
                         }
                     },
@@ -818,13 +840,11 @@ struct DashboardComposeView: View {
                         .allowsHitTesting(false)
                 }
             }
-        }
-        .padding(.bottom, DashboardLayout.composeBottomInset)
     }
 }
 
 /// What the last send came to, in the app's status-line voice: muted small text, the Blocked colour when the message did not go.
-private struct DashboardComposeStatusLine: View {
+struct DashboardComposeStatusLine: View {
     let outcome: DashboardSendOutcome
 
     var body: some View {
