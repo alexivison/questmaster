@@ -78,7 +78,7 @@ final class MainSplitView: NSView {
         let firstDividerFrame: NSRect
         let secondDividerFrame: NSRect
         let dockWidth: CGFloat
-        /// Where the Dashboard stands while it shows: the area under the header with no tracker and no dock. The header takes the
+        /// Where the Dashboard stands while it shows: everything under the header (`ShellSplitLayoutPlanner.pageFrame`). The header takes the
         /// full width then (`headerFrame`). The panes keep their own frames, so the terminal isn't resized under the page and
         /// leaving it puts everything back as it was.
         let dashboardFrame: NSRect
@@ -394,8 +394,9 @@ final class MainSplitView: NSView {
                 dashboardFrame: .zero
             )
         }
+        let size = ShellSplitSize(width: Double(bounds.width), height: Double(bounds.height))
         guard let planned = ShellSplitLayoutPlanner.layout(
-            size: ShellSplitSize(width: Double(bounds.width), height: Double(bounds.height)),
+            size: size,
             metrics: ShellMetrics.splitLayoutMetrics,
             trackerVisible: trackerVisible,
             dockVisible: dockVisible,
@@ -408,7 +409,7 @@ final class MainSplitView: NSView {
         let cell = cellMetricsProvider?() ?? .unavailable
         let layout = TerminalCellSnapping.applying(to: planned, cell: cell, dockVisible: dockVisible)
         let pageLayout = ShellSplitLayoutPlanner.layout(
-            size: ShellSplitSize(width: Double(bounds.width), height: Double(bounds.height)),
+            size: size,
             metrics: ShellMetrics.splitLayoutMetrics,
             trackerVisible: false,
             dockVisible: false,
@@ -424,7 +425,7 @@ final class MainSplitView: NSView {
             firstDividerFrame: nsRect(layout.firstDividerFrame),
             secondDividerFrame: nsRect(layout.secondDividerFrame),
             dockWidth: CGFloat(layout.dockWidth),
-            dashboardFrame: nsRect(pageLayout?.terminalFrame ?? layout.terminalFrame)
+            dashboardFrame: nsRect(ShellSplitLayoutPlanner.pageFrame(size: size, metrics: ShellMetrics.splitLayoutMetrics))
         )
     }
 

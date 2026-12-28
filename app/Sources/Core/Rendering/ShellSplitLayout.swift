@@ -126,6 +126,12 @@ public struct ShellSplitLayout: Equatable {
 }
 
 public enum ShellSplitLayoutPlanner {
+    /// Where a page that covers the panes stands (the Battle Report): everything under the header, out to the window's edges. The page keeps its own
+    /// margin inside it, so it takes none of the terminal's insets, which leave room for Ghostty's own padding.
+    public static func pageFrame(size: ShellSplitSize, metrics: ShellSplitLayoutMetrics) -> ShellSplitRect {
+        pointAligned(ShellSplitRect(x: 0, y: 0, width: size.width, height: max(0, size.height - metrics.sideCardInset - metrics.headerHeight)))
+    }
+
     public static func layout(
         size: ShellSplitSize,
         metrics: ShellSplitLayoutMetrics,
