@@ -650,6 +650,12 @@ func serveContractFixtures() []contractFixture {
 		{name: "pending_prompt_single_question.json", value: questionPrompt("3b71d09e8a4f2c15", colorQuestion)},
 		{name: "pending_prompt_multi_select.json", value: questionPrompt("c4a8e2f015b96d73", toppingsQuestion)},
 		{name: "pending_prompt_terminal_only.json", value: pendingprompt.Prompt{ID: "58de91c3a0b7f246", Kind: pendingprompt.KindQuestion, AskedAt: observedAt, Reason: "the prompt is too large to show in full"}},
+		{name: "pending_prompt_plan.json", value: pendingprompt.Prompt{
+			ID: "7a1d0c9be2f54836", Kind: pendingprompt.KindPlan, AskedAt: observedAt.Add(-30 * time.Second), Answerable: true,
+			Plan: "# Add a search flag\n\n1. Parse `--search` in the quest list command.\n2. Cover it with a test.",
+		}},
+		{name: "prompt_answer_plan_approve_request.json", value: Request{ID: json.RawMessage(`"prompt-answer-request"`), Method: "prompt.answer", Data: json.RawMessage(`{"session_id":"qm-demo","prompt_id":"7a1d0c9be2f54836","decision":"approve"}`), ProtocolVersion: ServeProtocolVersion}},
+		{name: "prompt_answer_plan_reject_request.json", value: Request{ID: json.RawMessage(`"prompt-answer-request"`), Method: "prompt.answer", Data: json.RawMessage(`{"session_id":"qm-demo","prompt_id":"7a1d0c9be2f54836","decision":"reject","message":"Add a test for an empty search first."}`), ProtocolVersion: ServeProtocolVersion}},
 		{name: "prompt_answer_request.json", value: Request{ID: json.RawMessage(`"prompt-answer-request"`), Method: "prompt.answer", Data: json.RawMessage(`{"session_id":"qm-demo","prompt_id":"9f2c4a1be07d5c36","answers":[{"selected":["Blue"]},{"selected":["Unit tests","Lint"],"text":"and a manual look"}]}`), ProtocolVersion: ServeProtocolVersion}},
 		{name: "prompt_answer_accepted_response_envelope.json", value: Envelope{
 			ProtocolVersion: ServeProtocolVersion,

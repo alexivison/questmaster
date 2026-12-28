@@ -43,7 +43,7 @@ func (s *Server) mutatePromptAnswer(ctx context.Context, payload mutationPayload
 		}
 		return nil, err
 	}
-	reason, err := pendingprompt.Send(ctx, store.Root(), id, promptID, pendingprompt.Answer{Answers: payload.Answers})
+	reason, err := pendingprompt.Send(ctx, store.Root(), id, promptID, pendingprompt.Answer{Answers: payload.Answers, Decision: payload.Decision, Message: payload.Message})
 	if err != nil {
 		return nil, err
 	}

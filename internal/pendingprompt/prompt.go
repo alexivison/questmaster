@@ -17,8 +17,18 @@ import (
 	"time"
 )
 
-// KindQuestion is a prompt asking the user to choose or write answers.
-const KindQuestion = "question"
+const (
+	// KindQuestion is a prompt asking the user to choose or write answers.
+	KindQuestion = "question"
+	// KindPlan is a plan waiting for the user's approval.
+	KindPlan = "plan"
+)
+
+// The decisions on a prompt that is approved or rejected.
+const (
+	DecisionApprove = "approve"
+	DecisionReject  = "reject"
+)
 
 const (
 	// MaxContentBytes bounds the harness input a prompt is built from. A larger
@@ -38,6 +48,8 @@ type Prompt struct {
 	// Reason says why the prompt can only be answered in the terminal.
 	Reason    string     `json:"reason,omitempty"`
 	Questions []Question `json:"questions,omitempty"`
+	// Plan is a plan prompt's whole plan, in Markdown.
+	Plan string `json:"plan,omitempty"`
 }
 
 // Question is one question of a question prompt.
@@ -57,10 +69,14 @@ type Option struct {
 	Description string `json:"description,omitempty"`
 }
 
-// Answer is the user's answer to a prompt.
+// Answer is the user's answer to a prompt: answers to a question prompt, a
+// decision on a plan.
 type Answer struct {
 	// Answers holds one entry per question, in the prompt's order.
-	Answers []QuestionAnswer `json:"answers,omitempty"`
+	Answers  []QuestionAnswer `json:"answers,omitempty"`
+	Decision string           `json:"decision,omitempty"`
+	// Message tells the agent why a plan was rejected.
+	Message string `json:"message,omitempty"`
 }
 
 // QuestionAnswer is the answer to one question: picked labels, the user's own
@@ -80,6 +96,16 @@ func invalid(format string, args ...any) error {
 // Check validates a against the prompt and returns it with each question's
 // picked labels in the prompt's option order.
 func (p Prompt) Check(a Answer) (Answer, error) {
+	switch p.Kind {
+	case KindQuestion:
+		if a.Decision != "" || a.Message != "" {
+			return Answer{}, invalid("a question takes answers, not a decision")
+		}
+	case KindPlan:
+		return checkDecision(a)
+	default:
+		return Answer{}, invalid("a %q prompt takes no answer", p.Kind)
+	}
 	if len(a.Answers) != len(p.Questions) {
 		return Answer{}, invalid("%d answers for %d questions", len(a.Answers), len(p.Questions))
 	}
@@ -94,6 +120,35 @@ func (p Prompt) Check(a Answer) (Answer, error) {
 	return checked, nil
 }
 
+func checkDecision(a Answer) (Answer, error) {
+	out := Answer{Decision: a.Decision}
+	switch {
+	case len(a.Answers) != 0:
+		return Answer{}, invalid("takes a decision, not answers")
+	case a.Decision != DecisionApprove && a.Decision != DecisionReject:
+		return Answer{}, invalid("decision must be %q or %q", DecisionApprove, DecisionReject)
+	case strings.TrimSpace(a.Message) == "":
+		return out, nil
+	case a.Decision != DecisionReject:
+		return Answer{}, invalid("a message goes with a rejection")
+	}
+	if err := checkText(a.Message); err != nil {
+		return Answer{}, err
+	}
+	out.Message = a.Message
+	return out, nil
+}
+
+func checkText(text string) error {
+	if len(text) > MaxTextBytes {
+		return invalid("text is over %d bytes", MaxTextBytes)
+	}
+	if strings.ContainsRune(text, 0) {
+		return invalid("text holds a NUL byte")
+	}
+	return nil
+}
+
 func (q Question) check(a QuestionAnswer) (QuestionAnswer, error) {
 	out := QuestionAnswer{Text: a.Text}
 	if strings.TrimSpace(a.Text) == "" {
@@ -102,11 +157,8 @@ func (q Question) check(a QuestionAnswer) (QuestionAnswer, error) {
 	if out.Text != "" && !q.FreeText {
 		return QuestionAnswer{}, invalid("free text is not accepted")
 	}
-	if len(out.Text) > MaxTextBytes {
-		return QuestionAnswer{}, invalid("text is over %d bytes", MaxTextBytes)
-	}
-	if strings.ContainsRune(out.Text, 0) {
-		return QuestionAnswer{}, invalid("text holds a NUL byte")
+	if err := checkText(out.Text); err != nil {
+		return QuestionAnswer{}, err
 	}
 	picked := 0
 	for _, option := range q.Options {

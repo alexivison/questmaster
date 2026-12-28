@@ -1,0 +1,7 @@
+{
+  "id": "7a1d0c9be2f54836",
+  "kind": "plan",
+  "asked_at": "2026-06-19T04:19:30Z",
+  "answerable": true,
+  "plan": "# Add a search flag\n\n1. Parse `--search` in the quest list command.\n2. Cover it with a test."
+}
