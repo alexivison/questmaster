@@ -42,6 +42,8 @@ extension Keymap {
         case toggleFilterMenu
         /// The Battle Report's message field: `i` puts the keys in it, as vim's insert does.
         case composeMessage
+        /// The prompt box in the message field: a number picks that row.
+        case pickChoice
         /// The Battle Report's detail pane: `a` puts the keys on its Artifacts section, `p` on its Pull Requests (decided 2026-12-16).
         case focusArtifacts
         case focusPullRequests
@@ -126,6 +128,7 @@ extension Keymap {
         case .startQuest: return [.character("s")]
         case .toggleFilterMenu: return [.character("f")]
         case .composeMessage: return [.character("i")]
+        case .pickChoice: return (1...9).map { .character(String($0)) }
         case .focusArtifacts: return [.character("a")]
         case .focusPullRequests: return [.character("p")]
         case .toggleCard: return [.character("c")]

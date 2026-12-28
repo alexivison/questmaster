@@ -82,6 +82,15 @@ final class ShellFocusCoordinator {
         applyNavigationOutcome(navigation.directionalRegionFocus(.right))
     }
 
+    /// The Dashboard's view takes the keyboard back from a control of its own that is going or has done its part. A change nobody made just
+    /// now may ask for it, so it brings neither the app nor the window forward.
+    func reclaimDashboardKeys() {
+        guard let page = dashboardHosting(), !page.isHiddenOrHasHiddenAncestor, InWindowModalStack.shared.entries.isEmpty else {
+            return
+        }
+        page.focus(in: page.window)
+    }
+
     func focusCurrentRegion() {
         let window = window()
         // Only key/activate when actually needed. Re-keying an already-key window

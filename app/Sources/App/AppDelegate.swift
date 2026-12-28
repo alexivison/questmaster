@@ -97,6 +97,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             onShowArtifacts: { [weak self] in self?.showArtifactsInColumn(of: $0) },
             onArtifactAction: { [weak self] in self?.runArtifactAction($0, artifactID: $1) },
             onFocusPage: { [weak self] in self?.focusCoordinator.focusCurrentRegion() },
+            onReclaimKeys: { [weak self] in self?.focusCoordinator.reclaimDashboardKeys() },
             terminalView: dashboardTerminal.containerView,
             onTerminalVisible: { [weak self] in self?.dashboardTerminal.setVisible($0) }
         ),

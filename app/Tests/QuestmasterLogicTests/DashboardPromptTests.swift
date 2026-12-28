@@ -1,0 +1,411 @@
+import Foundation
+import QuestmasterCore
+import Testing
+
+/// A master's question, answered in the Dashboard's message field: what the box shows, what each press does, and when the field comes back.
+/// On the main actor: a `DashboardStore` rebuilds on the main queue, and a test holds that queue until it is done.
+@MainActor
+struct DashboardPromptTests {
+    nonisolated private static let t0 = ISO8601DateFormatter().date(from: "2026-12-09T10:00:00Z")!
+
+    nonisolated private static let storage = PendingPrompt.Question(
+        header: "Storage", text: "Where should imports go?",
+        options: [.init(label: "Project folder", description: "Next to the code."), .init(label: "App support folder")]
+    )
+    nonisolated private static let formats = PendingPrompt.Question(
+        header: "Formats", text: "Which formats?", multi: true, options: [.init(label: "CSV"), .init(label: "JSON"), .init(label: "Spreadsheet")]
+    )
+    nonisolated private static let confirm = PendingPrompt.Question(header: "Confirm", text: "Go on?", freeText: false, options: [.init(label: "Yes"), .init(label: "No")])
+
+    nonisolated private static func prompt(_ id: String, _ questions: [PendingPrompt.Question] = [storage], kind: String = PendingPrompt.questionKind) -> PendingPrompt {
+        PendingPrompt(id: id, kind: kind, askedAt: t0, questions: questions)
+    }
+
+    nonisolated private static func master(_ id: String, _ prompt: PendingPrompt? = nil) -> TrackerSession {
+        TrackerSession(
+            id: id, title: id, repoName: "A", agent: "claude", role: "master", state: prompt == nil ? "idle" : "blocked",
+            conversationAt: t0, pendingPrompt: prompt
+        )
+    }
+
+    /// A page of masters m1 and m2 with m1 shown, the keys on the list.
+    @MainActor private final class Fixture {
+        let store: DashboardStore
+        var answers: [(id: String, request: ServeMutationRequest)] = []
+        var sends: [String] = []
+        private var sessions: [TrackerSession]
+
+        init(_ prompt: PendingPrompt? = DashboardPromptTests.prompt("p1")) {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = TimeZone(identifier: "UTC")!
+            store = DashboardStore(calendar: calendar, now: { DashboardPromptTests.t0.addingTimeInterval(60) })
+            sessions = [DashboardPromptTests.master("m1", prompt), DashboardPromptTests.master("m2")]
+            store.onAnswerRequest = { [unowned self] in answers.append(($0, $1)) }
+            store.onSendRequest = { [unowned self] id, _ in sends.append(id) }
+            sync()
+        }
+
+        func sync(visible: Bool = true) {
+            _ = store.sync(repos: [TrackerRepo(id: "a", name: "A", sessions: sessions)], isVisible: visible)
+            store.flushPendingRebuild()
+        }
+
+        /// The next snapshot: `id`'s row now carries `prompt`.
+        func push(_ prompt: PendingPrompt?, on id: String = "m1") {
+            sessions = sessions.map { $0.id == id ? DashboardPromptTests.master(id, prompt) : $0 }
+            sync()
+        }
+
+        @discardableResult
+        func press(_ character: String, keyCode: UInt16 = 0) -> DashboardKeyAction {
+            store.handle(keyPress(character, keyCode: keyCode))
+        }
+
+        @discardableResult func enter() -> DashboardKeyAction { press("\r", keyCode: 36) }
+        @discardableResult func escape() -> DashboardKeyAction { press("\u{1b}", keyCode: 53) }
+
+        /// Return in the box's text row.
+        func textReturn(_ sessionID: String = "m1") {
+            _ = store.promptTextKey(keyPress("\r", keyCode: 36), sessionID: sessionID)
+        }
+
+        var box: DashboardPromptBox? { store.promptBox }
+        var outlined: Int? { box?.rows.first(where: \.isCursor)?.number }
+        var area: DashboardArea { store.navigator.area }
+
+        func reply(_ delivery: String, reason: String? = nil, to id: String = "m1") throws {
+            let json: [String: String] = ["session_id": id, "prompt_id": "p1", "delivery": delivery, "reason": reason ?? ""]
+            let payload = try JSONDecoder().decode(PromptAnswerPayload.self, from: JSONSerialization.data(withJSONObject: json))
+            store.receivePromptAnswer(sessionID: id, result: .success(payload))
+        }
+
+        var bubbles: [String] {
+            guard case .conversation(let chat)? = store.pane?.body else {
+                return []
+            }
+            return chat.items.filter { $0.id.hasPrefix("answer-") }.map(\.text)
+        }
+    }
+
+    // MARK: - The box and its rows
+
+    @Test static func aMasterWaitingShowsItsFirstQuestion() throws {
+        let fixture = Fixture()
+        let box = try #require(fixture.box)
+        expect(box.tag == "Question" && box.header == "Storage" && box.text == "Where should imports go?" && box.askedAt == t0, "the header line and the question, got \(box)")
+        expect(box.position == nil, "one question has no count")
+        expect(box.rows.map(\.label) == ["Project folder", "App support folder", "Something else..."] && box.rows.map(\.number) == [1, 2, 3], "the options, then the text row")
+        try expect(box.rows.at(0).detail == "Next to the code." && box.rows.at(2).kind == .text, "the description stands with its option")
+        expect(fixture.outlined == nil, "no row is outlined")
+    }
+
+    @Test static func aQuestionWithoutFreeTextHasNoTextRow() throws {
+        let box = try #require(Fixture(prompt("p1", [confirm])).box)
+        expect(box.rows.map(\.label) == ["Yes", "No"], "got \(box.rows.map(\.label))")
+    }
+
+    @Test static func otherSessionsKeepTheirField() {
+        expect(Fixture(nil).box == nil, "a master with no prompt, as from an older daemon")
+        expect(Fixture(prompt("p1", kind: "elicitation")).box == nil, "a kind this app does not know is not shown")
+        expect(Fixture(prompt("p1", [])).box == nil, "a question prompt with nothing to ask")
+        let fixture = Fixture(nil)
+        var worker = TrackerSession(id: "w1", title: "w1", repoName: "A", agent: "claude", role: "worker", state: "blocked", parentID: "m1", pendingPrompt: prompt("p1"))
+        worker.pendingPrompt = prompt("p1")
+        _ = fixture.store.sync(repos: [TrackerRepo(id: "a", name: "A", sessions: [master("m1"), worker])], isVisible: true)
+        fixture.store.flushPendingRebuild()
+        fixture.store.navigator.select("w1")
+        expect(fixture.store.navigator.shownID == "w1" && fixture.box == nil, "a worker never has a box")
+    }
+
+    // MARK: - The keys
+
+    @Test static func theBoxHasTheKeysOnlyOnceItIsEntered() {
+        let fixture = Fixture()
+        fixture.press("1")
+        expect(fixture.answers.isEmpty && fixture.area == .sessions, "a number on the list picks nothing")
+        fixture.press("i")
+        expect(fixture.area == .compose && fixture.store.navigator.promptHasKeys, "i gives the box the keys")
+        expect(fixture.store.compose.focusRequest == 0, "and asks no field to focus")
+        fixture.enter()
+        expect(fixture.answers.isEmpty, "Return with no outlined row does nothing")
+    }
+
+    @Test static func returnOnTheFieldsStopAndAClickEnterTheBox() {
+        let fixture = Fixture()
+        fixture.store.navigator.focus(.detail)
+        fixture.press("G")
+        fixture.enter()
+        expect(fixture.store.navigator.promptHasKeys, "Return on the field's stop")
+        fixture.escape()
+        expect(fixture.area == .detail && fixture.box != nil, "Esc leaves the box, to where the keys were, and the prompt stays")
+        fixture.store.focusPrompt()
+        expect(fixture.store.navigator.promptHasKeys, "a click on the box")
+        expect(fixture.store.composeFocusChanged(false) == false && fixture.store.navigator.promptHasKeys, "the field the box replaced losing the keyboard takes nothing")
+    }
+
+    @Test static func movingAndReturnActOnTheOutline() throws {
+        let fixture = Fixture()
+        fixture.press("i")
+        fixture.press("j")
+        expect(fixture.outlined == 1, "j from nothing outlines the first")
+        fixture.press("j")
+        fixture.press("j")
+        fixture.press("j")
+        expect(fixture.outlined == 3, "and stops at the last")
+        fixture.press("k")
+        expect(fixture.outlined == 2, "k goes back")
+        fixture.enter()
+        expect(fixture.answers.map(\.id) == ["m1"], "Return picks the outlined row")
+        try expect(fixture.answers.at(0).request.answers == [PromptQuestionAnswer(selected: ["App support folder"])], "got \(fixture.answers.at(0).request)")
+    }
+
+    @Test static func aNumberPicksItsRow() throws {
+        let fixture = Fixture()
+        fixture.press("i")
+        fixture.press("9")
+        expect(fixture.answers.isEmpty, "a number with no row does nothing")
+        fixture.press("1")
+        try expect(fixture.answers.at(0).request == (try? ServeMutationRequests.promptAnswer(sessionID: "m1", promptID: "p1", answers: [.init(selected: ["Project folder"])])), "one press answers a single question")
+    }
+
+    // MARK: - The text row
+
+    @Test static func theTextRowTakesTheUsersOwnWords() throws {
+        let fixture = Fixture()
+        fixture.press("i")
+        let focus = fixture.store.prompts.textFocusRequest
+        fixture.press("3")
+        expect(fixture.box?.isEditingText == true && fixture.store.prompts.textFocusRequest != focus, "its number gives the field the keyboard")
+        fixture.press("1")
+        expect(fixture.answers.isEmpty, "a number typed before the field has the keyboard picks nothing")
+        fixture.textReturn()
+        expect(fixture.answers.isEmpty && fixture.box?.isEditingText == true, "Return on blank text sends nothing")
+        fixture.store.setPromptText("  Somewhere else  ", sessionID: "m1")
+        _ = fixture.store.promptTextKey(keyPress("\u{1b}", keyCode: 53), sessionID: "m1")
+        expect(fixture.box?.isEditingText == false && fixture.store.navigator.promptHasKeys && fixture.outlined == 3, "Esc returns to the rows")
+        fixture.enter()
+        expect(fixture.box?.isEditingText == true && fixture.answers.isEmpty, "Return on the outlined text row opens it")
+        fixture.textReturn()
+        try expect(fixture.answers.at(0).request.answers == [PromptQuestionAnswer(text: "Somewhere else")], "Return in the field sends the text, got \(fixture.answers.at(0).request.answers)")
+    }
+
+    @Test static func theFieldsOtherKeysAreItsOwn() {
+        let fixture = Fixture()
+        fixture.press("i")
+        fixture.press("i")
+        expect(fixture.box?.isEditingText == true, "i again opens the text row")
+        expect(!fixture.store.promptTextKey(keyPress("j"), sessionID: "m1"), "a letter is the field's")
+        fixture.store.promptTextFocusChanged(false, sessionID: "m1")
+        expect(fixture.box?.isEditingText == false, "a field that lost the keyboard is no longer typed in")
+    }
+
+    // MARK: - Several options
+
+    @Test static func severalPicksTickAndReturnSendsThem() throws {
+        let fixture = Fixture(prompt("p1", [formats]))
+        fixture.press("i")
+        fixture.press("2")
+        fixture.press("1")
+        fixture.press("3")
+        fixture.press("3")
+        expect(fixture.box?.rows.map(\.ticked) == [true, true, false, nil], "a number ticks and unticks")
+        expect(fixture.answers.isEmpty, "and sends nothing")
+        fixture.press("4")
+        fixture.store.setPromptText("YAML", sessionID: "m1")
+        fixture.textReturn()
+        try expect(fixture.answers.at(0).request.answers == [PromptQuestionAnswer(selected: ["CSV", "JSON"], text: "YAML")], "the ticked rows in order, plus the text")
+    }
+
+    @Test static func severalPicksWithNothingTickedSendNothing() throws {
+        let fixture = Fixture(prompt("p1", [formats]))
+        fixture.press("i")
+        fixture.press("1")
+        fixture.press("1")
+        fixture.enter()
+        expect(fixture.answers.isEmpty, "neither a tick nor text")
+        fixture.press("2")
+        fixture.enter()
+        try expect(fixture.answers.at(0).request.answers == [PromptQuestionAnswer(selected: ["JSON"])], "Return sends the ticks")
+    }
+
+    // MARK: - Several questions
+
+    @Test static func severalQuestionsGoTogether() throws {
+        let fixture = Fixture(prompt("p1", [storage, formats, confirm]))
+        fixture.press("i")
+        expect(fixture.box?.position == "1 of 3", "the header counts them")
+        fixture.press("l")
+        expect(fixture.box?.position == "1 of 3", "l needs an answer")
+        fixture.press("2")
+        expect(fixture.box?.position == "2 of 3" && fixture.outlined == nil && fixture.answers.isEmpty, "an answer moves on and sends nothing")
+        fixture.press("h")
+        try expect(fixture.box?.position == "1 of 3" && fixture.box?.rows.at(1).isPicked == true && fixture.outlined == 2, "h shows the earlier answer")
+        fixture.press("l")
+        expect(fixture.box?.position == "2 of 3", "l goes forward over it")
+        fixture.press("1")
+        fixture.enter()
+        expect(fixture.box?.position == "3 of 3" && fixture.answers.isEmpty, "Return answers a question of several picks")
+        fixture.press("1")
+        try expect(fixture.answers.at(0).request.answers == [
+            PromptQuestionAnswer(selected: ["App support folder"]), PromptQuestionAnswer(selected: ["CSV"]), PromptQuestionAnswer(selected: ["Yes"]),
+        ], "all of them in one answer")
+    }
+
+    // MARK: - A message being written
+
+    @Test static func aPromptTakesNothingFromAMessageBeingTyped() {
+        let fixture = Fixture(nil)
+        fixture.press("i")
+        fixture.store.compose.setDraft("half a thought", for: "m1")
+        fixture.push(prompt("p1"))
+        expect(fixture.box == nil && fixture.store.navigator.promptWaits && !fixture.store.navigator.promptHasKeys, "the field keeps its place and says a question waits")
+        expect(fixture.store.composeKey(keyPress("1")) == .type, "a number is text")
+        expect(fixture.store.composeKey(keyPress("\u{1b}", keyCode: 53)) == .leave, "Esc leaves the text")
+        expect(fixture.box != nil && fixture.store.navigator.promptHasKeys, "for the question")
+        expect(fixture.store.compose.draft(for: "m1") == "half a thought", "the draft waits")
+        fixture.press("1")
+        expect(fixture.answers.count == 1, "which is answered")
+    }
+
+    @Test static func leavingTheFieldGivesThePromptItsPlace() {
+        let fixture = Fixture(nil)
+        fixture.press("i")
+        fixture.push(prompt("p1"))
+        fixture.store.composeFocusChanged(false)
+        expect(fixture.box != nil && fixture.area == .sessions, "the field lost the keyboard: the box stands there, without the keys")
+    }
+
+    @Test static func aHeldSendGivesThePromptItsPlace() {
+        let fixture = Fixture(nil)
+        fixture.press("i")
+        fixture.store.compose.setDraft("go on", for: "m1")
+        fixture.push(prompt("p1"))
+        fixture.store.send()
+        expect(fixture.box == nil, "the send is out: the field still shows")
+        let keys = fixture.store.pageKeysRequest
+        fixture.store.compose.finish(sessionID: "m1", result: .success(SessionSendPayload(sessionID: "m1", delivery: "", reason: "a dialog is open")))
+        expect(fixture.box != nil && !fixture.store.navigator.promptHasKeys && fixture.store.pageKeysRequest != keys, "held: the box takes the place and the page the keyboard")
+        fixture.push(nil)
+        expect(fixture.box == nil && fixture.store.compose.draft(for: "m1") == "go on", "the draft returns when the prompt goes")
+    }
+
+    @Test static func anUnfocusedDraftGivesWayAtOnce() {
+        let fixture = Fixture(nil)
+        fixture.store.compose.setDraft("later", for: "m1")
+        fixture.push(prompt("p1"))
+        expect(fixture.box != nil && fixture.store.compose.draft(for: "m1") == "later", "the box shows, the draft kept")
+    }
+
+    // MARK: - The reply
+
+    @Test static func anAcceptedAnswerReturnsTheFieldAndLogsIt() throws {
+        let fixture = Fixture(prompt("p1", [storage, formats]))
+        fixture.press("i")
+        fixture.press("1")
+        fixture.press("2")
+        fixture.enter()
+        expect(fixture.box?.isSending == true, "the box is disabled while the answer is out")
+        fixture.press("h")
+        fixture.press("3")
+        fixture.enter()
+        expect(fixture.answers.count == 1 && fixture.box?.position == "2 of 2", "and takes no second answer")
+        try fixture.reply("accepted")
+        expect(fixture.box == nil && fixture.area == .sessions, "the field is back")
+        expect(fixture.bubbles == ["Storage: Project folder  \nFormats: JSON"], "header and picks, one line each, got \(fixture.bubbles)")
+        fixture.push(prompt("p1", [storage, formats]))
+        expect(fixture.box == nil, "the same id stays hidden")
+        fixture.push(prompt("p2"))
+        expect(fixture.box?.promptID == "p2" && fixture.box?.isSending == false, "a new one shows")
+    }
+
+    @Test static func aRefusedAnswerSaysWhyAndKeepsThePicks() throws {
+        let fixture = Fixture(prompt("p1", [formats]))
+        fixture.press("i")
+        fixture.press("1")
+        fixture.enter()
+        try fixture.reply("", reason: "the hook is gone")
+        let box = try #require(fixture.box)
+        try expect(box.refusal?.text == "Held: the hook is gone" && box.rows.at(0).ticked == true && !box.isSending, "got \(box)")
+        expect(fixture.bubbles.isEmpty, "nothing is logged")
+        fixture.press("2")
+        expect(fixture.box?.refusal == nil, "the next action clears the reason")
+        fixture.enter()
+        fixture.store.receivePromptAnswer(sessionID: "m1", result: .failure(TestFailure("no daemon")))
+        expect(fixture.box?.refusal?.statusKind == .blocked && fixture.box?.refusal?.text.hasPrefix("Not sent: ") == true, "an error reads as a failed send")
+    }
+
+    @Test static func aRefusalForAPromptThatIsGoneIsSaidAboveTheField() throws {
+        let fixture = Fixture()
+        fixture.press("i")
+        fixture.press("1")
+        fixture.push(nil)
+        try fixture.reply("", reason: "no such prompt")
+        expect(fixture.store.compose.status?.outcome.text == "Held: no such prompt" && fixture.store.compose.status?.standsAlone == true, "got \(String(describing: fixture.store.compose.status))")
+    }
+
+    @Test static func oneAnswerAtATimeForASession() {
+        let fixture = Fixture()
+        fixture.press("i")
+        fixture.press("1")
+        fixture.push(prompt("p2"))
+        expect(fixture.box?.isSending == true, "the new prompt waits for the reply")
+        fixture.press("i")
+        fixture.press("1")
+        expect(fixture.answers.count == 1, "and takes nothing until then")
+    }
+
+    // MARK: - The prompt going and coming
+
+    @Test static func aPromptAnsweredElsewhereReturnsTheField() {
+        let fixture = Fixture()
+        fixture.press("i")
+        fixture.press("3")
+        let keys = fixture.store.pageKeysRequest
+        fixture.push(nil)
+        expect(fixture.box == nil && fixture.area == .sessions && fixture.store.pageKeysRequest != keys, "the field is back and the page has the keyboard")
+    }
+
+    @Test static func aNewPromptStartsCleanAndReleasesTheKeys() throws {
+        let fixture = Fixture(prompt("p1", [formats]))
+        fixture.press("i")
+        fixture.press("1")
+        fixture.push(prompt("p2", [formats]))
+        try expect(fixture.box?.rows.at(0).ticked == false && fixture.outlined == nil, "nothing carried over")
+        expect(!fixture.store.navigator.promptHasKeys, "a number meant for the old one answers nothing")
+    }
+
+    @Test static func theSameIdKeepsPicksOutlineAndText() throws {
+        let fixture = Fixture(prompt("p1", [formats]))
+        fixture.press("i")
+        fixture.press("2")
+        fixture.press("4")
+        fixture.store.setPromptText("YAML", sessionID: "m1")
+        fixture.push(prompt("p1", [formats]))
+        try expect(fixture.box?.rows.at(1).ticked == true && fixture.box?.typed == "YAML" && fixture.box?.isEditingText == true && fixture.outlined == 4, "got \(String(describing: fixture.box))")
+    }
+
+    @Test static func switchingSessionsKeepsEachOnesState() throws {
+        let fixture = Fixture(prompt("p1", [formats]))
+        fixture.press("i")
+        fixture.press("2")
+        fixture.store.navigator.select("m2")
+        expect(fixture.box == nil && !fixture.store.navigator.promptHasKeys, "m2 has its field")
+        fixture.sync(visible: false)
+        fixture.sync()
+        fixture.store.navigator.select("m1")
+        try expect(fixture.box?.rows.at(1).ticked == true, "m1's ticks are still there")
+    }
+
+    // MARK: - Only the terminal can answer
+
+    @Test static func aPromptTheAppCannotAnswerOffersTheTerminal() throws {
+        let fixture = Fixture(PendingPrompt(id: "p1", askedAt: t0, answerable: false, reason: "too large to show"))
+        let box = try #require(fixture.box)
+        expect(box.detail == "too large to show" && box.rows.map(\.label) == ["Open Terminal"], "got \(box)")
+        fixture.press("i")
+        expect(fixture.enter() == .none, "nothing is outlined")
+        expect(fixture.press("1") == .jump("m1"), "1 jumps to the session")
+        expect(fixture.store.clickPromptRow(0) == .jump("m1"), "as a click does")
+        expect(fixture.answers.isEmpty, "and nothing is answered")
+    }
+}

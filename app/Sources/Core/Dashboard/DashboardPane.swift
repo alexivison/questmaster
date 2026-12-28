@@ -82,13 +82,13 @@ public struct DashboardPane: Equatable {
     /// the user's sends its conversation does not hold yet; they show in the chat as bubbles.
     public static func make(
         entry: DashboardRowEntry, workerLines: [WorkerChatLine], group: DashboardGroup? = nil, fullMessage: TrackerMessage? = nil,
-        conversation: [ConversationEntry] = [], pending: [DashboardPendingSend] = [], artifacts: DashboardPaneArtifacts = .none, calendar: Calendar
+        conversation: [ConversationEntry] = [], pending: [DashboardPendingSend] = [], answers: [DashboardPromptAnswer] = [], artifacts: DashboardPaneArtifacts = .none, calendar: Calendar
     ) -> DashboardPane {
         switch entry.row.kind {
         case .master:
             let pullRequests = group?.allPullRequests ?? entry.row.pullRequests
             let live = DashboardChat.live(of: entry.row.session, full: fullMessage)
-            if let chat = DashboardChat.make(entries: conversation, pending: pending, live: live, calendar: calendar) {
+            if let chat = DashboardChat.make(entries: conversation, pending: pending, answers: answers, live: live, calendar: calendar) {
                 return DashboardPane(entry: entry, body: .conversation(chat), pullRequests: pullRequests, artifacts: artifacts)
             }
             return DashboardPane(

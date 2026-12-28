@@ -107,6 +107,8 @@ struct DashboardRootView: View {
     var onArtifactAction: (DashboardArtifactAction, String) -> Void = { _, _ in }
     /// The keys go back to the page's view: after Esc in the message field, or when the field lost the keyboard.
     let onFocusPage: () -> Void
+    /// The page's view takes the keyboard from what stood in the message field's place, without bringing the app forward.
+    var onReclaimKeys: () -> Void = {}
     /// The Battle Report's own page: its live times stop while the terminal page shows.
     var page: PageVisibility = .alwaysShowing
     /// Where the sidebar and pane stand while the page switch runs (`DashboardSlideState`); nothing for a page built outside the shell.
@@ -138,6 +140,9 @@ struct DashboardRootView: View {
                 if store.navigator.area != before {
                     onFocusPage()
                 }
+            }
+            .onChange(of: store.pageKeysRequest) { _, _ in
+                onReclaimKeys()
             }
             .onChange(of: terminalOpen && self.page.isShowing, initial: true) { _, visible in
                 onTerminalVisible(visible)
@@ -231,7 +236,8 @@ struct DashboardRootView: View {
             onKey: store.composeKey,
             onSend: store.send,
             onLeave: onFocusPage,
-            onFocusChanged: { store.composeFocusChanged($0) }
+            onFocusChanged: { store.composeFocusChanged($0) },
+            prompt: DashboardPromptBinding(store: store, modalDrawn: navigation.isModalDrawn, onJump: onJump)
         )
     }
 
@@ -359,6 +365,7 @@ struct DashboardWiring {
     let onShowArtifacts: (String) -> Void
     let onArtifactAction: (DashboardArtifactAction, String) -> Void
     let onFocusPage: () -> Void
+    let onReclaimKeys: () -> Void
     let terminalView: NSView
     let onTerminalVisible: (Bool) -> Void
 }

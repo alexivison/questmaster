@@ -95,10 +95,11 @@ public enum DashboardChat {
 
     /// A live entry with no text and nothing before it is no chat: the pane shows the message fallback instead, as it did before a turn ran.
     public static func make(
-        entries: [ConversationEntry], pending: [DashboardPendingSend] = [], live: DashboardLiveEntry? = nil, calendar: Calendar
+        entries: [ConversationEntry], pending: [DashboardPendingSend] = [], answers: [DashboardPromptAnswer] = [], live: DashboardLiveEntry? = nil,
+        calendar: Calendar
     ) -> DashboardPaneChat? {
         let shown = unmatched(pending, entries: entries)
-        guard !entries.isEmpty || !shown.isEmpty || live.map({ !$0.text.isEmpty }) == true else {
+        guard !entries.isEmpty || !shown.isEmpty || !answers.isEmpty || live.map({ !$0.text.isEmpty }) == true else {
             return nil
         }
         var rows: [(at: Date, item: DashboardChatItem)] = entries.suffix(maxItems).enumerated().map { offset, entry in
@@ -114,6 +115,9 @@ public enum DashboardChat {
             (send.at, DashboardChatItem(
                 id: "pending-\(send.id)", role: .user, text: send.text, time: DashboardModel.timeLabel(send.at, calendar: calendar), receipt: send.receipt
             ))
+        }
+        rows += answers.map { answer in
+            (answer.at, DashboardChatItem(id: "answer-\(answer.id)", role: .user, text: answer.text, time: DashboardModel.timeLabel(answer.at, calendar: calendar)))
         }
         // Stable: entries and sends at one instant keep their order.
         var items = rows.enumerated().sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element.item)

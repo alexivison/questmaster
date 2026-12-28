@@ -126,6 +126,8 @@ enum DashboardLayout {
     /// never runs under it: the quill's height and its inset above and below. `composeBottomInset` is the room below the field, past the
     /// pane's own padding: the design leaves 25 from the field's bottom edge to the frame's (the pane's inset gives 20).
     static let composeHeight: CGFloat = 90
+    /// How tall the field's place grows for a master's prompt before the prompt scrolls.
+    static let promptMaxHeight: CGFloat = 420
     static let composeSpacing = Space.row
     /// The quill's inset from the field's right edge, and above and below it (the strip is the quill's height and twice the latter).
     static let composeSendInset = Space.item

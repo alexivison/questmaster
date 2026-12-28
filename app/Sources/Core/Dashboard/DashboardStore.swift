@@ -76,6 +76,10 @@ public final class DashboardStore {
     public let navigator = DashboardNavigator()
     /// The message field at the pane's foot: drafts, the send in flight and the status line.
     public let compose = DashboardCompose()
+    /// The questions masters wait on, which the message field answers.
+    public let prompts = DashboardPrompts()
+    /// Counts the times the page's view is to take the keyboard back from what stood in the message field's place.
+    public private(set) var pageKeysRequest = 0
     /// The filter dropdown's open state and keyboard-less cursor (the row last ticked).
     public private(set) var filterMenu = WorkerLogMenu()
     /// The View menu's open state and keyboard cursor, a row for each `DashboardCardContent`. At most one of the two menus is open.
@@ -100,6 +104,8 @@ public final class DashboardStore {
     @ObservationIgnored public var onConversationRequest: ((ConversationRequest) -> Void)?
     /// Runs a `session.send` for the session's draft; the App sets it (`DashboardController`) and answers with `compose.finish`.
     @ObservationIgnored public var onSendRequest: ((String, ServeMutationRequest) -> Void)?
+    /// Runs a `prompt.answer`; the App sets it (`DashboardController`) and answers with `receivePromptAnswer`.
+    @ObservationIgnored public var onAnswerRequest: ((String, ServeMutationRequest) -> Void)?
     @ObservationIgnored private var repos: [TrackerRepo] = []
     /// What the last sync gave the sidebar besides the rows: the listed projects and the quests.
     @ObservationIgnored private var listedProjects: [TrackerProject] = []
@@ -151,6 +157,7 @@ public final class DashboardStore {
         self.schedule = schedule
         navigator.onShownChange = { [weak self] in self?.shownChanged() }
         compose.onPendingChange = { [weak self] in self?.refreshPane() }
+        compose.onRefused = { [weak self] id in self?.sendRefused(id) }
     }
 
     /// The tracker's latest row of a session on the page. The page's own rows hold what they draw; a reader of anything else (the
@@ -161,6 +168,7 @@ public final class DashboardStore {
 
     /// The session the pane shows changed: its Log is built and what it needs is read.
     private func shownChanged() {
+        refreshBoxPrompt()
         requestReadsIfNeeded()
         refreshPane()
     }
@@ -247,7 +255,8 @@ public final class DashboardStore {
         let sends = conversations.unsupported ? [] : compose.pending(for: id)
         let pane = DashboardPane.make(
             entry: entry, workerLines: lines, group: group, fullMessage: messages.message(for: session),
-            conversation: conversations.entries(for: session), pending: sends, artifacts: artifacts, calendar: calendar
+            conversation: conversations.entries(for: session), pending: sends, answers: prompts.answers(for: id),
+            artifacts: artifacts, calendar: calendar
         )
         // A master whose first conversation read is out shows the Log as a skeleton, not the message it falls back on.
         return entry.row.kind == .master && conversations.isAwaiting(session) ? pane.with(logPhase: .awaitingConversation) : pane
@@ -309,12 +318,15 @@ public final class DashboardStore {
         if viewMenu.isOpen, handleViewMenuKey(press) {
             return .none
         }
+        if navigator.promptHasKeys, let id = navigator.shownID {
+            return apply(prompts.handle(press, for: id), for: id)
+        }
         switch navigator.handle(press) {
         case .toggleFilter:
             toggleFilterMenu()
             return .none
         case .focusCompose:
-            compose.requestFocus()
+            focusComposeField()
             return .none
         case .toggleProjectFilter(let id):
             toggleProjectFilter(id)
@@ -353,7 +365,10 @@ public final class DashboardStore {
             return .sessionAction(action, id)
         case .message:
             if navigator.composeInDetail() == .focusCompose {
-                compose.requestFocus()
+                focusComposeField()
+                if navigator.promptHasKeys {
+                    pageKeysRequest &+= 1
+                }
             }
             return .none
         case .toggleCard:
@@ -396,11 +411,120 @@ public final class DashboardStore {
             navigator.enterCompose()
             return false
         }
-        guard navigator.area == .compose else {
+        // A prompt that took the field's place took the field with it: the keys are the prompt's now, not lost.
+        guard navigator.area == .compose, !navigator.promptHasKeys else {
             return false
         }
         navigator.leaveCompose()
         return true
+    }
+
+    /// `i`, Return on the field's stop or a row's Send Message: the field takes the keyboard. A prompt in its place has no field, and the
+    /// page's view keeps it.
+    private func focusComposeField() {
+        if !navigator.promptHasKeys {
+            compose.requestFocus()
+        }
+    }
+
+    // MARK: - The prompt
+
+    /// What the message field's place draws instead of the field, nil while the field shows.
+    public var promptBox: DashboardPromptBox? {
+        guard navigator.showsPrompt, let id = navigator.shownID else {
+            return nil
+        }
+        return prompts.box(for: id)
+    }
+
+    /// A click on the box: it takes the keys.
+    public func focusPrompt() {
+        guard let id = navigator.shownID, navigator.showsPrompt, navigator.enterCompose() else {
+            return
+        }
+        prompts.endText(id)
+        pageKeysRequest &+= 1
+    }
+
+    /// A click on a row of the box.
+    public func clickPromptRow(_ index: Int) -> DashboardKeyAction {
+        guard let id = navigator.shownID, navigator.showsPrompt, navigator.enterCompose() else {
+            return .none
+        }
+        let effect = prompts.act(on: index, id)
+        if !prompts.isEditingText(id) {
+            pageKeysRequest &+= 1
+        }
+        return apply(effect, for: id)
+    }
+
+    /// The text row gained or lost the keyboard.
+    public func promptTextFocusChanged(_ focused: Bool, sessionID: String) {
+        if !focused {
+            prompts.endText(sessionID)
+        } else if sessionID == navigator.shownID, !prompts.isEditingText(sessionID), navigator.enterCompose() {
+            prompts.beginText(sessionID)
+        }
+    }
+
+    public func setPromptText(_ text: String, sessionID: String) {
+        prompts.setText(text, sessionID)
+    }
+
+    /// Return or Esc in the text row: true when the box took it.
+    public func promptTextKey(_ press: Keymap.KeyPress, sessionID: String) -> Bool {
+        if Keymap.matches(press, .cancel) {
+            prompts.endText(sessionID)
+        } else if Keymap.matches(press, .submit) {
+            _ = apply(prompts.submitText(sessionID), for: sessionID)
+            if prompts.isEditingText(sessionID) {
+                return true
+            }
+        } else {
+            return false
+        }
+        pageKeysRequest &+= 1
+        return true
+    }
+
+    /// The daemon's answer to a `prompt.answer`, or its failure.
+    public func receivePromptAnswer(sessionID: String, result: Result<PromptAnswerPayload, Error>) {
+        if let outcome = prompts.finish(sessionID: sessionID, result: result, at: now()) {
+            compose.report(outcome, for: sessionID, standsAlone: true)
+        }
+        refreshBoxPrompt()
+        refreshPane()
+    }
+
+    private func apply(_ effect: DashboardPromptEffect, for sessionID: String) -> DashboardKeyAction {
+        defer { refreshBoxPrompt() }
+        switch effect {
+        case .none: return .none
+        case .leave:
+            navigator.leaveCompose()
+            return .none
+        case .openTerminal: return .jump(sessionID)
+        case .send(let request):
+            onAnswerRequest?(sessionID, request)
+            return .none
+        }
+    }
+
+    /// Tells the navigator which prompt stands for the shown session. Keys it takes back go to the page's view.
+    private func refreshBoxPrompt() {
+        let had = navigator.promptHasKeys
+        navigator.setBoxPrompt(navigator.shownID.flatMap { prompts.box(for: $0)?.promptID })
+        if had, !navigator.promptHasKeys {
+            pageKeysRequest &+= 1
+        }
+    }
+
+    /// A message that did not go while a prompt waited behind it: the prompt takes the field's place, and the draft waits.
+    private func sendRefused(_ sessionID: String) {
+        if sessionID == navigator.shownID, navigator.area == .compose, navigator.promptWaits {
+            navigator.leaveCompose()
+            pageKeysRequest &+= 1
+        }
     }
 
     public func setConnection(_ connection: ConnectionState) {
@@ -688,6 +812,8 @@ public final class DashboardStore {
             refreshSidebar()
         }
         compose.keep(Set(sessions.map(\.id)))
+        prompts.sync(sessions)
+        refreshBoxPrompt()
         let masterIDs = sessions.filter { SessionRoleKind(role: $0.role) == .master }.map(\.id)
         let live = Set(masterIDs)
         var forms = cardForms

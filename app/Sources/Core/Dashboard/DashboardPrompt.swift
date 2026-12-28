@@ -1,0 +1,469 @@
+import Foundation
+import Observation
+
+/// One row of the prompt box. Its number is its place in the list, from 1.
+public struct DashboardPromptRow: Equatable, Sendable, Identifiable {
+    public enum Kind: Equatable, Sendable {
+        case option
+        /// The user's own words.
+        case text
+        /// The one row of a prompt the app cannot answer.
+        case openTerminal
+    }
+
+    public let index: Int
+    public let kind: Kind
+    public let label: String
+    public let detail: String
+    /// The tick of an option of a question that takes several; nil on any other row.
+    public let ticked: Bool?
+    /// The answer a question already has, shown when the box goes back to it.
+    public let isPicked: Bool
+    /// The row the outline is on. It shows while the box has the keys.
+    public let isCursor: Bool
+
+    public var id: Int { index }
+    public var number: Int { index + 1 }
+}
+
+/// What the message field draws in its place while a master waits on a prompt: one question of it.
+public struct DashboardPromptBox: Equatable, Sendable {
+    public let sessionID: String
+    public let promptID: String
+    public let tag: String
+    public let header: String
+    /// "1 of 3" for a prompt with several questions, else nil.
+    public let position: String?
+    public let askedAt: Date
+    public let text: String
+    /// The question's description, or why the app cannot answer.
+    public let detail: String
+    public let questionIndex: Int
+    public let rows: [DashboardPromptRow]
+    /// The user's own words for this question, sent or not.
+    public let typed: String
+    public let isEditingText: Bool
+    /// The answer is out: the box takes nothing until the reply.
+    public let isSending: Bool
+    /// Why the last answer did not go, until the user does something.
+    public let refusal: DashboardSendOutcome?
+}
+
+/// An answer the daemon took, as the Log shows it. The app's own: no conversation entry holds it, and it never says the agent has it.
+public struct DashboardPromptAnswer: Equatable, Sendable, Identifiable {
+    public let id: Int
+    public let text: String
+    public let at: Date
+}
+
+/// What a press or click in the prompt box asks of the store.
+public enum DashboardPromptEffect: Equatable {
+    case none
+    /// Esc: the keys leave the box. The prompt stays.
+    case leave
+    case openTerminal
+    case send(ServeMutationRequest)
+}
+
+/// The prompts masters wait on, as the Dashboard's message field answers them: per session, the question showing, what is picked, ticked
+/// and typed for each, the answer in flight and the answers that went. A prompt keeps its state while the tracker carries its id.
+///
+/// Not thread-safe; callers use it on the main thread.
+@Observable
+public final class DashboardPrompts {
+    /// The most answers one session's Log holds.
+    public static let maxAnswers = 8
+
+    private struct Choice: Equatable {
+        /// The row the outline is on; nil until the user moves or picks.
+        var cursor: Int?
+        /// The option picked, for a question that takes one.
+        var picked: Int?
+        /// The options ticked, for a question that takes several.
+        var ticked: Set<Int> = []
+        var text = ""
+        /// The answer of a question that takes one is the typed text.
+        var sendsText = false
+        var isAnswered = false
+
+        var trimmedText: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+
+    private struct Entry: Equatable {
+        var prompt: PendingPrompt
+        var question = 0
+        var choices: [Choice]
+        var refusal: DashboardSendOutcome?
+
+        init(_ prompt: PendingPrompt) {
+            self.prompt = prompt
+            // A prompt the app cannot answer may carry no question; its one row still needs a place for the outline.
+            choices = Array(repeating: Choice(), count: max(prompt.questions.count, 1))
+        }
+
+        var current: PendingPrompt.Question? {
+            prompt.answerable && prompt.questions.indices.contains(question) ? prompt.questions[question] : nil
+        }
+
+        var rowCount: Int {
+            guard let current else {
+                return 1
+            }
+            return current.options.count + (current.freeText ? 1 : 0)
+        }
+
+        /// The text row's index, nil where the question takes no text.
+        var textRow: Int? {
+            current.flatMap { $0.freeText ? $0.options.count : nil }
+        }
+    }
+
+    private struct InFlight: Equatable {
+        let promptID: String
+        /// The answer as the Log will show it, made from the picks as they were sent.
+        let summary: String
+    }
+
+    private var entries: [String: Entry] = [:]
+    private var inFlight: [String: InFlight] = [:]
+    private var answered: [String: [DashboardPromptAnswer]] = [:]
+    /// The session whose text row has the keyboard.
+    private var editingSession: String?
+    /// Counts requests for the text row to take the keyboard.
+    public private(set) var textFocusRequest = 0
+    /// The prompt of each session that was answered: it stays hidden while the tracker still carries it.
+    @ObservationIgnored private var hidden: [String: String] = [:]
+    @ObservationIgnored private var answerSerial = 0
+
+    public init() {}
+
+    /// The tracker's latest sessions. A master's question keeps its state under the same id and starts clean under a new one; a prompt that is
+    /// gone, of a kind this app does not know, or on a session that is no master shows nothing.
+    public func sync(_ sessions: [TrackerSession]) {
+        var next: [String: Entry] = [:]
+        for session in sessions where SessionRoleKind(role: session.role) == .master {
+            guard let prompt = session.pendingPrompt, prompt.kind == PendingPrompt.questionKind,
+                  !prompt.answerable || !prompt.questions.isEmpty, hidden[session.id] != prompt.id else {
+                continue
+            }
+            if var entry = entries[session.id], entry.prompt.id == prompt.id, entry.prompt.questions.count == prompt.questions.count {
+                entry.prompt = prompt
+                next[session.id] = entry
+            } else {
+                next[session.id] = Entry(prompt)
+            }
+        }
+        if let editing = editingSession, next[editing]?.prompt.id != entries[editing]?.prompt.id {
+            editingSession = nil
+        }
+        if next != entries {
+            entries = next
+        }
+        let listed = Set(sessions.map(\.id))
+        hidden = hidden.filter { listed.contains($0.key) }
+        if inFlight.contains(where: { !listed.contains($0.key) }) {
+            inFlight = inFlight.filter { listed.contains($0.key) }
+        }
+        if answered.contains(where: { !listed.contains($0.key) }) {
+            answered = answered.filter { listed.contains($0.key) }
+        }
+    }
+
+    /// The answers of `sessionID` that went, oldest first.
+    public func answers(for sessionID: String) -> [DashboardPromptAnswer] {
+        answered[sessionID] ?? []
+    }
+
+    public func isEditingText(_ sessionID: String) -> Bool {
+        editingSession == sessionID
+    }
+
+    public func box(for sessionID: String) -> DashboardPromptBox? {
+        guard let entry = entries[sessionID] else {
+            return nil
+        }
+        let prompt = entry.prompt
+        let question = entry.current
+        let choice = entry.choices[entry.question]
+        var rows: [DashboardPromptRow] = []
+        if let question {
+            rows = question.options.enumerated().map { index, option in
+                DashboardPromptRow(
+                    index: index, kind: .option, label: option.label, detail: option.description,
+                    ticked: question.multi ? choice.ticked.contains(index) : nil,
+                    isPicked: !question.multi && choice.picked == index, isCursor: choice.cursor == index
+                )
+            }
+            if question.freeText {
+                let index = question.options.count
+                rows.append(DashboardPromptRow(
+                    index: index, kind: .text, label: "Something else...", detail: "", ticked: nil,
+                    isPicked: choice.sendsText, isCursor: choice.cursor == index
+                ))
+            }
+        } else {
+            rows = [DashboardPromptRow(index: 0, kind: .openTerminal, label: "Open Terminal", detail: "", ticked: nil, isPicked: false, isCursor: choice.cursor == 0)]
+        }
+        return DashboardPromptBox(
+            sessionID: sessionID, promptID: prompt.id, tag: "Question",
+            header: question?.header ?? "",
+            position: question != nil && prompt.questions.count > 1 ? "\(entry.question + 1) of \(prompt.questions.count)" : nil,
+            askedAt: prompt.askedAt,
+            text: question?.text ?? "",
+            detail: prompt.answerable ? question?.description ?? "" : prompt.reason,
+            questionIndex: entry.question,
+            rows: rows,
+            typed: choice.text,
+            isEditingText: editingSession == sessionID,
+            isSending: inFlight[sessionID] != nil,
+            refusal: entry.refusal
+        )
+    }
+
+    // MARK: - Keys and clicks
+
+    /// A press while the box has the keys. While the text row has the keyboard only Esc reaches here as a command: any other press is on its
+    /// way to the field, and must not pick a row.
+    public func handle(_ press: Keymap.KeyPress, for sessionID: String) -> DashboardPromptEffect {
+        guard let entry = entries[sessionID] else {
+            return .none
+        }
+        if Keymap.matches(press, .cancel) {
+            if editingSession == sessionID {
+                editingSession = nil
+                return .none
+            }
+            return .leave
+        }
+        guard editingSession != sessionID, inFlight[sessionID] == nil else {
+            return .none
+        }
+        let cursor = entry.choices[entry.question].cursor
+        if Keymap.matches(press, .pickChoice), let number = press.character.flatMap(Int.init) {
+            return act(on: number - 1, sessionID)
+        }
+        if Keymap.matches(press, .moveDown) {
+            move(to: cursor.map { $0 + 1 } ?? 0, sessionID)
+        } else if Keymap.matches(press, .moveUp) {
+            move(to: cursor.map { $0 - 1 } ?? 0, sessionID)
+        } else if Keymap.matches(press, .cycleLeft) {
+            step(by: -1, sessionID)
+        } else if Keymap.matches(press, .cycleRight) {
+            step(by: 1, sessionID)
+        } else if Keymap.matches(press, .composeMessage) {
+            beginText(sessionID)
+        } else if Keymap.matches(press, .submit), let cursor {
+            return submit(at: cursor, sessionID)
+        }
+        return .none
+    }
+
+    /// A click on a row, or its number: an option is picked (ticked or unticked where several go), the text row takes the keyboard.
+    public func act(on index: Int, _ sessionID: String) -> DashboardPromptEffect {
+        guard var entry = entries[sessionID], inFlight[sessionID] == nil, (0..<entry.rowCount).contains(index) else {
+            return .none
+        }
+        if index == entry.textRow {
+            beginText(sessionID)
+            return .none
+        }
+        editingSession = nil
+        entry.refusal = nil
+        entry.choices[entry.question].cursor = index
+        guard let question = entry.current else {
+            entries[sessionID] = entry
+            return .openTerminal
+        }
+        if question.multi {
+            entry.choices[entry.question].ticked.formSymmetricDifference([index])
+            if entry.choices[entry.question].ticked.isEmpty, entry.choices[entry.question].trimmedText.isEmpty {
+                entry.choices[entry.question].isAnswered = false
+            }
+            entries[sessionID] = entry
+            return .none
+        }
+        entry.choices[entry.question].picked = index
+        entry.choices[entry.question].sendsText = false
+        entry.choices[entry.question].isAnswered = true
+        entries[sessionID] = entry
+        return advance(sessionID)
+    }
+
+    /// The text row takes the keyboard.
+    public func beginText(_ sessionID: String) {
+        guard var entry = entries[sessionID], inFlight[sessionID] == nil, let row = entry.textRow else {
+            return
+        }
+        entry.choices[entry.question].cursor = row
+        entry.refusal = nil
+        entries[sessionID] = entry
+        editingSession = sessionID
+        textFocusRequest &+= 1
+    }
+
+    /// The text row lost the keyboard.
+    public func endText(_ sessionID: String) {
+        if editingSession == sessionID {
+            editingSession = nil
+        }
+    }
+
+    public func setText(_ text: String, _ sessionID: String) {
+        guard var entry = entries[sessionID], text != entry.choices[entry.question].text else {
+            return
+        }
+        entry.choices[entry.question].text = text
+        entry.refusal = nil
+        if entry.choices[entry.question].trimmedText.isEmpty {
+            if entry.choices[entry.question].sendsText {
+                entry.choices[entry.question].sendsText = false
+                entry.choices[entry.question].isAnswered = false
+            }
+            if entry.choices[entry.question].ticked.isEmpty, entry.current?.multi == true {
+                entry.choices[entry.question].isAnswered = false
+            }
+        }
+        entries[sessionID] = entry
+    }
+
+    /// Return in the text row: blank text does nothing.
+    public func submitText(_ sessionID: String) -> DashboardPromptEffect {
+        guard var entry = entries[sessionID], inFlight[sessionID] == nil, let question = entry.current,
+              !entry.choices[entry.question].trimmedText.isEmpty else {
+            return .none
+        }
+        if !question.multi {
+            entry.choices[entry.question].sendsText = true
+            entry.choices[entry.question].picked = nil
+        }
+        entry.choices[entry.question].isAnswered = true
+        entry.refusal = nil
+        entries[sessionID] = entry
+        editingSession = nil
+        return advance(sessionID)
+    }
+
+    /// Return on the outlined row.
+    private func submit(at cursor: Int, _ sessionID: String) -> DashboardPromptEffect {
+        guard var entry = entries[sessionID], let question = entry.current, question.multi else {
+            return act(on: cursor, sessionID)
+        }
+        let choice = entry.choices[entry.question]
+        if cursor == entry.textRow, choice.trimmedText.isEmpty {
+            beginText(sessionID)
+            return .none
+        }
+        guard !choice.ticked.isEmpty || !choice.trimmedText.isEmpty else {
+            return .none
+        }
+        entry.choices[entry.question].isAnswered = true
+        entry.refusal = nil
+        entries[sessionID] = entry
+        return advance(sessionID)
+    }
+
+    private func move(to index: Int, _ sessionID: String) {
+        guard var entry = entries[sessionID] else {
+            return
+        }
+        entry.choices[entry.question].cursor = min(max(index, 0), entry.rowCount - 1)
+        entries[sessionID] = entry
+    }
+
+    /// `h` goes back a question; `l` goes forward over one that has its answer.
+    private func step(by delta: Int, _ sessionID: String) {
+        guard var entry = entries[sessionID] else {
+            return
+        }
+        let next = entry.question + delta
+        guard entry.prompt.questions.indices.contains(next), delta < 0 || entry.choices[entry.question].isAnswered else {
+            return
+        }
+        entry.question = next
+        entry.refusal = nil
+        entries[sessionID] = entry
+    }
+
+    /// The question showing has its answer: on to the next one, and after the last all of them go together.
+    private func advance(_ sessionID: String) -> DashboardPromptEffect {
+        guard var entry = entries[sessionID] else {
+            return .none
+        }
+        let next = entry.question + 1
+        if next < entry.prompt.questions.count {
+            entry.question = next
+        } else if let missing = entry.choices.firstIndex(where: { !$0.isAnswered }) {
+            entry.question = missing
+        } else {
+            return send(sessionID)
+        }
+        entries[sessionID] = entry
+        return .none
+    }
+
+    private func send(_ sessionID: String) -> DashboardPromptEffect {
+        guard let entry = entries[sessionID], inFlight[sessionID] == nil else {
+            return .none
+        }
+        let pairs = zip(entry.prompt.questions, entry.choices).map { question, choice -> (PendingPrompt.Question, PromptQuestionAnswer) in
+            if question.multi {
+                let selected = choice.ticked.sorted().filter(question.options.indices.contains).map { question.options[$0].label }
+                return (question, PromptQuestionAnswer(selected: selected, text: choice.trimmedText))
+            }
+            if choice.sendsText {
+                return (question, PromptQuestionAnswer(text: choice.trimmedText))
+            }
+            let selected = choice.picked.flatMap { question.options.indices.contains($0) ? question.options[$0].label : nil }
+            return (question, PromptQuestionAnswer(selected: selected.map { [$0] } ?? []))
+        }
+        guard let request = try? ServeMutationRequests.promptAnswer(sessionID: sessionID, promptID: entry.prompt.id, answers: pairs.map(\.1)) else {
+            return .none
+        }
+        let lines = pairs.map { question, answer in
+            let picks = (answer.selected + [answer.text]).filter { !$0.isEmpty }.joined(separator: ", ")
+            return question.header.isEmpty ? picks : "\(question.header): \(picks)"
+        }
+        // Two spaces before a newline is Markdown's line break.
+        inFlight[sessionID] = InFlight(promptID: entry.prompt.id, summary: lines.joined(separator: "  \n"))
+        return .send(request)
+    }
+
+    // MARK: - The reply
+
+    /// The daemon answered, or the send failed. Accepted hides the prompt and puts the answer in the Log; anything else keeps the picks and
+    /// says why in the box. Returns that reason when the prompt is already gone, so it is said elsewhere.
+    public func finish(sessionID: String, result: Result<PromptAnswerPayload, Error>, at date: Date) -> DashboardSendOutcome? {
+        guard let sent = inFlight.removeValue(forKey: sessionID) else {
+            return nil
+        }
+        let outcome: DashboardSendOutcome
+        switch result {
+        case .success(let payload):
+            switch payload.delivery {
+            case "accepted": outcome = .accepted
+            case "": outcome = .held(payload.reason ?? "the session did not take it")
+            default: outcome = .failed("unexpected delivery \"\(payload.delivery)\"")
+            }
+        case .failure(let error):
+            let text = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            outcome = .failed(text.isEmpty ? "the send failed" : text)
+        }
+        let isShowing = entries[sessionID]?.prompt.id == sent.promptID
+        guard outcome == .accepted else {
+            guard isShowing else {
+                return outcome
+            }
+            entries[sessionID]?.refusal = outcome
+            return nil
+        }
+        hidden[sessionID] = sent.promptID
+        answerSerial &+= 1
+        let answer = DashboardPromptAnswer(id: answerSerial, text: sent.summary, at: date)
+        answered[sessionID] = Array((answers(for: sessionID) + [answer]).suffix(Self.maxAnswers))
+        if isShowing {
+            entries[sessionID] = nil
+            endText(sessionID)
+        }
+        return nil
+    }
+}

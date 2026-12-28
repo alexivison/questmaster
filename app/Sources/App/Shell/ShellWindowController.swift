@@ -142,6 +142,7 @@ final class ShellWindowController {
             onShowArtifacts: dashboard.onShowArtifacts,
             onArtifactAction: dashboard.onArtifactAction,
             onFocusPage: dashboard.onFocusPage,
+            onReclaimKeys: dashboard.onReclaimKeys,
             page: pages.dashboard,
             slide: dashboardSlide,
             scroller: listScroller,

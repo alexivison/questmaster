@@ -1,0 +1,207 @@
+import QuestmasterCore
+import SwiftUI
+
+/// What the prompt box needs from the page. The field's view reads the store itself, so typing in the box redraws that view alone.
+struct DashboardPromptBinding {
+    let store: DashboardStore
+    let modalDrawn: Bool
+    /// Open Terminal's jump.
+    let onJump: (String) -> Void
+}
+
+/// A master's prompt in the message field's place: the figure at the left, and to its right the header line, the question and its rows,
+/// numbered. No buttons. As tall as the field at least, as its content up to `DashboardLayout.promptMaxHeight`, and the content scrolls
+/// past that with the outlined row in view. It appears, resizes and goes at once.
+struct DashboardPromptView: View {
+    let box: DashboardPromptBox
+    let binding: DashboardPromptBinding
+    var figure: DashboardComposeFigure?
+    /// The message field's height.
+    let minimumHeight: CGFloat
+    /// The pane's cursor is on the field's place.
+    var isCursor = false
+
+    private var store: DashboardStore { binding.store }
+    private var hasKeys: Bool { store.navigator.promptHasKeys && !binding.modalDrawn }
+
+    var body: some View {
+        let slot = figure?.slot ?? DashboardFigureSlot(width: 0, height: 0)
+        let padding = DashboardLayout.composeFigurePadding
+        let leading = slot.width > 0 ? padding + CGFloat(slot.width) + DashboardLayout.composeFigureGap : padding
+        DashboardPromptHeight(minimum: minimumHeight, maximum: max(DashboardLayout.promptMaxHeight, minimumHeight)) {
+            content
+                .padding(EdgeInsets(top: padding, leading: leading, bottom: padding, trailing: padding))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .background(alignment: .bottomLeading) {
+            ZStack(alignment: .bottomLeading) {
+                RoundedRectangle(cornerRadius: FormFieldMetrics.cornerRadius)
+                    .fill(AppPalette.window.swiftUI)
+                    .contentShape(Rectangle())
+                    .onTapGesture { store.focusPrompt() }
+                if let figure, slot.width > 0 {
+                    DashboardFigure(store: figure.store, sessionID: box.sessionID, slot: slot)
+                        .id(box.sessionID)
+                        .padding(.leading, padding + CGFloat(slot.figureOffset))
+                        .padding(.bottom, padding)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: FormFieldMetrics.cornerRadius)
+                .strokeBorder(border.swiftUI, lineWidth: hasKeys ? Token.Size.hairline : Token.Size.divider)
+                .allowsHitTesting(false)
+        }
+        .overlay {
+            if isCursor {
+                RoundedRectangle(cornerRadius: FormFieldMetrics.cornerRadius)
+                    .inset(by: Token.Size.divider)
+                    .strokeBorder(OutlineLook.fieldFocused.border.color.swiftUI, lineWidth: Token.Size.divider)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    private var border: NSColor {
+        box.isSending ? OutlineLook.fieldDisabled.border.color : TrackerRenderer.color(for: .blocked)
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: Space.item) {
+            header
+            ScrollViewReader { proxy in
+                ListScrollView(fadesTopWhileScrolled: true) {
+                    VStack(alignment: .leading, spacing: Space.item) {
+                        if !box.text.isEmpty {
+                            line(box.text, AppPalette.textBody)
+                        }
+                        if !box.detail.isEmpty {
+                            line(box.detail, AppPalette.textMeta)
+                        }
+                        VStack(spacing: 0) {
+                            ForEach(box.rows) { row in
+                                rowView(row).id(row.index)
+                            }
+                        }
+                        .allowsHitTesting(!box.isSending)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .onChange(of: box.rows.first(where: \.isCursor)?.index, initial: true) { _, index in
+                    if let index {
+                        proxy.scrollTo(index)
+                    }
+                }
+            }
+            // Another question reads from its start.
+            .id("\(box.sessionID)-\(box.promptID)-\(box.questionIndex)")
+            if let refusal = box.refusal {
+                DashboardComposeStatusLine(outcome: refusal)
+            }
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: Space.item) {
+            DashboardBracketTag(label: box.tag, color: TrackerRenderer.color(for: .blocked), font: AppFonts.chatName)
+            Text(box.header)
+                .font(AppFonts.chatName.swiftUI)
+                .foregroundStyle(AppPalette.textBody.swiftUI)
+                .lineLimit(1)
+            if let position = box.position {
+                Text(position)
+                    .font(AppFonts.chat.swiftUI)
+                    .foregroundStyle(AppPalette.textMeta.swiftUI)
+                    .fixedSize()
+            }
+            Spacer(minLength: 0)
+            TrackerElapsedTime(clock: .since(box.askedAt)) { time in
+                if !time.isEmpty {
+                    Text("waiting \(time)")
+                        .font(AppFonts.chatTime.swiftUI)
+                        .foregroundStyle(AppPalette.chatTime.swiftUI)
+                        .fixedSize()
+                }
+            }
+        }
+    }
+
+    private func line(_ text: String, _ color: NSColor) -> some View {
+        Text(text)
+            .font(AppFonts.chat.swiftUI)
+            .foregroundStyle(color.swiftUI)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func rowView(_ row: DashboardPromptRow) -> some View {
+        let outlined = row.isCursor && hasKeys
+        let rest = DashboardLook.row(isCursor: outlined, isShown: outlined || row.isPicked, areaFocused: hasKeys)
+        let look = box.isSending ? rest.dimmed : rest
+        return HStack(alignment: row.kind == .text ? .center : .firstTextBaseline, spacing: Space.item) {
+            line(marker(row), look.meta.color)
+            switch row.kind {
+            case .text:
+                textRow
+            case .option, .openTerminal:
+                VStack(alignment: .leading, spacing: 0) {
+                    line(row.label, look.text.color)
+                        .fontWeight(.bold)
+                    if !row.detail.isEmpty {
+                        Text(row.detail)
+                            .font(AppFonts.dashboardChat.swiftUI)
+                            .foregroundStyle(look.meta.color.swiftUI)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, Space.item)
+        .padding(.vertical, Space.row)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .stateRow(look, cornerRadius: FormFieldMetrics.cornerRadius)
+        .onTapGesture {
+            if case .jump(let target) = store.clickPromptRow(row.index) {
+                binding.onJump(target)
+            }
+        }
+    }
+
+    /// The row's number, behind its tick where the question takes several.
+    private func marker(_ row: DashboardPromptRow) -> String {
+        if let ticked = row.ticked {
+            return "\(ticked ? "[x]" : "[ ]") \(row.number)"
+        }
+        // The text row's number stands under the options' numbers.
+        return box.rows.contains { $0.ticked != nil } ? "    \(row.number)" : "\(row.number)"
+    }
+
+    private var textRow: some View {
+        let sessionID = box.sessionID
+        return FormTextField(
+            text: Binding(get: { box.typed }, set: { store.setPromptText($0, sessionID: sessionID) }),
+            placeholder: "Something else...",
+            focusNonce: store.prompts.textFocusRequest,
+            focused: box.isEditingText,
+            onFocusChanged: { store.promptTextFocusChanged($0, sessionID: sessionID) },
+            onCommand: { store.promptTextKey($0, sessionID: sessionID) }
+        )
+        .environment(\.formFieldHeight, ControlHeight.control)
+    }
+}
+
+/// As tall as its content asks, between a floor and a ceiling; what does not fit under the ceiling is the content's to scroll.
+private struct DashboardPromptHeight: Layout {
+    let minimum: CGFloat
+    let maximum: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions().width
+        let content = subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)).height ?? 0
+        return CGSize(width: width, height: min(max(content, minimum), maximum))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}

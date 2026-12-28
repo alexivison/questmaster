@@ -221,6 +221,27 @@ left, a list of groups beside it, the page's own terminal while its column is op
     before the time under the bubble (the line reads mark, time, avatar), `AppPalette.chatTime` grey like the time (`DashboardChatEntryView`); only a refusal takes a colour, through `statusKind`. The bubble's text is dimmer while the message is not sent, as Claude Code's TUI dims one it has not taken: `DashboardReceipt.dimsText` (Core; *sending*, *queued*, *held* and *not sent*) maps to `textMeta` instead of the body step `textBody` (`DashboardChatDesign.theme(for:dimmed:)`, Markdown inside dims with it), and *sent* and *taken* are full. No fade: the bubble is rebuilt when the conversation holds the message. At most
     `DashboardCompose.maxPending` (8) bubbles a chat; opening the page drops delivered sends the conversation never held. A worker has no
     bubbles.
+  - *A master's prompt in the field's place* (`DashboardPromptView`; Core `DashboardPrompts`, `DashboardStore.promptBox`, tested; the row's
+    `pending_prompt`, `tmux-lifecycle` `references/pending-prompt.md`). The figure stays at the left; to its right a header line (`[Question]` in
+    the Blocked colour, the question's header, `1 of 3`, how long it has waited), the question, then numbered rows: the options, and `Something
+    else...` where the question takes text. A Blocked border (2pt while the box has the keys), no quill, no buttons; as tall as the field at
+    least and `DashboardLayout.promptMaxHeight` (420) at most, past which the content scrolls with the outlined row in view. It comes, resizes
+    and goes with no animation. `answerable: false` shows the reason and one row, `Open Terminal` (a jump). A kind the app does not know, a
+    worker and a master with no prompt keep the field.
+    - *Keys.* `i`, a click or Return on the field's stop give the box the keys. `1`-`9` (`Keymap.Action.pickChoice`) pick that row, j and k
+      move the outline (none at first, so a stray Return does nothing; they stop at the ends), Return acts on it, `h` and `l` go back and
+      forward between questions (`l` only over an answered one), Esc leaves the box. Picking answers a question that takes one; where it takes
+      several, picking ticks and Return sends the ticks and any text. `i` or the text row's number opens the text row, where Return sends text
+      that is not blank and Esc returns to the rows. With several questions nothing is sent before the last is answered; then all go in one
+      `prompt.answer`.
+    - *A message being typed* keeps its place and keys when a prompt arrives, under the line `A question is waiting, Esc to answer.` Esc gives
+      the box the keys; leaving the field any other way, or a send that did not go, gives it the box without them. The draft waits and returns
+      when the prompt goes.
+    - *Reply.* The box is disabled while the answer is out (one a session). `accepted` hides that prompt id for good and puts the answer in the
+      Log as a user bubble the app alone holds (`header: picks`, a line a question), with no receipt mark. Anything else says why in the box and
+      keeps the picks; if the prompt is already gone, the line shows above the field.
+    - A prompt answered elsewhere, or replaced by a new id, takes the keys back with it, so a number meant for one never answers another. State
+      is per session and per prompt id.
 - **Looks** (`DashboardLook`, Core; the one place for the marks). Two roles, two marks. The row the pane shows
   (`shownID`) keeps the selection's marks: its group's `panel` surface (`DashboardLook.groupIsLit(containsShown:modalDrawn:)`, one panel under the whole card, rounded at the
   group's ends), lit whichever area has the keys (the list, the pane or the message field) and gone only while a modal is drawn, and the row's own highlight fill

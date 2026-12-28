@@ -16,7 +16,23 @@ import Observation
 /// Not thread-safe; callers use it on the main thread.
 @Observable
 public final class DashboardNavigator {
-    public private(set) var area = DashboardArea.sessions
+    public private(set) var area = DashboardArea.sessions {
+        didSet {
+            if area != .compose, composePromptID != nil {
+                composePromptID = nil
+            }
+        }
+    }
+    /// The prompt the shown session waits on that the message field can answer, nil when it has none. The store sets it.
+    public private(set) var boxPromptID: String?
+    /// The prompt the message field's keys are on, nil while they are the text's: a prompt that arrives while the user types takes nothing.
+    public private(set) var composePromptID: String?
+    /// Whether the field's place shows the prompt: always, but not while the user is typing in the field.
+    public var showsPrompt: Bool { boxPromptID != nil && (area != .compose || composePromptID != nil) }
+    /// Whether the prompt has the keys.
+    public var promptHasKeys: Bool { area == .compose && composePromptID != nil }
+    /// Whether a prompt waits behind the message being typed.
+    public var promptWaits: Bool { boxPromptID != nil && !showsPrompt }
     /// The row the cursor is on, nil on a page with no rows.
     public private(set) var cursorID: String? {
         didSet {
@@ -388,9 +404,22 @@ public final class DashboardNavigator {
                 paneCursorMoved = true
             }
             keys.reset()
+            composePromptID = boxPromptID
             area = .compose
         }
         return true
+    }
+
+    /// The shown session's prompt changed. Keys that were on a prompt that is gone or replaced leave the field's place, so a number typed for
+    /// it never answers another.
+    public func setBoxPrompt(_ id: String?) {
+        guard id != boxPromptID else {
+            return
+        }
+        boxPromptID = id
+        if area == .compose, let held = composePromptID, held != id {
+            leaveCompose()
+        }
     }
 
     /// Esc in the field, or its losing the keyboard: the keys return to the area they came from, with the cursor where it was.
@@ -402,10 +431,15 @@ public final class DashboardNavigator {
         area = composeReturn
     }
 
-    /// A press in the message field: Return (or ⌘Return) sends, Esc leaves it; the rest, Shift-Return included, is the text's.
+    /// A press in the message field: Return (or ⌘Return) sends, Esc leaves it (for the prompt, when one waits); the rest, Shift-Return
+    /// included, is the text's.
     public func composeKey(_ press: Keymap.KeyPress) -> DashboardComposeKey {
         if Keymap.matches(press, .cancel) {
-            leaveCompose()
+            if promptWaits {
+                composePromptID = boxPromptID
+            } else {
+                leaveCompose()
+            }
             return .leave
         }
         return Keymap.matches(press, .submit) ? .send : .type

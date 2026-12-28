@@ -82,6 +82,8 @@ public struct DashboardComposeStatus: Equatable, Sendable {
     public let sessionID: String
     public let outcome: DashboardSendOutcome
     public let serial: Int
+    /// No bubble of the chat carries it (a refused prompt answer whose prompt is gone), so it shows above the field even where there is a chat.
+    public var standsAlone = false
 }
 
 /// The Battle Report's message field, as a store: a draft per session (so a half-written message never goes to another session when the
@@ -119,6 +121,8 @@ public final class DashboardCompose {
     @ObservationIgnored public var onStatus: ((Int, TimeInterval) -> Void)?
     /// Called whenever `pendingSends` is set, for the store, which makes the pane's chat again.
     @ObservationIgnored public var onPendingChange: (() -> Void)?
+    /// Called when a send of a session's message did not go.
+    @ObservationIgnored public var onRefused: ((String) -> Void)?
 
     public init(now: @escaping () -> Date = Date.init) {
         self.now = now
@@ -201,8 +205,16 @@ public final class DashboardCompose {
             }
             pendingSends[sessionID] = sends
         }
+        report(outcome, for: sessionID)
+        if !outcome.sent {
+            onRefused?(sessionID)
+        }
+    }
+
+    /// Says `outcome` in the line near the field, for its lifetime.
+    public func report(_ outcome: DashboardSendOutcome, for sessionID: String, standsAlone: Bool = false) {
         serial &+= 1
-        status = DashboardComposeStatus(sessionID: sessionID, outcome: outcome, serial: serial)
+        status = DashboardComposeStatus(sessionID: sessionID, outcome: outcome, serial: serial, standsAlone: standsAlone)
         onStatus?(serial, outcome.lifetime)
     }
 
