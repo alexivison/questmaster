@@ -246,9 +246,13 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
                 focusRegionRight: #selector(focusRegionRight)
             )
         )
-        heldKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        heldKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            guard event.type == .keyDown else {
+                self?.dashboardStore.endKeyHold()
+                return event
+            }
             // Before any view takes the key, the terminal's too.
-            self?.dashboardStore.dropsHeldJumpKey(event.keymapPress, isRepeat: event.isARepeat) == true ? nil : event
+            return self?.dashboardStore.dropsHeldJumpKey(event.keymapPress, isRepeat: event.isARepeat) == true ? nil : event
         }
         menuController.installCommandKeyMonitor(CommandKeyActions(
             focusRegionLeft: CommandKeyAction(

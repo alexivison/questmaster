@@ -41,11 +41,11 @@ public final class DashboardNavigator {
     /// The row the cursor is on, nil on a page with no rows.
     public private(set) var cursorID: String? {
         didSet {
+            if !movesFromRebuild {
+                // A click or a move of the user's, the cursor changed by it or not: it no longer waits for a row that was not there yet.
+                pendingSelection = nil
+            }
             if cursorID != oldValue {
-                if !movesFromRebuild {
-                    // The user (a key, a click) moved the cursor: it no longer waits for a row that was not there yet.
-                    pendingSelection = nil
-                }
                 announceAnchor(from: oldValue)
             }
         }
@@ -327,9 +327,8 @@ public final class DashboardNavigator {
         } else {
             target = masters.last { $0 < current }
         }
-        if let target {
-            cursorID = rows[target].id
-        }
+        // Assigned at the ends too: a move ends the wait for a started session.
+        cursorID = target.map { rows[$0].id } ?? cursorID
     }
 
     /// Moves the cursor onto a row and shows it in the pane, as a click on it does.
@@ -574,16 +573,12 @@ public final class DashboardNavigator {
         }
         if Keymap.matches(press, .cycleRight) {
             keys.reset()
-            if let worker = firstWorker(ofMasterAt: cursorIndex) {
-                cursorID = worker.id
-            }
+            cursorID = firstWorker(ofMasterAt: cursorIndex)?.id ?? cursorID
             return .none
         }
         if Keymap.matches(press, .cycleLeft) {
             keys.reset()
-            if let master = masterRow(ofWorkerAt: cursorIndex) {
-                cursorID = master.id
-            }
+            cursorID = masterRow(ofWorkerAt: cursorIndex)?.id ?? cursorID
             return .none
         }
         switch keys.command(for: press, in: Self.sessionKeys) {
@@ -950,6 +945,7 @@ public final class DashboardNavigator {
             return false
         }
         let changed = shownID != sessionID
+        pendingSelection = nil
         columnWillOpen()
         leaveCompose()
         if changed {

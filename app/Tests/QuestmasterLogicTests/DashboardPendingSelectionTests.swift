@@ -57,6 +57,27 @@ struct DashboardPendingSelectionTests {
         expect(nav.cursorID == "a", "the page opening ends the wait")
     }
 
+    @Test static func aClickOrAMoveThatLeavesTheCursorWhereItWasEndsTheWait() {
+        let workerless: [(String, (DashboardNavigator) -> Void)] = [
+            ("a click on the cursor's row", { _ = $0.click("b", count: 1) }),
+            ("a pick of it", { $0.select("b") }),
+            ("its +N", { $0.showArtifacts(of: "b") }),
+            ("j at the end", { _ = $0.handle(keyPress("j", keyCode: 38)) }),
+            ("G at the end", { _ = $0.handle(keyPress("G")) }),
+            ("the next-master chord at the end", { $0.moveMaster(.down) }),
+            ("l with no worker", { _ = $0.handle(keyPress("l", keyCode: 37)) }),
+            ("h on a master", { _ = $0.handle(keyPress("h", keyCode: 4)) }),
+        ]
+        for (what, act) in workerless {
+            let nav = navigator(["a", "b"])
+            nav.select("b")
+            nav.select(whenListed: "new", now: t0)
+            act(nav)
+            nav.update(rows: rows(["a", "b", "new"]), attachedSessionID: nil, now: t0.addingTimeInterval(1))
+            expect(nav.cursorID == "b" && nav.shownID == "b", "\(what) ends the wait, got \(nav.cursorID ?? "nil")")
+        }
+    }
+
     @Test static func aRowThatNeverComesExpires() {
         let nav = navigator(["a"])
         nav.select(whenListed: "late", now: t0)

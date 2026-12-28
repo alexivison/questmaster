@@ -54,7 +54,8 @@ left, a list of groups beside it, the page's own terminal while its column is op
   view) and asks `DashboardStore.selectWhenListed` to move the cursor and the pane to the new row (a new session is a deliberate pick). The row is not in the held snapshot, so the
   navigator keeps a pending selection (`DashboardPendingSelection`, `DashboardNavigator.select(whenListed:now:)`): a rebuild that lists the row
   moves the cursor and the pane to it (the list scrolls to the group). The keys stay in the area that had them.
-  The wait ends on the move, on any move of the user's (key, click, the page opening, a newer request) and after `DashboardPendingSelection.lifetime`
+  The wait ends on the move, on any click on a session or move of the user's (one that leaves the cursor where it is included), on the page
+  opening, on a newer request and after `DashboardPendingSelection.lifetime`
   (30 s: a row hidden by the project filter (a set of projects, below), or never created, leaves nothing behind). A hidden page takes none; opening lands on the attached session.
 - **Keys.** The page takes the keys while it shows (`DashboardHostingView.keyDown`); every plain press goes to `DashboardNavigator.handle`
   (Core, `DashboardStore.navigator`) and is always taken, so none reaches the terminal page's terminal (the page's own terminal takes its keys itself while it is first responder; below). **The cursor and the pane's session are two things**, so that walking the list to check on other sessions does not change the one being watched: the keys move the cursor (`cursorID`) and nothing else; the pane shows `shownID`, which follows the cursor only on a deliberate pick, below. Four areas, left to right: the sidebar
@@ -141,7 +142,7 @@ left, a list of groups beside it, the page's own terminal while its column is op
     with it); a candidate that is gone too is skipped, and with none left the cursor lands as on opening. A shown session that leaves the list (deleted, or filtered out) hands the pane to the cursor's row, after that recovery. **Not while
     the message field or the prompt box has the keys:** the shown session then does not change by itself. A status filter keeps its row
     until the keys leave, and a session started meanwhile is selected after that. One that is gone altogether (or no longer listed at
-    all) takes the keys out of the field, and for `DashboardPrompts.seenAfter` no plain key or Return acts, so what was typed for it
+    all) takes the keys out of the field, and they are held (below), so what was typed for it
     reaches no other. The attached session does not
     decide it.
   - *Back to the list*: ⇧⌘H or ⇧⌘L that brings the keys back to the sessions list from another area brings the cursor's group into view
@@ -276,8 +277,11 @@ left, a list of groups beside it, the page's own terminal while its column is op
     - A prompt answered elsewhere, or replaced by a new id, takes the keys back with it, so a number meant for one never answers another. State
       is per session and per prompt id, and a late reply or failure counts only for its own id. Text being typed in the text row moves into the
       session's message draft (on a new line after any draft) and the field takes the keyboard under `The prompt is gone. Your text is in the
-      message.`, Return doing nothing for `seenAfter`. Keys in the box but not the text row are dropped for that long before the page
-      takes them, unless it was the user's own answer that took the prompt.
+      message.`, the keys held. Keys in the box but not the text row are held before the page takes them, unless it was the user's own
+      answer that took the prompt.
+    - *Held keys* (the one rule wherever a session or prompt went from under the keys). The page takes no plain key or Return, and the
+      field's Return sends nothing, until a pause of `seenAfter`: every press starts it over, the field's typing included. A click anywhere
+      in the app or Esc ends it at once (`DashboardStore.endKeyHold`).
 - **Looks** (`DashboardLook`, Core; the one place for the marks). Two roles, two marks. The row the pane shows
   (`shownID`) keeps the selection's marks: its group's `panel` surface (`DashboardLook.groupIsLit(containsShown:modalDrawn:)`, one panel under the whole card, rounded at the
   group's ends), lit whichever area has the keys (the list, the pane or the message field) and gone only while a modal is drawn, and the row's own highlight fill

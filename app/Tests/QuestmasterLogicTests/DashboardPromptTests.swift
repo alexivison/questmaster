@@ -722,8 +722,15 @@ struct DashboardPromptTests {
         expect(fixture.area == .compose && fixture.box == nil && fixture.store.compose.focusRequest != focus && fixture.store.pageKeysRequest == page, "the field takes the keyboard")
         expect(fixture.store.compose.status?.outcome == .promptGone(textKept: true) && fixture.store.compose.status?.standsAlone == true, "and says so")
         expect(fixture.store.composeKey(keyPress("\r", keyCode: 36)) == .ignore, "a Return meant for the prompt sends nothing")
+        // Still typing, under half a second a key: the last Return is part of it.
+        for character in ["n", "o", "w"] {
+            fixture.wait(0.3)
+            expect(fixture.store.composeKey(keyPress(character)) == .type, "the text takes the key")
+        }
+        fixture.wait(0.3)
+        expect(fixture.store.composeKey(keyPress("\r", keyCode: 36)) == .ignore, "nor one that ends the typing")
         fixture.wait()
-        expect(fixture.store.composeKey(keyPress("\r", keyCode: 36)) == .send, "half a second on, it sends")
+        expect(fixture.store.composeKey(keyPress("\r", keyCode: 36)) == .send, "after a pause, it sends")
     }
 
     @Test static func aReplacedPromptWaitsBehindTheMovedText() {
@@ -746,6 +753,45 @@ struct DashboardPromptTests {
             expect(fixture.press("d", isRepeat: true) == .none, "nor does a key held from then")
             expect(fixture.enter() == .jump("m1"), "a new press is the list's")
         }
+    }
+
+    /// m1, which the box had the keys for, is gone, so m2 is shown.
+    private static func keysLost() -> Fixture {
+        let fixture = Fixture()
+        fixture.press("i")
+        fixture.replace([master("m2")])
+        return fixture
+    }
+
+    @Test static func someoneStillTypingIsHeldUntilTheyStop() {
+        let fixture = keysLost()
+        expect(fixture.area == .sessions && fixture.store.navigator.shownID == "m2", "the list has the keys, on the next session")
+        for character in ["d", " ", "r", "e", "a", "d"] {
+            fixture.wait(0.15)
+            expect(fixture.press(character) == .none, "\(character) does nothing")
+        }
+        fixture.wait(0.15)
+        expect(fixture.enter() == .none, "nor does the Return that ends it, well over half a second after the session went")
+        fixture.wait(0.4)
+        expect(fixture.press("d") == .none, "each press starts the time over")
+        fixture.wait()
+        expect(fixture.enter() == .jump("m2"), "after a pause the keys are the list's")
+    }
+
+    @Test static func aClickOrEscEndsTheHoldAtOnce() {
+        let clicked = keysLost()
+        clicked.store.endKeyHold()
+        expect(clicked.enter() == .jump("m2"), "a click")
+        let escaped = keysLost()
+        escaped.escape()
+        expect(escaped.enter() == .jump("m2"), "Esc")
+        // Esc in the field, which a prompt that went left the keys to.
+        let field = Fixture()
+        field.press("i")
+        field.press("3")
+        field.push(nil, seen: false)
+        _ = field.store.composeKey(keyPress("\u{1b}", keyCode: 53))
+        expect(field.enter() == .jump("m1"), "Esc in the field")
     }
 
     @Test static func theUsersOwnAnswerHoldsNoKeys() throws {

@@ -113,7 +113,8 @@ public final class DashboardStore {
     /// The box on the page and since when: it takes no answer until it has stood there for `DashboardPrompts.seenAfter`.
     @ObservationIgnored private var drawn: (sessionID: String, promptID: String, since: TimeInterval)?
     /// Until when, on `uptime`, the page takes no key and the field's Return sends nothing: what the keys were on has just gone, and the
-    /// next presses were typed for it.
+    /// next presses were typed for it. Each press starts the time over, so it ends at a pause in the typing; a click or Esc ends it at once
+    /// (`endKeyHold`).
     @ObservationIgnored private var keysHeldUntil: TimeInterval?
     /// A press was held back, so its repeats are too.
     @ObservationIgnored private var dropsRepeats = false
@@ -332,10 +333,13 @@ public final class DashboardStore {
         } else if isReturn, returnHeld {
             return .none
         }
+        if Keymap.matches(press, .cancel) {
+            endKeyHold()
+        }
         if !isRepeat {
             dropsRepeats = false
         }
-        if keysAreHeld {
+        if holdsPress() {
             dropsRepeats = true
         }
         if dropsRepeats {
@@ -452,16 +456,31 @@ public final class DashboardStore {
     /// A press in the field: the navigator says whether Return sends, Esc leaves it, or the text takes the key. A held Return sends
     /// nothing, and neither does one pressed while the keys are held back.
     public func composeKey(_ press: Keymap.KeyPress, isRepeat: Bool = false) -> DashboardComposeKey {
+        if Keymap.matches(press, .cancel) {
+            endKeyHold()
+        }
+        // Asked of every press: typing on starts the time over, though the text takes it.
+        let held = holdsPress()
         let key = navigator.composeKey(press)
         guard key == .send else {
             return key
         }
         returnHeld = true
-        return isRepeat || keysAreHeld ? .ignore : .send
+        return isRepeat || held ? .ignore : .send
     }
 
-    private var keysAreHeld: Bool {
-        keysHeldUntil.map { uptime() < $0 } ?? false
+    /// Whether the keys are held back from a press that has just arrived, which starts the time over.
+    private func holdsPress() -> Bool {
+        guard let keysHeldUntil, uptime() < keysHeldUntil else {
+            return false
+        }
+        holdKeys()
+        return true
+    }
+
+    /// A click anywhere, or Esc: the user has looked, so the next key is taken.
+    public func endKeyHold() {
+        keysHeldUntil = nil
     }
 
     private func holdKeys() {
