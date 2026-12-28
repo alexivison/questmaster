@@ -272,8 +272,6 @@ enum AppFonts {
     /// use `monoSmall`.
     static let questLogRow = monospaced(size: 12)
     static let questLogBody = monospaced(size: 12)
-    /// The Quest Log page's description, lettered in Cinzel (the mono if it can't load).
-    static let questLogPageBody = BundledFonts.font("Cinzel-Regular", size: 12) ?? questLogBody
     static let questLogRowSelected = monospaced(size: 12, weight: .bold)
     static let questLogTitle = BundledFonts.font("CinzelDecorative-Bold", size: 14) ?? monospaced(size: 14, weight: .bold)
     /// A Quest Log row's tag chip.

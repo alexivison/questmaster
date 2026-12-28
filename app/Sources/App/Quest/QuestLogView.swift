@@ -463,9 +463,9 @@ private struct QuestLogInk: View {
 
     /// Plain page text: the description, or a title-only quest's one line.
     private func paragraph(_ text: String) -> some View {
-        Text(text)
-            .font(AppFonts.questLogPageBody.swiftUI)
-            .lineSpacing(QuestLogMetrics.bodyLineHeight - naturalLineHeight(AppFonts.questLogPageBody))
+        Text(QuestLogPage.wrapped(text, columns: columns(layout.bodyWidth, AppFonts.questLogBody)))
+            .font(AppFonts.questLogBody.swiftUI)
+            .lineSpacing(QuestLogMetrics.bodyLineHeight - naturalLineHeight(AppFonts.questLogBody))
             .foregroundStyle(AppPalette.panel.swiftUI)
             .fixedSize(horizontal: false, vertical: true)
             .frame(width: layout.bodyWidth, alignment: .leading)
