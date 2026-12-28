@@ -429,15 +429,19 @@ func TestGroup(t *testing.T) {
 func TestPauseAcknowledgesTheWorkersInstructions(t *testing.T) {
 	t.Parallel()
 	briefed := time.Now().Add(-time.Hour).UTC()
+	working := state.PaneState{State: "working", BriefedAt: briefed}
 	for name, tc := range map[string]struct {
-		pane  state.PaneState
-		acked bool
+		pane    state.PaneState
+		outcome string
+		acked   bool
 	}{
-		"interrupted":         {state.PaneState{State: "working", BriefedAt: briefed}, true},
-		"idle":                {state.PaneState{State: "done", BriefedAt: briefed}, true},
-		"refused":             {state.PaneState{State: "blocked", LastKind: "Notification", BriefedAt: briefed}, false},
-		"already reported":    {state.PaneState{State: "done", BriefedAt: briefed, LastExchangeKind: "report", LastExchangeAt: briefed.Add(time.Minute)}, false},
-		"never given any job": {state.PaneState{State: "done"}, false},
+		"interrupted": {working, launcher.OutcomeInterrupted, true},
+		"requested":   {working, launcher.OutcomeRequested, true},
+		// Nothing was stopped, so an unreported worker still alerts.
+		"idle":                {state.PaneState{State: "done", BriefedAt: briefed}, launcher.OutcomeIdle, false},
+		"refused":             {state.PaneState{State: "blocked", LastKind: "Notification", BriefedAt: briefed}, launcher.OutcomeRefused, false},
+		"already reported":    {state.PaneState{State: "working", BriefedAt: briefed, LastExchangeKind: "report", LastExchangeAt: briefed.Add(time.Minute)}, launcher.OutcomeInterrupted, false},
+		"never given any job": {state.PaneState{State: "working"}, launcher.OutcomeInterrupted, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -445,11 +449,7 @@ func TestPauseAcknowledgesTheWorkersInstructions(t *testing.T) {
 			e.session(t, "qm-m", "claude", state.ModeTUI, "")
 			dir := e.session(t, "qm-w", "claude", state.ModeHeadless, "qm-m")
 			e.row(t, "qm-w", tc.pane)
-			outcome := launcher.OutcomeInterrupted
-			if tc.pane.State == "done" {
-				outcome = launcher.OutcomeIdle
-			}
-			serveLauncher(t, dir, replies(launcher.Response{OK: true, Outcome: outcome}))
+			serveLauncher(t, dir, replies(launcher.Response{OK: true, Outcome: tc.outcome}))
 			e.interrupt(t, "qm-w", false)
 			pane := e.pane(t, "qm-w")
 			if got := pane.SilentAlertedFor.Equal(briefed); got != tc.acked {

@@ -138,7 +138,9 @@ func (s *Service) session(ctx context.Context, id string) Result {
 				return err
 			}
 			result = s.locked(ctx, current)
-			if result.Outcome != launcher.OutcomeRefused {
+			// Only a turn the pause stopped, or may have: a worker that was already
+			// idle may have gone silent, which its master should still hear.
+			if result.Outcome == launcher.OutcomeInterrupted || result.Outcome == launcher.OutcomeRequested {
 				s.acknowledge(ctx, current)
 			}
 			return nil

@@ -64,8 +64,10 @@ Every route ends the row `idle`, activity `Interrupted`. Claude's and Codex's `I
 `agent_settled` with `stopReason: aborted`. A row still `working` a second later (an install without the hook) is
 written by `state.MarkInterruptedAt`, which leaves a turn that began after the interrupt.
 
-A pause acknowledges a worker's current instructions (`silent_alerted_for`), so `[WORKER SILENT]` does not wake the
-master to undo it; new instructions re-arm the alert. An interrupt from anywhere else still alerts.
+A pause that stopped a worker's turn, or may have (`interrupted`, `requested`), acknowledges its current
+instructions (`silent_alerted_for`), so `[WORKER SILENT]` does not wake the master to undo it; new instructions re-arm
+the alert. An `idle` worker keeps its alert, since nothing was paused there, so it may still wake a master paused with
+its group. An interrupt from anywhere else still alerts.
 
 ## Bounds
 
