@@ -510,3 +510,31 @@ func TestToolCommandKeyExtractionByHarness(t *testing.T) {
 		})
 	}
 }
+
+// spoken_at is PaneState.LastMessageAt: a say and a reply move it, thinking does not.
+func TestAddChatEntryMovesLastMessageAtOnlyForSpeech(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		kind  string
+		moves bool
+	}{
+		{kind: "say", moves: true},
+		{kind: "message", moves: true},
+		{kind: "thinking", moves: false},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			t.Parallel()
+			before := time.Unix(1, 0)
+			pane := state.PaneState{State: "working", LastMessage: "said", LastMessageAt: before}
+			addChatEntryAt(&state.StateEvent{Ts: time.Unix(2, 0)}, &pane, tc.kind, "latest", time.Time{})
+			want := before
+			if tc.moves {
+				want = time.Unix(2, 0)
+			}
+			if !pane.LastMessageAt.Equal(want) {
+				t.Fatalf("last message at = %v, want %v", pane.LastMessageAt, want)
+			}
+		})
+	}
+}

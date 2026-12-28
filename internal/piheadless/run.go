@@ -607,8 +607,51 @@ func (r *run) handle(_ context.Context, req launcher.Request) (launcher.Response
 		return r.switchToTUI()
 	case launcher.OpAnswer:
 		return r.answer(req.Text)
+	case launcher.OpInterrupt:
+		return r.pause(), nil, nil
 	}
 	return launcher.Response{}, nil, fmt.Errorf("unknown command %q", req.Op)
+}
+
+// pause stops the run in flight and leaves Pi running. Unlike a jump it does not
+// clear the queue: Pi starts no turn for what is queued after an abort, and
+// hands it to the agent with the next message.
+func (r *run) pause() launcher.Response {
+	r.mu.Lock()
+	asking := len(r.questions) > 0
+	r.mu.Unlock()
+	if asking {
+		return launcher.Response{OK: true, Outcome: launcher.OutcomeRefused, Reason: "Pi is waiting on an answer to a question."}
+	}
+	ch, err := r.request("get_state", nil)
+	if err != nil {
+		return launcher.Response{OK: true, Outcome: launcher.OutcomeRefused, Reason: "Pi is not taking commands."}
+	}
+	var data struct {
+		IsStreaming  bool `json:"isStreaming"`
+		IsCompacting bool `json:"isCompacting"`
+	}
+	resp, ok := r.await(ch, callGrace)
+	if !ok || !resp.Success || json.Unmarshal(resp.Data, &data) != nil {
+		return launcher.Response{OK: true, Outcome: launcher.OutcomeRefused, Reason: "Pi did not say whether it is working."}
+	}
+	// An abort would cancel the compaction, and the messages the extension holds
+	// for its end would then start a turn of their own.
+	if data.IsCompacting {
+		return launcher.Response{OK: true, Outcome: launcher.OutcomeRefused, Reason: "Pi is compacting its context; pause it again when that is done."}
+	}
+	if !data.IsStreaming {
+		return launcher.Response{OK: true, Outcome: launcher.OutcomeIdle}
+	}
+	// Pi answers an abort once the run has ended.
+	ch, err = r.request("abort", nil)
+	if err != nil {
+		return launcher.Response{OK: true, Outcome: launcher.OutcomeRefused, Reason: "Pi is not taking commands."}
+	}
+	if resp, ok := r.await(ch, callGrace); !ok || !resp.Success {
+		return launcher.Response{OK: true, Outcome: launcher.OutcomeRequested, Reason: "The abort was sent, but Pi did not confirm that it stopped."}
+	}
+	return launcher.Response{OK: true, Outcome: launcher.OutcomeInterrupted}
 }
 
 // switchToTUI stops the headless Pi and replaces this process with the TUI on

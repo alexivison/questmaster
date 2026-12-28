@@ -105,7 +105,8 @@ struct TrackerAvatarPoseTests {
             (.idle, "01-idle"), (.pondering, "02-pondering"), (.studying, "03-studying"), (.inscribing, "04-inscribing"),
             (.channelling, "05-channelling"), (.scrying, "06-scrying"), (.spellsong, "07-spellsong"),
             (.release, "08-release"), (.summoning, "09-summoning"), (.catching, "10-catching"),
-            (.callingOut, "11-calling-out"), (.bow, "12-bow"), (.working, "03-working"),
+            (.callingOut, "11-calling-out"), (.bow, "12-bow"), (.talking, "12-talking"),
+            (.working, "03-working"),
         ]
         for (pose, name) in names {
             expect(pose.resourceName == name, "\(pose) should be art \(name), got \(pose.resourceName)")

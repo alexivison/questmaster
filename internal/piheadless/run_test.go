@@ -38,7 +38,9 @@ const (
 	fakeQueueEnv       = "QM_FAKE_QUEUE"
 	// fakeStreamingEnv makes get_state report that a turn is running.
 	fakeStreamingEnv = "QM_FAKE_STREAMING"
-	fakeModelName    = "fakeprov/fake-model"
+	// fakeCompactingEnv makes get_state report a compaction.
+	fakeCompactingEnv = "QM_FAKE_COMPACTING"
+	fakeModelName     = "fakeprov/fake-model"
 )
 
 func TestMain(m *testing.M) {
@@ -104,7 +106,7 @@ func fakePi(mode string) int {
 		switch msg.Type {
 		case "get_state":
 			logf("cmd get_state")
-			respond(msg.ID, "get_state", true, fmt.Sprintf(`,"data":{"model":{"id":"fake-model","name":"Fake Model","provider":"fakeprov"},"thinkingLevel":"low","isStreaming":%t,"sessionFile":%s}`, os.Getenv(fakeStreamingEnv) != "", sessionFile))
+			respond(msg.ID, "get_state", true, fmt.Sprintf(`,"data":{"model":{"id":"fake-model","name":"Fake Model","provider":"fakeprov"},"thinkingLevel":"low","isStreaming":%t,"isCompacting":%t,"sessionFile":%s}`, os.Getenv(fakeStreamingEnv) != "", os.Getenv(fakeCompactingEnv) != "", sessionFile))
 		case "prompt":
 			if path := os.Getenv(fakeSessionFileEnv); path != "" && os.Getenv(fakeRecordEnv) != "" {
 				entry, _ := json.Marshal(msg.Message)

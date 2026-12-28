@@ -31,13 +31,17 @@
   tracker's plates and the dock, or from the window's edges when they're hidden, with the terminal's text starting
   `Space.section` under it. `ShellSplitLayoutPlanner` gives its frame (`headerFrame`) and `MainSplitView` lays it out
   and animates it with the panes. Its buttons sit centred (`ActionBarMetrics.buttonSize`) and `endInset` in from
-  its ends: the tracker toggle and the page switch at the leading end; New Session, Quest Log, New Quest (opens the same modal as ⌘T)
-  and Settings, then Artifacts, Worker Log and Watcher at the trailing end, `buttonSeam` apart in a group and `groupGap`
-  between the groups; caffeinate `toggleGap` past them. **The buttons depend on the page** (Core `HeaderButtons.on`, tested): while the Battle Report shows the header carries only
-  what works on it: the page switch, the tally, New Session, Quest Log, New Quest, Settings, the sidebar's toggle (`AppIcon.leftPanel`, ⌘\; raised while the sidebar shows), Artifacts, the terminal column's toggle (`AppIcon.terminalPanel`, ⇧⌘S; raised while the column shows), the right column's toggle (`AppIcon.rightPanel`, ⇧⌘I) and caffeinate. The tracker toggle (leading end),
-  Worker Log and Watcher are gone and come back in the terminal view. Artifacts there is the column's Artifacts panel (raised while the column shows it), not the dock's. A button that leaves or arrives
-  fades over `standard`, and what stays and moves over (the page switch to the leading end, the groups) travels on the Snappy easing over the same step, as the page switch's pill does; Reduce Motion
-  skips both. The labelled form's room (`ActionBarMetrics.contentBesideSwitch(on:)`) is per page: the page has no tracker toggle, and its trailing group is Sidebar, Artifacts, Terminal, Right column. A button and its chord never disagree: a
+  its ends, `buttonSeam` apart in a group and `groupGap` between the groups. **The page switch stands in the centre, and a button that shows or
+  hides a section stands at that section's end of the header** (Core `HeaderButtons.on`, tested):
+  - *Leading:* the left panel's toggle (`HeaderButton.leftPanel`, `AppIcon.leftPanel`, ⌘\; the tracker in the terminal view, the sidebar on the
+    Battle Report, raised while it shows), then New Session, Quest Log and New Quest (opens the same modal as ⌘T).
+  - *Trailing:* Settings and caffeinate, then the right side's toggles, outermost: Artifacts, Worker Log and Watcher in the terminal view;
+    Artifacts, the terminal column's (`AppIcon.terminalPanel`, ⇧⌘S; raised while the column shows) and the right column's (`AppIcon.rightPanel`, ⇧⌘I) on the Battle Report.
+
+  The header carries only what works on its page: Worker Log and Watcher are gone on the Battle Report, which adds the tally. Both pages have as
+  many buttons at each end, so no button that stays moves within its end when the page switches. Artifacts there is the column's Artifacts panel (raised while the column shows it), not the dock's. A button that leaves or arrives
+  fades over `standard`, and what stays and moves over with the header's width travels on the Snappy easing over the same step, as the page switch's pill does; Reduce Motion
+  skips both. A button and its chord never disagree: a
   chord of a covered surface (⇧⌘W, ⇧⌘R, ⇧⌘[, ⇧⌘], the dock width chords) does nothing on the page and its menu item is disabled (`PageChordPolicy`). ⌘\ is "the left panel" on both pages: the tracker in the terminal view, the sidebar on the page, where the View menu's Toggle Tracker item is enabled and does that. Its glyphs are `AppIcon`s, 25pt (`ActionBarMetrics.iconSide`). A raised button (its look is active or
   on: the tracker shown, a dock panel shown, caffeinate on) is an `item` tile with a `line` border and draws the filled drawing;
   a recessed one is a `well` tile with a `lineSoftSubtle` border and the line drawing. The caffeinate toggle's icon is the one
@@ -45,18 +49,19 @@
   `textSelected`; the states are in `interaction-states.md`.
   Its empty space drags the window. Toasts sit `Space.section` above the
   window's bottom edge.
-- **The page switch** (`ActionBarPageSwitch`, Core `HeaderPageSwitch`, tested) stands after the
-  tracker toggle (`toggleGap`), in both views: a capsule as high as a button (`ActionBarMetrics.switchHeight`, 30) on the `well` fill and a `lineSoftSubtle`
+- **The page switch** (`ActionBarPageSwitch`, Core `HeaderPageSwitch`, tested) stands in the
+  header's centre, on a whole point, in both views (`HeaderPageSwitch.x`): a capsule as high as a button (`ActionBarMetrics.switchHeight`, 30) on the `well` fill and a `lineSoftSubtle`
   hairline, the two pages in it as segments, and the selected page's pill (the raised look: `item` fill, `line` border) under it. The labelled form shows
   `Terminal` and `Battle Report` in `AppFonts.chat`, each `switchLabelPadding` (15) in from its segment's edge, so the segments differ in width and the pill
   changes width as it slides; the selected name is `textSelected` and bold, the other `textMeta`, lit to `textSelected` under the pointer. The pill slides
   once on selection, over `standard` on the Snappy easing (`Motion.snappyAnimation`; nothing under Reduce Motion). A click on the page already showing
   does nothing, a click on the other is the ⇧⌘B toggle, which runs the page transition (`dashboard.md`: a fade with slides; the pill slide rides the same 150 ms). **The width threshold comes from the content, not a guess:** the App measures the two names in the font in use
-  and Core takes the labelled form when the header is at least `ActionBarMetrics.contentBesideSwitch(on:)` (the end insets, the page's leading toggle and trailing buttons
-  and the gaps; the Terminal's is 385, the Battle Report's 366) plus the labelled switch wide, else the **icon form**: the same capsule with a glyph a segment (the terminal glyph `discShellTerminal` and
+  and Core takes the labelled form only where it stands centred: the header is at least the labelled switch and twice the wider side's room wide
+  (`ActionBarMetrics.sideRoom`: the end inset, the groups and `switchGap`; 162 leading, 193 trailing), else the **icon form**: the same capsule with a glyph a segment (the terminal glyph `discShellTerminal` and
   `dashboardPage`, `switchIconSegment` 30 wide each, `iconSide` 25), the pill a circle sliding one segment. At 1962 with the tracker and dock open the
-  header is 952 wide and labelled; at 1440, 430 (icons); at the 1050 minimum, 340, icons. The tooltips are `Show Terminal` and `Show Battle Report` with the ⇧⌘B glyph.
-- **The tally in the header** (`ActionBarTally`, Core `HeaderTally`, tested): while the Battle Report shows, the room between the switch and the trailing buttons carries the
+  header is 952 wide and labelled; at 1440, 430 (icons); at the 1050 minimum, 340, icons. The icon form is centred from 446; under that it gives
+  way to the trailing buttons (8 off centre at 430), never standing over the leading ones. The tooltips are `Show Terminal` and `Show Battle Report` with the ⇧⌘B glyph.
+- **The tally in the header** (`ActionBarTally`, Core `HeaderTally`, tested): while the Battle Report shows, the room between the leading buttons and the switch carries the
   page's session tally (`DashboardSummary`). The header reads it from the Dashboard store (`ActionBarModel.dashboard`), so it
   follows the page's own updates. Forms, fullest first, the first that fits whole being drawn (`ViewThatFits`; a fact is whole or left out): `N sessions` and each
   `[State](count)` in the state's colour; the total and a coloured dot (8) and the count for each state (the labels go); the dots without the total; then fewer states,

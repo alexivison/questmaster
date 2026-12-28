@@ -72,6 +72,33 @@ func (c *Client) SendWithCheck(ctx context.Context, lockDir, target, text string
 	}, nil)
 }
 
+// PressWithPaneCheck presses one key in a pane, under its send lock, once the pane
+// is out of copy mode and check passes. A check error presses nothing and is
+// returned as it is.
+func (c *Client) PressWithPaneCheck(ctx context.Context, lockDir, target, key string, check func(ctx context.Context, pane string) error) error {
+	ctx, cancel := context.WithTimeout(ctx, c.SendTimeout)
+	defer cancel()
+	pane, err := c.livePane(ctx, target)
+	if err != nil {
+		return err
+	}
+	unlock, err := lockPane(ctx, lockDir, pane)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := c.waitIdle(ctx, pane); err != nil {
+		return err
+	}
+	if err := check(ctx, pane); err != nil {
+		return err
+	}
+	if _, err := c.runner.Run(ctx, "send-keys", "-t", pane, key); err != nil {
+		return fmt.Errorf("press %s: %w", key, err)
+	}
+	return nil
+}
+
 // ReadBox says from a pane's visible screen whether its input box still holds the text
 // a send typed (tuiscreen.InputBox).
 type ReadBox func(screen string) tuiscreen.Box

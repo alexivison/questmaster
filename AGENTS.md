@@ -125,7 +125,7 @@ Building, installing and branch-running the app bundle, and what CI runs: `app-b
 
   The tracker row may carry `last_exchange` `{"kind": "instructions" | "report", "at": RFC3339}`, set when a
   master messages a worker or a worker reports back; the class avatar cues on it
-  (`TrackerAvatarEventDetector`; additive).
+  (additive).
 
   The row also carries `active_subagents` (omitted at zero; additive).
   Feed entries `summon`, `dismiss` and `task` carry `subagent_id` (additive; `tmux-lifecycle`
@@ -140,7 +140,7 @@ Building, installing and branch-running the app bundle, and what CI runs: `app-b
   the requested one, and its turn time is `elapsed_since`, as on the plates. All additive; `qm session status <id>`
   and `qm worker ls` carry the same six keys.
   Tracker rows may carry `pi_progress`, a transient Pi provider-summary heading, in active work only (additive).
-  Tracker rows may carry `last_message` `{text, at}`, a 1000-rune preview of its latest text or thinking;
+  Tracker rows may carry `last_message` `{text, at}`, a 1000-rune preview of its latest text or thinking; `spoken_at` times text alone;
   request `last_message` `{session_id}` returns it whole (additive; `tmux-lifecycle` `references/last-message.md`).
   Master rows carry `conversation_at`; request `conversation` `{session_id, limit?}` returns the user's words and
   the agent's final replies, with `queued`/`taken_at` receipts (additive; `tmux-lifecycle` `references/conversation.md`).
@@ -159,6 +159,7 @@ Building, installing and branch-running the app bundle, and what CI runs: `app-b
   its sessions show ungrouped, its name, order and color clear (sessions, quests, artifacts, instructions stay). The
   registry keeps the path `hidden` until `project.add`. It refuses an unknown project and one with a running session
   (or an unreadable tmux inventory). Reply `{project_id, deleted: true}`.
+  `session.interrupt` `{session_id, include_workers?}` stops the running turn (additive; `tmux-lifecycle` `references/interrupt.md`).
   `session.send` `{session_id, text}`: the user's words, untagged; reply `{session_id, delivery, reason?}`. A held
   send says why (`tmux-lifecycle` `references/keystroke-send.md`; additive).
   An active master's row may carry `pending_prompt`, answered by `prompt.answer` (additive; `tmux-lifecycle`
@@ -191,8 +192,7 @@ Building, installing and branch-running the app bundle, and what CI runs: `app-b
   harness-neutral half; mode, control socket and restart rules live in
   `tmux-lifecycle`. `qm session read` reads the feed, not the pane, for agents. A
   headless Claude worker is not offered `AskUserQuestion` (`--disallowedTools`), and a
-  headless Codex worker's app-server hides `request_user_input`, since workers ask
-  through `send master`. A question that still reaches a launcher (Codex user input or
+  headless Codex worker's app-server hides `request_user_input`. A question that still reaches a launcher (Codex user input or
   MCP elicitation, a Pi extension dialog) is held, reported to the master and answered
   by a plain send (`launcher.Held`; rules in `tmux-lifecycle`).
 - Workers ask the master through `send master`, not an ask-user tool. The daemon's
@@ -215,8 +215,7 @@ Building, installing and branch-running the app bundle, and what CI runs: `app-b
   global instruction files, the agent's own memory, with the global safety rules over instructions.
   Agents change instructions only on the user's ask or yes, via the `questmaster-write-instructions`
   skill. `questmaster instructions show|edit|reset [--global [--audience shared|master|worker] |
-  --project <path>]`. The old project memory note moves to a project's `shared.md` once
-  (`state.MigrateMemory`, run at CLI start). Socket (protocol 4): `instructions.edit {audience,
+  --project <path>]`. Socket (protocol 4): `instructions.edit {audience,
   project_id?, session_id}` opens an `instructions` editor window and replies `{audience,
   project_id?, session_id, window_id}`; `instructions.reset {audience, project_id?}` removes the file;
   `instructions.read {audience, project_id?}` returns the text, `rev` and `default`;

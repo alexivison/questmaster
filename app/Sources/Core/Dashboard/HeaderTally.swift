@@ -1,7 +1,7 @@
 import Foundation
 
 /// The session tally the header carries while the Battle Report shows (it left the page's summary bar): `N sessions` and, for each status with
-/// sessions, `[State](count)`. The room between the page switch and the trailing buttons varies with the window, so the tally has a list of
+/// sessions, `[State](count)`. The room between the leading buttons and the page switch varies with the window, so the tally has a list of
 /// forms, the fullest first, and the header takes the first that fits whole (`ViewThatFits`): a fact is drawn whole or left out, never cut.
 ///
 /// The rule, in order:

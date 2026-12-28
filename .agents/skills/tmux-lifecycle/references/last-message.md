@@ -26,6 +26,10 @@ served: the thinking when a turn runs (`working` or `blocked`) and it is newer t
   `state.LastMessagePreviewRunes` (1000) by `state.LastMessagePreview` when the row is built, so row payloads and snapshot
   churn do not grow with the stored text. `final` is always sent (true: the turn-end reply, false: a mid-turn message); a
   client that finds it missing is reading an older daemon and takes the text as final (nothing is claimed live).
+- **`spoken_at`** (tracker and stopped rows; omitted until the agent has said something, and by an older daemon) is
+  `PaneState.LastMessageAt`: the time of the latest say or reply. Thinking never moves it, though `last_message.at` can be
+  newer thinking, and a turn-end that only marks the last say final leaves it. The class avatar talks on it
+  (`class-avatar` `references/behaviour.md`, *Talking*). Additive: no `ServeProtocolVersion` bump.
 - **`last_message` request** (`internal/serve/last_message.go`): data `{session_id}`, reply data
   `{session_id, text?, at?}` with the stored full text. A session with a manifest and no text yet gets only `session_id`
   (`text` and `at` omitted). An unknown session (no manifest) fails with `error_code` `session_not_found`; a missing or

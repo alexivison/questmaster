@@ -69,7 +69,10 @@ type Server struct {
 	// SessionSender is injectable for tests; session.send builds a message service
 	// over the store and router when it is nil.
 	SessionSender SessionSender
-	DirQuerier    dirsuggest.DirQuerier
+	// SessionInterrupter is injectable for tests; session.interrupt builds an
+	// interrupt service over the store and router when it is nil.
+	SessionInterrupter SessionInterrupter
+	DirQuerier         dirsuggest.DirQuerier
 	// ReasoningEfforts overrides harness discovery in tests and embedded use.
 	// Nil uses modelsuggest's process-wide cached resolver.
 	ReasoningEfforts func(context.Context, string, string) []string

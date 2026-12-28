@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/alexivison/questmaster/internal/state"
 	"github.com/coder/websocket"
 )
 
@@ -151,35 +152,17 @@ func SendWithCheck(ctx context.Context, dir, threadID, text string, beforeSend f
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	conn, transport, err := dialSocket(ctx, path, maxFrame)
+	rpc, closeConn, err := connect(ctx, path)
 	if err != nil {
 		return err
 	}
-	defer transport.CloseIdleConnections()
-	defer conn.CloseNow()
-	rpc := rpcClient{conn: conn}
-	if err := rpc.call(ctx, "initialize", map[string]any{
-		"clientInfo":   map[string]string{"name": "questmaster_relay", "version": "1"},
-		"capabilities": map[string]any{"experimentalApi": true, "requiredHumanApproval": false},
-	}, nil); err != nil {
+	defer closeConn()
+	status, err := rpc.threadStatus(ctx, threadID)
+	if err != nil {
 		return err
 	}
-	if err := rpc.write(ctx, map[string]string{"method": "initialized"}); err != nil {
-		return err
-	}
-	var read struct {
-		Thread struct {
-			ID     string `json:"id"`
-			Status struct {
-				Type string `json:"type"`
-			} `json:"status"`
-		} `json:"thread"`
-	}
-	if err := rpc.call(ctx, "thread/read", map[string]any{"threadId": threadID, "includeTurns": false}, &read); err != nil {
-		return err
-	}
-	if read.Thread.ID != threadID || (read.Thread.Status.Type != "active" && read.Thread.Status.Type != "idle") {
-		return errors.New("Codex TUI thread is not loaded; refusing background resume")
+	if status != "active" && status != "idle" {
+		return errNotLoaded
 	}
 	if err := rpc.call(ctx, "thread/resume", map[string]any{"threadId": threadID, "excludeTurns": true}, nil); err != nil {
 		return err
@@ -227,7 +210,58 @@ func SendWithCheck(ctx context.Context, dir, threadID, text string, beforeSend f
 	if reply.Turn.ID == "" {
 		return errors.New("Codex input returned no turn identity (delivery uncertain)")
 	}
+	if status == "active" {
+		// An interrupt of this turn may drop the message unread (SteeredReason).
+		// The message is delivered either way, so a failed note is not a failed send.
+		_ = state.WriteRuntimeFile(dir, steeredName, []byte(reply.Turn.ID))
+	}
 	return nil
+}
+
+var errNotLoaded = errors.New("Codex TUI thread is not loaded; refusing background resume")
+
+// connect dials the app-server's socket and initializes the connection.
+func connect(ctx context.Context, path string) (*rpcClient, func(), error) {
+	conn, transport, err := dialSocket(ctx, path, maxFrame)
+	if err != nil {
+		return nil, nil, err
+	}
+	closeConn := func() {
+		conn.CloseNow()
+		transport.CloseIdleConnections()
+	}
+	rpc := &rpcClient{conn: conn}
+	err = rpc.call(ctx, "initialize", map[string]any{
+		"clientInfo":   map[string]string{"name": "questmaster_relay", "version": "1"},
+		"capabilities": map[string]any{"experimentalApi": true, "requiredHumanApproval": false},
+	}, nil)
+	if err == nil {
+		err = rpc.write(ctx, map[string]string{"method": "initialized"})
+	}
+	if err != nil {
+		closeConn()
+		return nil, nil, err
+	}
+	return rpc, closeConn, nil
+}
+
+// threadStatus is the thread's status type, "active" while a turn runs.
+func (c *rpcClient) threadStatus(ctx context.Context, threadID string) (string, error) {
+	var read struct {
+		Thread struct {
+			ID     string `json:"id"`
+			Status struct {
+				Type string `json:"type"`
+			} `json:"status"`
+		} `json:"thread"`
+	}
+	if err := c.call(ctx, "thread/read", map[string]any{"threadId": threadID, "includeTurns": false}, &read); err != nil {
+		return "", err
+	}
+	if read.Thread.ID != threadID {
+		return "", errNotLoaded
+	}
+	return read.Thread.Status.Type, nil
 }
 
 type rpcClient struct {

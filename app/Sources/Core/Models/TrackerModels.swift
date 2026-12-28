@@ -292,6 +292,9 @@ public struct TrackerSession: Decodable, Equatable {
     /// The master's latest message (text and time), nil when the row carries none: workers never do, and an older daemon
     /// sends none.
     public var lastMessage: TrackerMessage?
+    /// When the agent last said something, mid-turn or as its reply. `lastMessage` moves for newer thinking too; this never
+    /// does, and a turn-end that only marks the last say final leaves it. Nil when it has said nothing, and from an older daemon.
+    public var spokenAt: Date?
     /// The change signal of the session's conversation (socket method `conversation`): it moves forward with every entry the
     /// session records, so a reader asks again when it changes. Nil when the session has none, and from an older daemon.
     public var conversationAt: Date?
@@ -350,6 +353,7 @@ public struct TrackerSession: Decodable, Equatable {
         cast: TrackerCast? = nil,
         lastExchange: TrackerExchange? = nil,
         lastMessage: TrackerMessage? = nil,
+        spokenAt: Date? = nil,
         conversationAt: Date? = nil,
         pendingPrompt: PendingPrompt? = nil,
         compacting: TrackerCompacting? = nil,
@@ -393,6 +397,7 @@ public struct TrackerSession: Decodable, Equatable {
         self.cast = cast
         self.lastExchange = lastExchange
         self.lastMessage = lastMessage
+        self.spokenAt = spokenAt
         self.conversationAt = conversationAt
         self.pendingPrompt = pendingPrompt
         self.compacting = compacting
@@ -434,6 +439,7 @@ public struct TrackerSession: Decodable, Equatable {
         case cast
         case last_exchange
         case last_message
+        case spoken_at
         case conversation_at
         case pending_prompt
         case compacting
@@ -503,6 +509,7 @@ public struct TrackerSession: Decodable, Equatable {
         lastMessage = wireMessage.flatMap { wire in
             TrackerSession.parseInstant(wire.at).map { TrackerMessage(text: wire.text, at: $0, isFinal: wire.final ?? true) }
         }
+        spokenAt = TrackerSession.parseInstant(try? container.decodeIfPresent(String.self, forKey: .spoken_at))
         conversationAt = TrackerSession.parseInstant(try? container.decodeIfPresent(String.self, forKey: .conversation_at))
         pendingPrompt = try? container.decodeIfPresent(PendingPrompt.self, forKey: .pending_prompt)
         let wireCompacting = try? container.decodeIfPresent(WireCompacting.self, forKey: .compacting)

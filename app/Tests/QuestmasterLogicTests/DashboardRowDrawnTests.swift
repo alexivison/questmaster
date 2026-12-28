@@ -72,6 +72,8 @@ struct DashboardRowDrawnTests {
         "lastExchange": Field { $0.lastExchange = TrackerExchange(kind: "report", at: epoch) },
         // The store reads the latest of these (`DashboardStore.session(for:)`); the pane compares its own body, which holds the message's time.
         "lastChatAt": Field { $0.lastChatAt = epoch.addingTimeInterval(30) },
+        // The figure's cue for talking; it reads the store's whole rows (`DashboardStore.figureSessions`), not the page's.
+        "spokenAt": Field { $0.spokenAt = epoch.addingTimeInterval(30) },
         "conversationAt": Field { $0.conversationAt = epoch.addingTimeInterval(30) },
         "activeSubagents": Field { $0.activeSubagents = 2 },
         // No view reads it yet: the Dashboard change that shows the prompt moves it to `Drawn`.

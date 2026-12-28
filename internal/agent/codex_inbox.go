@@ -8,6 +8,7 @@ import (
 
 	"github.com/alexivison/questmaster/internal/codexnative"
 	"github.com/alexivison/questmaster/internal/hooks"
+	"github.com/alexivison/questmaster/internal/state"
 )
 
 var codexRuntime = Runtime{
@@ -37,15 +38,18 @@ func sendCodex(ctx context.Context, msg InboxMessage) error {
 	if !enabled {
 		return ErrInboxUnavailable
 	}
-	threadID := m.ExtraString("codex_thread_id")
-	for _, a := range m.Agents {
-		if a.Name == "codex" && a.ResumeID != "" {
-			threadID = a.ResumeID
-			break
-		}
-	}
-	if err := codexnative.SendWithCheck(ctx, dir, threadID, msg.Text, msg.BeforeSend); err != nil {
+	if err := codexnative.SendWithCheck(ctx, dir, CodexThreadID(m), msg.Text, msg.BeforeSend); err != nil {
 		return fmt.Errorf("Codex native delivery: %w", err)
 	}
 	return nil
+}
+
+// CodexThreadID is the thread of a Codex session, as its manifest records it.
+func CodexThreadID(m state.Manifest) string {
+	for _, a := range m.Agents {
+		if a.Name == "codex" && a.ResumeID != "" {
+			return a.ResumeID
+		}
+	}
+	return m.ExtraString("codex_thread_id")
 }

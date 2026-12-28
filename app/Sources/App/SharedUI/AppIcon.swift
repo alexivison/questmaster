@@ -5,8 +5,8 @@ enum AppGlyph {
     case icon(AppIcon)
 }
 
-/// The decided "fantasy line" icons: one case per drawing. The SVGs in `Resources/Icons/line` (47) and `Resources/Icons/filled`
-/// (37) are the source of truth, bundled unchanged. Each is 24 units with a 1.5 stroke, round caps and joins, `#000000` for
+/// The decided "fantasy line" icons: one case per drawing. The SVGs in `Resources/Icons/line` (46) and `Resources/Icons/filled`
+/// (36) are the source of truth, bundled unchanged. Each is 24 units with a 1.5 stroke, round caps and joins, `#000000` for
 /// ink and `#ffffff` for a knock-out that shows the tile through. The raw value is the drawing's file name.
 ///
 /// Keylines, so the set reads at one size like the SF Symbols: a round shape fills a 20-unit circle (cog, globe), a square-ish
@@ -18,9 +18,8 @@ enum AppGlyph {
 /// on the glyph's device pixel grid, so a glyph at 1x sits on whole pixels, and its stroke scales with it (1.5 per 24).
 enum AppIcon: String, CaseIterable {
     // The action bar. Each one also has a filled drawing, which a button that is on draws.
-    case trackerBanner = "tracker-banner"
     case dashboardPage = "dashboard-page"
-    /// The Battle Report's sidebar: the window with its left panel set off, filled while the sidebar shows.
+    /// The section at the left, the tracker or the Battle Report's sidebar: the window with its left panel set off, filled while it shows.
     case leftPanel = "left-panel"
     /// The Battle Report's right column: the window with its right panel set off, filled while the column shows.
     case rightPanel = "right-panel"

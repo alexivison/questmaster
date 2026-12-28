@@ -55,6 +55,58 @@ func refusal(harness, screen string, whileWorking bool) string {
 	return "there is no screen check for the " + harness + " TUI"
 }
 
+// typedRefusal is the refusal for an input box that holds typed text.
+const typedRefusal = "text is typed in the input line"
+
+// Turn is what a Claude TUI's screen says about its turn, for a pause that stops
+// it with one Escape.
+type Turn int
+
+const (
+	// TurnUnknown is a dialog, or a screen this check does not know.
+	TurnUnknown Turn = iota
+	// TurnRunning is an empty input box with "esc to interrupt" under it.
+	TurnRunning
+	// TurnIdle is an empty input box with no such hint.
+	TurnIdle
+	// TurnDraft is typed text in the input box, under which Claude does not say
+	// whether a turn runs.
+	TurnDraft
+)
+
+// ClaudeTurn reads a Claude TUI pane's visible screen (tmux.Client.CaptureScreen)
+// for its turn. why says what is up for TurnUnknown. Escape stops a turn only on
+// TurnRunning: at an idle box a second one opens the rewind menu, and in a dialog
+// it answers it.
+func ClaudeTurn(screen string) (turn Turn, why string) {
+	lines := screenLines(screen)
+	switch refusal := boxedInputRefusal(lines, "❯", false, true); refusal {
+	case "":
+	case typedRefusal:
+		return TurnDraft, ""
+	default:
+		return TurnUnknown, refusal
+	}
+	var rules []int
+	for i, line := range lines {
+		if isRule(line) {
+			rules = append(rules, i)
+		}
+	}
+	running := false
+	for _, line := range lines[rules[len(rules)-1]+1:] {
+		// In vim insert mode the first Escape only leaves that mode.
+		if strings.Contains(line.plain, "-- INSERT --") {
+			return TurnUnknown, "it is in vim insert mode"
+		}
+		running = running || strings.Contains(strings.ToLower(line.plain), workingHint)
+	}
+	if running {
+		return TurnRunning, ""
+	}
+	return TurnIdle, ""
+}
+
 // maxStatusLines bounds the lines under an input box. Claude draws two, Pi two.
 const maxStatusLines = 4
 
@@ -176,7 +228,7 @@ func boxedInputRefusal(lines []screenLine, marker string, oneLine, whileWorking 
 			return "the input box holds a dialog's numbered choices"
 		}
 		if !inputEmpty(line, marker) {
-			return "text is typed in the input line"
+			return typedRefusal
 		}
 	}
 	return ""

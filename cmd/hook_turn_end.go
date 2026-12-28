@@ -14,7 +14,7 @@ import (
 // still run after it ended. Claude and Codex share the interrupt rules.
 
 // interruptedActivity is the activity of a row whose turn the user stopped.
-const interruptedActivity = "Interrupted"
+const interruptedActivity = state.InterruptedActivity
 
 // startTurn returns the current and past turn IDs once a prompt of turn id arrived. A
 // message sent into a running turn carries that turn's ID and changes neither.

@@ -1,8 +1,10 @@
 import Foundation
 
-/// A tracker event the class avatar answers: a master spawned a worker, sent a worker a message, or a worker reported to
+/// A tracker event the class avatar answers: a master spoke, spawned a worker, sent a worker a message, or a worker reported to
 /// its master.
 public enum TrackerAvatarEvent: Equatable {
+    /// The attached master said something new (`spoken_at` moved forward).
+    case spoke
     case spawned(worker: String)
     case messaged(worker: String)
     case reported(worker: String)
@@ -21,6 +23,8 @@ public struct TrackerAvatarEventDetector {
     private let catalog: TrackerAvatarCatalog
     private var previousRows: [String: TrackerSession]?
     private var previousAttachedID: String?
+    /// The newest `spoken_at` seen on the attached session, so one message is one event.
+    private var heardAt: Date?
 
     public init(catalog: TrackerAvatarCatalog) {
         self.catalog = catalog
@@ -32,12 +36,19 @@ public struct TrackerAvatarEventDetector {
         let sameAttachment = attachedID == previousAttachedID
         previousRows = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         previousAttachedID = attachedID
-        guard let before, sameAttachment, let attachedID,
-              let master = rows.first(where: { $0.id == attachedID }),
+        let attached = attachedID.flatMap { id in rows.first { $0.id == id } }
+        let heardBefore = sameAttachment ? heardAt : nil
+        heardAt = [heardBefore, attached?.spokenAt].compactMap { $0 }.max()
+        guard let before, sameAttachment, let attachedID, let master = attached,
               catalog.classID(for: master) != nil else {
             return []
         }
-        return rows.filter { $0.parentID == attachedID }.flatMap { events(for: $0, before: before) }
+        // Speech comes first: a master says what it is about to do before it does it.
+        var events: [TrackerAvatarEvent] = []
+        if before[attachedID] != nil, let spokenAt = master.spokenAt, heardBefore.map({ spokenAt > $0 }) ?? true {
+            events.append(.spoke)
+        }
+        return events + rows.filter { $0.parentID == attachedID }.flatMap { self.events(for: $0, before: before) }
     }
 
     private func events(for worker: TrackerSession, before: [String: TrackerSession]) -> [TrackerAvatarEvent] {

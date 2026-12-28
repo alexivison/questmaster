@@ -592,10 +592,10 @@ struct TrackerAvatarAnimationTests {
             json["version"] = 2
             _ = try decode(json)
         }
-        expectThrows(TrackerAvatarAnimationError.missingPose("12-bow"), "a file that leaves out a pose") {
+        expectThrows(TrackerAvatarAnimationError.missingPose("06-scrying"), "a file that leaves out a pose it must name") {
             var json = try bardJSON()
             var poses = json["poses"] as? [String: Any] ?? [:]
-            poses.removeValue(forKey: "12-bow")
+            poses.removeValue(forKey: "06-scrying")
             json["poses"] = poses
             _ = try decode(json)
         }
@@ -815,7 +815,7 @@ struct TrackerAvatarAnimationTests {
         expect(calling?.bubble == TrackerAvatarPixel(x: 53, y: 10) && calling?.bubbleTail == .left, "the bubble should sit at the sorcerer's anchor, tail toward her")
         expect(animation.animation(for: .release)?.strikeFrame == 2, "the sorcerer's release should strike on f2")
         expect(animation.animation(for: .catching)?.strikeFrame == 3, "the sorcerer's catch should strike on f3")
-        for pose in TrackerAvatarPose.masterPoses where pose != .idle {
+        for pose in TrackerAvatarPose.masterPoses where pose != .idle && pose != .talking {
             guard let poseAnimation = animation.animation(for: pose) else {
                 return fail("the sorcerer should name \(pose)")
             }
@@ -997,7 +997,7 @@ struct TrackerAvatarAnimationTests {
         abs(value - expected) < 1e-9
     }
 
-    private static func expectThrows(_ expected: TrackerAvatarAnimationError, _ message: String, _ body: () throws -> Void) {
+    static func expectThrows(_ expected: TrackerAvatarAnimationError, _ message: String, _ body: () throws -> Void) {
         do {
             try body()
             fail("\(message) should throw \(expected)")
