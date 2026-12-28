@@ -63,8 +63,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         store: dashboardStore,
         client: { [weak self] in self?.workerFeedClient },
         showToast: { [weak self] in self?.toastPresenter.show($0) },
-        // Every line of the message names its sessions, so the banner shows more than its usual two.
-        showError: { [weak self] in self?.errorPresenter.showTransientError($0, lineLimit: 6) }
+        // Every line of a pause's message names its sessions, so both show more than their usual two, and the toast stays as long as the banner.
+        showError: { [weak self] in self?.errorPresenter.showTransientError($0, lineLimit: 6) },
+        showSuccess: { [weak self] in self?.toastPresenter.show($0, lineLimit: 6, lifetime: 5) }
     )
     private lazy var dashboardTerminal = DashboardTerminalController(
         store: dashboardStore,

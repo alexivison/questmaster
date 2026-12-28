@@ -141,9 +141,11 @@ left, a list of groups beside it, the page's own terminal while its column is op
     input, or is compacting (`DashboardRow.isTurnRunning`). `s` needs the row's own turn; `S` needs the master's or one of its workers', those a status
     filter hides included (`DashboardGroup.pauseOptions`). With none, or on a repeat of a held key, nothing happens. The App sends `session.interrupt`
     `{session_id, include_workers?}`, on a concurrent queue (the reply waits for the turn to end); the same pause is not sent again while its reply is out.
-    `interrupted` and `idle` say nothing. `refused` (`Could not pause <names>: <reason>`), `requested` (`Pause requested for <names>: <reason>`) and a failed
-    call, an older daemon's unknown method included, show in the mutation error banner: one message, a line for each outcome and reason, naming its
-    sessions (up to 6 lines, where other errors show 2).
+    `idle`, and `interrupted` with no reason, say nothing. A reply makes at most one message, a line for each outcome and reason, naming its sessions:
+    `interrupted` with a reason, something the user should know (`Paused <names>: <reason>`), `refused` (`Could not pause <names>: <reason>`) and
+    `requested` (`Pause requested for <names>: <reason>`). A message of `Paused` lines alone is a toast; any other, a failed call and an older
+    daemon's unknown method included, is the mutation error banner. For a pause both show up to 6 lines for 5 s (other toasts: 2 lines, 2 s; other
+    errors: 2 lines).
   - *Context menu*: right-click on a row (the click target's layer) gives what the row's keys do (`RowMenu.dashboardRow`): Open Session, Message
     Session, Pause Session (while the row's turn runs), Pause Session And Workers (a master with workers, while it or one of them runs), Edit Session…, Edit Repo… (a session in a repo), Copy Session ID, Collapse or Expand Card, Delete Session…. An item selects the row as a first click does, then does
     what its key does (`DashboardStore.runRowMenu`). Message Session opens the detail pane when it is not on screen, where `i` does nothing. An artifact line (a card's, the pane's

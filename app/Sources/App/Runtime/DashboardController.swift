@@ -9,15 +9,17 @@ final class DashboardController {
     private let client: () -> UnixSocketMutationClient?
     private let showToast: (String) -> Void
     private let showError: (String) -> Void
+    private let showSuccess: (String) -> Void
 
     init(
         store: DashboardStore, client: @escaping () -> UnixSocketMutationClient?, showToast: @escaping (String) -> Void,
-        showError: @escaping (String) -> Void
+        showError: @escaping (String) -> Void, showSuccess: @escaping (String) -> Void
     ) {
         self.store = store
         self.client = client
         self.showToast = showToast
         self.showError = showError
+        self.showSuccess = showSuccess
         store.pause.onRequest = { [weak self] request, mutation in self?.pause(request, mutation) }
         store.onMessageRequest = { [weak self] request in self?.pull(request) }
         store.onConversationRequest = { [weak self] request in self?.pull(request) }
@@ -69,7 +71,8 @@ final class DashboardController {
         }
     }
 
-    /// Stops a session's running turn (`session.interrupt`) and says what was refused, unconfirmed or failed, in the mutation error banner.
+    /// Stops a session's running turn (`session.interrupt`). What was refused, unconfirmed or failed goes in the mutation error banner; a
+    /// message about stopped turns alone goes in a toast.
     private func pause(_ request: DashboardPauseRequest, _ mutation: ServeMutationRequest) {
         guard let client = client() else {
             finishPause(request, .failure(ServeClientError.connect("no daemon client")))
@@ -84,9 +87,10 @@ final class DashboardController {
     }
 
     private func finishPause(_ request: DashboardPauseRequest, _ result: Result<SessionInterruptPayload, Error>) {
-        if let message = store.finishPause(request, result: result) {
-            showError(message)
+        guard let notice = store.finishPause(request, result: result) else {
+            return
         }
+        (notice.isSuccess ? showSuccess : showError)(notice.text)
     }
 
     private func refreshUsage(_ request: ServeMutationRequest) {

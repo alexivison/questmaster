@@ -42,7 +42,7 @@ extension DashboardGroup {
 
 /// What one session's interrupt came to. `outcome` says what happened, never more.
 public enum SessionInterruptOutcome: String, Decodable, Sendable {
-    /// The turn was seen to end.
+    /// The turn was seen to end. Its reason, when it has one, is something the user should know, such as queued messages stopped with the turn.
     case interrupted
     /// Sent, its effect not confirmed. An outcome this app does not know reads as this.
     case requested
@@ -100,6 +100,18 @@ public struct DashboardPauseRequest: Hashable, Sendable {
     }
 }
 
+/// What the user is told about a pause.
+public struct DashboardPauseNotice: Equatable, Sendable {
+    public let text: String
+    /// Every line is about a turn that was stopped, so it is an ordinary notice and not a failure.
+    public let isSuccess: Bool
+
+    public init(_ text: String, isSuccess: Bool = false) {
+        self.text = text
+        self.isSuccess = isSuccess
+    }
+}
+
 /// The pauses that are out. The same one is not sent again until its reply lands, so a second press never sends a second Esc.
 public final class DashboardPause {
     /// Sends the request; the App sets it (`DashboardController`) and answers with `finish`.
@@ -120,28 +132,31 @@ public final class DashboardPause {
     /// Ends the pause and returns what the user is told, nil when there is nothing to say. `name` is what a session is called.
     public func finish(
         _ request: DashboardPauseRequest, result: Result<SessionInterruptPayload, Error>, name: (String) -> String
-    ) -> String? {
+    ) -> DashboardPauseNotice? {
         running.remove(request)
         switch result {
         case .success(let payload):
-            return Self.message(for: payload.results, name: name)
+            return Self.notice(for: payload.results, name: name)
         case .failure(let error):
             let target = name(request.sessionID) + (request.includeWorkers ? " and its workers" : "")
-            return MutationFailureFeedback.message(label: "pause \(target)", errorDescription: error.localizedDescription)
+            return DashboardPauseNotice(MutationFailureFeedback.message(label: "pause \(target)", errorDescription: error.localizedDescription))
         }
     }
 
-    /// One message for all the sessions that were refused or not confirmed, a line for each outcome and reason, naming its sessions.
-    /// `interrupted` and `idle` are silent.
-    static func message(for results: [SessionInterruptResult], name: (String) -> String) -> String? {
+    /// One message for all the sessions there is something to say about, a line for each outcome and reason, naming its sessions: the refused,
+    /// the unconfirmed, and the interrupted that carry a reason. `idle`, and `interrupted` with no reason, are silent.
+    static func notice(for results: [SessionInterruptResult], name: (String) -> String) -> DashboardPauseNotice? {
         struct Line: Hashable {
             let outcome: SessionInterruptOutcome
             let reason: String
         }
         var lines: [Line] = []
         var names: [Line: [String]] = [:]
-        for result in results where result.outcome == .refused || result.outcome == .requested {
+        for result in results where result.outcome != .idle {
             let line = Line(outcome: result.outcome, reason: result.reason?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+            if line.outcome == .interrupted && line.reason.isEmpty {
+                continue
+            }
             if names[line] == nil {
                 lines.append(line)
             }
@@ -150,12 +165,17 @@ public final class DashboardPause {
         guard !lines.isEmpty else {
             return nil
         }
-        return lines.map { line in
+        let text = lines.map { line in
             let sessions = names[line, default: []].joined(separator: ", ")
-            if line.outcome == .refused {
+            switch line.outcome {
+            case .interrupted:
+                return "Paused \(sessions): \(line.reason)"
+            case .refused:
                 return MutationFailureFeedback.message(label: "pause \(sessions)", errorDescription: line.reason)
+            case .requested, .idle:
+                return line.reason.isEmpty ? "Pause requested for \(sessions)." : "Pause requested for \(sessions): \(line.reason)"
             }
-            return line.reason.isEmpty ? "Pause requested for \(sessions)." : "Pause requested for \(sessions): \(line.reason)"
         }.joined(separator: "\n")
+        return DashboardPauseNotice(text, isSuccess: lines.allSatisfy { $0.outcome == .interrupted })
     }
 }

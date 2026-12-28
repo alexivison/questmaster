@@ -479,7 +479,7 @@ public final class DashboardStore {
     }
 
     /// Ends a pause, and returns what the user is told: nil when there is nothing to say.
-    public func finishPause(_ request: DashboardPauseRequest, result: Result<SessionInterruptPayload, Error>) -> String? {
+    public func finishPause(_ request: DashboardPauseRequest, result: Result<SessionInterruptPayload, Error>) -> DashboardPauseNotice? {
         pause.finish(request, result: result) { id in
             let title = sessionsByID[id]?.title.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return title.isEmpty ? id : title

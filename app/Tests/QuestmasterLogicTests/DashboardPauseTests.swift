@@ -193,7 +193,7 @@ struct DashboardPauseTests {
 
     // MARK: - What the user is told
 
-    private static func told(_ results: [SessionInterruptResult], group: Bool = false) -> String? {
+    private static func told(_ results: [SessionInterruptResult], group: Bool = false) -> DashboardPauseNotice? {
         let fixture = Fixture([
             session("m1", title: "Planner"), session("w1", of: "m1", title: "Tests"), session("w2", of: "m1", title: "Docs"),
             session("w3", of: "m1", title: ""),
@@ -201,14 +201,49 @@ struct DashboardPauseTests {
         return fixture.store.finishPause(asked("m1", group: group), result: .success(SessionInterruptPayload(sessionID: "m1", results: results)))
     }
 
-    @Test static func interruptedAndIdleAreSilent() {
+    @Test static func idleAndAnInterruptWithNoReasonAreSilent() {
         expect(told([.init(sessionID: "m1", outcome: .interrupted), .init(sessionID: "w1", outcome: .idle)], group: true) == nil, "nothing to say")
+        expect(told([.init(sessionID: "m1", outcome: .interrupted, reason: " "), .init(sessionID: "w1", outcome: .idle, reason: "Idle.")]) == nil, "nor here")
+    }
+
+    @Test static func anInterruptWithAReasonReadsAsASuccess() {
+        let message = told([
+            .init(sessionID: "m1", outcome: .interrupted, reason: "Queued messages were stopped too."),
+            .init(sessionID: "w1", outcome: .interrupted),
+            .init(sessionID: "w2", outcome: .interrupted, reason: "A message may not have been read."),
+            .init(sessionID: "w3", outcome: .interrupted, reason: "Queued messages were stopped too."),
+        ], group: true)
+        expect(
+            message == DashboardPauseNotice(
+                "Paused Planner, w3: Queued messages were stopped too.\nPaused Docs: A message may not have been read.", isSuccess: true
+            ),
+            "a line for each reason: \(String(describing: message))"
+        )
+    }
+
+    @Test static func aRefusalBesideASuccessMakesOneFailureMessage() {
+        let message = told([
+            .init(sessionID: "m1", outcome: .interrupted, reason: "Queued messages were stopped too."),
+            .init(sessionID: "w1", outcome: .refused, reason: "A dialog is open."),
+        ], group: true)
+        expect(
+            message == DashboardPauseNotice("Paused Planner: Queued messages were stopped too.\nCould not pause Tests: A dialog is open."),
+            "\(String(describing: message))"
+        )
     }
 
     @Test static func refusedAndRequestedSayWhy() {
-        expect(told([.init(sessionID: "m1", outcome: .refused, reason: "A dialog is open.")]) == "Could not pause Planner: A dialog is open.", "refused")
-        expect(told([.init(sessionID: "m1", outcome: .requested, reason: "Not confirmed.")]) == "Pause requested for Planner: Not confirmed.", "requested")
-        expect(told([.init(sessionID: "m1", outcome: .requested)]) == "Pause requested for Planner.", "no reason, no colon")
+        expect(
+            told([.init(sessionID: "m1", outcome: .refused, reason: "A dialog is open.")])
+                == DashboardPauseNotice("Could not pause Planner: A dialog is open."),
+            "refused"
+        )
+        expect(
+            told([.init(sessionID: "m1", outcome: .requested, reason: "Not confirmed.")])
+                == DashboardPauseNotice("Pause requested for Planner: Not confirmed."),
+            "requested"
+        )
+        expect(told([.init(sessionID: "m1", outcome: .requested)]) == DashboardPauseNotice("Pause requested for Planner."), "no reason, no colon")
     }
 
     @Test static func aGroupGetsOneMessageNamingTheSessionsConcerned() {
@@ -219,7 +254,7 @@ struct DashboardPauseTests {
             .init(sessionID: "w3", outcome: .refused, reason: "A dialog is open."),
         ], group: true)
         expect(
-            message == "Could not pause Tests, w3: A dialog is open.\nPause requested for Docs: Not confirmed.",
+            message == DashboardPauseNotice("Could not pause Tests, w3: A dialog is open.\nPause requested for Docs: Not confirmed."),
             "one line for each outcome and reason, a session with no title by its ID: \(String(describing: message))"
         )
     }
@@ -228,12 +263,13 @@ struct DashboardPauseTests {
         let fixture = Fixture([session("m1", title: "Planner")])
         let error = ServeClientError.unknownMethod("session.interrupt")
         expect(
-            fixture.store.finishPause(asked("m1"), result: .failure(error)) == "Could not pause Planner: unknown method \"session.interrupt\"",
+            fixture.store.finishPause(asked("m1"), result: .failure(error))
+                == DashboardPauseNotice("Could not pause Planner: unknown method \"session.interrupt\""),
             "an older daemon"
         )
         expect(
             fixture.store.finishPause(asked("m1", group: true), result: .failure(error))
-                == "Could not pause Planner and its workers: unknown method \"session.interrupt\"",
+                == DashboardPauseNotice("Could not pause Planner and its workers: unknown method \"session.interrupt\""),
             "a group"
         )
     }

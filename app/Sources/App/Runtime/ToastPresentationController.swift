@@ -12,7 +12,7 @@ final class ToastPresentationController {
         self.window = window
     }
 
-    func show(_ message: String) {
+    func show(_ message: String, lineLimit: Int = ToastBanner.lineLimit, lifetime: TimeInterval = ToastBanner.lifetime) {
         let cleanMessage = message.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanMessage.isEmpty, let contentView = window()?.contentView else {
             return
@@ -22,7 +22,7 @@ final class ToastPresentationController {
         if let toastView {
             view = toastView
         } else {
-            view = ToastHostingView(rootView: ToastBanner(message: cleanMessage))
+            view = ToastHostingView(rootView: ToastBanner(message: cleanMessage, lineLimit: lineLimit))
             view.wantsLayer = true
             view.layer?.backgroundColor = NSColor.clear.cgColor
             view.translatesAutoresizingMaskIntoConstraints = false
@@ -39,7 +39,7 @@ final class ToastPresentationController {
             toastView = view
         }
 
-        view.rootView = ToastBanner(message: cleanMessage)
+        view.rootView = ToastBanner(message: cleanMessage, lineLimit: lineLimit)
         presentationID += 1
         let currentPresentationID = presentationID
         // Only a toast coming onto the screen slides: one still up, or still fading out, changes where it stands.
@@ -65,7 +65,7 @@ final class ToastPresentationController {
             self?.hideToast(presentationID: currentPresentationID)
         }
         dismissWorkItem = workItem
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: workItem)
+        DispatchQueue.main.asyncAfter(deadline: .now() + lifetime, execute: workItem)
     }
 
     /// Raises the toast from the window's bottom edge, its card's top starting on the edge. The layer moves, not the
@@ -110,6 +110,8 @@ private final class ToastHostingView: NSHostingView<ToastBanner> {
 
 struct ToastBanner: View {
     static let maxWidth: CGFloat = 360
+    static let lineLimit = 2
+    static let lifetime: TimeInterval = 2
     /// The scoop's reach and its step, smaller than a panel's to suit a one-line toast (47 high).
     static let scoopRadius: CGFloat = 10
     static let scoopStep: CGFloat = 2
@@ -117,12 +119,13 @@ struct ToastBanner: View {
     /// bounds would clip.
     static let shadowMargin = Space.item
     let message: String
+    let lineLimit: Int
 
     var body: some View {
         Text(message)
             .font(AppFonts.body.swiftUI)
             .foregroundStyle(AppPalette.text.swiftUI)
-            .lineLimit(2)
+            .lineLimit(lineLimit)
             .truncationMode(.tail)
             .padding(.vertical, Space.row + Space.item)
             .padding(.horizontal, Space.section)
