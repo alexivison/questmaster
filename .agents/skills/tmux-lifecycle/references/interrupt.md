@@ -68,9 +68,13 @@ Stopped before it answered, a Claude TUI puts the prompt back into its input box
 - A message from Claude's native socket never comes back into the box; its turn just ends "Interrupted". One queued
   behind a prompt that does come back runs as the next turn **under** the text, and Claude shows no running hint over a
   box with text.
+- A pause while Claude is thinking also puts the prompt back, and no `assistant` line is written then: a real reply's
+  thinking and text lines appeared only once the message was complete, and against a stand-in API that ended a thinking
+  block and stalled, none appeared before or after Escape.
 
 **The text** comes from the transcript (the row's `ClaudeNarrationPath`, its last 4 MiB), never from the screen: the
 `user` lines of origin `human` with no `assistant` line after them, a sole paste unwrapped (`conversation.ExactPrompt`).
+A line holding only thinking does not count as one (`onlyThinking`), should a version write it early.
 A prompt with an image, or typed around a paste, is left alone.
 
 **Only the user's own words** are taken (`usersOwn`): `conversation.Classify` must call each one the user's, a master's
@@ -82,13 +86,14 @@ Questmaster typed or launched with stays in the box, with the reason that says s
 rebound, and Up recalls it. Under a running turn it stops the turn and keeps the text, so a box that still holds it gets
 another press, up to 3. A second press within Claude's double-press window exits it, so each press waits `clearWatch`
 (1 s) unless the box empties sooner, and the drain goes on only once `ctrl+c again to exit` is gone, which also hides
-the running hint. Not Esc Esc: on an empty box it opens the rewind menu. Ctrl+L only redraws.
+the running hint. Not Esc Esc: on an empty box it opens the rewind menu. Ctrl+L only redraws. A `send-keys` that fails
+after the check may still have delivered the key, so the box is looked at all the same.
 
 | The box after | Result |
 | --- | --- |
 | empty | the drain goes on; `interrupted` with `restored_text`, and a reason for an app that drops the text (press Up) |
 | still the text | `requested`, no `restored_text` |
-| anything else | `requested` with `restored_text`: a second copy loses nothing |
+| anything else, or without the text after a failed `send-keys` | `requested` with `restored_text`: a second copy loses nothing |
 
 The master's conversation entries of a returned text get a `withdrawn` receipt (`state.WithdrawConversationAt`), so the
 chat does not show it too. An abandoned branch is not read otherwise: a message left in the box stays in the chat.
@@ -107,5 +112,6 @@ its group. An interrupt from anywhere else still alerts.
 ## Bounds
 
 One session takes at most 10 s, locks included, and a group at most 22 s (`sessionBudget`, `groupBudget`), inside the
-socket's 30 s mutation timeout. The master goes first, then the workers, four at a time. A worker not reached in time
+socket's 30 s mutation timeout. A Ctrl+C already sent is still
+watched past that (up to 1.7 s). The master goes first, then the workers, four at a time. A worker not reached in time
 is refused.

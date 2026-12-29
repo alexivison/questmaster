@@ -4,6 +4,7 @@ package interrupt
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -31,6 +32,10 @@ func peerPrompt(text string) map[string]any {
 
 func reply() map[string]any {
 	return map[string]any{"type": "assistant", "message": map[string]any{"content": []any{map[string]any{"type": "text", "text": "Done."}}}}
+}
+
+func thought() map[string]any {
+	return map[string]any{"type": "assistant", "message": map[string]any{"content": []any{map[string]any{"type": "thinking", "thinking": "Hm."}}}}
 }
 
 func pasted(text string) string {
@@ -62,6 +67,8 @@ func TestClaudeTUITakesBackTheDraft(t *testing.T) {
 		keys    []string
 		// left is what the chat still shows.
 		left []string
+		// lost makes every Ctrl+C's send-keys fail after it is recorded.
+		lost bool
 	}{
 		"one line": {
 			transcript: one, said: []string{"add a test"},
@@ -104,10 +111,30 @@ func TestClaudeTUITakesBackTheDraft(t *testing.T) {
 			screen:  byKeys(runningScreen, boxed("add a test")),
 			outcome: launcher.OutcomeRequested, reason: "could not be cleared", keys: []string{esc, clear, clear, clear}, left: []string{"add a test"},
 		},
+		"thinking is no answer": {
+			transcript: []map[string]any{typedPrompt("add a test"), thought()}, said: []string{"add a test"},
+			screen:  byKeys(runningScreen, boxed("add a test"), idleScreen),
+			outcome: launcher.OutcomeInterrupted, reason: TextTakenReason, text: "add a test", keys: []string{esc, clear},
+		},
+		"a send-keys error after the key emptied the box": {
+			transcript: one, said: []string{"add a test"}, lost: true,
+			screen:  byKeys(runningScreen, boxed("add a test"), idleScreen),
+			outcome: launcher.OutcomeRequested, reason: "could not be confirmed", text: "add a test", keys: []string{esc, clear},
+		},
+		"a send-keys error with the box unreadable": {
+			transcript: one, said: []string{"add a test"}, lost: true,
+			screen:  byKeys(runningScreen, boxed("add a test"), dialogScreen),
+			outcome: launcher.OutcomeRequested, reason: "could not be confirmed", text: "add a test", keys: []string{esc, clear},
+		},
+		"a send-keys error that leaves the text": {
+			transcript: one, said: []string{"add a test"}, lost: true,
+			screen:  byKeys(runningScreen, boxed("add a test")),
+			outcome: launcher.OutcomeRequested, reason: "could not be cleared", keys: []string{esc, clear, clear, clear}, left: []string{"add a test"},
+		},
 		"the box cannot be seen empty": {
 			transcript: one, said: []string{"add a test"},
 			screen:  byKeys(runningScreen, boxed("add a test"), dialogScreen),
-			outcome: launcher.OutcomeRequested, reason: "did not read empty", text: "add a test", keys: []string{esc, clear},
+			outcome: launcher.OutcomeRequested, reason: "could not be confirmed", text: "add a test", keys: []string{esc, clear},
 		},
 		"the user typed since": {
 			transcript: one, said: []string{"add a test"},
@@ -187,6 +214,14 @@ func TestClaudeTUITakesBackTheDraft(t *testing.T) {
 				}
 			}
 			e.tmux.screen = tc.screen
+			if tc.lost {
+				e.tmux.sendError = func(key string) error {
+					if key == clear {
+						return errors.New("tmux went away")
+					}
+					return nil
+				}
+			}
 
 			got := e.interrupt(t, "qm-1", false)[0]
 			wantResult(t, got, tc.outcome, tc.reason)

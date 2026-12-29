@@ -33,7 +33,7 @@ const (
 	TextTakenReason = "Its text was taken out of its input box; press Up in its terminal to bring it back."
 
 	textStuckReason       = "Its input box could not be cleared: its text is still there, unsent."
-	textUnconfirmedReason = "Its input box did not read empty after its text was taken out; check its terminal."
+	textUnconfirmedReason = "Clearing its input box could not be confirmed; check its terminal."
 )
 
 var (
@@ -71,8 +71,8 @@ const (
 	takeDone
 	// takeStuck: the box still holds the text.
 	takeStuck
-	// takeUnconfirmed: the key was pressed and the box could not be seen empty. The
-	// caller gets the text too: a second copy loses nothing.
+	// takeUnconfirmed: the key was or may have been pressed, and the box cannot be
+	// called empty or full. The caller gets the text too: a second copy loses nothing.
 	takeUnconfirmed
 )
 
@@ -135,13 +135,23 @@ func (s *Service) takeBackDraft(ctx context.Context, handle tmuxroute.Handle, m 
 	}
 
 	box := tuiscreen.BoxHolds
+	// failed says the last key's send-keys failed, so whether it went is unknown.
+	failed := false
 	for press := 0; press < clearPresses && box == tuiscreen.BoxHolds; press++ {
-		if err := client.PressWithPaneCheck(ctx, lockDir, pane, clearKey, holds); err != nil {
+		checked := false
+		err := client.PressWithPaneCheck(ctx, lockDir, pane, clearKey, func(ctx context.Context, pane string) error {
+			err := holds(ctx, pane)
+			checked = err == nil
+			return err
+		})
+		if err != nil && !checked {
 			if press == 0 {
 				return takeLeft, ""
 			}
 			break
 		}
+		// Past the check, an error may come after the key has landed.
+		failed = err != nil
 		box = watchCleared(ctx, client, pane, text)
 	}
 	if box == tuiscreen.BoxHolds {
@@ -149,7 +159,7 @@ func (s *Service) takeBackDraft(ctx context.Context, handle tmuxroute.Handle, m 
 	}
 	// A lost withdrawal leaves the message in the chat as sent.
 	_ = state.WithdrawConversationAt(context.WithoutCancel(ctx), s.store.Root(), id, entries)
-	if box == tuiscreen.BoxEmpty {
+	if box == tuiscreen.BoxEmpty && !failed {
 		return takeDone, text
 	}
 	return takeUnconfirmed, text
@@ -157,7 +167,10 @@ func (s *Service) takeBackDraft(ctx context.Context, handle tmuxroute.Handle, m 
 
 // watchCleared looks at the box after a Ctrl+C until it reads empty with the offer to
 // exit gone, or clearWatch is over. An empty box is reported even if the offer stayed.
+// The key is out by now, so the look goes on after the pause's own time is up.
 func watchCleared(ctx context.Context, client *tmux.Client, pane, text string) tuiscreen.Box {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), clearWatch+escapeSettle)
+	defer cancel()
 	deadline := time.Now().Add(clearWatch)
 	box := tuiscreen.BoxUnknown
 	for {
@@ -277,7 +290,9 @@ func unansweredPrompts(path string) []prompt {
 		}
 		switch {
 		case l.Type == "assistant":
-			run = run[:0]
+			if !onlyThinking(l.Message.Content) {
+				run = run[:0]
+			}
 		// Tool results, reminders and interruption notes carry no origin.
 		case l.Type == "user" && l.Origin != nil:
 			first := start == 0 && !seen
@@ -295,6 +310,24 @@ func unansweredPrompts(path string) []prompt {
 		}
 	}
 	return run[max(len(run)-maxUnanswered, 0):]
+}
+
+// onlyThinking reports whether an assistant line holds nothing but thinking. Each
+// block of a reply is a line of its own, and Claude puts a prompt back while its
+// reply has shown nothing but thinking, so such a line is no answer.
+func onlyThinking(content json.RawMessage) bool {
+	var blocks []struct {
+		Type string `json:"type"`
+	}
+	if json.Unmarshal(content, &blocks) != nil || len(blocks) == 0 {
+		return false
+	}
+	for _, b := range blocks {
+		if b.Type != "thinking" && b.Type != "redacted_thinking" {
+			return false
+		}
+	}
+	return true
 }
 
 // promptText is a prompt's text exactly as Claude's input box held it, or false when

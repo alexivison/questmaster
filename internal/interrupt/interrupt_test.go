@@ -63,6 +63,8 @@ type fakeTmux struct {
 	stopped map[string]bool
 	screen  func(escapes int) string
 	keys    []string
+	// sendError, when set, is what send-keys answers for the key it has recorded.
+	sendError func(key string) error
 }
 
 func (f *fakeTmux) Run(_ context.Context, args ...string) (string, error) {
@@ -88,6 +90,9 @@ func (f *fakeTmux) Run(_ context.Context, args ...string) (string, error) {
 		return f.screen(len(f.keys)), nil
 	case "send-keys":
 		f.keys = append(f.keys, args[len(args)-1])
+		if f.sendError != nil {
+			return "", f.sendError(args[len(args)-1])
+		}
 	}
 	return "", nil
 }
