@@ -78,16 +78,20 @@ public struct SessionInterruptResult: Decodable, Equatable, Sendable {
     public let sessionID: String
     public let outcome: SessionInterruptOutcome
     public let reason: String?
+    /// The user's unanswered message, taken out of the harness's input box: it joins the session's draft.
+    public let restoredText: String?
 
     private enum CodingKeys: String, CodingKey {
         case sessionID = "session_id"
         case outcome, reason
+        case restoredText = "restored_text"
     }
 
-    public init(sessionID: String, outcome: SessionInterruptOutcome, reason: String? = nil) {
+    public init(sessionID: String, outcome: SessionInterruptOutcome, reason: String? = nil, restoredText: String? = nil) {
         self.sessionID = sessionID
         self.outcome = outcome
         self.reason = reason
+        self.restoredText = restoredText
     }
 }
 
@@ -162,7 +166,8 @@ public final class DashboardPause {
     }
 
     /// One message for all the sessions there is something to say about, a line for each outcome and reason, naming its sessions: the refused,
-    /// the unconfirmed, and the interrupted that carry a reason. `idle`, and `interrupted` with no reason, are silent.
+    /// the unconfirmed, and the interrupted that carry a reason. `idle`, and `interrupted` with no reason, are silent, as is `interrupted`
+    /// with the message handed back: the user sees it in the field, and its reason is for an app that does not take the text.
     static func notice(for results: [SessionInterruptResult], name: (String) -> String) -> DashboardPauseNotice? {
         struct Line: Hashable {
             let outcome: SessionInterruptOutcome
@@ -172,7 +177,7 @@ public final class DashboardPause {
         var names: [Line: [String]] = [:]
         for result in results where result.outcome != .idle {
             let line = Line(outcome: result.outcome, reason: result.reason?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
-            if line.outcome == .interrupted && line.reason.isEmpty {
+            if line.outcome == .interrupted && (line.reason.isEmpty || result.restoredText?.isEmpty == false) {
                 continue
             }
             if names[line] == nil {

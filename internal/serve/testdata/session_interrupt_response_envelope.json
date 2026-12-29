@@ -25,6 +25,12 @@
         "session_id": "qm-demo-worker-3",
         "outcome": "refused",
         "reason": "There is unsent text in its input box."
+      },
+      {
+        "session_id": "qm-demo-worker-4",
+        "outcome": "interrupted",
+        "reason": "Its text was taken out of its input box; press Up in its terminal to bring it back.",
+        "restored_text": "Add a test for an empty search.\nThen run it."
       }
     ]
   }

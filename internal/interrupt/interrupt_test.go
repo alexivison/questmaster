@@ -30,6 +30,7 @@ func TestMain(m *testing.M) {
 	escapeSettle, escapeQuiet, escapePoll = 20*time.Millisecond, 20*time.Millisecond, 5*time.Millisecond
 	escapeBound = 500 * time.Millisecond
 	rowWait = 50 * time.Millisecond
+	clearWatch = 60 * time.Millisecond
 	root, err := os.MkdirTemp("", "qm-interrupt-state-*")
 	if err != nil {
 		panic(err)
@@ -62,6 +63,8 @@ type fakeTmux struct {
 	stopped map[string]bool
 	screen  func(escapes int) string
 	keys    []string
+	// sendError, when set, is what send-keys answers for the key it has recorded.
+	sendError func(key string) error
 }
 
 func (f *fakeTmux) Run(_ context.Context, args ...string) (string, error) {
@@ -87,6 +90,9 @@ func (f *fakeTmux) Run(_ context.Context, args ...string) (string, error) {
 		return f.screen(len(f.keys)), nil
 	case "send-keys":
 		f.keys = append(f.keys, args[len(args)-1])
+		if f.sendError != nil {
+			return "", f.sendError(args[len(args)-1])
+		}
 	}
 	return "", nil
 }

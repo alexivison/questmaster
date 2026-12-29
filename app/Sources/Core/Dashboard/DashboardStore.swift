@@ -485,9 +485,12 @@ public final class DashboardStore {
         pause.start(DashboardPauseRequest(sessionID: id, includeWorkers: includeWorkers))
     }
 
-    /// Ends a pause, and returns what the user is told: nil when there is nothing to say.
+    /// Ends a pause, and returns what the user is told: nil when there is nothing to say. A message the pause took back joins its session's draft.
     public func finishPause(_ request: DashboardPauseRequest, result: Result<SessionInterruptPayload, Error>) -> DashboardPauseNotice? {
-        pause.finish(request, result: result) { id in
+        for paused in (try? result.get())?.results ?? [] {
+            compose.takeBack(paused.restoredText ?? "", for: paused.sessionID)
+        }
+        return pause.finish(request, result: result) { id in
             let title = sessionsByID[id]?.title.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return title.isEmpty ? id : title
         }

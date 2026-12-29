@@ -20,7 +20,8 @@ type SessionInterrupter interface {
 // SessionInterruptResult is the reply to session.interrupt: one result for each
 // session it covered, the named one first. Outcome is "interrupted" (the turn was
 // seen to end, or the harness acknowledged it), "requested" (sent, not confirmed),
-// "idle" (no turn was running; nothing sent) or "refused" (nothing sent).
+// "idle" (no turn was running; nothing sent) or "refused" (nothing sent). A
+// result's restored_text is the user's stopped message, taken out of the input box.
 type SessionInterruptResult struct {
 	SessionID string             `json:"session_id"`
 	Results   []interrupt.Result `json:"results"`

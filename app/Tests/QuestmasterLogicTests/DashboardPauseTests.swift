@@ -244,6 +244,41 @@ struct DashboardPauseTests {
         expect(payload.results[1].reason == "Not confirmed.", "the reason is the daemon's")
     }
 
+    // MARK: - The message handed back
+
+    @Test static func theStoppedMessageReturnsToItsSessionsDraft() {
+        let fixture = Fixture([session("m1"), session("w1", of: "m1")])
+        fixture.store.compose.setDraft("half written", for: "m1")
+        _ = fixture.press("S", on: "m1")
+        let notice = fixture.store.finishPause(asked("m1", group: true), result: .success(SessionInterruptPayload(sessionID: "m1", results: [
+            .init(sessionID: "m1", outcome: .interrupted, reason: "Taken out.", restoredText: "add a test\nthen run it"),
+            .init(sessionID: "w1", outcome: .interrupted, reason: "Taken out.", restoredText: "check the docs"),
+        ])))
+        expect(notice == nil, "the user sees the text in the field: \(String(describing: notice))")
+        expect(fixture.store.compose.draft(for: "m1") == "add a test\nthen run it\nhalf written", "before the draft")
+        expect(fixture.store.compose.draft(for: "w1") == "check the docs", "each session's own")
+    }
+
+    @Test static func anUnconfirmedPauseStillHandsTheTextBackAndSaysSo() {
+        let fixture = Fixture([session("m1", title: "Planner")])
+        let notice = fixture.store.finishPause(asked("m1"), result: .success(SessionInterruptPayload(sessionID: "m1", results: [
+            .init(sessionID: "m1", outcome: .requested, reason: "Its box did not read empty.", restoredText: "add a test"),
+        ])))
+        expect(notice == DashboardPauseNotice("Pause requested for Planner: Its box did not read empty."), "\(String(describing: notice))")
+        expect(fixture.store.compose.draft(for: "m1") == "add a test", "the text")
+    }
+
+    @Test static func theSentBubbleOfTheMessageHandedBackGoes() {
+        let compose = DashboardCompose()
+        compose.setDraft("add a test", for: "m1")
+        _ = compose.begin(sessionID: "m1", showsBubble: true)
+        compose.finish(sessionID: "m1", result: .success(SessionSendPayload(sessionID: "m1", delivery: "submitted")))
+        expect(compose.pending(for: "m1").count == 1, "sent, not yet in the conversation")
+        compose.takeBack("add a test", for: "m1")
+        expect(compose.pending(for: "m1").isEmpty, "it is in the field, not also in the chat")
+        expect(compose.draft(for: "m1") == "add a test", "the draft")
+    }
+
     // MARK: - What the user is told
 
     private static func told(_ results: [SessionInterruptResult], group: Bool = false) -> DashboardPauseNotice? {

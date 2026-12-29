@@ -48,3 +48,28 @@ func UnwrapPaste(text string) string {
 	out.WriteString(rest)
 	return out.String()
 }
+
+// ExactPrompt returns a prompt as Claude Code's input box held it, from the text its
+// transcript records: a plain prompt as it is, and a prompt that is one paste without
+// the wrapper and the two line breaks the wrapper adds, so the text's own are kept.
+// It returns false for a paste with text typed around it, or a wrapper it cannot read,
+// whose exact form is not known.
+func ExactPrompt(text string) (string, bool) {
+	if !strings.Contains(text, pasteOpenPrefix) {
+		return text, strings.TrimSpace(text) != ""
+	}
+	rest, ok := strings.CutPrefix(strings.Trim(text, "\n"), pasteOpenPrefix)
+	if !ok {
+		return "", false
+	}
+	id, rest, ok := strings.Cut(rest, `">`)
+	if !ok || len(id) > maxPasteIDLen || strings.ContainsAny(id, "<>\"\n") {
+		return "", false
+	}
+	body, ok := strings.CutSuffix(rest, `</pasted_content id="`+id+`">`)
+	if !ok || strings.Contains(body, pasteOpenPrefix) || strings.Contains(body, `</pasted_content id="`+id+`">`) {
+		return "", false
+	}
+	body = strings.TrimSuffix(strings.TrimPrefix(body, "\n"), "\n")
+	return body, strings.TrimSpace(body) != ""
+}

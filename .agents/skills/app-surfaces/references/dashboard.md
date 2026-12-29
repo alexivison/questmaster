@@ -144,7 +144,9 @@ left, a list of groups beside it, the page's own terminal while its column is op
     filter hides included (`DashboardGroup.pauseOptions`). With none, or on a repeat of a held key, nothing happens. Offering a pause promises no stop: the app judges by row state alone, and the daemon
     refuses some of those rows, among them a session waiting on a question, prompt or dialog and a compacting Pi, with the reason shown. The App sends `session.interrupt`
     `{session_id, include_workers?}`, on a concurrent queue (the reply waits for the turn to end); the same pause is not sent again while its reply is out.
-    `idle`, and `interrupted` with no reason, say nothing. A reply makes at most one message, a line for each outcome and reason, naming its sessions:
+    A result with `restored_text` (a Claude TUI's stopped message, `interrupt.md`) puts it into that session's draft, before what
+    the draft holds, on its own line (`DashboardCompose.takeBack`, which drops the chat's sent bubble of it), for a group's sessions each.
+    `idle`, `interrupted` with no reason, and `interrupted` with `restored_text` say nothing. A reply makes at most one message, a line for each outcome and reason, naming its sessions:
     `interrupted` with a reason, something the user should know (`Paused <names>: <reason>`), `refused` (`Could not pause <names>: <reason>`) and
     `requested` (`Pause requested for <names>: <reason>`). A message of `Paused` lines alone is a toast; any other, a failed call and an older
     daemon's unknown method included, is the mutation error banner. For a pause both show up to 6 lines for 5 s (other toasts: 2 lines, 2 s; other
