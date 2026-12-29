@@ -47,7 +47,7 @@ struct QuestCoreTests {
             QuestItem(id: "qst-a", content: "Alpha", projectID: "repo-a", projectName: "Alpha", createdAt: "2026-07-03T02:00:00Z"),
             QuestItem(id: "qst-none", content: "No project", createdAt: "2026-07-03T04:00:00Z"),
         ]
-        let visible = QuestDisplayState.visibleQuests(quests: quests, filter: QuestListFilter(), projectID: nil)
+        let visible = QuestDisplayState.visibleQuests(quests: quests, filter: QuestListFilter(), projectIDs: [])
         expect(visible.map(\.id) == ["qst-none", "qst-a", "qst-b"], "one list, newest created first: \(visible.map(\.id))")
         expect(QuestDisplayState.recoveredSelection(current: nil, in: visible) == "qst-none", "selection should recover to the newest quest")
         expect(QuestDisplayState.movedSelection(current: "qst-none", delta: 1, in: visible) == "qst-a", "selection should move across projects")
@@ -157,7 +157,7 @@ struct QuestCoreTests {
         store.toggleProject("a")
         expect(store.visibleQuests.map(\.id) == ["qst-a"], "a project should hide the quest without a project")
         store.toggleProject("a")
-        expect(store.selectedProjectID == nil, "a second click on the project should go back to every quest")
+        expect(store.projectFilter.isEmpty, "a second tick on the project should go back to every quest")
     }
 
     @Test static func projectsResolveTheirNamesAndColors() {
@@ -178,27 +178,89 @@ struct QuestCoreTests {
         let store = QuestLogStore()
         store.sync(quests: logQuests, repos: [])
         store.toggleProject("b")
-        expect(store.selectedProjectID == "b", "the beta project should be selected")
+        expect(store.projectFilter == ["b"], "the list should be filtered to beta")
         store.sync(quests: Array(logQuests.prefix(2)), repos: [])
-        expect(store.selectedProjectID == nil, "a project with no quests left should fall back to every quest")
+        expect(store.projectFilter.isEmpty, "a project with no quests left should fall back to every quest")
         expect(store.visibleQuests.map(\.id) == ["a1", "a2"], "every quest left should show: \(store.visibleQuests.map(\.id))")
         store.toggleProject("a")
         store.sync(quests: logQuests, repos: [])
-        expect(store.selectedProjectID == "a", "a project should stay selected while it has quests")
+        expect(store.projectFilter == ["a"], "a project should stay ticked while it has quests")
     }
 
-    @Test static func projectsStepWithBracketsAndWrap() {
+    private static func press(_ store: QuestLogStore, _ character: String?, _ keyCode: UInt16, _ modifiers: Set<Keymap.Modifier> = []) -> ListCommand? {
+        store.command(for: Keymap.KeyPress(keyCode: keyCode, character: character, modifiers: modifiers))
+    }
+
+    @Test static func projectColumnTakesTheDashboardSidebarsKeys() {
         let store = QuestLogStore()
         store.sync(quests: logQuests, repos: [])
-        expect(store.handle(.nextTab) == nil && store.selectedProjectID == "a", "] should step to the first project")
-        _ = store.handle(.nextTab)
-        expect(store.selectedProjectID == "b", "] should step to the next project")
-        _ = store.handle(.nextTab)
-        expect(store.selectedProjectID == nil, "] past the last project should wrap to every quest")
-        _ = store.handle(.previousTab)
-        expect(store.selectedProjectID == "b", "[ from every quest should wrap to the last project")
-        store.toggleProject("missing")
-        expect(store.selectedProjectID == "b", "a project with no row should do nothing")
+        expect(store.area == .list, "the list should have the keys first")
+        expect(store.moveArea(by: -1) && store.area == .projects && store.projectCursorID == "a", "⇧⌘H should go to the first project")
+        expect(!store.moveArea(by: -1) && store.area == .projects, "there is nothing left of the projects")
+        _ = press(store, "j", 38)
+        expect(store.projectCursorID == "b" && store.selectedID == "b1", "j should move the project cursor and leave the quest alone")
+        _ = press(store, "j", 38)
+        expect(store.projectCursorID == "a", "j past the last project should wrap")
+        _ = press(store, "k", 40)
+        expect(store.projectCursorID == "b", "k should wrap back to the last project")
+        _ = press(store, "g", 5)
+        _ = press(store, "g", 5)
+        expect(store.projectCursorID == "a", "gg should go to the first project")
+        _ = press(store, "G", 5, [.shift])
+        expect(store.projectCursorID == "b", "G should go to the last project")
+        for (character, code) in [("\r", 36), ("h", 4), ("l", 37), ("d", 2), ("e", 14), ("s", 1), ("y", 16)] as [(String, UInt16)] {
+            expect(press(store, character, code) == nil, "\(character.debugDescription) should ask for nothing on a project")
+        }
+        expect(store.area == .projects && store.projectFilter.isEmpty, "none of those keys should filter or move the keys")
+        _ = store.handle(.move(1))
+        expect(store.selectedID == "a1" && store.area == .projects, "⇧⌘J should move the list and leave the keys with the projects")
+        expect(store.moveArea(by: 1) && store.area == .list, "⇧⌘L should go back to the list")
+    }
+
+    @Test static func spaceTicksProjectsInAndOutAndEscClearsThem() {
+        let store = QuestLogStore()
+        store.sync(quests: logQuests, repos: [])
+        store.moveArea(by: -1)
+        _ = press(store, " ", 49)
+        expect(store.projectFilter == ["a"] && store.visibleQuests.map(\.id) == ["a1", "a2"], "Space should filter to the project")
+        _ = press(store, "j", 38)
+        _ = press(store, " ", 49)
+        expect(store.projectFilter == ["a", "b"] && store.visibleQuests.map(\.id) == ["b1", "a1", "a2"], "a second project should join the filter")
+        expect(store.markedIDs.isEmpty, "Space on a project should mark no quest")
+        expect(press(store, nil, 53) == nil && store.projectFilter.isEmpty && store.area == .projects, "Esc should clear the filter first")
+        expect(press(store, nil, 53) == nil && store.area == .list, "Esc with no filter should go back to the list")
+        expect(press(store, nil, 53) == .close, "Esc on the list should close the log")
+    }
+
+    @Test static func clicksGiveTheKeysToTheirArea() {
+        let store = QuestLogStore()
+        store.sync(quests: logQuests, repos: [])
+        store.clickProject("b")
+        expect(store.area == .projects && store.projectCursorID == "b" && store.projectFilter == ["b"], "a click should tick the project and take the keys")
+        store.clickProject("missing")
+        expect(store.projectCursorID == "b" && store.projectFilter == ["b"], "a project with no row should do nothing")
+        store.select("b1")
+        expect(store.area == .list, "a click on a quest should give the list the keys")
+        store.moveArea(by: -1)
+        store.close()
+        expect(store.area == .list && store.projectFilter == ["b"], "the log should reopen on the list, its filter kept")
+    }
+
+    @Test static func projectColumnLosesTheKeysWithItsLastRow() {
+        let store = QuestLogStore()
+        store.sync(quests: logQuests, repos: [])
+        store.clickProject("b")
+        store.sync(quests: Array(logQuests.prefix(2)), repos: [])
+        expect(store.projectCursorID == "a" && store.area == .projects, "the cursor should leave a project that went")
+        store.sync(quests: [QuestItem(id: "none", content: "None")], repos: [])
+        expect(store.area == .list && !store.moveArea(by: -1), "without projects the keys should be the list's")
+    }
+
+    /// The column replaced the project tabs, so their keys went.
+    @Test static func bracketsDoNothing() {
+        let store = QuestLogStore()
+        store.sync(quests: logQuests, repos: [])
+        expect(press(store, "[", 33) == nil && press(store, "]", 30) == nil && store.projectFilter.isEmpty, "[ and ] should do nothing")
     }
 
     @Test static func tagFiltersMatchAnySelectedTagWithinAGroupAndAllGroups() {
@@ -208,8 +270,8 @@ struct QuestCoreTests {
             QuestItem(id: "feature-research-large", content: "Sync the save state", types: ["feature", "research"], size: "L", createdAt: "2026-07-03T03:00:00Z"),
             QuestItem(id: "untagged", content: "Save somewhere", createdAt: "2026-07-03T02:00:00Z"),
         ]
-        func ids(_ filter: QuestListFilter, projectID: String? = nil) -> [String] {
-            QuestDisplayState.visibleQuests(quests: quests, filter: filter, projectID: projectID).map(\.id)
+        func ids(_ filter: QuestListFilter, projectIDs: Set<String> = []) -> [String] {
+            QuestDisplayState.visibleQuests(quests: quests, filter: filter, projectIDs: projectIDs).map(\.id)
         }
         expect(ids(QuestListFilter(types: ["bug"])) == ["bug-small"], "one type should match the quests that carry it")
         expect(ids(QuestListFilter(types: ["bug", "research"])) == ["bug-small", "feature-research-large"], "types in one group should match any of them")
@@ -220,8 +282,8 @@ struct QuestCoreTests {
         expect(ids(QuestListFilter(text: "pick", sizes: ["S"])) == ["decision-small"], "text, then size, should keep one quest")
         expect(ids(QuestListFilter(text: "btn sv", types: ["bug"], sizes: ["S"])) == ["bug-small"], "abbreviated terms in any order should combine with tag filters")
         expect(ids(QuestListFilter(text: "btn sv", sizes: ["L"])).isEmpty, "fuzzy text must still respect the size filter")
-        expect(ids(QuestListFilter(types: ["bug"]), projectID: "q").isEmpty, "the project should narrow the tag matches too")
-        expect(ids(QuestListFilter(types: ["bug"]), projectID: "p") == ["bug-small"], "the project's own quests should still match")
+        expect(ids(QuestListFilter(types: ["bug"]), projectIDs: ["q"]).isEmpty, "the project should narrow the tag matches too")
+        expect(ids(QuestListFilter(types: ["bug"]), projectIDs: ["p"]) == ["bug-small"], "the project's own quests should still match")
     }
 
     @Test static func selectionRecoversAcrossProjectAndFilterChanges() {
@@ -232,6 +294,7 @@ struct QuestCoreTests {
         store.toggleProject("b")
         expect(store.selectedID == "b1", "a project that drops the selection should recover to the quest above it, got \(String(describing: store.selectedID))")
         store.toggleProject("a")
+        store.toggleProject("b")
         expect(store.selectedID == "a1", "a project with no quest above the selection should recover to the first quest, got \(String(describing: store.selectedID))")
         store.sync(quests: logQuests, repos: [], filter: QuestListFilter(text: "two"))
         expect(store.selectedID == "a2", "a filter that drops the selection should recover into what is left, got \(String(describing: store.selectedID))")
@@ -365,7 +428,7 @@ struct QuestCoreTests {
             QuestItem(id: "qst-a", content: "Alpha", projectID: "repo-a", projectName: "Alpha", createdAt: "2026-07-03T02:00:00Z"),
             QuestItem(id: "qst-none", content: "No project", createdAt: "2026-07-03T04:00:00Z"),
         ]
-        let visible = QuestDisplayState.visibleQuests(quests: quests, filter: QuestListFilter(), projectID: nil)
+        let visible = QuestDisplayState.visibleQuests(quests: quests, filter: QuestListFilter(), projectIDs: [])
         expect(QuestDisplayState.edgeSelection(atStart: true, in: visible) == "qst-none", "gg should land on the newest quest")
         expect(QuestDisplayState.edgeSelection(atStart: false, in: visible) == "qst-b", "G should land on the oldest quest")
         expect(QuestDisplayState.edgeSelection(atStart: true, in: []) == nil, "edge selection with no quests should be nil")
@@ -378,7 +441,7 @@ struct QuestCoreTests {
             QuestItem(id: "qst-tie-b", content: "Tie b", projectID: "p", createdAt: "2026-07-03T00:00:00Z"),
             QuestItem(id: "qst-tie-a", content: "Tie a", projectID: "p", createdAt: "2026-07-03T00:00:00Z"),
         ]
-        let order = QuestDisplayState.visibleQuests(quests: quests, filter: QuestListFilter(), projectID: nil).map(\.id)
+        let order = QuestDisplayState.visibleQuests(quests: quests, filter: QuestListFilter(), projectIDs: []).map(\.id)
         expect(order == ["qst-new", "qst-tie-a", "qst-tie-b", "qst-old-edited"], "quests should sort newest created first, ties by id, edits not moving them: \(order)")
     }
 
@@ -388,8 +451,8 @@ struct QuestCoreTests {
             QuestItem(id: "qst-deleted", content: "Deleted", createdAt: "2026-07-03T02:00:00Z"),
             QuestItem(id: "qst-below", content: "Below", createdAt: "2026-07-03T01:00:00Z"),
         ]
-        let before = QuestDisplayState.visibleQuests(quests: quests, filter: QuestListFilter(), projectID: nil)
-        let after = QuestDisplayState.visibleQuests(quests: [quests[0], quests[2]], filter: QuestListFilter(), projectID: nil)
+        let before = QuestDisplayState.visibleQuests(quests: quests, filter: QuestListFilter(), projectIDs: [])
+        let after = QuestDisplayState.visibleQuests(quests: [quests[0], quests[2]], filter: QuestListFilter(), projectIDs: [])
 
         expect(
             QuestDisplayState.recoveredSelection(

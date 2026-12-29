@@ -11,11 +11,16 @@
 - **The project column** is the Dashboard's Project section (`SectionHeader`, `ProjectSidebarRow`): a header with the
   number of projects, then one row per project that has quests, in the Settings project order, with its colour bar, name
   and how many quests it has (all of them, whatever the filter says). The rows keep a plate; on the sheet, whose colour
-  the plate's fill matches, it takes the panels' resting border and the raised shadow (`framed`). There is no All row and
-  no cursor in this column. A click filters the list to a project (the selected look: fill and bold) and a click on that
-  one goes back to every quest. `[` and `]` step through every quest, then each project, wrapping. Quests without a
-  project show only when nothing is filtered. The choice lives in `QuestLogStore`, survives closing the log, and falls
-  back to every quest when its project has no quests left.
+  the plate's fill matches, it takes the panels' resting border and the raised shadow (`framed`). There is no All row.
+  The rows are the Dashboard's multi-toggle filter (`QuestLogStore.projectFilter`): a click ticks a project in or out (the
+  selected look: fill and bold), and with none ticked every quest shows. Quests without a project show only then. The
+  filter survives closing the log; a project with no quests left drops out of it.
+- **Areas and their keys** (`QuestLogArea`) follow the Dashboard's: ⇧⌘H and ⇧⌘L move the keys between the project column,
+  the list and the selected quest's files, without wrapping, from the filter field too. A click takes the keys to its area.
+  In the project column j and k move the cursor (the outline, shown only while the column has the keys), wrapping, `gg` and
+  `G` jump, Space ticks the project, and Esc clears the filter, or with none goes back to the list. `/` still focuses the
+  filter field; Return, h, l and the quest keys do nothing. ⇧⌘J and ⇧⌘K move the list from any area. There are no tabs, so
+  `[` and `]` do nothing. The log opens on the list.
 - **The Quest Log's list** is one flat list, newest created first (ties by id), not grouped by project
   (`QuestDisplayState.visibleQuests`), under the filter. The filter takes free text plus `@type:` and `@size:` tokens
   (`QuestListFilter`): any selected tag within a group matches, and the text, the tags and the project must all match.
@@ -31,7 +36,8 @@
 - **The page** fills the right column from under the header to the sheet's inset, its parchment scaled on each axis to
   fit. The dates and then the three buttons (Send forth, Edit, Abandon) stand on it at its foot; the buttons are 200
   wide, narrower where the page can't hold that (`QuestLogLayout.buttonWidth`), and disabled with no quest. The title,
-  description and files scroll above the dates, fading at the edge that has more.
+  description and files scroll above the dates, fading at the edge that has more. The ink stands `Space.group` (40) in
+  from the page's sides and `inkTop` below its top, clear of the torn edges; the buttons sit 20 above its foot.
 - **Lettering.** The page's title is set in Cinzel Decorative Bold, bundled in `Resources/Fonts` with its OFL licence and
   registered for the app's process alone (`BundledFonts`); characters it lacks fall back through Core Text. The
   description, dates and buttons are in the terminal's mono.
@@ -57,7 +63,7 @@
   file takes the cursor and is brought into view. Returning to this field from another field focuses the drop
   box, so Return can choose another file without stepping back through existing chips. Hover never moves the cursor.
 - **Quest Log file focus.** l/→ (also ⇧⌘L) enters the selected quest's thumbnails; h/l steps files, h before the first
-  file or Esc returns to the list, and j/k resumes quest movement. Return/o opens the focused file. d or Delete
+  file, ⇧⌘H or Esc returns to the list, and j/k resumes quest movement. Return/o opens the focused file. d or Delete
   confirms removing that file's stored copy. After its final file is removed, the file area keeps focus until the
   user leaves, so another d cannot become quest deletion. The cursor survives refreshes on an adjacent file.
 - **Native drops.** The quest drop target is an AppKit hosting view registered for file URLs and file promises

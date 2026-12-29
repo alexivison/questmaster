@@ -437,7 +437,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         handles.actionBar.onOpenNewQuest = { [weak self] in self?.openNewQuest() }
         questLogFilter.onChange = { [weak self] in self?.syncQuestLog() }
         questLogFilter.onMoveSelection = { [weak self] command in _ = self?.questLogStore.handle(command) }
-        questLogFilter.onLeave = { [weak window = handles.window] in window?.makeFirstResponder(nil) }
+        questLogFilter.onLeave = { [weak self, weak window = handles.window] in
+            window?.makeFirstResponder(nil)
+            self?.questLogStore.focusList()
+        }
         handles.modalHost.onEmpty = { [weak self] in self?.focusCoordinator.focusCurrentRegion() }
         handles.modalHost.onDrawingChange = { [weak self] in self?.focusCoordinator.updateRegionKeys() }
         handles.actionBar.onOpenWorkerChat = { [weak self] in self?.showDockContent(.workerChat) }

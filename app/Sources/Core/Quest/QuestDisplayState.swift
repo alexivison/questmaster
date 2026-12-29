@@ -72,11 +72,12 @@ public enum QuestDisplayState {
         return titles
     }
 
-    /// The quests the list shows: those in the selected project (nil for every quest) that pass the filter, newest created first.
-    public static func visibleQuests(quests: [QuestItem], filter: QuestListFilter, projectID: String?) -> [QuestItem] {
+    /// The quests the list shows: those in one of the projects (every quest when the set is empty) that pass the filter, newest
+    /// created first.
+    public static func visibleQuests(quests: [QuestItem], filter: QuestListFilter, projectIDs: Set<String>) -> [QuestItem] {
         quests
             .filter { quest in
-                (projectID == nil || projectKey(of: quest) == projectID) && filter.matches(quest)
+                (projectIDs.isEmpty || projectKey(of: quest).map(projectIDs.contains) == true) && filter.matches(quest)
             }
             .sorted(by: isNewerFirst)
     }

@@ -3,7 +3,7 @@ import Observation
 import QuestmasterCore
 
 /// The Quest Log's filter field: free text plus `@type:` and `@size:` tokens with suggestions. The tokens narrow the
-/// list along with the text; the project column (`QuestLogStore`) picks the project. The field's state and keys are the
+/// list along with the text; the project column (`QuestLogStore`) picks the projects. The field's state and keys are the
 /// artifact filter's too (`TokenFilterField`, `FilterBar`).
 @Observable
 @MainActor
@@ -37,6 +37,11 @@ final class QuestLogFilter {
 
     func focus() {
         updateField { $0.focus() }
+    }
+
+    /// A click on a project or a quest takes the keys from the field.
+    func leave() {
+        onLeave?()
     }
 
     func setQuery(_ next: String) {
