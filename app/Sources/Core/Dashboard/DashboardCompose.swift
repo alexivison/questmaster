@@ -167,6 +167,22 @@ public final class DashboardCompose {
         setDraft(held.isEmpty ? text : "\(held)\n\(text)", for: sessionID)
     }
 
+    /// A pause took the stopped message back out of the harness: it returns to the draft for an edit, before whatever has joined the draft since,
+    /// as a refused send's text does. The chat's own bubble of it goes, since the message is in the field now and the agent has dropped it.
+    public func takeBack(_ text: String, for sessionID: String) {
+        guard !text.isEmpty else {
+            return
+        }
+        let held = draft(for: sessionID)
+        setDraft(held.isEmpty ? text : "\(text)\n\(held)", for: sessionID)
+        if let sends = pendingSends[sessionID] {
+            let left = sends.filter { $0.state != .sent || !text.contains($0.text.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            if left != sends {
+                pendingSends[sessionID] = left.isEmpty ? nil : left
+            }
+        }
+    }
+
     /// Whether the field of `sessionID` takes no typing: while its send is in flight (Return pressed, no reply yet) the field is empty and
     /// disabled, and Return sends nothing. The reply (sent, held or failed, and a send that got no reply fails when the socket's read times out,
     /// 35 s) enables it again; a held or failed send puts the text back. Per session: another session's field is its own.

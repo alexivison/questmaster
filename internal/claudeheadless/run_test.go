@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alexivison/questmaster/internal/conversation"
 	"github.com/alexivison/questmaster/internal/launcher"
 	"github.com/alexivison/questmaster/internal/state"
 	"github.com/alexivison/questmaster/internal/state/statetest"
@@ -1026,5 +1027,13 @@ func TestSwitchToTUIKeepsTheChromeFlagOnlyWhenLaunchedWithIt(t *testing.T) {
 				t.Errorf("TUI argv = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// The carry-on prompt has no sender tag, and is not the user's words.
+func TestCarryOnPromptIsAutomated(t *testing.T) {
+	t.Parallel()
+	if got := conversation.Classify(carryOnPrompt); got.Kind != conversation.Automated {
+		t.Errorf("Classify(carryOnPrompt) = %+v, want automated", got)
 	}
 }

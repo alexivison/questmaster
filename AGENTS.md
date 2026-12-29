@@ -159,7 +159,8 @@ Building, installing and branch-running the app bundle, and what CI runs: `app-b
   its sessions show ungrouped, its name, order and color clear (sessions, quests, artifacts, instructions stay). The
   registry keeps the path `hidden` until `project.add`. It refuses an unknown project and one with a running session
   (or an unreadable tmux inventory). Reply `{project_id, deleted: true}`.
-  `session.interrupt` `{session_id, include_workers?}` stops the running turn (additive; `tmux-lifecycle` `references/interrupt.md`).
+  `session.interrupt` `{session_id, include_workers?}` stops the turn; may reply `restored_text` (additive;
+  `tmux-lifecycle` `references/interrupt.md`).
   `session.send` `{session_id, text}`: the user's words, untagged; reply `{session_id, delivery, reason?}`. A held
   send says why (`tmux-lifecycle` `references/keystroke-send.md`; additive).
   An active master's row may carry `pending_prompt`, answered by `prompt.answer` (additive; `tmux-lifecycle`

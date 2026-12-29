@@ -44,11 +44,13 @@ var ErrNoAgent = errors.New("a shell session has no agent turn to pause")
 // Result is what an interrupt came to for one session: Outcome is one of the
 // launcher.Outcome constants. Reason is one plain sentence for the user, always
 // set when nothing is certain (requested, refused) and on an interrupted result
-// only when there is something to know.
+// only when there is something to know. RestoredText is the user's unanswered
+// message that was taken out of the harness's input box for the caller to keep.
 type Result struct {
-	SessionID string `json:"session_id"`
-	Outcome   string `json:"outcome"`
-	Reason    string `json:"reason,omitempty"`
+	SessionID    string `json:"session_id"`
+	Outcome      string `json:"outcome"`
+	Reason       string `json:"reason,omitempty"`
+	RestoredText string `json:"restored_text,omitempty"`
 }
 
 // Service interrupts sessions.
@@ -181,12 +183,12 @@ func (s *Service) locked(ctx context.Context, m state.Manifest) Result {
 		return refused(id, reason)
 	}
 	sentAt := time.Now().UTC()
-	var outcome, reason string
+	var outcome, reason, restored string
 	switch {
 	case m.AgentMode() == state.ModeHeadless:
 		outcome, reason = s.headless(ctx, m)
 	case m.AgentName() == "claude":
-		outcome, reason = s.claudeTUI(ctx, handle, id, pane.ID)
+		outcome, reason, restored = s.claudeTUI(ctx, handle, m, pane.ID)
 	case m.AgentName() == "codex":
 		outcome, reason = s.codexTUI(ctx, m)
 	case m.AgentName() == "pi":
@@ -197,7 +199,9 @@ func (s *Service) locked(ctx context.Context, m state.Manifest) Result {
 	if outcome == launcher.OutcomeInterrupted {
 		s.settleRow(ctx, id, sentAt)
 	}
-	return result(outcome, reason)
+	r := result(outcome, reason)
+	r.RestoredText = restored
+	return r
 }
 
 // row is the agent's hook state, zero when there is none to read.

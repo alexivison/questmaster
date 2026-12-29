@@ -46,8 +46,10 @@ type Classification struct {
 var tagged = regexp.MustCompile(`^\[(?:FROM|MASTER|WORKER|PR)\b[^\]\n]*\]`)
 
 // automatedPrefixes start the pointers a relay file's message is replaced with when it is
-// too long to type (peer messages, worker reports, a master's instructions).
+// too long to type (peer messages, worker reports, a master's instructions), and the prompt
+// a TUI gets when a jump to it cut a turn short.
 var automatedPrefixes = []string{
+	"Your last turn was interrupted because this session switched to an interactive terminal. ",
 	"Message available at ",
 	"Worker report available at ",
 	"Read and follow the instructions in ",

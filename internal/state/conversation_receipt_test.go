@@ -176,3 +176,30 @@ func TestQueuedEntriesExpireOnAppendAndClearOnDemand(t *testing.T) {
 		t.Fatalf("queued list not cleared: %+v", ss.Panes["agent"].ConversationQueued)
 	}
 }
+
+func TestWithdrawDropsATakenEntryAndMovesTheSignal(t *testing.T) {
+	t.Parallel()
+	root, id := t.TempDir(), "qm-rcpt"
+	ctx := t.Context()
+	for i, e := range []ConversationEntry{
+		{Role: ConversationRoleUser, Text: "keep", At: conversationAt(0)},
+		{Role: ConversationRoleUser, Text: "stopped", At: conversationAt(1)},
+		{Role: ConversationRoleUser, Text: "queued", At: conversationAt(2), Queued: true},
+	} {
+		if err := RecordConversationAt(ctx, root, id, e); err != nil {
+			t.Fatalf("record %d: %v", i, err)
+		}
+	}
+	before, _ := LoadSessionStateAt(root, id)
+	if err := WithdrawConversationAt(ctx, root, id, []time.Time{conversationAt(1), conversationAt(2)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readEntries(t, root, id); len(got) != 1 || got[0].Text != "keep" {
+		t.Fatalf("entries = %+v", got)
+	}
+	after, _ := LoadSessionStateAt(root, id)
+	pane := after.Panes["agent"]
+	if len(pane.ConversationQueued) != 0 || !pane.ConversationAt.After(before.Panes["agent"].ConversationAt) {
+		t.Fatalf("pane = queued %v, at %v", pane.ConversationQueued, pane.ConversationAt)
+	}
+}

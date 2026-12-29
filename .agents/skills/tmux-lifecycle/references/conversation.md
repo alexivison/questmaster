@@ -36,7 +36,9 @@ A user entry says whether the agent took the message. The file is append-only, s
   `session_shutdown`. Every resolver reads this list first, so a hook with nothing live queued reads no file.
 - `state.ResolveConversationQueued` writes `{role: user, receipt: taken|withdrawn, for: <entry's at>, at}` for each entry still in the list,
   removes it from the list, and moves `ConversationAt` (so a client reads again). `ReadConversationAt` folds the lines: `taken` sets
-  `taken_at`; `withdrawn` drops the entry (the user pulled it back, so the agent will never see it; nothing is shown for it). A receipt
+  `taken_at`; `withdrawn` drops the entry (the user pulled it back, so the agent will never see it; nothing is shown for it). A pause
+  that hands a stopped message back to the user writes `withdrawn` for its entry too, taken or not (`state.WithdrawConversationAt`,
+  `interrupt.md`). A receipt
   whose entry rolled away is ignored. An older reader skips a receipt line (it has no text).
 - The signal, per harness. Only a real one sets `taken_at`:
   - **Claude**: the session transcript (`transcript_path`), read by every hook of a master while something live is queued

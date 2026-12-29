@@ -5,6 +5,7 @@ package interrupt
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/alexivison/questmaster/internal/agent"
@@ -34,8 +35,10 @@ var errNotRunning = errors.New("the screen shows no running turn")
 
 // claudeTUI presses Escape in the pane while, and only while, the screen shows a
 // running turn: once for the turn in flight, then once for each turn a queued
-// message starts.
-func (s *Service) claudeTUI(ctx context.Context, handle tmuxroute.Handle, id, pane string) (string, string) {
+// message starts. A prompt Claude puts back into its input box is taken out again
+// and returned as restored, whatever the outcome.
+func (s *Service) claudeTUI(ctx context.Context, handle tmuxroute.Handle, m state.Manifest, pane string) (outcome, reason, restored string) {
+	id := m.SessionID
 	client := handle.Client()
 	lockDir := state.SendLockDirForServer(s.store.Root(), handle.SendLockNamespace())
 	var seen tuiscreen.Turn
@@ -64,21 +67,29 @@ func (s *Service) claudeTUI(ctx context.Context, handle tmuxroute.Handle, id, pa
 		// The screen says nothing runs, or cannot say. The row settles which.
 		switch {
 		case !s.working(id):
-			return launcher.OutcomeIdle, ""
+			return launcher.OutcomeIdle, "", ""
 		case seen == tuiscreen.TurnDraft:
-			return launcher.OutcomeRefused, "There is unsent text in its input box."
+			return launcher.OutcomeRefused, "There is unsent text in its input box.", ""
 		case seen == tuiscreen.TurnIdle:
-			return launcher.OutcomeRefused, "Its screen does not show a running turn; press Esc in its terminal."
+			return launcher.OutcomeRefused, "Its screen does not show a running turn; press Esc in its terminal.", ""
 		}
-		return launcher.OutcomeRefused, "Its terminal is not at its input box: " + why + "."
+		return launcher.OutcomeRefused, "Its terminal is not at its input box: " + why + ".", ""
 	} else if err != nil {
-		return launcher.OutcomeRefused, "Its terminal did not take the key."
+		return launcher.OutcomeRefused, "Its terminal did not take the key.", ""
 	}
 
 	deadline := time.Now().Add(escapeBound)
 	presses, pressed := 1, time.Now()
 	var idleSince time.Time
+	var taken []string
+	// done ends the pause with whatever was taken out of the box.
+	done := func(outcome, reason string) (string, string, string) {
+		return outcome, reason, strings.Join(taken, "\n")
+	}
 	queued := func() string {
+		if len(taken) > 0 {
+			return TextTakenReason
+		}
 		if presses > 1 {
 			return launcher.QueuedStoppedReason
 		}
@@ -88,14 +99,14 @@ func (s *Service) claudeTUI(ctx context.Context, handle tmuxroute.Handle, id, pa
 	for time.Now().Before(deadline) {
 		select {
 		case <-ctx.Done():
-			return launcher.OutcomeRequested, stillRunning
+			return done(launcher.OutcomeRequested, stillRunning)
 		case <-time.After(escapePoll):
 		}
 		if time.Since(pressed) < escapeSettle {
 			continue
 		}
 		if err := look(ctx, pane); err != nil {
-			return launcher.OutcomeRequested, "Escape was sent, but its screen could not be read."
+			return done(launcher.OutcomeRequested, "Escape was sent, but its screen could not be read.")
 		}
 		switch seen {
 		case tuiscreen.TurnRunning:
@@ -104,25 +115,42 @@ func (s *Service) claudeTUI(ctx context.Context, handle tmuxroute.Handle, id, pa
 			case err == nil:
 				presses, pressed = presses+1, time.Now()
 			case !errors.Is(err, errNotRunning):
-				return launcher.OutcomeRequested, stillRunning
+				return done(launcher.OutcomeRequested, stillRunning)
 			}
 		case tuiscreen.TurnIdle:
 			if idleSince.IsZero() {
 				idleSince = time.Now()
 			} else if time.Since(idleSince) >= escapeQuiet {
-				return launcher.OutcomeInterrupted, queued()
+				return done(launcher.OutcomeInterrupted, queued())
 			}
 		case tuiscreen.TurnDraft:
-			// Claude puts a prompt it had not answered back into the box.
-			if !s.working(id) {
-				return launcher.OutcomeInterrupted, "Its text is back in its input box, unsent."
+			// Claude puts a prompt it had not answered back into the box. Its Interrupt
+			// hook may not have ended the row yet.
+			if s.working(id) && time.Since(pressed) < escapeSettle+rowWait {
+				continue
 			}
-			return launcher.OutcomeRequested, "Escape was sent, and there is now unsent text in its input box."
+			switch got, text := s.takeBackDraft(ctx, handle, m, pane); got {
+			case takeDone:
+				// A queued message may run a turn that the text hid: look again.
+				taken = append(taken, text)
+				idleSince = time.Time{}
+				deadline = time.Now().Add(escapeBound)
+			case takeUnconfirmed:
+				taken = append(taken, text)
+				return done(launcher.OutcomeRequested, textUnconfirmedReason)
+			case takeStuck:
+				return done(launcher.OutcomeRequested, textStuckReason)
+			default:
+				if !s.working(id) {
+					return done(launcher.OutcomeInterrupted, TextLeftReason)
+				}
+				return done(launcher.OutcomeRequested, "Escape was sent, and there is now unsent text in its input box.")
+			}
 		default:
-			return launcher.OutcomeRequested, "Escape was sent, and its terminal then left the input box."
+			return done(launcher.OutcomeRequested, "Escape was sent, and its terminal then left the input box.")
 		}
 	}
-	return launcher.OutcomeRequested, stillRunning
+	return done(launcher.OutcomeRequested, stillRunning)
 }
 
 // codexTUI interrupts over the app-server the TUI is a client of.

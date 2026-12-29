@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -20,7 +21,8 @@ const (
 	// ConversationReceiptTaken says the agent pulled the queued message into a turn.
 	ConversationReceiptTaken = "taken"
 	// ConversationReceiptWithdrawn says the user pulled the queued message back (Claude
-	// Code's Up key): the agent will never see it, so the reader drops the entry.
+	// Code's Up key), or a pause handed it back to the user: the agent will not see it, so
+	// the reader drops the entry.
 	ConversationReceiptWithdrawn = "withdrawn"
 
 	// ConversationQueuedMax bounds the queued messages the pane state tracks; the oldest
@@ -166,6 +168,49 @@ func ResolveConversationQueued(ctx context.Context, root, id string, resolutions
 		if !changed {
 			return nil
 		}
+		ss.Panes["agent"] = pane
+		return writeSessionStateLocked(root, id, ss)
+	})
+}
+
+// WithdrawConversationAt writes a withdrawn receipt for each user entry recorded at ats
+// and moves ConversationAt forward, so a client reads again without them. It is for a
+// message the agent took and then dropped from its conversation: a pause before Claude
+// answered hands the prompt back to the user.
+func WithdrawConversationAt(ctx context.Context, root, id string, ats []time.Time) error {
+	if !IsValidSessionID(id) {
+		return fmt.Errorf("invalid session id: %q", id)
+	}
+	if root == "" {
+		return errors.New("no state root resolved")
+	}
+	if len(ats) == 0 {
+		return nil
+	}
+	return withStateLockContext(ctx, root, id, func() error {
+		ss, err := loadOrResetSessionStateLocked(root, id)
+		if err != nil {
+			return err
+		}
+		pane, ok := ss.Panes["agent"]
+		if !ok {
+			pane = PaneState{Role: "agent"}
+		}
+		now := time.Now().UTC()
+		for _, at := range ats {
+			data, err := json.Marshal(conversationReceiptLine{Role: ConversationRoleUser, Receipt: ConversationReceiptWithdrawn, For: at.UTC(), At: now})
+			if err != nil {
+				return fmt.Errorf("encode conversation receipt: %w", err)
+			}
+			if err := appendRotatingLineMax(SessionConversationLogPath(root, id), append(data, '\n'), ConversationLogMaxSize); err != nil {
+				return err
+			}
+			pane.ConversationQueued = slices.DeleteFunc(pane.ConversationQueued, func(q QueuedMessage) bool { return q.At.Equal(at) })
+		}
+		if !now.After(pane.ConversationAt) {
+			now = pane.ConversationAt.Add(time.Nanosecond)
+		}
+		pane.ConversationAt = now
 		ss.Panes["agent"] = pane
 		return writeSessionStateLocked(root, id, ss)
 	})

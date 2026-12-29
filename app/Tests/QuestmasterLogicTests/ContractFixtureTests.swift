@@ -450,6 +450,11 @@ struct ContractFixtureTests {
             SessionInterruptResult(sessionID: "qm-demo-worker-1", outcome: .requested, reason: "The interrupt was sent, but no answer came back."),
             SessionInterruptResult(sessionID: "qm-demo-worker-2", outcome: .idle),
             SessionInterruptResult(sessionID: "qm-demo-worker-3", outcome: .refused, reason: "There is unsent text in its input box."),
+            SessionInterruptResult(
+                sessionID: "qm-demo-worker-4", outcome: .interrupted,
+                reason: "Its text was taken out of its input box; press Up in its terminal to bring it back.",
+                restoredText: "Add a test for an empty search.\nThen run it."
+            ),
         ])
         expect(reply.data == expected, "session.interrupt reply drifted from the golden: \(reply.data)")
     }

@@ -30,6 +30,7 @@ func TestMain(m *testing.M) {
 	escapeSettle, escapeQuiet, escapePoll = 20*time.Millisecond, 20*time.Millisecond, 5*time.Millisecond
 	escapeBound = 500 * time.Millisecond
 	rowWait = 50 * time.Millisecond
+	clearWatch = 60 * time.Millisecond
 	root, err := os.MkdirTemp("", "qm-interrupt-state-*")
 	if err != nil {
 		panic(err)

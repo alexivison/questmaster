@@ -684,6 +684,7 @@ func serveContractFixtures() []contractFixture {
 				{SessionID: "qm-demo-worker-1", Outcome: launcher.OutcomeRequested, Reason: "The interrupt was sent, but no answer came back."},
 				{SessionID: "qm-demo-worker-2", Outcome: launcher.OutcomeIdle},
 				{SessionID: "qm-demo-worker-3", Outcome: launcher.OutcomeRefused, Reason: "There is unsent text in its input box."},
+				{SessionID: "qm-demo-worker-4", Outcome: launcher.OutcomeInterrupted, Reason: interrupt.TextTakenReason, RestoredText: "Add a test for an empty search.\nThen run it."},
 			}},
 		}},
 		// Reading Claude's plan usage on demand: the request, and the replies for a read that was stored and one that failed.
