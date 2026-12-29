@@ -147,8 +147,8 @@ struct DashboardTerminalNavigationTests {
         nav.openTerminal()
         nav.focusTerminal()
         expect(nav.enterCompose(), "the field takes the keys")
-        _ = nav.composeKey(esc)
-        expect(nav.area == .sessions, "Esc gives them to the list, not the terminal, got \(nav.area)")
+        nav.leaveCompose()
+        expect(nav.area == .sessions, "losing them gives them to the list, not the terminal, got \(nav.area)")
     }
 
     /// ⇧⌘S gives the terminal the keys at once; until it is ready the page's view has the keyboard.

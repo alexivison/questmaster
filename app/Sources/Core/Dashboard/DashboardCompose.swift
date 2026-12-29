@@ -1,13 +1,14 @@
 import Foundation
 import Observation
 
-/// What the message field does with a press while it has the keys: Return sends, Esc leaves the field, and everything else (Shift-Return
+/// What the message field does with a press while it has the keys: Return sends, Esc pauses, and everything else (Shift-Return
 /// among it, which makes a new line) is the text's own.
 public enum DashboardComposeKey: Equatable, Sendable {
     case type
     case send
-    case leave
-    /// A Return held back: it neither sends nor makes a line.
+    /// Esc, and with `includeWorkers` ⇧Esc. The field keeps the keys.
+    case pause(includeWorkers: Bool)
+    /// A Return or an Esc held back: it does nothing.
     case ignore
 }
 

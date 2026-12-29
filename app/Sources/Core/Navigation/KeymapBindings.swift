@@ -52,6 +52,9 @@ extension Keymap {
         /// The Battle Report's sessions list: `s` pauses the cursor's session (stops its running turn), `S` a master and its workers.
         case pauseSession
         case pauseGroup
+        /// The same two while the message field has the keys, for the session it sends to: Esc, as in the session's terminal, and ⇧Esc.
+        case pauseFromField
+        case pauseGroupFromField
         /// The Worker Log's Full transcript switch: every line in full, or cut to its kind's compact limit.
         case toggleTranscript
 
@@ -137,6 +140,8 @@ extension Keymap {
         case .toggleCard: return [.character("c")]
         case .pauseSession: return [.character("s")]
         case .pauseGroup: return [.character("S")]
+        case .pauseFromField: return [.code(53), .character("[", [.control])]
+        case .pauseGroupFromField: return [.code(53, [.shift])]
         case .toggleTranscript: return [.character("t")]
 
         case .focusLeft: return [.character("H", [.command])]

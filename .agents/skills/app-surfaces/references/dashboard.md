@@ -97,11 +97,12 @@ left, a list of groups beside it, the page's own terminal while its column is op
   | | Ctrl-F/B, Ctrl-D/U | a page / half a page: the pane's Log scrolls, whatever stop the cursor is on (`DashboardNavigator.logScroll`) |
   | | `o` / `y` / `Y` | on a pull request: open its page in the browser / copy its ID (`host/owner/repo#number`) / copy its URL, the Watcher's keys. On an artifact row: open it in its external app / copy its ID / copy its path, the Artifacts panel list's keys. The `+N` and the message field take none. The keys are the existing actions, not copies: an artifact goes through `DashboardKeyAction.artifactAction` and `AppDelegate.runArtifactAction`, a pull request's page through `openPullRequest` and its copies through `copyPullRequest`, which runs the Watcher's own `PullRequestEffect.copy` (its `Copied <text>` toast; an artifact's toast is the panel's). They act only while the pane has the keys and its cursor is on such a stop; the cursor does not move |
   | | `d` | on a pull request: open its diff in the page's terminal, opening the terminal if needed, and give the terminal the keys (*Diffs*, under *The terminal column*). Nothing on an artifact row, the `+N` or the message field. On the sessions list `d` stays delete |
-  | | `i` | the message field of the shown session; Esc returns the keys to the pane with its cursor on the field |
+  | | `i` | the message field of the shown session |
   | | `a` / `p` | the cursor to the first stop of the Artifacts / Pull Requests section; nothing when it has none |
   | | Esc | the keys back to the sessions list, the cursor where it was (not the page). Esc on the list does nothing more |
   | | h, l | nothing (⇧⌘H, or Esc, goes back to the row) |
-  | message field | Return / Shift-Return / Esc | send / new line / leave the field, back to where the keys were |
+  | message field | Return / Shift-Return | send / new line |
+  | | Esc (⌃[) / ⇧Esc | pause the shown session / a master and its workers; the field keeps the keys. ⇧⌘H leaves it |
   | anywhere on the page | ⇧⌘J / ⇧⌘K | the cursor (not the pane) to the next / previous master's row (`moveMaster`; stops at the ends; from a worker, its own master going up and the next master going down; the area with the keys does not change). j/k on a master are the same step |
   | | ⇧⌘H / ⇧⌘L | one area left / right: sidebar, list (onto the row), the terminal column while it is open, the right column's panel, the detail pane or Artifacts (`moveArea`; no wrap, the sidebar skipped while it has no stops, ⇧⌘L stops at the list, or the open terminal, while the column is closed), as the terminal view's region chords step regions. In the detail pane its cursor stands where it was, the first stop for a newly shown session |
   | | ⇧⌘A | the right column's Artifacts panel: open on it (a closed column opens), or back to the detail pane (`DashboardColumn.toggleArtifacts`) |
@@ -195,7 +196,7 @@ left, a list of groups beside it, the page's own terminal while its column is op
   `session_send_*.json`; the backend reads each TUI's screen before typing, `tmux-lifecycle` `references/keystroke-send.md`).
   *Pause buttons* (decided 2026-12-28; Core `DashboardComposeButtons`, `DashboardStore.pauseShown`): while the shown session's turn runs, Pause (`composePause`) stands in the quill's place. Text in the field
   brings the quill back, so a click meant to send never stops the turn; Return sends either way. While one of a master's workers runs, `composePauseAll` stands to the left of whichever of the two shows and pauses the
-  master and its workers, also when the master is idle. A click moves no cursor. They do what `s` and `S` do. A prompt in the field's place has neither.
+  master and its workers, also when the master is idle. A click moves no cursor. They do what `s` and `S` do, and Esc and ⇧Esc in the field. A prompt in the field's place has neither.
   *The figure* (*inside the field's box*, so the figure and the input read as one; `DashboardFigure` in `DashboardFigure.swift`, placed by `DashboardComposeView`; Core `DashboardFigureSlot`, `DashboardComposeField`).
   The selected session's figure stands at the left of the field, inside its border: its soles on the bottom padding (`DashboardLayout.composeFigurePadding`, 10 as the design draws it; the same on the left; the field stays one height for every class), whatever its height. The text area runs to its right and starts `composeFigureGap` (20) after the slot
   (`FormTextArea.leadingInset`, Core `DashboardComposeField.textLeadingInset`; the quill stays at the bottom right, the placeholder at the top of the text area). The slot's width therefore sets where the text starts, per class, and an empty slot (no art, or not decoded yet) leaves the text where it always began.
@@ -219,8 +220,10 @@ left, a list of groups beside it, the page's own terminal while its column is op
   again from the rows of that moment, so nothing that happened while it was hidden plays as a cue. Its art loads on the background prefetch queue like the tracker's: the figure's view pins the pose it shows (`TrackerAvatarSprites.pin`), and the slot is empty until the frames have landed.
   - *Keys.* `i` (`Keymap.Action.composeMessage`) from the list or the pane puts the keys in the field
     (`DashboardArea.compose`; the navigator keeps the area it came from, and the cursor stays). In the field the text takes every key
-    but three, which `DashboardNavigator.composeKey` reads: Return (or keypad Enter, ⌘Return) sends, Shift-Return is a new line, Esc leaves the field
-    (not the page) and returns the keys to the area they came from. An input method's marked text takes Return and Esc first. Clicking in the field enters it
+    but four, which `DashboardNavigator.composeKey` reads: Return (or keypad Enter, ⌘Return) sends, Shift-Return is a new line, Esc (or ⌃[) pauses the
+    session and ⇧Esc a master and its workers (`Keymap.Action.pauseFromField`, `.pauseGroupFromField`), draft or not, and the draft stays. *Esc is what it is in the session's terminal* (decided
+    2026-12-29): it never leaves the field, and with no turn running it does nothing, so an Esc pressed as a turn ends does not move the keys. ⇧⌘H leaves the field, one area left
+    like everywhere: the list, or the terminal column while it is open. An Esc while the keys are held (below) only ends the hold. An input method's marked text takes Return and Esc first. Clicking in the field enters it
     too; the field losing the keyboard otherwise returns the keys and the page's view takes the keyboard back (`onFocusPage`), so the page is never left dead.
     ⇧⌘H and ⇧⌘L, ⇧⌘J and ⇧⌘K work from the field as everywhere on the page. This differs from Settings' multi-line fields, where Return types a line break:
     the field here is a one-shot send.
@@ -302,7 +305,7 @@ left, a list of groups beside it, the page's own terminal while its column is op
       answer that took the prompt.
     - *Held keys* (the one rule wherever a session or prompt went from under the keys). The page takes no plain key or Return, and the
       field's Return sends nothing, until a pause of `seenAfter`: every press starts it over, the field's typing included. A click anywhere
-      in the app or Esc ends it at once (`DashboardStore.endKeyHold`).
+      in the app or Esc (which then does nothing else) ends it at once (`DashboardStore.endKeyHold`).
 - **Looks** (`DashboardLook`, Core; the one place for the marks). Two roles, two marks. The row the pane shows
   (`shownID`) keeps the selection's marks: its group's `panel` surface (`DashboardLook.groupIsLit(containsShown:modalDrawn:)`, one panel under the whole card, rounded at the
   group's ends), lit whichever area has the keys (the list, the pane or the message field) and gone only while a modal is drawn, and the row's own highlight fill
@@ -451,7 +454,7 @@ left, a list of groups beside it, the page's own terminal while its column is op
     Asking for the column there (its button or chord, Artifacts, a `+N`, a click on an artifact) **swaps** them: the terminal closes. Beside the terminal the viewer never widens the column.
   - *Keys and focus.* The navigator's area and AppKit's first responder are kept the same: a click in the terminal gives it the keys (the host's click monitor), a click on the page outside it takes them back (the
     controller's monitor), `ShellFocusCoordinator` focuses the terminal only while the area is `.terminal`, and a plain key that reaches the page's view hands the area back to the list. A click on the header's buttons
-    leaves the terminal's keys. The message field entered from the terminal returns them to the list on Esc.
+    leaves the terminal's keys. The message field entered from the terminal returns them to the list when it loses the keyboard.
   - *Keys during a start.* ⇧⌘S and the header button move the area to `.terminal` at once. Until the terminal can take the keyboard (attached, its view on screen; the controller reports it, `setTerminalReady`)
     the page's view has it, and **a plain key there, Esc included, is swallowed** (`awaitsTerminal`): read as the list's, `d` then Return would delete a session. A click elsewhere on the page, ⇧⌘H or the message
     field moves the keys away, and the attach leaves them there. A failed start or an ended session closes the column and the list has the keys again.

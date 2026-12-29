@@ -673,7 +673,7 @@ struct DashboardComposeBinding {
     let onSend: () -> Void
     /// Stops the shown session's turn; true, a master's and its workers'.
     let onPause: (Bool) -> Void
-    /// The keys go back to the page's view, after Esc.
+    /// The keys go back to the page's view, after the field lost the keyboard.
     let onLeave: () -> Void
     /// The field gained or lost the keyboard; true when the page's view must take it back.
     let onFocusChanged: (Bool) -> Bool
@@ -690,7 +690,7 @@ struct DashboardComposeFigure {
 /// The message field at the foot of the detail pane: a status line over a multi-line field (`FormTextArea`) whose bottom strip holds the quill at
 /// its right end, under the text's room; Pause takes its place while the turn runs (`DashboardComposeButtons`). The selected session's figure stands inside the box at its left, its soles on the bottom padding, and the
 /// text area runs to its right (`DashboardComposeField`); the field's height is the one every figure fits (`fieldHeight`). The figure takes no
-/// clicks (its effects may draw past the box), and a click anywhere in the box puts the keys in the text. It sends to the session the pane shows, one message at a time: Return sends, Shift-Return makes a new line, Esc leaves the field.
+/// clicks (its effects may draw past the box), and a click anywhere in the box puts the keys in the text. It sends to the session the pane shows, one message at a time: Return sends, Shift-Return makes a new line, Esc pauses the session.
 /// The text is the store's draft for that session, so it stays when the cursor moves away and back. A master's prompt takes the field's
 /// place (`DashboardPromptView`) as it arrives, also while the user types; the draft waits for the field to come back.
 struct DashboardComposeView: View {
@@ -751,8 +751,8 @@ struct DashboardComposeView: View {
                         case .send:
                             binding.onSend()
                             return true
-                        case .leave:
-                            binding.onLeave()
+                        case .pause(let includeWorkers):
+                            binding.onPause(includeWorkers)
                             return true
                         case .ignore:
                             return true
@@ -793,10 +793,20 @@ struct DashboardComposeView: View {
     private func buttons(_ shown: DashboardComposeButtons) -> some View {
         HStack(spacing: Space.item) {
             if shown.pausesGroup {
-                ChromeIconButton(glyph: .icon(.composePauseAll), accessibilityLabel: "Pause session and workers") { binding.onPause(true) }
+                ChromeIconButton(
+                    glyph: .icon(.composePauseAll),
+                    accessibilityLabel: "Pause session and workers",
+                    tooltip: "Pause session and workers (⇧Esc)",
+                    action: { binding.onPause(true) }
+                )
             }
             if shown.pausesSession {
-                ChromeIconButton(glyph: .icon(.composePause), accessibilityLabel: "Pause session") { binding.onPause(false) }
+                ChromeIconButton(
+                    glyph: .icon(.composePause),
+                    accessibilityLabel: "Pause session",
+                    tooltip: "Pause session (Esc)",
+                    action: { binding.onPause(false) }
+                )
             } else {
                 ChromeIconButton(
                     glyph: .icon(.castEditQuill),

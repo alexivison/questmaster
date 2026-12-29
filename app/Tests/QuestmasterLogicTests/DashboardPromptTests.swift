@@ -814,8 +814,10 @@ struct DashboardPromptTests {
         field.press("i")
         field.press("3")
         field.push(nil, seen: false)
-        _ = field.store.composeKey(keyPress("\u{1b}", keyCode: 53))
-        expect(field.enter() == .jump("m1"), "Esc in the field")
+        let esc = keyPress("\u{1b}", keyCode: 53)
+        expect(field.store.composeKey(esc) == .ignore && field.area == .compose, "that Esc was for the prompt: it pauses nothing")
+        expect(field.store.composeKey(keyPress("\r", keyCode: 36)) == .send, "but it ends the hold")
+        expect(field.store.composeKey(esc) == .pause(includeWorkers: false), "and the next one pauses")
     }
 
     @Test static func theUsersOwnAnswerHoldsNoKeys() throws {
@@ -911,7 +913,7 @@ struct DashboardPromptTests {
         expect(fixture.store.composeKey(keyPress("\r", keyCode: 36)) == .send, "Return sends")
         fixture.store.send()
         expect(fixture.sends == ["m1"], "to the session it was typed for, got \(fixture.sends)")
-        _ = fixture.store.composeKey(keyPress("\u{1b}", keyCode: 53))
+        fixture.store.navigator.moveArea(.left)
         fixture.store.flushPendingRebuild()
         expect(fixture.store.navigator.shownID == "m2" && !fixture.store.page.rowIDs.contains("m1"), "once the keys leave, the filter applies")
     }

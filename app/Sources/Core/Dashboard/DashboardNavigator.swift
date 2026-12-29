@@ -111,7 +111,7 @@ public final class DashboardNavigator {
     @ObservationIgnored private var paneCursorMoved = false
     /// The column's panel that had the keys last, which ⇧⌘L returns to.
     @ObservationIgnored private var columnPanel = DashboardArea.column.first ?? .sessions
-    /// The area that had the keys when the message field took them, which Esc returns them to. The cursor stays where it was meanwhile.
+    /// The area that had the keys when the message field took them: they return to it when the field loses the keyboard. The cursor stays where it was meanwhile.
     @ObservationIgnored private var composeReturn = DashboardArea.sessions
     /// The message field had the keys when a prompt took its place, so it gets them back when the prompt goes.
     @ObservationIgnored private var fieldWaits = false
@@ -403,10 +403,10 @@ public final class DashboardNavigator {
             return false
         }
         if area != .compose {
-            // The terminal gave up the keyboard to the field, so Esc must not name it as the keys' owner again.
+            // The terminal gave up the keyboard to the field, so leaving must not name it as the keys' owner again.
             composeReturn = area == .terminal ? .sessions : area
             if area == .detail {
-                // Esc returns the keys to the pane, with its cursor on the field they were in.
+                // Leaving returns the keys to the pane, with its cursor on the field they were in.
                 paneCursor = .compose
                 paneCursorMoved = true
             }
@@ -442,7 +442,7 @@ public final class DashboardNavigator {
         }
     }
 
-    /// Esc in the field, or its losing the keyboard: the keys return to the area they came from, with the cursor where it was.
+    /// Esc in the prompt's box, or the field losing the keyboard: the keys return to the area they came from, with the cursor where it was.
     public func leaveCompose() {
         guard area == .compose else {
             return
@@ -451,12 +451,14 @@ public final class DashboardNavigator {
         area = composeReturn
     }
 
-    /// A press in the message field: Return (or ⌘Return) sends, Esc leaves it; the rest, Shift-Return included, is the
-    /// text's.
+    /// A press in the message field: Return (or ⌘Return) sends, Esc pauses the session and ⇧Esc a master and its workers, as Esc in a terminal
+    /// does; the rest, Shift-Return included, is the text's. No plain key leaves the field: ⇧⌘H does (`moveArea`).
     public func composeKey(_ press: Keymap.KeyPress) -> DashboardComposeKey {
-        if Keymap.matches(press, .cancel) {
-            leaveCompose()
-            return .leave
+        if Keymap.matches(press, .pauseFromField) {
+            return .pause(includeWorkers: false)
+        }
+        if Keymap.matches(press, .pauseGroupFromField) {
+            return .pause(includeWorkers: true)
         }
         return Keymap.matches(press, .submit) ? .send : .type
     }
