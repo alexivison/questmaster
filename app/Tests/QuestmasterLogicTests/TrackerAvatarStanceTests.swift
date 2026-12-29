@@ -218,6 +218,107 @@ struct TrackerAvatarStanceTests {
         expectFrame(&director, at: 2 + finishSeconds, .summoning, enter: 0, "then the whole cast")
     }
 
+    // MARK: A cast's steps
+
+    /// Summoning's enter and finish for the step tests: each layer changes at its own times, every 0.09 s between them.
+    private static let castBlock: [String: Any] = [
+        "character": [[1, 0.18], [2, 0.18], [3, 0.18]],
+        "behind": [[1, 0.09], [2, 0.45]],
+        "front": [[1, 0.27], [2, 0.18], [3, 0.09]],
+    ]
+    private static let castSteps: [TimeInterval] = [0, 0.09, 0.18, 0.27, 0.36, 0.45]
+
+    /// The fixture, or its small set (no release), with `castBlock` as the summoning's enter and finish. With `withStance`,
+    /// pondering and summoning share a stance, the summoning's cuts one character step in from each end (0.18 s and 0.36 s).
+    private static func castCatalog(smallSet: Bool = false, withStance: Bool) throws -> TrackerAvatarCatalog {
+        var json = try smallSet ? AvatarAnimationFixture.smallSetJSON() : AvatarAnimationFixture.bardJSON()
+        var poses = json["poses"] as? [String: Any] ?? [:]
+        var summoning = poses["09-summoning"] as? [String: Any] ?? [:]
+        summoning["enter"] = castBlock
+        summoning["finish"] = castBlock
+        if withStance {
+            var pondering = poses["02-pondering"] as? [String: Any] ?? [:]
+            addBlocks(&pondering)
+            addStance(&pondering, enterSteps: 2, finishSteps: 2)
+            poses["02-pondering"] = pondering
+            addStance(&summoning, enterSteps: 1, finishSteps: 1)
+        }
+        poses["09-summoning"] = summoning
+        json["poses"] = poses
+        return try AvatarAnimationFixture.catalog(AvatarAnimationFixture.decode(json))
+    }
+
+    /// The times into the summoning's enter and into its finish a view draws on the cue starting at `start`, when it asks again only
+    /// at each `nextChange`, a moment late as a timer does.
+    private static func castReads(
+        _ director: inout TrackerAvatarDirector, from start: TimeInterval
+    ) -> (enter: [TimeInterval], finish: [TimeInterval]) {
+        var reads: (enter: [TimeInterval], finish: [TimeInterval]) = ([], [])
+        var now = start
+        for _ in 0..<40 {
+            let frame = director.frame(at: now + 0.000_1)
+            guard frame.pose == .summoning else {
+                break
+            }
+            if let enter = frame.enterElapsed {
+                reads.enter.append(enter)
+            }
+            if let finish = frame.finishElapsed {
+                reads.finish.append(finish)
+            }
+            guard let next = frame.nextChange else {
+                break
+            }
+            now = next
+        }
+        return reads
+    }
+
+    private static func expectSteps(
+        _ reads: [TimeInterval], _ steps: [TimeInterval], _ message: String, sourceLocation: SourceLocation = #_sourceLocation
+    ) {
+        expect(
+            reads.count == steps.count && zip(reads, steps).allSatisfy { abs($0 - $1) < 0.001 },
+            "\(message): wanted \(steps), got \(reads)", sourceLocation: sourceLocation
+        )
+    }
+
+    @Test static func aCastAsksForEveryStepOfItsEnterAndFinish() throws {
+        var director = try director(catalog: castCatalog(withStance: false))
+        director.answer(.spawned(worker: "qm-2"), at: 2)
+        let reads = castReads(&director, from: 2)
+        expectSteps(reads.enter, castSteps, "every layer's enter step")
+        expectSteps(reads.finish, castSteps, "every layer's finish step")
+    }
+
+    @Test static func aCastInTheStanceAsksForTheStepsItPlays() throws {
+        var director = try director(catalog: castCatalog(smallSet: true, withStance: true))
+        director.answer(.spawned(worker: "qm-2"), at: 2)
+        let reads = castReads(&director, from: 2 + finishCut)
+        expectSteps(reads.enter, [0.18, 0.27, 0.36, 0.45], "the enter from its cut")
+        expectSteps(reads.finish, [0, 0.09, 0.18, 0.27], "the finish up to its draw")
+    }
+
+    @Test static func aCastThatDrawsAsksForItsWholeFinish() throws {
+        var director = try director(catalog: castCatalog(withStance: true))
+        director.answer(.spawned(worker: "qm-2"), at: 2)
+        let reads = castReads(&director, from: 2 + finishCut)
+        expectSteps(reads.enter, [0.18, 0.27, 0.36, 0.45], "the enter from its cut")
+        expectSteps(reads.finish, castSteps, "the finish and its draw")
+    }
+
+    @Test static func underReduceMotionACastAsksOnlyAtItsPhases() throws {
+        var director = TrackerAvatarDirector(reducesMotion: true, catalog: try castCatalog(withStance: true))
+        try director.observe(session(), at: 0)
+        director.answer(.spawned(worker: "qm-2"), at: 2)
+        var now: TimeInterval = 2
+        for phase in [2.54, 3.0, 3.54] {
+            let next = director.frame(at: now).nextChange
+            expect(near(next, phase), "the next change after \(now) should be \(phase), got \(String(describing: next))")
+            now = phase + 0.000_1
+        }
+    }
+
     // MARK: Calling out
 
     @Test static func callingOutInTheStanceIsReachedWithoutADraw() throws {
