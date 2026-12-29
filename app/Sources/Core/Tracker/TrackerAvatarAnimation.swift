@@ -257,6 +257,7 @@ public struct TrackerAvatarAnimation: Equatable, Sendable {
                 throw TrackerAvatarAnimationError.unknownStrikeFrame(name)
             }
         }
+        let stance = try stance(pose, named: name, enter: enter, finish: finish)
         return TrackerAvatarPoseAnimation(
             footRow: pose.footRow,
             bodyColumn: pose.bodyColumn,
@@ -266,7 +267,26 @@ public struct TrackerAvatarAnimation: Equatable, Sendable {
             once: once,
             strikeFrame: pose.strikeFrame,
             bubble: pose.bubble.map { TrackerAvatarPixel(x: $0.x, y: $0.y) },
-            bubbleTail: pose.bubble?.tail ?? .left
+            bubbleTail: pose.bubble?.tail ?? .left,
+            stance: stance
+        )
+    }
+
+    /// The pose's stance, with its step counts read as times on the enter's and the finish's character tracks; nil for a pose with
+    /// none of the three keys.
+    private static func stance(
+        _ pose: File.Pose, named name: String, enter: TrackerAvatarBlock?, finish: TrackerAvatarBlock?
+    ) throws -> TrackerAvatarStance? {
+        guard pose.stance != nil || pose.stanceEnterSteps != nil || pose.stanceFinishSteps != nil else {
+            return nil
+        }
+        guard let stance = pose.stance, let enterSteps = pose.stanceEnterSteps, let finishSteps = pose.stanceFinishSteps,
+              let enter = enter?.character, let finish = finish?.character,
+              enterSteps >= 1, enterSteps < enter.steps.count, finishSteps >= 1, finishSteps < finish.steps.count else {
+            throw TrackerAvatarAnimationError.invalidStance(name)
+        }
+        return TrackerAvatarStance(
+            name: stance, enterCut: enter.starts[enterSteps], finishCut: finish.starts[finish.steps.count - finishSteps]
         )
     }
 

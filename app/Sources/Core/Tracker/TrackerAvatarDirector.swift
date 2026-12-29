@@ -6,6 +6,8 @@ public enum TrackerAvatarTiming {
     /// A steady pose stays this long before a different one shows, so tool calls that change several times a second
     /// don't flicker. Calling out is the exception: it doesn't wait for the hold (it still waits for a block that has an end).
     public static let holdSeconds: TimeInterval = 1.0
+    /// How far past a stance's cut a shortened enter is read from, so the clock's rounding can't show the step before it.
+    static let cutMargin: TimeInterval = 0.000_001
 }
 
 /// What the avatar shows at one instant.
@@ -48,6 +50,9 @@ public struct TrackerAvatarFrame: Equatable {
 ///   its enter, and Reduce Motion skips it.
 /// - A steady pose with a `finish` plays it when it leaves for another pose, once the hold has run, and the new pose shows (on its
 ///   own enter, if it has one) when the finish ends. A pose without a finish snaps, and Reduce Motion skips it.
+/// - A pose may name a stance (`TrackerAvatarStance`), which its enter takes and its finish leaves. A finish that reaches the part
+///   that leaves it ends there when what follows stands in the same stance, and otherwise plays it out. An enter that comes from
+///   that stance opens after the part that takes it. A one-shot has no stance.
 /// - Events play as cues, one after another: a cue is one or two beats, each holding a pose. A cue waits
 ///   for an enter, a finish or a bow on screen to end, then leaves a loop through the loop's finish before its first beat. The loop
 ///   doesn't come back after the cues: the pose wanted then shows on its enter. At most `queueCapacity` cues wait behind the one playing; a
@@ -77,6 +82,11 @@ public struct TrackerAvatarDirector {
         let enter: TimeInterval
         let loop: TimeInterval
         let finish: TimeInterval
+        let stance: TrackerAvatarStance?
+
+        var seconds: TimeInterval {
+            enter + loop + finish
+        }
     }
 
     private let reducesMotion: Bool
@@ -118,6 +128,11 @@ public struct TrackerAvatarDirector {
     private var beatStartedAt: TimeInterval = 0
     /// Spawns whose release waits for the summoning on screen to finish. Each entry is one cue's beats, queued when that summoning ends.
     private var waitingForSummoning: [[Beat]] = []
+    /// The stance the figure stands in, as the last enter or beat left it; nil in the class's normal stance.
+    private var heldStance: String?
+    /// When the cast's finish on the beat now reaches the part that leaves its stance, until that is decided. `beatEnd` stands there
+    /// meanwhile.
+    private var beatDrawsAt: TimeInterval?
 
     /// The finish of the loop a cue leaves, once it has played: the figure rests on its last frame until a beat covers it, and the
     /// pose wanted when the cues run out shows on its enter, never the loop that finished. Nil when no cue has left the loop.
@@ -127,7 +142,10 @@ public struct TrackerAvatarDirector {
         let block: TrackerAvatarBlock
         let startedAt: TimeInterval
         /// Whether it plays because a cue is leaving the loop, not because another steady pose is wanted.
-        var forCue = false
+        let forCue: Bool
+        var end: TimeInterval
+        /// When it reaches the part that leaves the pose's stance, until that is decided. `end` stands there meanwhile.
+        var drawsAt: TimeInterval?
     }
 
     public init(reducesMotion: Bool, catalog: TrackerAvatarCatalog) {
@@ -145,6 +163,10 @@ public struct TrackerAvatarDirector {
         guard session?.id == attachedID else {
             switchSession(to: session, at: now)
             return
+        }
+        // A view that asks late must not let this payload decide a stance that was already due.
+        if let drawsAt = finishing?.drawsAt ?? beatDrawsAt, drawsAt < now {
+            advance(to: drawsAt)
         }
         updateTurn(session)
         advance(to: now)
@@ -210,6 +232,8 @@ public struct TrackerAvatarDirector {
         beatPose = nil
         beatEnd = nil
         beatCast = nil
+        beatDrawsAt = nil
+        heldStance = nil
         finishing = nil
         rest = nil
         bowPending = false
@@ -290,9 +314,10 @@ public struct TrackerAvatarDirector {
         let cast = CastCue(
             enter: summoning?.enter?.seconds ?? 0,
             loop: summoning?.loop?.seconds ?? 0,
-            finish: summoning?.finish?.seconds ?? 0
+            finish: summoning?.finish?.seconds ?? 0,
+            stance: stance(of: .summoning)
         )
-        return Beat(pose: .summoning, seconds: cast.enter + cast.loop + cast.finish, cast: cast)
+        return Beat(pose: .summoning, seconds: cast.seconds, cast: cast)
     }
 
     /// A one-shot's beat; none for a class whose art leaves the pose out.
@@ -316,8 +341,10 @@ public struct TrackerAvatarDirector {
     private mutating func advance(to now: TimeInterval) {
         endFinish(at: now)
         startQueuedBeat(at: now)
+        decideDraw(at: now)
         while let end = beatEnd, now >= end {
             startBeat(at: end)
+            decideDraw(at: now)
         }
         endFinish(at: now)
         startQueuedBeat(at: now)
@@ -338,7 +365,7 @@ public struct TrackerAvatarDirector {
             return nil
         }
         if let finishing {
-            return Self.finishEnd(of: finishing)
+            return finishing.end
         }
         var end = steadyEnter.map { enterSince + $0.seconds }
         if steadyShown == .bow {
@@ -367,6 +394,7 @@ public struct TrackerAvatarDirector {
         beatPose = nil
         beatEnd = nil
         beatCast = nil
+        beatDrawsAt = nil
         slotFreeAt = start
         applySteady(at: start)
         guard hasBeats else {
@@ -375,19 +403,27 @@ public struct TrackerAvatarDirector {
         if let blockEnd = steadyBlockEnd, start < blockEnd {
             return
         }
+        // A cue that leaves a loop leaves it through its finish, which plays before the cue's first beat. Calling out can come back
+        // between a cue's beats, and a pose with a stance is left the same way there.
+        if rest == nil, playing.isEmpty || stance(of: steadyShown) != nil,
+           let shown = steadyShown, let block = cueFinishBlock(leaving: shown) {
+            finishing = finish(block, leaving: shown, at: start, forCue: true)
+            return
+        }
         if playing.isEmpty {
-            // A cue that leaves a loop leaves it through its finish, which plays before the cue's first beat.
-            if rest == nil, let shown = steadyShown, let block = cueFinishBlock(leaving: shown) {
-                finishing = Finish(block: block, startedAt: start, forCue: true)
-                return
-            }
             playing = queued.removeFirst()
         }
         let beat = playing.removeFirst()
         beatPose = beat.pose
-        beatEnd = start + beat.seconds
         beatCast = beat.cast
-        beatStartedAt = start
+        beatStartedAt = start - enterStart(beat.cast?.stance)
+        heldStance = beat.cast?.stance?.name
+        if let cast = beat.cast, let stance = cast.stance {
+            beatDrawsAt = beatStartedAt + cast.enter + cast.loop + stance.finishCut
+            beatEnd = beatDrawsAt
+        } else {
+            beatEnd = start + beat.seconds
+        }
         beatCount += 1
     }
 
@@ -449,7 +485,7 @@ public struct TrackerAvatarDirector {
             return
         }
         if let shown = steadyShown, let block = finishBlock(leaving: shown, for: steadyWanted) {
-            finishing = Finish(block: block, startedAt: now)
+            finishing = finish(block, leaving: shown, at: now, forCue: false)
             return
         }
         show(steadyWanted, at: now)
@@ -459,25 +495,83 @@ public struct TrackerAvatarDirector {
     /// so the new pose shows at once, and opens on its enter from the finish's end. The finish left the figure at rest, so even the
     /// pose that finished, if it is wanted again by now, plays its enter again.
     private mutating func endFinish(at now: TimeInterval) {
-        guard let finishing, now >= Self.finishEnd(of: finishing) else {
+        decideDraw(at: now)
+        guard let finishing, now >= finishing.end else {
             return
         }
-        let end = Self.finishEnd(of: finishing)
+        let end = finishing.end
         self.finishing = nil
         slotFreeAt = max(slotFreeAt, end)
         if finishing.forCue {
             rest = finishing
             return
         }
-        enterSince = end
-        show(wantedSteady(), at: end)
+        show(wantedSteady(), at: end, entering: true)
+    }
+
+    private func finish(_ block: TrackerAvatarBlock, leaving pose: TrackerAvatarPose, at start: TimeInterval, forCue: Bool) -> Finish {
+        let drawsAt = stance(of: pose).map { start + $0.finishCut }
+        return Finish(block: block, startedAt: start, forCue: forCue, end: drawsAt ?? start + block.seconds, drawsAt: drawsAt)
+    }
+
+    /// Once a finish reaches the part that leaves its stance, it ends there when what follows stands in that stance, and plays on
+    /// otherwise: the finish on screen, or a summoning cast's on its beat.
+    private mutating func decideDraw(at now: TimeInterval) {
+        if let finish = finishing, let drawsAt = finish.drawsAt, now >= drawsAt {
+            finishing?.drawsAt = nil
+            let next = finish.forCue ? poseAfterCue(at: drawsAt, leftALoop: true) : wantedSteady()
+            if stance(of: next)?.name != heldStance {
+                heldStance = nil
+                finishing?.end = finish.startedAt + finish.block.seconds
+            }
+        }
+        if let drawsAt = beatDrawsAt, let cast = beatCast, now >= drawsAt {
+            beatDrawsAt = nil
+            if stance(of: poseAfterCue(at: drawsAt, leftALoop: rest != nil))?.name != heldStance {
+                heldStance = nil
+                beatEnd = beatStartedAt + cast.seconds
+            }
+        }
+    }
+
+    /// The pose that comes on screen when a cue's block ends at `time`: calling out ahead of the queue, else the next beat, else the
+    /// steady pose. A loop the cue didn't leave through a finish stays until its hold has run.
+    private func poseAfterCue(at time: TimeInterval, leftALoop: Bool) -> TrackerAvatarPose? {
+        let wanted = wantedSteady()
+        if wanted == .callingOut, steadyShown != .callingOut {
+            return wanted
+        }
+        // No talk starts while calling out is wanted.
+        if let next = playing.first ?? queued.first(where: { wanted != .callingOut || !Self.isTalk($0) })?.first {
+            return next.pose
+        }
+        let held = !leftALoop && wanted != .callingOut && time - steadyShownSince < TrackerAvatarTiming.holdSeconds
+        return held ? steadyShown : wanted
+    }
+
+    /// The pose's stance. Under Reduce Motion nothing plays an enter or a finish, so no pose has one.
+    private func stance(of pose: TrackerAvatarPose?) -> TrackerAvatarStance? {
+        guard !reducesMotion, let pose else {
+            return nil
+        }
+        return animation?.animation(for: pose)?.stance
+    }
+
+    /// How far into its enter a pose in `stance` opens: past the part that takes the stance when the figure stands in it already.
+    private func enterStart(_ stance: TrackerAvatarStance?) -> TimeInterval {
+        guard let stance, stance.name == heldStance else {
+            return 0
+        }
+        return stance.enterCut + TrackerAvatarTiming.cutMargin
     }
 
     /// Shows `pose` as the steady pose. `entering` opens it on its enter even when it is the pose shown, as after a finish.
     private mutating func show(_ pose: TrackerAvatarPose?, at time: TimeInterval, entering: Bool = false) {
+        let stance = stance(of: pose)
         if pose != steadyShown || entering {
-            enterSince = time
+            enterSince = time - enterStart(stance)
         }
+        heldStance = stance?.name
         if steadyShown == .summoning, pose != .summoning {
             // The summoning is over (its finish, if any, has played): the spawns that waited on it release now.
             if beatEnd == nil, !hasBeats, !waitingForSummoning.isEmpty {
@@ -549,7 +643,7 @@ public struct TrackerAvatarDirector {
         }
         if let finishing {
             changes += finishing.block.changes.map { finishing.startedAt + $0 }
-            changes.append(Self.finishEnd(of: finishing))
+            changes.append(finishing.end)
         } else if steadyWanted != steadyShown {
             changes.append(steadyShownSince + TrackerAvatarTiming.holdSeconds)
         }
@@ -561,11 +655,6 @@ public struct TrackerAvatarDirector {
             changes.append(bowShownSince + bowSeconds)
         }
         return changes.filter { $0 > now }.min()
-    }
-
-    /// When a finish's tracks have all played.
-    private static func finishEnd(of finish: Finish) -> TimeInterval {
-        finish.startedAt + finish.block.seconds
     }
 
     /// The finish a steady change from `shown` to `wanted` plays first, when there is one: the shown pose's own `finish` block, which
