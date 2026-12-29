@@ -1127,16 +1127,20 @@ struct DashboardTests {
 
     // MARK: - The message field
 
-    @Test static func iEntersTheMessageFieldAndEscReturnsTheKeysWhereTheyWere() {
+    @Test static func iEntersTheMessageFieldAndLeavingReturnsTheKeysWhereTheyWere() {
         let nav = navigator(["m1", "w1", "m2"])
         nav.select("w1")
         expect(nav.handle(keyPress("i")) == .focusCompose && nav.area == .compose && nav.cursorID == "w1", "i on a row puts the keys in the field, the cursor staying")
-        expect(nav.composeKey(keyPress(nil, keyCode: 53)) == .leave && nav.area == .sessions && nav.cursorID == "w1", "Esc returns the keys to the list, cursor where it was")
+        nav.moveArea(.left)
+        expect(nav.area == .sessions && nav.cursorID == "w1", "⇧⌘H gives the keys to the list, cursor where it was")
 
         nav.focus(.detail)
         expect(nav.handle(keyPress("i")) == .focusCompose && nav.area == .compose, "i from the pane enters the field")
-        _ = nav.composeKey(keyPress(nil, keyCode: 53))
-        expect(nav.area == .detail && nav.cursorID == "w1", "Esc returns the keys to the pane")
+        nav.leaveCompose()
+        expect(nav.area == .detail && nav.cursorID == "w1", "losing the keyboard returns the keys to the pane")
+        _ = nav.handle(keyPress("i"))
+        nav.moveArea(.left)
+        expect(nav.area == .sessions, "⇧⌘H goes to the list from there too")
 
         nav.focus(.sessions)
         expect(nav.enterCompose() && nav.enterCompose() && nav.area == .compose, "entering twice (i, then the field taking the keyboard) is one entry")
@@ -1161,8 +1165,8 @@ struct DashboardTests {
         for letter in ["j", "k", "i", "h", "l", "f", "g"] {
             expect(nav.composeKey(keyPress(letter)) == .type && nav.area == .compose, "\(letter) types in the field")
         }
-        expect(nav.composeKey(keyPress(nil, keyCode: 53)) == .leave && nav.area == .sessions, "Esc leaves the field, not the page")
-        expect(nav.handle(keyPress(nil, keyCode: 53)) == .cancel && nav.area == .sessions, "and the next Esc is the store's cancel, which stays on the page")
+        nav.moveArea(.left)
+        expect(nav.handle(keyPress(nil, keyCode: 53)) == .cancel && nav.area == .sessions, "Esc on the list is the store's cancel, which stays on the page")
 
         let store = DashboardStore(calendar: tokyo)
         _ = store.sync(repos: group(masters: ["m"], workers: ["w1"]), isVisible: true)

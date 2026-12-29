@@ -466,7 +466,7 @@ public final class DashboardStore {
         }
     }
 
-    /// A pause button in the message field: the session the pane shows, or that master and its workers. The cursor and the keys stay where they are.
+    /// A pause button in the message field, or Esc in it: the session the pane shows, or that master and its workers. The cursor and the keys stay where they are.
     public func pauseShown(includeWorkers: Bool) {
         if let id = composeSessionID {
             pauseTurn(of: id, includeWorkers: includeWorkers)
@@ -505,12 +505,9 @@ public final class DashboardStore {
     /// field are the shown session's), so `i` and a send never target another session than the pane's header names.
     public var composeSessionID: String? { navigator.shownID }
 
-    /// A press in the field: the navigator says whether Return sends, Esc leaves it, or the text takes the key. A held Return sends
-    /// nothing, and neither does one pressed while the keys are held back.
+    /// A press in the field: the navigator says whether Return sends, Esc pauses, or the text takes the key. A held Return or Esc does
+    /// nothing, and neither does one pressed while the keys are held back: that Esc was for the prompt that went, and only ends the hold.
     public func composeKey(_ press: Keymap.KeyPress, isRepeat: Bool = false) -> DashboardComposeKey {
-        if Keymap.matches(press, .cancel) {
-            endKeyHold()
-        }
         if !isRepeat {
             dropsRepeats = false
         } else if dropsRepeats {
@@ -519,11 +516,15 @@ public final class DashboardStore {
         // Asked of every press: typing on starts the time over, though the text takes it.
         let held = holdsPress()
         let key = navigator.composeKey(press)
-        guard key == .send else {
+        switch key {
+        case .type, .ignore:
             return key
+        case .send:
+            returnHeld = true
+        case .pause:
+            endKeyHold()
         }
-        returnHeld = true
-        return isRepeat || held ? .ignore : .send
+        return isRepeat || held ? .ignore : key
     }
 
     /// Whether the keys are held back from a press that has just arrived, which starts the time over.
@@ -564,7 +565,7 @@ public final class DashboardStore {
         onSendRequest?(id, request)
     }
 
-    /// The field gained or lost the keyboard (a click, `i`, Esc, another view taking it). Returns true when the keys came back to the
+    /// The field gained or lost the keyboard (a click, `i`, ⇧⌘H, another view taking it). Returns true when the keys came back to the
     /// page by it, so the page's view takes the keyboard back: a field that lost it for any other reason must not leave the page dead.
     @discardableResult
     public func composeFocusChanged(_ focused: Bool) -> Bool {

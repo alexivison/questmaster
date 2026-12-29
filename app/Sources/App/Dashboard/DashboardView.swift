@@ -105,7 +105,7 @@ struct DashboardRootView: View {
     /// An artifact action of the Artifacts panel's title bar (copy the path, load it again) or of an artifact's context menu; the keys come
     /// through the page's own.
     var onArtifactAction: (DashboardArtifactAction, String) -> Void = { _, _ in }
-    /// The keys go back to the page's view: after Esc in the message field, or when the field lost the keyboard.
+    /// The keys go back to the page's view: the message field lost the keyboard.
     let onFocusPage: () -> Void
     /// The page's view takes the keyboard from what stood in the message field's place, without bringing the app forward.
     var onReclaimKeys: () -> Void = {}

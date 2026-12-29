@@ -2,7 +2,7 @@ import Foundation
 
 /// The page's keyboard areas, left to right: the sidebar (projects, statuses, Attention and Unrated Quests), the sessions list, the terminal
 /// column while it is open and, in the column at the right, the panel that shows (the detail pane or the Artifacts panel, `DashboardColumn`;
-/// none while the column is closed). The message field at the pane's foot is entered by `i` and left by Esc, back to the area it came from, so it is not a stop of the chain and not one of the
+/// none while the column is closed). The message field at the pane's foot is entered by `i` and left by ⇧⌘H, so it is not a stop of the chain and not one of the
 /// column's panels.
 public enum DashboardArea: Equatable, Sendable {
     case sidebar

@@ -132,8 +132,8 @@ struct DashboardPaneCursorTests {
         _ = nav.handle(keyPress("G"))
         expect(nav.paneCursor == .compose, "G")
         expect(nav.handle(enter) == .focusCompose && nav.area == .compose, "Return on the field puts the keys in it, as `i` does")
-        expect(nav.composeKey(keyPress(nil, keyCode: 53)) == .leave && nav.area == .detail && nav.paneCursor == .compose, "Esc returns the keys to the pane, the cursor on the field")
         nav.leaveCompose()
+        expect(nav.area == .detail && nav.paneCursor == .compose, "leaving returns the keys to the pane, the cursor on the field")
         _ = nav.handle(keyPress("k"))
         expect(nav.paneCursor == .artifact("a2"), "k from the field lands on the last artifact: no stop for the Log between them")
     }
@@ -319,7 +319,9 @@ struct DashboardPaneCursorTests {
         expect(nav.area == .sessions, "⇧⌘H from the pane still returns to the list")
         _ = nav.handle(keyPress("i"))
         expect(nav.area == .compose, "`i` enters the message field")
-        expect(nav.composeKey(esc) == .leave && nav.area == .sessions, "and Esc in the field goes back to where it came from")
+        expect(nav.composeKey(esc) == .pause(includeWorkers: false) && nav.area == .compose, "Esc in the field pauses and leaves the keys there")
+        nav.moveArea(.left)
+        expect(nav.area == .sessions, "⇧⌘H goes to the list")
     }
 
     @Test static func theCursorGoesToTheFirstStopForAnotherSession() throws {

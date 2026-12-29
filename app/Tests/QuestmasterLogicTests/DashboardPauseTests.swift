@@ -202,6 +202,20 @@ struct DashboardPauseTests {
         expect(fixture.requests.count == 2, "nothing left to stop")
     }
 
+    @Test static func escInTheFieldPausesAndKeepsTheKeys() {
+        let fixture = Fixture([session("m1"), session("w1", of: "m1")])
+        fixture.store.navigator.select("m1")
+        _ = fixture.store.handle(keyPress("i"))
+        let esc = keyPress("\u{1b}", keyCode: 53)
+        expect(fixture.store.composeKey(esc) == .pause(includeWorkers: false), "Esc")
+        expect(fixture.store.composeKey(keyPress("[", [.control], keyCode: 33)) == .pause(includeWorkers: false), "⌃[ is Esc, as in a terminal")
+        expect(fixture.store.composeKey(keyPress("\u{1b}", [.shift], keyCode: 53)) == .pause(includeWorkers: true), "⇧Esc")
+        expect(fixture.store.composeKey(esc, isRepeat: true) == .ignore, "a held Esc pauses once")
+        expect(fixture.store.navigator.area == .compose, "the field keeps the keys")
+        fixture.store.navigator.moveArea(.left)
+        expect(fixture.store.navigator.area == .sessions, "⇧⌘H gives them to the list")
+    }
+
     // MARK: - The wire
 
     @Test static func theRequestNamesTheSessionAndAsksForWorkersOnlyForTheGroup() throws {
