@@ -93,7 +93,7 @@ public struct TrackerAvatarBlock: Equatable, Sendable {
 /// gives it a `loop`, which it then cycles like any steady pose (with no enter or finish of its own). A one-shot
 /// plays `once`. The other steady poses cycle `loop`, which an `enter` may open: the enter plays once when the pose comes on screen,
 /// then the loop starts from its own first frame. A pose with a loop may also have a `finish`, which plays when it leaves for another
-/// pose. A release or a catch may name the frame of its `once` where it strikes.
+/// pose. A release or a catch may name the frame of its `once` where it strikes. A pose with an enter and a finish may name a stance.
 public struct TrackerAvatarPoseAnimation: Equatable, Sendable {
     /// The row of the lowest boot pixel, and the column of the body's centre, on the pose's canvas.
     public let footRow: Int
@@ -109,6 +109,8 @@ public struct TrackerAvatarPoseAnimation: Equatable, Sendable {
     public let bubble: TrackerAvatarPixel?
     /// Which way the bubble's tail points; `left` is the art as drawn.
     public let bubbleTail: TrackerAvatarBubbleTail
+    /// The stance the pose is played in when it isn't the class's normal one; nil when it is.
+    public let stance: TrackerAvatarStance?
 
     public init(
         footRow: Int,
@@ -119,7 +121,8 @@ public struct TrackerAvatarPoseAnimation: Equatable, Sendable {
         once: TrackerAvatarBlock? = nil,
         strikeFrame: Int? = nil,
         bubble: TrackerAvatarPixel? = nil,
-        bubbleTail: TrackerAvatarBubbleTail = .left
+        bubbleTail: TrackerAvatarBubbleTail = .left,
+        stance: TrackerAvatarStance? = nil
     ) {
         self.footRow = footRow
         self.bodyColumn = bodyColumn
@@ -130,6 +133,7 @@ public struct TrackerAvatarPoseAnimation: Equatable, Sendable {
         self.strikeFrame = strikeFrame
         self.bubble = bubble
         self.bubbleTail = bubbleTail
+        self.stance = stance
     }
 
     /// The step of the `once` character track the pose strikes on when it names its strike frame: the first step that shows it. Nil
@@ -139,6 +143,22 @@ public struct TrackerAvatarPoseAnimation: Equatable, Sendable {
             return nil
         }
         return once.character.steps.firstIndex { $0.frame == strikeFrame }
+    }
+}
+
+/// A stance a pose takes in its enter and leaves in its finish, such as playing without the weapon. Poses with the same `name` share
+/// it, so the figure goes from one to the other without leaving it and taking it again (`TrackerAvatarDirector`).
+public struct TrackerAvatarStance: Equatable, Sendable {
+    public let name: String
+    /// How far into the enter the figure is in the stance: the part before it puts the weapon away.
+    public let enterCut: TimeInterval
+    /// How far into the finish the figure starts to leave the stance: the part from there takes the weapon out.
+    public let finishCut: TimeInterval
+
+    public init(name: String, enterCut: TimeInterval, finishCut: TimeInterval) {
+        self.name = name
+        self.enterCut = enterCut
+        self.finishCut = finishCut
     }
 }
 
@@ -327,6 +347,9 @@ public enum TrackerAvatarAnimationError: Error, Equatable {
     case misplacedStrike(String)
     /// A pose's strike frame isn't a frame of its one-shot's character track.
     case unknownStrikeFrame(String)
+    /// A pose's stance keys don't fit: the three come together, on a pose with an enter and a finish, and each step count is at
+    /// least 1 and below its block's character steps.
+    case invalidStance(String)
     case unknownLayer(String)
     /// A track with no steps, a step that isn't a frame shown for a positive time, or a block with no character track.
     case invalidTrack(String)

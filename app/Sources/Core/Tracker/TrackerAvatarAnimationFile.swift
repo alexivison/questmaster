@@ -125,12 +125,17 @@ extension TrackerAvatarAnimation {
             let once: [String: [TrackerAvatarStep]]?
             let strikeFrame: Int?
             let bubble: Bubble?
+            let stance: String?
+            let stanceEnterSteps: Int?
+            let stanceFinishSteps: Int?
 
             enum CodingKeys: String, CodingKey {
                 case footRow = "foot_row"
                 case bodyColumn = "body_column"
                 case strikeFrame = "strike_frame"
-                case loop, enter, finish, once, bubble
+                case stanceEnterSteps = "stance_enter_steps"
+                case stanceFinishSteps = "stance_finish_steps"
+                case loop, enter, finish, once, bubble, stance
             }
         }
     }
