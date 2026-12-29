@@ -1297,6 +1297,9 @@ func TestDaemonReexecWaitsForWorkAndDoesNotLeakLocksToChild(t *testing.T) {
 	if after.Generation != 2 || after.PID != before.PID || !after.Jobs {
 		t.Fatalf("timed out waiting for helper upgrade: before=%+v after=%+v", before, after)
 	}
+	if before.StartedUnix == 0 || after.StartedUnix != before.StartedUnix {
+		t.Fatalf("an upgrade keeps the process and its start time: before=%d after=%d", before.StartedUnix, after.StartedUnix)
+	}
 	var starts []byte
 	deadline = daemonProcessDeadline()
 	for time.Now().Before(deadline) {

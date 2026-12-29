@@ -5,7 +5,7 @@ import Testing
 struct SettingsSidebarTests {
     /// Projects is the one entry for projects: the sidebar has no project pages of its own, so no project ID is listed.
     @Test static func sidebarListsNoProjects() {
-        expect(SettingsSidebar.pages == [.agents, .instructions, .projects, .display, .tmux],
+        expect(SettingsSidebar.pages == [.agents, .instructions, .projects, .display, .tmux, .daemon],
                "the sidebar should list only its own pages, got \(SettingsSidebar.pages)")
         expect(SettingsSidebar.groups.map(\.title) == ["Sessions", "Workspace", "Appearance", "System"],
                "the sidebar's groups should be Sessions, Workspace, Appearance and System")
@@ -13,14 +13,15 @@ struct SettingsSidebarTests {
     }
 
     @Test static func stepWrapsAtBothEnds() {
-        expect(SettingsSidebar.step(from: .tmux, by: 1) == .agents,
+        expect(SettingsSidebar.step(from: .daemon, by: 1) == .agents,
                "J from the last page should wrap to the first")
-        expect(SettingsSidebar.step(from: .agents, by: -1) == .tmux,
+        expect(SettingsSidebar.step(from: .agents, by: -1) == .daemon,
                "K from the first page should wrap to the last")
         expect(SettingsSidebar.step(from: .agents, by: 1) == .instructions, "J from Agents should reach Instructions")
         expect(SettingsSidebar.step(from: .instructions, by: 1) == .projects, "J from Instructions should reach Projects")
         expect(SettingsSidebar.step(from: .projects, by: 1) == .display, "J from Projects should reach Display")
         expect(SettingsSidebar.step(from: .display, by: 1) == .tmux, "J from Display should reach Tmux")
+        expect(SettingsSidebar.step(from: .tmux, by: 1) == .daemon, "J from Tmux should reach Daemon")
         expect(SettingsSidebar.step(from: .tmux, by: -1) == .display, "K from Tmux should reach Display")
         expect(SettingsSidebar.step(from: .projects, by: -1) == .instructions, "K from Projects should reach Instructions")
     }

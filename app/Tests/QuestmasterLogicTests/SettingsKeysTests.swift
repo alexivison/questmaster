@@ -6,7 +6,7 @@ import Testing
 /// keys that differ (K and J on a project, [ and ] on Models, r and n on Projects) are checked where they apply.
 struct SettingsKeysTests {
     /// Every page the sidebar or Projects opens, with a project's page among them.
-    private static let pages: [SettingsSection] = [.display, .agents, .projects, .project("repo-a"), .tmux]
+    private static let pages: [SettingsSection] = [.display, .agents, .projects, .project("repo-a"), .tmux, .daemon]
 
     private static func route(
         _ press: Keymap.KeyPress,

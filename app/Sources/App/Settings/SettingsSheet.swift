@@ -113,6 +113,8 @@ extension SettingsSection {
             return "Instructions"
         case .tmux:
             return "Tmux"
+        case .daemon:
+            return "Daemon"
         case .display:
             return "Display"
         }
@@ -128,6 +130,8 @@ extension SettingsSection {
             return .artifactMarkdownNotebook
         case .tmux:
             return .discShellTerminal
+        case .daemon:
+            return .settingsCog
         case .display:
             return .artifactImagePortrait
         }
@@ -234,6 +238,8 @@ struct SettingsSheetView: View {
                 InstructionsPageView(model: model.instructionsPage)
             case .tmux:
                 TmuxSettingsView(model: model.tmux)
+            case .daemon:
+                DaemonSettingsView(model: model.daemon)
             case .display:
                 DisplaySettingsView(model: model)
             }

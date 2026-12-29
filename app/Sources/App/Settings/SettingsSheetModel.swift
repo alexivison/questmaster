@@ -30,6 +30,7 @@ final class SettingsSheetModel: ObservableObject {
     let instructionsPage: InstructionsPageModel
     let health: SessionHealthSettingsModel
     let tmux: TmuxSettingsPageModel
+    let daemon: DaemonSettingsPageModel
     /// The instructions editors, held by the presenter across openings: the sidebar's gold dots read their drafts.
     private let instructionsStore: InstructionsEditorStore
     /// The pages' changes redraw the sheet too, since its error row belongs to the sheet.
@@ -68,6 +69,7 @@ final class SettingsSheetModel: ObservableObject {
         projectSettings = ProjectSettingsModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient, instructionsStore: instructionsStore)
         instructionsPage = InstructionsPageModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient, store: instructionsStore)
         health = SessionHealthSettingsModel(runtime: presentation.runtime, mutationClient: presentation.mutationClient)
+        daemon = DaemonSettingsPageModel(mutationClient: presentation.mutationClient)
         tmux = TmuxSettingsPageModel(mutationClient: presentation.mutationClient, openEditor: presentation.openTmuxConfig)
         childChanges = [
             projects.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
@@ -129,7 +131,7 @@ final class SettingsSheetModel: ObservableObject {
             return InstructionsDrafts.generalIsDirty(instructionsStore.states)
         case .projects, .project:
             return InstructionsDrafts.projectsAreDirty(instructionsStore.states)
-        case .agents, .display, .tmux:
+        case .agents, .display, .tmux, .daemon:
             return false
         }
     }
@@ -401,10 +403,12 @@ final class SettingsSheetModel: ObservableObject {
             projectSettings.show(projectID: projectID)
         }
         if next == .tmux { tmux.loadIfNeeded() }
+        if next == .daemon { daemon.refresh() }
     }
 
     /// Every page opens on its first stop, highlighted: Agents on its hand-off limit; Projects, Instructions and Tmux on their first
-    /// row or action; Display on its attached sprite size. A project's page sets its own.
+    /// row or action; Display on its attached sprite size. A project's page sets its own, and
+    /// Daemon only shows, so it has no stop.
     private func showFirstStop(of page: SettingsSection) {
         switch page {
         case .agents:
@@ -420,7 +424,7 @@ final class SettingsSheetModel: ObservableObject {
             tmux.showFirstAction()
         case .display:
             displayStop = .sprite(.attached)
-        case .project:
+        case .project, .daemon:
             break
         }
     }
@@ -473,6 +477,7 @@ final class SettingsSheetModel: ObservableObject {
     func present() {
         isShowing = true
         if section == .tmux { tmux.loadIfNeeded() }
+        if section == .daemon { daemon.refresh() }
         guard !availabilityRequestStarted else {
             return
         }
@@ -610,7 +615,7 @@ final class SettingsSheetModel: ObservableObject {
             return reviewerEditing
         case .instructions:
             return instructionsPage.actions.typing != nil
-        case .projects, .tmux:
+        case .projects, .tmux, .daemon:
             return false
         }
     }
@@ -685,6 +690,8 @@ final class SettingsSheetModel: ObservableObject {
             }
         case .tmux:
             tmux.performFocused()
+        case .daemon:
+            break
         }
     }
 
@@ -732,7 +739,7 @@ final class SettingsSheetModel: ObservableObject {
         case .instructions:
             instructionsPage.actions.endTyping()
             sinkNonce += 1
-        case .projects, .tmux:
+        case .projects, .tmux, .daemon:
             break
         }
     }
@@ -751,6 +758,8 @@ final class SettingsSheetModel: ObservableObject {
             instructionsPage.moveStop(by: delta)
         case .tmux:
             tmux.moveFocus(delta)
+        case .daemon:
+            break
         case .display:
             moveDisplayStop(delta)
         }
@@ -774,7 +783,7 @@ final class SettingsSheetModel: ObservableObject {
             projectSettings.shiftInstructionsPart(delta)
         case .instructions:
             instructionsPage.changeValue(by: delta)
-        case .projects, .tmux:
+        case .projects, .tmux, .daemon:
             break
         }
     }
@@ -860,7 +869,7 @@ final class SettingsSheetModel: ObservableObject {
             return handlePickerKey(press)
         case .project:
             return projectSettings.handleColorKey(press)
-        case .projects, .instructions, .display, .tmux:
+        case .projects, .instructions, .display, .tmux, .daemon:
             return false
         }
     }

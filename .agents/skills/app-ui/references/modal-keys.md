@@ -32,7 +32,7 @@ button; Esc is Cancel. It opens on Save all, never on Discard. While Save all wa
   is taking typing ends it.
 - Esc leaves the focused field or search, cancels arranging, goes from a project's page back to Projects, and otherwise
   closes Settings.
-- K and J step the sidebar's pages in its visual order (Agents, Instructions, Projects, Display, Tmux); from a project's page
+- K and J step the sidebar's pages in its visual order (Agents, Instructions, Projects, Display, Tmux, Daemon); from a project's page
   they step from Projects. [ and ] switch agent tabs on Agents only. On Projects, r arranges and n adds; while arranging, K
   and J move the row.
 - Space, ↑, ↓, Tab, ⇧Tab, ⌃J and ⌃K take nothing outside a field. Inside one, Tab, ⇧Tab, ⌃J and ⌃K are swallowed, and typed
@@ -43,7 +43,7 @@ button; Esc is Cancel. It opens on Save all, never on Discard. While Save all wa
   Reset, Open in editor).
 - Each page opens on its top-most stop, also when Settings first opens: Agents on the hand-off limit, Instructions and
   Projects on their first row, Tmux on Restart (even while sessions block it), a project's page on its name. j and k follow the page top to bottom: on Agents the limit, the
-  budget, the Enabled switch, then the Master and Worker model and effort fields; on Tmux Restart, Open, Reveal, Check, Reload.
+  budget, the Enabled switch, then the Master and Worker model and effort fields; on Tmux Restart, Open, Reveal, Check, Reload. Daemon only shows, so it has no stop.
   Esc from a project's page returns to Projects with that project's row highlighted.
 - **The Quest Log** applies the rule per focused part: its filter is a text field, its project
   column and its list are lists (`ListCapabilities.modalMoves`), and ⇧⌘H and ⇧⌘L move between them (`QuestLogArea`). With no suggestion showing, the filter's ↑/↓ are the caret's (`FilterFieldKey`'s
