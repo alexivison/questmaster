@@ -630,16 +630,23 @@ public struct TrackerAvatarDirector {
         return now >= start ? now - start : nil
     }
 
-    /// When the state next changes on its own, after `now`: a beat ends, a finish moves to its next step or ends, the hold runs out,
-    /// the enter moves to its next step or ends, or the bow's time is up.
+    /// When the state next changes on its own, after `now`: a beat ends, a cast on its beat moves to its next phase or to the next
+    /// step of its enter or finish, a finish moves to its next step or ends, the hold runs out, the enter moves to its next step or
+    /// ends, or the bow's time is up.
     private func nextChange(after now: TimeInterval) -> TimeInterval? {
         var changes: [TimeInterval] = []
         if let beatEnd {
             changes.append(beatEnd)
         }
         if let cast = beatCast {
+            let finishStart = beatStartedAt + cast.enter + cast.loop
             changes.append(beatStartedAt + cast.enter)
-            changes.append(beatStartedAt + cast.enter + cast.loop)
+            changes.append(finishStart)
+            // The steps before a shortened enter's start are past, and the beat ends before those of a draw it won't play.
+            if !reducesMotion, let summoning = animation?.animation(for: .summoning) {
+                changes += (summoning.enter?.changes ?? []).map { beatStartedAt + $0 }
+                changes += (summoning.finish?.changes ?? []).map { finishStart + $0 }
+            }
         }
         if let finishing {
             changes += finishing.block.changes.map { finishing.startedAt + $0 }
