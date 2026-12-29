@@ -40,7 +40,10 @@
   from the page's sides and `inkTop` below its top, clear of the torn edges; the buttons sit 20 above its foot.
 - **Lettering.** The page's title is set in Cinzel Decorative Bold, bundled in `Resources/Fonts` with its OFL licence and
   registered for the app's process alone (`BundledFonts`); characters it lacks fall back through Core Text. The
-  description, dates and buttons are in the terminal's mono.
+  description, dates and buttons are in the terminal's mono. The title, description and dates grow with the page
+  (`QuestLogPageType`; the user, 2026-12-29: 12pt "does read a bit small, let's make the quest details responsive"): the
+  description is 13pt on a page under 700 wide, a point more for each further 200, 16 at most; the title is 2pt over it, the
+  dates 2pt under, and the line heights and baselines follow. The list, the buttons and the file tiles keep their sizes.
 
 - **Attachments.** New Quest and Edit Quest place a 150pt dashed drop area above the body text, with the image
   glyph, “Drag and Drop or Choose a File” and filename chips directly beneath it, wrapping onto further rows

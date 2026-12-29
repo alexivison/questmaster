@@ -20,22 +20,20 @@ enum QuestLogMetrics {
     static let parchmentEdgeStroke: CGFloat = 3
     static let parchmentEdgeOpacity = 0.35
     static let parchmentOpacity = 0.7
-    /// Page ink, page-local: the titled page's title baseline 34 down, the 12pt description's 36 below it on a
-    /// 16pt line; a plain page's line sits on a baseline 32 down. Both start `inkTop` further down, and the ink is `inkInset`
-    /// in on each side, so it stands clear of the torn edges. The dates and the buttons are anchored at the foot of the
-    /// page. The text keeps its size at any page size.
+    /// Page ink, page-local, for the design's 12pt description: the titled page's title baseline 34 down, the
+    /// description's 36 below it; a plain page's line sits on a baseline 32 down. `QuestLogPageType` sizes the text to the page
+    /// and scales these with it. Both start `inkTop` further down, and the ink is `inkInset` in on each side, so it stands clear
+    /// of the torn edges. The dates and the buttons are anchored at the foot of the page.
     static let inkInset = Space.group
     static let inkTop = Space.section
     static let titleBaseline: CGFloat = 34
     static let plainBaseline: CGFloat = 32
     static let bodyBaselineGap: CGFloat = 36
-    static let bodyLineHeight: CGFloat = 16
     static let inkBottomInset: CGFloat = 25
     /// How far in from the page's bottom (top) edge the ink fades while more of it lies below (above).
     static let overflowFadeHeight: CGFloat = 30
     /// Footer: each diamond sits `footerDiamondGap` after the part before it and before the next part; its centre
-    /// sits 3.5 above the baseline. Wrapped lines sit on the 15pt pitch.
-    static let footerLinePitch: CGFloat = 15
+    /// sits 3.5 above the baseline.
     static let footerDiamondSvgSize: CGFloat = 5.66
     static let footerDiamondGap = Space.item
     static let footerDiamondRaise: CGFloat = 3.5
@@ -56,12 +54,21 @@ struct QuestLogLayout: Equatable {
     let sidebarWidth = CGFloat(QuestLogColumns.sidebarWidth)
     let listWidth: CGFloat
     let pageSize: CGSize
+    /// The page's text, sized to the page.
+    let type: QuestLogPageType
+    let titleFont: NSFont
+    let bodyFont: NSFont
+    let footerFont: NSFont
 
     init(sheetSize: CGSize) {
         self.sheetSize = sheetSize
         let columns = QuestLogColumns(sheetWidth: sheetSize.width, inset: QuestLogMetrics.inset, gap: QuestLogMetrics.columnGap)
         listWidth = columns.listWidth
         pageSize = CGSize(width: columns.pageWidth, height: sheetSize.height - QuestLogMetrics.contentTop - QuestLogMetrics.inset)
+        type = QuestLogPageType(pageWidth: columns.pageWidth)
+        titleFont = AppFonts.questLogTitle(size: type.titleSize)
+        bodyFont = AppFonts.monospaced(size: type.bodySize)
+        footerFont = AppFonts.monospaced(size: type.footerSize)
     }
 
     /// The uniform scale of the page's parchment: the design's page width at this page's width.
@@ -455,12 +462,12 @@ private struct QuestLogInk: View {
         Group {
             switch page.layout {
             case .titled:
-                BaselineColumn(gaps: [QuestLogMetrics.inkTop + QuestLogMetrics.titleBaseline, QuestLogMetrics.bodyBaselineGap]) {
+                BaselineColumn(gaps: [QuestLogMetrics.inkTop + layout.type.scaled(QuestLogMetrics.titleBaseline), layout.type.scaled(QuestLogMetrics.bodyBaselineGap)]) {
                     title
                     paragraph(page.body)
                 }
             case .plain:
-                BaselineColumn(gaps: [QuestLogMetrics.inkTop + QuestLogMetrics.plainBaseline]) {
+                BaselineColumn(gaps: [QuestLogMetrics.inkTop + layout.type.scaled(QuestLogMetrics.plainBaseline)]) {
                     paragraph(page.title)
                 }
             }
@@ -480,9 +487,9 @@ private struct QuestLogInk: View {
 
     /// Plain page text: the description, or a title-only quest's one line.
     private func paragraph(_ text: String) -> some View {
-        Text(QuestLogPage.wrapped(text, columns: columns(layout.bodyWidth, AppFonts.questLogBody)))
-            .font(AppFonts.questLogBody.swiftUI)
-            .lineSpacing(QuestLogMetrics.bodyLineHeight - naturalLineHeight(AppFonts.questLogBody))
+        Text(QuestLogPage.wrapped(text, columns: columns(layout.bodyWidth, layout.bodyFont)))
+            .font(layout.bodyFont.swiftUI)
+            .lineSpacing(layout.type.bodyLineHeight - naturalLineHeight(layout.bodyFont))
             .foregroundStyle(AppPalette.panel.swiftUI)
             .fixedSize(horizontal: false, vertical: true)
             .frame(width: layout.bodyWidth, alignment: .leading)
@@ -492,7 +499,7 @@ private struct QuestLogInk: View {
 
     private var title: some View {
         Text(page.title)
-            .font(AppFonts.questLogTitle.swiftUI)
+            .font(layout.titleFont.swiftUI)
             .foregroundStyle(AppPalette.panel.swiftUI)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
@@ -509,9 +516,9 @@ private struct QuestLogFooter: View {
     var body: some View {
         // The separator's width in whole columns, rounded up, so a line never runs past the body.
         let separatorWidth = 2 * QuestLogMetrics.footerDiamondGap + QuestLogMetrics.footerDiamondSvgSize
-        let separatorColumns = Int((separatorWidth / columnWidth(AppFonts.monoSmall)).rounded(.up))
-        let lines = page.footerLines(columns: columns(layout.bodyWidth, AppFonts.monoSmall), separatorColumns: separatorColumns)
-        return VStack(alignment: .leading, spacing: QuestLogMetrics.footerLinePitch - naturalLineHeight(AppFonts.monoSmall)) {
+        let separatorColumns = Int((separatorWidth / columnWidth(layout.footerFont)).rounded(.up))
+        let lines = page.footerLines(columns: columns(layout.bodyWidth, layout.footerFont), separatorColumns: separatorColumns)
+        return VStack(alignment: .leading, spacing: layout.type.footerLineHeight - naturalLineHeight(layout.footerFont)) {
             ForEach(Array(lines.enumerated()), id: \.offset) { _, parts in
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
                     ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
@@ -528,7 +535,7 @@ private struct QuestLogFooter: View {
                 }
             }
         }
-        .font(AppFonts.monoSmall.swiftUI)
+        .font(layout.footerFont.swiftUI)
         .foregroundStyle(AppPalette.panel.swiftUI)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, QuestLogMetrics.inkInset)

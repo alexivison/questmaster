@@ -267,13 +267,14 @@ enum AppFonts {
     /// The elapsed time on the plates: the snippets' size, upright (2026-10-23).
     static let trackerTime = monospaced(size: 11)
 
-    /// The Quest Log design's sizes: 12pt list rows (bold when selected), page text and buttons, a 14pt bold
-    /// page title, lettered in Cinzel Decorative (the mono if it can't load). The filter, section titles and the footer
-    /// use `monoSmall`.
+    /// The Quest Log design's sizes: 12pt list rows (bold when selected), form text and buttons. The page's own text grows with
+    /// the page (`QuestLogPageType`), its title lettered in Cinzel Decorative (the mono if it can't load).
     static let questLogRow = monospaced(size: 12)
     static let questLogBody = monospaced(size: 12)
     static let questLogRowSelected = monospaced(size: 12, weight: .bold)
-    static let questLogTitle = BundledFonts.font("CinzelDecorative-Bold", size: 14) ?? monospaced(size: 14, weight: .bold)
+    static func questLogTitle(size: CGFloat) -> NSFont {
+        BundledFonts.font("CinzelDecorative-Bold", size: size) ?? monospaced(size: size, weight: .bold)
+    }
     /// A tag chip's text.
     static let questTag = monospaced(size: 10)
     static let questLogButton = monospaced(size: 12, weight: .bold)
