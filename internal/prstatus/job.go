@@ -37,6 +37,7 @@ type Job struct {
 	next             map[string]time.Time
 	blocked          map[string]time.Time
 	last             map[string]HostResult
+	health           map[string]HostHealth // guarded by mu: the daemon's status reads it while the job runs
 	failures         map[string]int
 	done             map[string]time.Time
 	seen             map[string]bool
@@ -44,7 +45,7 @@ type Job struct {
 }
 
 func NewJob(root string, run Runner, router *tmuxroute.Router) *Job {
-	return &Job{Root: root, TmuxRouter: router, RunGH: run, RunREST: GHREST, Now: time.Now, forced: map[string]bool{}, waiters: map[string][]refreshWaiter{}, signal: make(chan struct{}, 1), next: map[string]time.Time{}, blocked: map[string]time.Time{}, last: map[string]HostResult{}, failures: map[string]int{}, done: map[string]time.Time{}, seen: map[string]bool{}, alertErrorLogged: map[string]time.Time{}}
+	return &Job{Root: root, TmuxRouter: router, RunGH: run, RunREST: GHREST, Now: time.Now, forced: map[string]bool{}, waiters: map[string][]refreshWaiter{}, signal: make(chan struct{}, 1), next: map[string]time.Time{}, blocked: map[string]time.Time{}, last: map[string]HostResult{}, health: map[string]HostHealth{}, failures: map[string]int{}, done: map[string]time.Time{}, seen: map[string]bool{}, alertErrorLogged: map[string]time.Time{}}
 }
 func (j *Job) liveIDs(ctx context.Context, ids []string) (map[string]bool, error) {
 	if j.TmuxRouter == nil {
@@ -456,6 +457,7 @@ func (j *Job) step(ctx context.Context) error {
 		}
 	}
 	j.mu.Lock()
+	j.recordHealth(byHost, fetched, now)
 	for host := range forced {
 		if !fetched[host] && len(byHost[host]) > 0 {
 			j.forced[host] = true

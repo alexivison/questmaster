@@ -10,6 +10,7 @@ public enum SettingsSection: Hashable {
     case instructions
     case display
     case tmux
+    case daemon
 
     /// The sidebar entry this page sits under: a project's page is under Projects, and every other page is its own entry.
     public var sidebarPage: SettingsSection {
@@ -42,7 +43,7 @@ public enum SettingsSidebar {
         SettingsSidebarGroup(title: "Sessions", pages: [.agents, .instructions]),
         SettingsSidebarGroup(title: "Workspace", pages: [.projects]),
         SettingsSidebarGroup(title: "Appearance", pages: [.display]),
-        SettingsSidebarGroup(title: "System", pages: [.tmux]),
+        SettingsSidebarGroup(title: "System", pages: [.tmux, .daemon]),
     ]
 
     /// Every sidebar entry in order, the groups' pages end to end. Projects lists the projects, and each project's page opens

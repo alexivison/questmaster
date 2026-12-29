@@ -205,7 +205,11 @@ func Run(ctx context.Context, config Config, jobsRequested bool) error {
 	if err != nil {
 		return err
 	}
-	s.record = Record{Running: true, PID: os.Getpid(), Root: config.Root, Identity: id, Socket: socket, Executable: executableForRecord(config.Root, id, config.Executable), ShimDirectory: filepath.Join(config.Root, "daemon", "bin", id), Build: build, Generation: s.record.Generation, Jobs: s.jobsLock != nil, Accepting: true}
+	started, err := processStarted()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "daemon start time: %v\n", err)
+	}
+	s.record = Record{Running: true, PID: os.Getpid(), StartedUnix: started, Root: config.Root, Identity: id, Socket: socket, Executable: executableForRecord(config.Root, id, config.Executable), ShimDirectory: filepath.Join(config.Root, "daemon", "bin", id), Build: build, Generation: s.record.Generation, Jobs: s.jobsLock != nil, Accepting: true}
 	for _, job := range config.Jobs {
 		if job.Name() == "session-handoff" {
 			s.record.Handoffs = true
@@ -657,6 +661,14 @@ func (s *server) statusResponse(req serve.Request, upgradeStarted bool) serve.En
 	s.mu.Unlock()
 	record.HasWork = s.hasWork()
 	record.UpgradeStarted = upgradeStarted
+	if record.Jobs {
+		for _, job := range s.config.Jobs {
+			if pr, ok := job.(*prstatus.Job); ok {
+				record.PRHosts = pr.Health()
+				break
+			}
+		}
+	}
 	ok := true
 	return serve.Envelope{Type: "response", ID: req.ID, OK: &ok, Topic: req.Method, Data: record}
 }

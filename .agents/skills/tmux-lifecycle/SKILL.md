@@ -86,6 +86,10 @@ The always-needed tmux rules (name the server and the exact session on every cal
   worker; the pane write follows outside it). The first-prompt hook
   (`maybeDeriveTitle`) never writes a worker's title: a hook cannot wait on the
   lifecycle lock, and spawn already gives every worker an explicit locked title.
+- The daemon's `status` reply (`qm daemon status`, Settings > Daemon) carries `started_unix`, the
+  process's start, which an upgrade's re-exec keeps, and `pr_hosts`: per polled host the last good
+  poll, the current error and the next try (`prstatus.Job.Health`). It starts no poll. The host
+  results live in memory, so they start empty after a restart or an upgrade.
 - The daemon's `dead-pane-reconcile` job marks the row of an agent whose pane is dead and whose
   process left no exit hook `stopped` (`PaneDied`). It skips a live switching flag, a session a pending
   handoff holds and a pane that died moments ago: `references/dead-pane-reconcile.md`.

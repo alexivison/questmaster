@@ -107,8 +107,10 @@ func (c Config) resolveClient() (Config, string, string, error) {
 
 // Record is the atomically published description of the lock holder.
 type Record struct {
-	Running          bool   `json:"running"`
-	PID              int    `json:"pid"`
+	Running bool `json:"running"`
+	PID     int  `json:"pid"`
+	// StartedUnix is when the process started. An upgrade re-executes the same process, so it can be older than Build.
+	StartedUnix      int64  `json:"started_unix,omitempty"`
 	Root             string `json:"root"`
 	Identity         string `json:"identity"`
 	Socket           string `json:"socket"`
@@ -123,6 +125,8 @@ type Record struct {
 	UpgradeAvailable bool   `json:"upgrade_available"`
 	UpgradeStarted   bool   `json:"upgrade_started"`
 	Accepting        bool   `json:"accepting"`
+	// PRHosts is how pull request polling goes per host. Only a status reply carries it, and only from the daemon that runs the jobs.
+	PRHosts []prstatus.HostHealth `json:"pr_hosts,omitempty"`
 }
 
 type hello struct {
