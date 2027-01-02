@@ -1236,7 +1236,7 @@ struct TrackerShortcutNumber: View {
 }
 
 /// The agent's badge at a portrait's bottom-left, from `Portrait.svg`: the disc's fill, a 1pt `lineSoftSubtle` border and the
-/// agent's logo in the mark tint (Claude's and Pi's keep their own colours).
+/// agent's logo in the mark tint (Claude's, Pi's and Antigravity's keep their own colours).
 /// A master's badge is `TrackerPlateDesign.badgeDiameter` across; the worker item's is smaller (`WorkerItemMetrics`) and the Worker Log's agent
 /// stack draws the same disc with its own ring.
 struct TrackerAgentBadge: View {
@@ -1327,6 +1327,14 @@ struct TrackerAgentMark: View {
                 font: AppFonts.monospaced(size: side * 0.58, weight: .semibold),
                 color: AppPalette.pi,
                 canvasSize: canvasSize
+            )
+        case .antigravity:
+            return AppSymbolStyle.resourceImage(
+                name: "antigravity",
+                fileExtension: "svg",
+                subdirectory: "AgentLogos",
+                canvasSize: canvasSize,
+                tintColor: AppPalette.antigravity
             )
         // A disc glyph fills the logo square: its ink then matches the SF symbol it replaced, which was fitted into that square
         // (the terminal 24 x 19 on the 30pt logo, 19 x 15 on 24pt, 11.5 x 9 on 15pt, where 0.58 of the side gave half that).

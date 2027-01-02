@@ -130,7 +130,7 @@ struct NewSessionRootView: View {
         case .loading:
             agentTabsSkeleton
         case .loaded where state.model.agents.isEmpty:
-            agentAvailabilityNotice("No agents are enabled. Enable one in Settings.")
+            agentAvailabilityNotice(state.model.noAgentsNotice)
         case .failed:
             agentAvailabilityNotice("Couldn't load enabled agents.")
         case .loaded:

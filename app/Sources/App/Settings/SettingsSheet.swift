@@ -299,7 +299,9 @@ struct SettingsSheetView: View {
             .settingsSwitchFocusRing(model.isAvailabilityToggleFocused(for: agent))
             .accessibilityLabel("Enable \(agentName)")
             .accessibilityValue(model.availabilityAccessibilityValue(for: agent))
-            .accessibilityHint("Turning this off hides \(agentName) from New Session and blocks launches. Running sessions stay available.")
+            .accessibilityHint(model.state.workerOnlyAgents.contains(agent)
+                ? "Turning this off blocks launches. Running sessions stay available."
+                : "Turning this off hides \(agentName) from New Session and blocks launches. Running sessions stay available.")
             .disabled(!model.isAvailabilityLoaded || model.isSavingAvailability(for: agent) || model.isAvailabilityUnverified(for: agent))
         }
     }
@@ -310,7 +312,7 @@ struct SettingsSheetView: View {
         let agent = model.state.selectedAgent
         let dimmed = model.isAvailabilityLoaded && !model.canUseAvailability(for: agent)
         return VStack(alignment: .leading, spacing: 0) {
-            ForEach(RoleDefaultsSettingsModel.roles, id: \.self) { role in
+            ForEach(model.state.selectedRoles, id: \.self) { role in
                 VStack(alignment: .leading, spacing: 0) {
                     SettingsSubheading(text: role.capitalized)
                         .padding(.top, SettingsMetrics.rowPadding)
@@ -332,7 +334,7 @@ struct SettingsSheetView: View {
     private func isRoleFieldFocused(role: String, field: RoleDefaultField) -> Bool {
         !model.isAvailabilityToggleFocused(for: model.state.selectedAgent)
             && model.healthStop == nil
-            && RoleDefaultsSettingsModel.roles[model.state.focusedRoleIndex] == role
+            && model.state.focusedRole == role
             && model.state.focusedField == field
     }
 

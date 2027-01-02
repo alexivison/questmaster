@@ -469,8 +469,8 @@ final class NewSessionSheetModel: ObservableObject {
                 switch result {
                 case .success(let ack):
                     do {
-                        let enabledNames = try ack.decoded(AgentAvailability.self).enabledNames
-                        self.state.model.setEnabledAgents(enabledNames)
+                        let availability = try ack.decoded(AgentAvailability.self)
+                        self.state.model.setAgentAvailability(availability)
                         guard self.state.model.hasEnabledAgents else {
                             return
                         }

@@ -188,20 +188,21 @@ public enum RoleDefaultField: Hashable {
 }
 
 /// Backs the Settings sheet's default-model/reasoning-effort table: one tab
-/// per agent, each showing that agent's Master and Worker rows,
+/// per agent, each showing that agent's Master and Worker rows (a worker-only
+/// agent has no Master row),
 /// each with two independently focusable/cyclable controls (model, effort).
 public struct RoleDefaultsSettingsModel: Equatable {
     public static let defaultAgents = NewSessionFormModel.defaultAgents
     public static let roles = ["master", "worker"]
-    /// Each role's model and effort: the fields Tab moves between on a tab.
-    public static var focusableFieldCount: Int { roles.count * 2 }
 
     public private(set) var agents: [String]
+    /// The agents that cannot run a master (`AgentAvailability.Entry.workerOnly`).
+    public private(set) var workerOnlyAgents: Set<String> = []
     public private(set) var rows: [RoleDefaultRow]
     public var selectedAgentIndex: Int {
         didSet { if selectedAgentIndex != oldValue { endPickerSearch() } }
     }
-    /// Index into `Self.roles` for the currently focused row within the
+    /// Index into `selectedRoles` for the currently focused row within the
     /// active tab.
     public var focusedRoleIndex: Int {
         didSet { if focusedRoleIndex != oldValue { endPickerSearch() } }
@@ -227,12 +228,14 @@ public struct RoleDefaultsSettingsModel: Equatable {
         focusedField = .model
     }
 
-    /// Applies the daemon's agent order while keeping the selected tab and
-    /// any Settings rows that were already populated for those agents.
-    public mutating func reconcileAgents(_ names: [String]) {
+    /// Applies the daemon's agent order and worker-only agents while keeping the
+    /// selected tab and any Settings rows that were already populated. True when
+    /// the tabs or rows changed.
+    @discardableResult
+    public mutating func reconcileAgents(_ names: [String], workerOnly: Set<String> = []) -> Bool {
         let resolvedNames = names.isEmpty ? Self.defaultAgents : names
-        guard resolvedNames != agents else {
-            return
+        guard resolvedNames != agents || workerOnly != workerOnlyAgents else {
+            return false
         }
 
         let selected = selectedAgent
@@ -240,15 +243,17 @@ public struct RoleDefaultsSettingsModel: Equatable {
         let previousRoleIndex = focusedRoleIndex
         let previousField = focusedField
         agents = resolvedNames
+        workerOnlyAgents = workerOnly
         rows = resolvedNames.flatMap { agent in
-            Self.roles.map { role in
+            roles(for: agent).map { role in
                 previousRows.first(where: { $0.agent == agent && $0.role == role }) ?? RoleDefaultRow(agent: agent, role: role)
             }
         }
         selectedAgentIndex = resolvedNames.firstIndex(of: selected) ?? 0
-        focusedRoleIndex = min(previousRoleIndex, Self.roles.count - 1)
+        focusedRoleIndex = min(previousRoleIndex, selectedRoles.count - 1)
         focusedField = previousField
         endPickerSearch()
+        return true
     }
 
     /// Makes the next enable fetch resolve each row afresh instead of
@@ -267,10 +272,28 @@ public struct RoleDefaultsSettingsModel: Equatable {
         agents[selectedAgentIndex]
     }
 
+    /// The roles an agent has defaults for: a worker-only agent runs no master.
+    public func roles(for agent: String) -> [String] {
+        workerOnlyAgents.contains(agent) ? Self.roles.filter { $0 != "master" } : Self.roles
+    }
+
+    public var selectedRoles: [String] {
+        roles(for: selectedAgent)
+    }
+
+    public var focusedRole: String {
+        selectedRoles[focusedRoleIndex]
+    }
+
+    /// Each role's model and effort: the fields Tab moves between on the selected tab.
+    public var focusableFieldCount: Int {
+        selectedRoles.count * 2
+    }
+
     /// The row index within `rows` for the currently focused (tab, role)
     /// combination.
     public var focusedRowIndex: Int? {
-        index(agent: selectedAgent, role: Self.roles[focusedRoleIndex])
+        index(agent: selectedAgent, role: focusedRole)
     }
 
     public func text(role: String, field: RoleDefaultField) -> String {
@@ -395,11 +418,11 @@ public struct RoleDefaultsSettingsModel: Equatable {
     }
 
     /// Moves focus by `delta` steps across the active tab's fields (model and
-    /// effort for each role in `roles`, in order) — wraps within the tab.
+    /// effort for each role in `selectedRoles`, in order) — wraps within the tab.
     /// Switching tabs is `moveTab`'s job, not this one's.
     public mutating func moveFocus(_ delta: Int) {
         let current = focusedRoleIndex * 2 + (focusedField == .model ? 0 : 1)
-        let next = wrappedToEnds(current + delta, count: Self.focusableFieldCount)
+        let next = wrappedToEnds(current + delta, count: focusableFieldCount)
         focusedRoleIndex = next / 2
         focusedField = next.isMultiple(of: 2) ? .model : .effort
     }

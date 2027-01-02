@@ -368,6 +368,8 @@ struct ContractFixtureTests {
         let response = try decodeFixture(AgentAvailabilityEnvelopeFixture.self, "agent_availability_response_envelope.json")
         expect(response.topic == ServeMutationRequests.agentAvailability().method, "agent availability read method drifted from the golden")
         expect(response.data.enabledNames == ["codex", "pi", "antigravity"], "only enabled agents should be selectable, in catalogue order")
+        expect(response.data.agents.map(\.workerOnly) == [false, false, false, true], "only antigravity's worker_only should be set, and an omitted flag false")
+        expect(response.data.masterNames == ["codex", "pi"], "a worker-only agent should be no master choice")
         let disabled = response.data.agents.first
         expect(disabled?.name == "claude" && disabled?.enabled == false, "disabled agent should remain in Settings")
         expect(disabled?.defaults["master"] == AgentAvailability.RoleDefault(model: "example-model", reasoningEffort: "high"),

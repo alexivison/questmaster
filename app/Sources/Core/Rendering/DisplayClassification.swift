@@ -10,6 +10,7 @@ public enum AgentKind: String, Equatable, CaseIterable {
     case claude
     case codex
     case pi
+    case antigravity
     case shell
     case unknown
 
@@ -23,6 +24,8 @@ public enum AgentKind: String, Equatable, CaseIterable {
             self = .codex
         case "pi":
             self = .pi
+        case "antigravity":
+            self = .antigravity
         default:
             self = .unknown
         }
@@ -38,6 +41,8 @@ public enum AgentKind: String, Equatable, CaseIterable {
             return "Codex"
         case .pi:
             return "Pi"
+        case .antigravity:
+            return "Antigravity"
         case .shell:
             return "Shell"
         case .unknown:
