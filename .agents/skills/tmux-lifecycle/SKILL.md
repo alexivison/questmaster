@@ -1,6 +1,6 @@
 ---
 name: tmux-lifecycle
-description: For working on the Questmaster codebase itself (not for users of the questmaster CLI). Rules for Questmaster's tmux routing, hook notifications, the worker guard and its grants (internal/guard), server inventory, manifests, runtime directories, headless worker launchers, the switch to a TUI and back to headless, and session close/delete/prune lifecycle in the Go backend (internal/tmux, tmuxroute, session, state, daemon, launcher, claudeheadless, piheadless, and the continue, delete, prune, tui, headless and tmux audit commands). Read before changing how sessions are created, found, closed, deleted or audited.
+description: For working on the Questmaster codebase itself (not for users of the questmaster CLI). Rules for Questmaster's tmux routing, hook notifications, the worker guard and its grants (internal/guard), server inventory, manifests, runtime directories, headless worker launchers, the switch to a TUI and back to headless, and session close/delete/prune lifecycle in the Go backend (internal/tmux, tmuxroute, session, state, daemon, launcher, claudeheadless, piheadless, acpheadless, and the continue, delete, prune, tui, headless and tmux audit commands). Read before changing how sessions are created, found, closed, deleted or audited.
 ---
 
 # Questmaster tmux routing and session lifecycle
@@ -126,7 +126,7 @@ The always-needed tmux rules (name the server and the exact session on every cal
 The CLI tree is `send` plus the nouns `session`, `worker`, `quest`, `artifact`, `pr`, `guard`, `instructions`, `agent`,
 `project`, `hooks`, `skills`, `daemon`, `tmux` and `version`: every list verb is `ls` (alias `list`) and every master
 selector is `--master <id>`. Installed hook scripts, launchers, tmux hooks and the app call hidden commands by name, so
-those names are frozen: `hook`, `guard check`, `agent claude|codex|pi|statusline`, `tmux session-closed`, `daemon run|check-upgrade`
+those names are frozen: `hook`, `guard check`, `agent claude|codex|pi|acp|statusline`, `tmux session-closed`, `daemon run|check-upgrade`
 and the `daemon` subcommands the app runs. A renamed command is a plain unknown-command error: no aliases, no pointers.
 
 ## Session handoff
@@ -147,8 +147,8 @@ model, system-prompt and name flags. It prints
 nothing to the pane and holds Claude's stdin open (Claude exits when it closes);
 stderr goes to a 1 MiB log in the runtime dir. tmux still owns the process, so
 close, delete, prune and audit are unchanged. Masters stay TUIs. A harness opts in
-with `Runtime.Headless` (Claude, Codex and Pi do; Codex's launcher is under "Codex
-app-server ownership", Pi's in `references/headless-pi.md`);
+with `Runtime.Headless` (Claude, Codex, Pi and ACP agents do; Codex's launcher is under "Codex
+app-server ownership", Pi's in `references/headless-pi.md`, ACP's in `references/headless-acp.md`);
 `internal/launcher` is the harness-neutral half the next harnesses reuse.
 
 The launcher holds an exclusive lock on its runtime directory for its whole life
@@ -203,7 +203,8 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   key is omitted when unknown).
 - **Control socket** `ctl.sock` in the runtime dir (0600, path at most 103 bytes);
   `{"op":"interrupt"}` pauses the turn (`references/interrupt.md`):
-  one newline-terminated JSON request per connection (up to 256 KiB, 5 s to send).
+  one newline-terminated JSON request per connection (up to 1 MiB, 5 s to send; an ACP launcher
+  also takes `{"op":"message"}`).
   `{"op":"tui"}` replies `{"ok":true,"mode":"tui"}`; `{"op":"answer","text":"..."}`
   (text at most 32 KiB) replies `{"ok":true,"answered":true|false}`; a refusal is
   `{"ok":false,"error":"..."}`. The reply is flushed before the launcher's
@@ -233,8 +234,8 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   empty pane, so a headless Claude launcher holds no question, reports none, and
   takes no `answer` op. A TUI Claude (a master, or a worker after a jump) has the
   tool as usual and the hooks keep its row `blocked` while it waits.
-- **Held-question marker** (`internal/launcher/held.go`, harness-neutral). Pi's and
-  Codex's launchers route every question through `launcher.Held`: `Open` when it holds one,
+- **Held-question marker** (`internal/launcher/held.go`, harness-neutral). Pi's, Codex's and
+  the ACP launchers route every question through `launcher.Held`: `Open` when it holds one,
   `Reported` only after its report to the master returned no error, `Close` on
   answer, cancel or expiry, `Clear` when the turn ends or before the launcher stops
   its harness, execs the TUI or exits. While a question is both open and reported,
@@ -246,7 +247,7 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   error. A new harness's launcher that holds questions must use `Held` and add its
   own test.
 - **Answering** is a plain `questmaster send <worker> "<answer>"`: for a headless
-  worker whose launcher holds questions (`Runtime.HoldsQuestions`: Pi and Codex, not
+  worker whose launcher holds questions (`Runtime.HoldsQuestions`: Pi, Codex and ACP agents, not
   Claude) `Runtime.Send` offers the message (sender tag stripped) to the launcher's
   `answer` op first. With a question open it is the answer, delivery is
   `accepted`, and no turn starts; with none open it is an ordinary message. Only
@@ -273,6 +274,7 @@ refuses a headless worker whose `ctl.sock` path would pass the 103-byte limit.
   once it holds it, so a message that waited out a switch sees the mode the switch
   left. Keystroke sends to a Claude TUI: `references/keystroke-send.md`.
 - **Jump to the TUI** (`qm worker tui <id>`, serve mutation `tui`, both `session.SwitchToTUI`)
+  refuses a harness with no terminal UI (`Spec.HeadlessOnly`) and
   holds the lifecycle lock and the delivery lock for the whole switch: the launcher
   interrupts the turn in flight and the turns queued behind it, stops Claude, records
   `mode: tui`, seeds the row `starting` (a switching flag in the manifest keeps Claude's
@@ -347,6 +349,13 @@ conversation id, messaging through the extension's `pi.sock`, dialogs as questio
 the jump's `clear_queue` and `abort`, the queued text and the extension's `pi-queued.json` card list it carries to the TUI, hooks
 and the TUI inbox wait) is in `references/headless-pi.md`: read it before changing
 `internal/piheadless`.
+
+## Headless ACP workers
+
+An ACP agent's worker (Antigravity) runs `qm agent acp` (hidden; `internal/acpheadless`).
+It is worker-only and always headless. Its private home, startup and resume, mid-turn
+messages, permissions, questions and stop order are in `references/headless-acp.md`: read
+it before changing `internal/acp`, `internal/acpheadless` or an agent's ACP profile.
 
 ## Codex app-server ownership
 

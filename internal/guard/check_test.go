@@ -605,3 +605,49 @@ func BenchmarkCheck(b *testing.B) {
 		})
 	}
 }
+
+// Antigravity names a call in toolCall, beside the workspace's cwd, and takes a
+// {"decision": ...} refusal.
+func TestAntigravityHookInput(t *testing.T) {
+	g := newGuardFixture(t)
+	for _, c := range []struct {
+		name, tool string
+		args       map[string]any
+		block      bool
+	}{
+		{"shell", "run_command", map[string]any{"CommandLine": "pkill node"}, true},
+		{"shell fine", "run_command", map[string]any{"CommandLine": "ls"}, false},
+		{"typed into a running shell", "manage_task", map[string]any{"Action": "send_input", "TaskId": "task-1", "Input": "pkill node\n"}, true},
+		{"other task action ignored", "manage_task", map[string]any{"Action": "status", "TaskId": "task-1", "Input": "pkill node"}, false},
+		{"read .env", "read_file", map[string]any{"Path": g.zone + "/.env"}, true},
+		{"read fine", "read_file", map[string]any{"Path": g.zone + "/README.md"}, false},
+		{"edit ignored", "edit_file", map[string]any{"Path": g.zone + "/.env"}, false},
+		{"another harness's name ignored", "bash", map[string]any{"command": "pkill node"}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			data, err := json.Marshal(map[string]any{
+				"hookEventName": "PreToolUse", "cwd": g.zone,
+				"toolCall": map[string]any{"id": "call-1", "name": c.tool, "args": c.args},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			d := g.decide(t, HarnessAntigravity, workerID, string(data))
+			if d.Block != c.block {
+				t.Errorf("block = %v, want %v (%s)", d.Block, c.block, d.Reason)
+			}
+		})
+	}
+
+	var out struct {
+		Decision string `json:"decision"`
+		Reason   string `json:"reason"`
+	}
+	raw := Output(HarnessAntigravity, Decision{Block: true, Reason: "BLOCKED: why"})
+	if err := json.Unmarshal(raw, &out); err != nil || out.Decision != "deny" || out.Reason != "BLOCKED: why" {
+		t.Errorf("deny output %s (%v)", raw, err)
+	}
+	if got := string(Output(HarnessAntigravity, Decision{})); got != "{}\n" {
+		t.Errorf("allow output %q", got)
+	}
+}

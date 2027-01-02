@@ -44,6 +44,7 @@ func TestAgentAvailabilityReadReturnsOrderedSettingsAndToleratesCorruptRoleDefau
 				Model           string `json:"model"`
 				ReasoningEffort string `json:"reasoning_effort"`
 			} `json:"defaults"`
+			WorkerOnly bool `json:"worker_only"`
 		} `json:"agents"`
 	}
 	if data, err := json.Marshal(response.Data); err != nil {
@@ -65,6 +66,9 @@ func TestAgentAvailabilityReadReturnsOrderedSettingsAndToleratesCorruptRoleDefau
 		}
 		if entry.Defaults == nil {
 			t.Fatalf("%s defaults = nil, want an object", entry.Name)
+		}
+		if want := agent.SpecOf(entry.Name).WorkerOnly; entry.WorkerOnly != want {
+			t.Fatalf("%s worker_only = %t, want %t", entry.Name, entry.WorkerOnly, want)
 		}
 	}
 	if !slices.Equal(names, agent.Names()) {

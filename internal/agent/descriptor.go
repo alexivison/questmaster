@@ -22,6 +22,7 @@ var providerDefs = []providerDef{
 	{spec: claudeSpec, new: func(c AgentConfig) Agent { return NewClaude(c) }},
 	{spec: codexSpec, new: func(c AgentConfig) Agent { return NewCodex(c) }},
 	{spec: piSpec, new: func(c AgentConfig) Agent { return NewPi(c) }},
+	{spec: antigravitySpec, new: func(c AgentConfig) Agent { return newACPAgent(antigravitySpec, c) }},
 }
 
 // specsByName indexes the built-in specs for capability lookups by the agent

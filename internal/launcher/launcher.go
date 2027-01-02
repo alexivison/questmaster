@@ -7,13 +7,19 @@
 // launcher (see internal/claudeheadless) and the handler for the commands.
 //
 // Control protocol: one newline-terminated JSON request per connection and one
-// JSON reply, each at most 256 KiB. The reply is flushed before the handler's
+// JSON reply, each at most 1 MiB. The reply is flushed before the handler's
 // follow-up runs, so a command that replaces the launcher process still answers
-// its caller. Three requests exist:
+// its caller. Four requests exist:
+//
+//	{"op":"message","text":"..."} reply {"ok":true}
 //
 //	{"op":"tui"}                 reply {"ok":true,"mode":"tui"}
 //	{"op":"answer","text":"..."} reply {"ok":true,"answered":true|false}
 //	{"op":"interrupt"}           reply {"ok":true,"outcome":"...","reason":"..."}
+//
+// "message" hands the harness a message. Only a launcher that is the harness's
+// own inbox takes it (internal/acpheadless); the others' harnesses open a
+// native socket of their own. ok means the launcher took it.
 //
 // "interrupt" stops the turn in flight and leaves the harness running, ready for
 // the next message. outcome is one of the Outcome constants.
@@ -64,6 +70,8 @@ const (
 	OpAnswer = "answer"
 	// OpInterrupt stops the turn in flight and leaves the harness running.
 	OpInterrupt = "interrupt"
+	// OpMessage gives the harness a message.
+	OpMessage = "message"
 
 	// What an interrupt came to. OutcomeInterrupted: the turn was seen to end, or
 	// the harness acknowledged it. OutcomeRequested: sent, its effect not
@@ -81,9 +89,10 @@ const (
 	// MaxTextBytes bounds the text of an answer; the caller treats a longer
 	// message as an ordinary one.
 	MaxTextBytes = 32 << 10
-	// maxMessageBytes bounds one request or reply line: room for MaxTextBytes of
-	// text escaped at its worst (six bytes a character).
-	maxMessageBytes = 256 << 10
+	// maxMessageBytes bounds one request or reply line, and with it the text of a
+	// message once encoded. It is also room for MaxTextBytes of text escaped at
+	// its worst (six bytes a character).
+	maxMessageBytes = 1 << 20
 	// maxUnixSocketPath is the longest path a Unix socket binds: sun_path is
 	// 104 bytes on macOS, NUL included.
 	maxUnixSocketPath = 103
@@ -291,6 +300,25 @@ func SendRequest(ctx context.Context, dir string, req Request) (Response, error)
 	if len(req.Text) > MaxTextBytes {
 		return Response{}, fmt.Errorf("launcher request text is %d bytes, over the %d-byte limit", len(req.Text), MaxTextBytes)
 	}
+	return exchange(ctx, dir, req, nil)
+}
+
+// SendMessage hands text to the launcher in dir as a message for its harness,
+// calling before, when set, just before it is written. A missing or refusing
+// socket is ErrNoLauncher, and nothing was sent.
+func SendMessage(ctx context.Context, dir, text string, before func() error) error {
+	_, err := exchange(ctx, dir, Request{Op: OpMessage, Text: text}, before)
+	return err
+}
+
+func exchange(ctx context.Context, dir string, req Request, before func() error) (Response, error) {
+	data, err := json.Marshal(req)
+	if err != nil {
+		return Response{}, err
+	}
+	if len(data)+1 > maxMessageBytes {
+		return Response{}, fmt.Errorf("launcher request is %d bytes, over the %d-byte limit", len(data)+1, maxMessageBytes)
+	}
 	path, err := SocketPath(dir)
 	if err != nil {
 		return Response{}, err
@@ -309,7 +337,11 @@ func SendRequest(ctx context.Context, dir string, req Request) (Response, error)
 	}
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
-	data, _ := json.Marshal(req)
+	if before != nil {
+		if err := before(); err != nil {
+			return Response{}, err
+		}
+	}
 	if _, err := conn.Write(append(data, '\n')); err != nil {
 		return Response{}, fmt.Errorf("write launcher request: %w", err)
 	}

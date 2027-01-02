@@ -40,6 +40,13 @@ func HarnessProber(agentName string) Prober {
 		return nil
 	}
 	return func(ctx context.Context) ([]Model, error) {
+		if source == agent.ModelListACP {
+			options, err := acpSettings(ctx, agentName, "")
+			if err != nil {
+				return nil, err
+			}
+			return acpModels(options)
+		}
 		binary, ok := probeBinary(agentName)
 		if !ok {
 			return nil, fmt.Errorf("%s binary not found", agentName)

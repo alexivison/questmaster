@@ -57,6 +57,9 @@ func (r *EffortResolver) Resolve(ctx context.Context, agentName, model, binary s
 	if source == agent.EffortSourceNone {
 		return nil
 	}
+	if source == agent.EffortSourceACP {
+		return r.acpEfforts(ctx, spec.Name, binary)
+	}
 	model = strings.TrimSpace(model)
 	if model == "" {
 		model = r.defaultModel(ctx, spec.EffortModel, binary)
@@ -122,6 +125,21 @@ func effortForModel(efforts map[string][]string, model string) []string {
 	return efforts[""]
 }
 
+// acpEfforts reads an ACP agent's thought levels, cached as the other sources
+// are. The listing needs the agent's own launch arguments, so it is cached by
+// agent as well as binary.
+func (r *EffortResolver) acpEfforts(ctx context.Context, agentName, binary string) []string {
+	data, err := r.sourceData(ctx, agent.EffortSourceACP, agentName+"\x00"+binary)
+	if err != nil {
+		return nil
+	}
+	var levels []string
+	if err := json.Unmarshal(data, &levels); err != nil {
+		return nil
+	}
+	return levels
+}
+
 var defaultEffortResolver = NewEffortResolver(nil)
 
 func ResolveReasoningEfforts(ctx context.Context, agentName, model, binary string) []string {
@@ -146,6 +164,14 @@ func probeReasoningEfforts(ctx context.Context, source agent.EffortSource, confi
 	var name string
 	var args []string
 	switch source {
+	case agent.EffortSourceACP:
+		// acpEfforts passes the agent and the binary in one key.
+		agentName, binary, _ := strings.Cut(configuredBinary, "\x00")
+		options, err := acpSettings(ctx, agentName, binary)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(acpLevels(options))
 	case agent.EffortSourceClaudeHelp:
 		name, args = "claude", []string{"--help"}
 	case agent.EffortSourcePiHelp:
