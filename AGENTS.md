@@ -154,6 +154,7 @@ Building, installing and branch-running the app bundle, and what CI runs: `app-b
   command, `reason` the rule, `grant` the approval ID. Old apps drop it (additive).
   Master rows also carry `pull_request_counts` (non-zero `conflicts`, `open`, `draft`, `merged`, `closed`
   totals; a conflicting open or draft PR counts only under `conflicts`), scoped like `pull_requests_rev`. Unknown states are excluded; omitted when all zero; additive.
+  Agent availability may carry `worker_only` (additive).
   `usage_limits`, `usage.refresh` (additive; `tmux-lifecycle` `references/usage-limits.md`).
   `project.delete` (`{project_id}`, no protocol bump) hides a listed project: it leaves `projects` and `unlisted_folders`,
   its sessions show ungrouped, its name, order and color clear (sessions, quests, artifacts, instructions stay). The

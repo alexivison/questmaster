@@ -21,6 +21,8 @@ type agentAvailabilityEntry struct {
 	Name     string                              `json:"name"`
 	Enabled  bool                                `json:"enabled"`
 	Defaults map[string]agentAvailabilityDefault `json:"defaults"`
+	// WorkerOnly means the agent cannot run a master.
+	WorkerOnly bool `json:"worker_only,omitempty"`
 }
 
 type agentAvailabilityResponse struct {
@@ -45,9 +47,10 @@ func (s *Server) agentAvailability() (agentAvailabilityResponse, error) {
 			enabled = true
 		}
 		entry := agentAvailabilityEntry{
-			Name:     name,
-			Enabled:  enabled,
-			Defaults: make(map[string]agentAvailabilityDefault),
+			Name:       name,
+			Enabled:    enabled,
+			Defaults:   make(map[string]agentAvailabilityDefault),
+			WorkerOnly: agent.SpecOf(name).WorkerOnly,
 		}
 		for _, role := range []string{"master", "worker"} {
 			if def, ok := roleDefaults[name+":"+role]; ok {

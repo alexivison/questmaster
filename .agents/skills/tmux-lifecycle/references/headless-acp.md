@@ -15,7 +15,8 @@ Shared code knows an ACP agent only through its `agent.Spec`:
   Pi's words). The profile lives in its own package (`internal/antigravity`).
 - `Runtime: acpRuntime(name)`, `Models: {Native: ModelListACP}` and
   `Efforts: EffortSourceACP`.
-- `WorkerOnly`: `Start` refuses it as a master. `HeadlessOnly`: it has no terminal
+- `WorkerOnly`: `Start` refuses it as a master, and `agent_availability` marks its
+  entry `worker_only`. `HeadlessOnly`: it has no terminal
   UI, so `qm worker tui` and the `tui` mutation refuse, Continue stays headless and
   `tui-idle-return` skips it.
 

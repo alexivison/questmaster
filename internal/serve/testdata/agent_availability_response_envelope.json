@@ -29,7 +29,8 @@
       {
         "name": "antigravity",
         "enabled": true,
-        "defaults": {}
+        "defaults": {},
+        "worker_only": true
       }
     ]
   }
