@@ -267,5 +267,5 @@ func (j *IdleReturnJob) forgetOthers(live map[string]bool) {
 // `questmaster worker headless` still works on one, since the user asked for it.
 func returnCandidate(m state.Manifest) bool {
 	return m.RecordedAgentMode() == state.ModeTUI && m.AgentSessionType() == "worker" &&
-		agent.IsBuiltin(m.AgentName()) && agent.SpecOf(m.AgentName()).Runtime.Headless
+		agent.IsBuiltin(m.AgentName()) && agent.SpecOf(m.AgentName()).Runtime.Headless && !agent.SpecOf(m.AgentName()).HeadlessOnly
 }

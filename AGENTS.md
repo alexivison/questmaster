@@ -177,11 +177,11 @@ Building, installing and branch-running the app bundle, and what CI runs: `app-b
   send as received.
 - Codex sessions use a session-owned app-server for messaging. Ownership, shutdown,
   legacy-session delivery and restart rules live in `tmux-lifecycle`.
-- Claude, Codex and Pi workers run headless with an empty pane; masters stay TUIs.
-  Claude runs `claude -p` (stream-json) under the hidden `qm agent claude` launcher,
-  Pi `pi --mode rpc` under `qm agent pi`. Codex runs under `qm agent codex --headless`,
-  which supervises the session-owned app-server and drives the thread as its client
-  (`internal/codexnative`), with a TUI only after a jump. `qm worker tui` (and the `tui`
+- Claude, Codex, Pi and ACP workers run headless with an empty pane; masters stay TUIs.
+  Hidden launchers: `qm agent claude` (`claude -p`, stream-json), `pi` (`pi --mode rpc`),
+  `codex --headless` (client of the session-owned app-server, `internal/codexnative`) and
+  `acp` (Antigravity: worker-only, no TUI; `tmux-lifecycle` `references/headless-acp.md`).
+  `qm worker tui` (and the `tui`
   serve mutation) jump a worker to its TUI; a Claude worker cut off mid-turn
   carries on there (the TUI gets a first prompt saying so), an idle one waits.
   A TUI worker returns to headless: `qm worker headless` by
@@ -194,15 +194,15 @@ Building, installing and branch-running the app bundle, and what CI runs: `app-b
   `tmux-lifecycle`. `qm session read` reads the feed, not the pane, for agents. A
   headless Claude worker is not offered `AskUserQuestion` (`--disallowedTools`), and a
   headless Codex worker's app-server hides `request_user_input`. A question that still reaches a launcher (Codex user input or
-  MCP elicitation, a Pi extension dialog) is held, reported to the master and answered
+  MCP elicitation, a Pi extension dialog, ACP elicitation) is held, reported to the master and answered
   by a plain send (`launcher.Held`; rules in `tmux-lifecycle`).
 - Workers ask the master through `send master`, not an ask-user tool. The daemon's
   `worker-attention` job alerts masters between turns when a live, registered worker
   blocks, stalls, dies or ends unreported (timing and acknowledgements: `tmux-lifecycle`).
 - **Worker guard** (`tmux-lifecycle` `references/worker-guard.md`): before a worker's tool
-  calls on Claude, Codex and Pi, `questmaster guard check` blocks a few destructive or
+  calls, `questmaster guard check` blocks a few destructive or
   secret-reading actions unless its master approved that exact call once. A guardrail, not a
-  security boundary; keep the three harnesses in step.
+  security boundary; keep every harness in step.
 - **Instructions** are the user's local Markdown for the agents Questmaster launches: how they want
   work done and project facts the repository lacks. Four slots: general (`<state root>/instructions/<audience>.md`),
   audience `shared`, `master` or `worker`, and one per project (`instructions/<project key>/shared.md`,

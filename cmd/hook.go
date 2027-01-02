@@ -210,9 +210,7 @@ func trackWorkerAttention(ev *state.StateEvent, mutate func(*state.SessionState)
 		if !ok {
 			return changed
 		}
-		firstTurn := ev.Action == "working" && (ev.Agent == "claude" || ev.Agent == "codex") ||
-			ev.Action == "agent_start" && ev.Agent == "pi"
-		if firstTurn && pane.State == "working" {
+		if startsTurn(ev.Agent, ev.Action) && pane.State == "working" {
 			if launchID := os.Getenv(state.AgentLaunchEnv); launchID != "" && ss.HandoffTurn != launchID {
 				ss.HandoffTurn = launchID
 				changed = true
@@ -239,6 +237,18 @@ func trackWorkerAttention(ev *state.StateEvent, mutate func(*state.SessionState)
 			!pane.BlockedSince.Equal(previous.BlockedSince) || pane.BlockedAlerted != previous.BlockedAlerted ||
 			!pane.LastWorkActivity.Equal(previous.LastWorkActivity) || pane.InactivityAlerted != previous.InactivityAlerted
 	}
+}
+
+// startsTurn reports whether action is how agentName's protocol says a turn
+// began.
+func startsTurn(agentName, action string) bool {
+	switch agent.SpecOf(agentName).Runtime.Hook {
+	case agent.HookClaude, agent.HookCodex:
+		return action == "working"
+	case agent.HookPi:
+		return action == "agent_start"
+	}
+	return false
 }
 
 // trackTurnEnd records when the agent's own turn ended and when the last work it

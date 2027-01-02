@@ -7,7 +7,7 @@ grant file, and can set `QUESTMASTER_SESSION` to another session. Keep that word
 
 ## Scope
 
-- One checker, `questmaster guard check --agent claude|codex|pi`, reads the harness's
+- One checker, `questmaster guard check --agent claude|codex|pi|antigravity`, reads the harness's
   tool call (`{tool_name, tool_input, cwd}`) on stdin and prints the verdict. It has a
   fast path in `cmd/root.go` (no command tree) and never fails the hook: any error
   allows the call and goes to stderr, which the hook script logs to `hook-errors.log`.
@@ -34,6 +34,7 @@ grant file, and can set `QUESTMASTER_SESSION` to another session. Keep that word
 | Claude | A separate `PreToolUse` block with matcher `Bash\|Read\|Grep` running `~/.claude/hooks/questmaster-guard.sh`, beside the no-matcher state block. | `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":…}}` |
 | Codex | A second handler in the existing no-matcher `PreToolUse` group, running `~/.codex/hooks/questmaster-guard.sh`. | The same JSON. |
 | Pi | A `tool_call` handler in `assets/questmaster-pi-messaging.ts` that spawns `guard check --agent pi` for `bash`, `read` and `grep` of a non-master `qm-*` session. It fails open after 2 s. | `{"block":true,"reason":…}` |
+| Antigravity | One `PreToolUse` entry, matcher `*`, in the session's private `config/hooks.json`, under a name chosen at random at each launch (`internal/antigravity`). Its script sets the session, state root and binary itself. | `{"decision":"deny","reason":…}`, exit 0 (an allowed call prints `{}`) |
 
 - Codex (cited from `rust-v0.172.0`): `codex-rs/hooks/src/events/pre_tool_use.rs` honours a
   deny from `permissionDecision: "deny"` (unit test `permission_decision_deny_blocks_processing`;
@@ -48,6 +49,10 @@ grant file, and can set `QUESTMASTER_SESSION` to another session. Keep that word
   fixtures; recheck the key and hash against the Codex source when it changes.
 - Pi 1.6: `pi.on("tool_call", …)` may return `{block, reason}`; tools are `bash {command}`,
   `read {path}`, `grep {pattern, path, glob}`.
+- agy's input is `{toolCall:{name,args},cwd}`: the guard reads `run_command` (`CommandLine`),
+  `manage_task` `send_input` (`Input`, typed into a running shell) and `read_file` (`Path`). A
+  workspace `.agents/hooks.json` can disable a hook by name; the random name stops only a
+  generic or accidental disable.
 - `hooks install` runs at every launch and `hooks status` reports the guard script and
   entry with the rest; Claude's guard hook is matched by the token `questmaster-guard.sh`,
   separate from the state hook's `questmaster-state.sh`, and uninstall removes both.
@@ -138,7 +143,7 @@ turn off.
   `internal/agent/prompts/{worker,master}.md` and table tests in `internal/guard`. Its
   blocks reach the Worker Log through `decide` with no further change;
   `TestEveryBlockReachesTheWorkerLog` pins each harness's call shape.
-- Keep the three harnesses in step: a hook-format change touches `check.go` `Output`, the
+- Keep the harnesses in step: a hook-format change touches `check.go` `Output`, the
   installers, the Pi handler and `testdata/pi_guard.mjs`, which runs the real binary.
 - Run `go test -p 2` on `internal/guard`, `cmd`, `internal/hooks` and `internal/agent`.
   Tests use a temporary `HOME` and state root, never the real `~/.claude`, `~/.codex` or

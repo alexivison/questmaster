@@ -25,6 +25,11 @@
         "name": "pi",
         "enabled": true,
         "defaults": {}
+      },
+      {
+        "name": "antigravity",
+        "enabled": true,
+        "defaults": {}
       }
     ]
   }

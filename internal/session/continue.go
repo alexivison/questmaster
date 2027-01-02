@@ -547,7 +547,9 @@ func (s *Service) buildSavedLaunch(m state.Manifest, note string) (continueLaunc
 		prompt = handoffNotePrefix + prompt
 	}
 	mode := agentState.Mode
-	if mode == "" && agentRole == agent.RoleWorker && agent.SpecOf(provider.Name()).Runtime.Headless {
+	if agent.SpecOf(provider.Name()).HeadlessOnly {
+		mode = state.ModeHeadless
+	} else if mode == "" && agentRole == agent.RoleWorker && agent.SpecOf(provider.Name()).Runtime.Headless {
 		// A worker launched before modes existed restarts as the TUI it was, and
 		// this relaunch records that: the mode makes it a worker the daemon's
 		// idle-return job may switch to headless (returnCandidate).

@@ -1,6 +1,6 @@
 # Sending to a headless worker
 
-A headless Claude or Pi worker has no terminal to type into, so `Runtime.Send` (the only
+A headless Claude, Pi or ACP worker has no terminal to type into, so `Runtime.Send` (the only
 production caller is `message.nativeDeliver`) never falls back to tmux keystrokes for it. The
 worker's launcher opens its native inbox a moment after its spawn or a Continue, so a send first
 waits for `Runtime.InboxReady` (`waitForHeadlessInbox`, polled every 100 ms, bounded at

@@ -1,5 +1,5 @@
 // Package guard blocks the few worker actions that destroy work or leak
-// secrets, on all three harnesses. Each harness's pre-tool hook calls Check
+// secrets, on every harness. Each harness's pre-tool hook calls Check
 // with the tool call; Check parses shell commands without running them and
 // denies a call that breaks a rule, or that touches one and cannot be
 // resolved. A worker's master (or the user) approves one blocked call at a
@@ -30,7 +30,15 @@ const (
 	HarnessClaude = "claude"
 	HarnessCodex  = "codex"
 	HarnessPi     = "pi"
+	// HarnessAntigravity has its own hook input and verdict (parseInput,
+	// Output).
+	HarnessAntigravity = "antigravity"
 )
+
+// Harnesses lists the harnesses whose hook calls the guard.
+func Harnesses() []string {
+	return []string{HarnessClaude, HarnessCodex, HarnessPi, HarnessAntigravity}
+}
 
 // maxInputBytes bounds the hook input a check reads.
 const maxInputBytes = maxScriptBytes + 16<<10
@@ -63,12 +71,35 @@ type Decision struct {
 	Reason string
 }
 
-// hookInput is the JSON every harness's hook (the Pi extension included) hands
-// the guard.
+// hookInput is a tool call as the guard reads it: the JSON Claude's and Codex's
+// hooks and the Pi extension hand it, and what parseInput makes of another
+// shape.
 type hookInput struct {
 	ToolName  string          `json:"tool_name"`
 	ToolInput json.RawMessage `json:"tool_input"`
 	Cwd       string          `json:"cwd"`
+}
+
+// parseInput reads a harness's hook input. Antigravity names the call
+// {"toolCall":{"name":...,"args":{...}}}, beside the workspace's cwd.
+func parseInput(harness string, data []byte) (hookInput, error) {
+	var in hookInput
+	if err := json.Unmarshal(data, &in); err != nil {
+		return hookInput{}, err
+	}
+	if harness == HarnessAntigravity {
+		var native struct {
+			ToolCall struct {
+				Name string          `json:"name"`
+				Args json.RawMessage `json:"args"`
+			} `json:"toolCall"`
+		}
+		if err := json.Unmarshal(data, &native); err != nil {
+			return hookInput{}, err
+		}
+		in.ToolName, in.ToolInput = native.ToolCall.Name, native.ToolCall.Args
+	}
+	return in, nil
 }
 
 // call is a tool call the guard understands.
@@ -113,8 +144,8 @@ func Check(o Options) (Decision, error) {
 	if oversize {
 		data = data[:maxInputBytes]
 	}
-	var in hookInput
-	if err := json.Unmarshal(data, &in); err != nil {
+	in, err := parseInput(o.Harness, data)
+	if err != nil {
 		if oversize {
 			return o.tooComplex(string(data), "", m)
 		}
@@ -254,6 +285,18 @@ func classify(harness string, in hookInput) (call, bool) {
 			c.reads = []string{str("path")}
 			c.globs = []string{str("glob")}
 		}
+	case HarnessAntigravity:
+		switch in.ToolName {
+		case "run_command":
+			c.command = str("CommandLine")
+		case "manage_task":
+			// send_input types into a running command, a shell among them.
+			if str("Action") == "send_input" {
+				c.command = str("Input")
+			}
+		case "read_file":
+			c.reads = []string{str("Path")}
+		}
 	}
 	if c.command == "" && c.patch == "" && len(c.reads) == 0 && len(c.globs) == 0 {
 		return call{}, false
@@ -387,9 +430,12 @@ func Output(harness string, d Decision) []byte {
 		return []byte("{}\n")
 	}
 	var out any
-	if harness == HarnessPi {
+	switch harness {
+	case HarnessPi:
 		out = map[string]any{"block": true, "reason": d.Reason}
-	} else {
+	case HarnessAntigravity:
+		out = map[string]any{"decision": "deny", "reason": d.Reason}
+	default:
 		out = map[string]any{"hookSpecificOutput": map[string]any{
 			"hookEventName":            "PreToolUse",
 			"permissionDecision":       "deny",

@@ -22,7 +22,7 @@ func TestEnabledNamesFiltersInCatalogueOrder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EnabledNames: %v", err)
 	}
-	want := []string{"claude", "pi"}
+	want := slices.DeleteFunc(agent.Names(), func(name string) bool { return name == "codex" })
 	if !slices.Equal(got, want) {
 		t.Fatalf("EnabledNames = %v, want %v (from %v)", got, want, agent.Names())
 	}

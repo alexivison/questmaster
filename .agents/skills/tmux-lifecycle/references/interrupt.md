@@ -26,7 +26,7 @@ A row blocked by a failed turn waits on nothing.
 
 | Session | Route | Refused when |
 | --- | --- | --- |
-| headless (Claude, Codex, Pi) | `interrupt` op on `ctl.sock` | no launcher, or one from an older build |
+| headless (Claude, Codex, Pi, ACP) | `interrupt` op on `ctl.sock` | no launcher, or one from an older build |
 | Claude TUI | Escape to the agent pane | the screen shows no running turn while the row says working: unsent text, a dialog, vim insert mode |
 | Codex TUI | `turn/interrupt` on the session's app-server | no app-server (a plain legacy TUI) |
 | Pi TUI | `{"id","interrupt":true}` on the extension's `pi.sock` | compacting, a prompt open, an extension from an older build |
@@ -38,6 +38,7 @@ The headless ops leave the harness running and its stdin open:
 - **Pi** (`piheadless.pause`) sends RPC `abort` without `clear_queue`: what was sent to Pi stays for its next turn.
   Refused while compacting, since an abort cancels the compaction and the held messages would start a turn.
 - **Codex** (`headless.pause`) sends `turn/interrupt`. Refused while the thread is still starting.
+- **ACP** (`acpheadless.pause`) sends `session/cancel`, which stops the turn and what was folded into it.
 
 **Escape** (`claudeTUI`) goes only while `tuiscreen.ClaudeTurn` positively shows a running turn (`esc to interrupt`
 under the input box, the box empty), checked under the pane's send lock before every key. An idle screen under a

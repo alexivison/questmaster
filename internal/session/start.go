@@ -134,6 +134,9 @@ func (s *Service) Start(ctx context.Context, opts StartOpts) (_ StartResult, sta
 			return StartResult{}, fmt.Errorf("load agent registry: %w", err)
 		}
 		provider = registry.PaneAgent()
+		if spec := agent.SpecOf(provider.Name()); spec.WorkerOnly && role == roleMaster {
+			return StartResult{}, fmt.Errorf("%s runs workers only: start a master with another agent, then spawn a %s worker from it", spec.DisplayName, provider.Name())
+		}
 
 		resolvedModel := opts.Model
 		resolvedReasoningEffort := opts.ReasoningEffort

@@ -7,9 +7,11 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/alexivison/questmaster/internal/agent"
 	"github.com/alexivison/questmaster/internal/agentavailability"
 	"github.com/alexivison/questmaster/internal/codexnative"
 	"github.com/alexivison/questmaster/internal/state"
@@ -21,8 +23,9 @@ import (
 func TestAgentQuery_DefaultConfig(t *testing.T) {
 	cwd := t.TempDir()
 
-	if got := runAgentQuery(t, cwd, "agent", "ls"); got != "claude\ncodex\npi\n" {
-		t.Fatalf("names = %q, want %q", got, "claude\ncodex\npi\n")
+	want := strings.Join(agent.Names(), "\n") + "\n"
+	if got := runAgentQuery(t, cwd, "agent", "ls"); got != want {
+		t.Fatalf("names = %q, want %q", got, want)
 	}
 }
 
@@ -76,8 +79,9 @@ func TestAgentQueryNamesReflectAvailability(t *testing.T) {
 		t.Fatalf("disable codex: %v", err)
 	}
 	got := runCmd(t, store, &mockRunner{fn: func(context.Context, ...string) (string, error) { return "", nil }}, "agent", "ls")
-	if got != "claude\npi\n" {
-		t.Fatalf("enabled names = %q, want claude/pi", got)
+	want := strings.Join(slices.DeleteFunc(agent.Names(), func(name string) bool { return name == "codex" }), "\n") + "\n"
+	if got != want {
+		t.Fatalf("enabled names = %q, want %q", got, want)
 	}
 }
 

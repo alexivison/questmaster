@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -75,7 +76,7 @@ func newGuardCmd(store *state.Store, router *tmuxroute.Router) *cobra.Command {
 force pushes, hard resets, branch deletes, history rewrites on the default
 branch, deletes outside the worker's worktree, process kills by name, and
 reads of .env, .env.* and secrets/. It checks workers only, before each tool
-call, on Claude, Codex and Pi. <state root>/guard.json turns a rule off:
+call, on every harness. <state root>/guard.json turns a rule off:
 {"rules": {"process-kill": {"enabled": false}}}.
 
 A blocked worker names a grant ID. Its master looks at the request with
@@ -92,21 +93,19 @@ it is not a security boundary.`,
 func newGuardCheckCmd() *cobra.Command {
 	var agent, session string
 	cmd := &cobra.Command{
-		Use:    "check --agent claude|codex|pi",
+		Use:    "check --agent " + strings.Join(guard.Harnesses(), "|"),
 		Hidden: true,
 		Short:  "Check one tool call from a harness hook (reads the hook JSON on stdin)",
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			switch agent {
-			case guard.HarnessClaude, guard.HarnessCodex, guard.HarnessPi:
-			default:
-				return fmt.Errorf("--agent must be claude, codex or pi")
+			if !slices.Contains(guard.Harnesses(), agent) {
+				return fmt.Errorf("--agent must be one of %s", strings.Join(guard.Harnesses(), ", "))
 			}
 			runGuardCheck(agent, session, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr())
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&agent, "agent", "", "harness the hook runs in: claude, codex or pi")
+	cmd.Flags().StringVar(&agent, "agent", "", "harness the hook runs in: "+strings.Join(guard.Harnesses(), ", "))
 	cmd.Flags().StringVar(&session, "session", "", "session to check (default: $QUESTMASTER_SESSION)")
 	_ = cmd.MarkFlagRequired("agent")
 	return cmd

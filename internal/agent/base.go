@@ -1,6 +1,10 @@
 package agent
 
-import "context"
+import (
+	"context"
+
+	"github.com/alexivison/questmaster/internal/acp"
+)
 
 // Spec is the static, per-agent metadata that does not vary between sessions:
 // identity, the resume/env key naming, the binary discovery hints,
@@ -28,6 +32,13 @@ type Spec struct {
 	// Chrome means the harness can run with Claude in Chrome (claude --chrome),
 	// which a spawn may ask for. Only Claude does.
 	Chrome bool
+	// ACP is set for a harness that speaks the Agent Client Protocol: what it
+	// adds to the generic launcher and model listing.
+	ACP *acp.Profile
+	// WorkerOnly means the harness cannot run a master.
+	WorkerOnly bool
+	// HeadlessOnly means the harness has no terminal UI to switch to.
+	HeadlessOnly bool
 }
 
 // base implements the boilerplate half of the Agent interface from a Spec.

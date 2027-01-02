@@ -16,7 +16,11 @@ type ModelPolicy struct {
 // ModelListSource identifies a harness-owned model listing command.
 type ModelListSource string
 
-const ModelListPi ModelListSource = "pi-available-models"
+const (
+	ModelListPi ModelListSource = "pi-available-models"
+	// ModelListACP reads the model setting an ACP session offers.
+	ModelListACP ModelListSource = "acp-config-options"
+)
 
 // EffortSource identifies a harness-owned input used to resolve reasoning-
 // effort choices and the model they apply to. modelsuggest reads it at runtime.
@@ -28,6 +32,8 @@ const (
 	EffortSourceClaudeHelp  EffortSource = "claude-help"
 	EffortSourcePiHelp      EffortSource = "pi-help"
 	EffortSourceCodexConfig EffortSource = "codex-config"
+	// EffortSourceACP reads the thought-level setting an ACP session offers.
+	EffortSourceACP EffortSource = "acp-config-options"
 )
 
 // ModelSource maps one models.dev provider onto a harness's model vocabulary.

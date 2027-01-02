@@ -2,6 +2,7 @@ package agent
 
 import (
 	"embed"
+	"fmt"
 	"strings"
 )
 
@@ -47,10 +48,26 @@ var commonPromptGuide = strings.TrimSpace(commonGuideMD)
 var questPromptGuide = strings.TrimSpace(questGuideMD)
 
 // masterPrompt is the canonical system prompt for master sessions.
-var masterPrompt = strings.TrimRight(masterPromptMD, "\n") + `
+var masterPrompt = strings.Replace(strings.TrimRight(masterPromptMD, "\n"), harnessNotesMark, harnessNotes(), 1) + `
 (6) ` + commonPromptGuide + `
 (7) ` + questPromptGuide + `
 (8) ` + artifactPromptGuide
+
+// harnessNotesMark is where master.md takes the notes on the harnesses that
+// differ from the rest.
+const harnessNotesMark = "{{harness_notes}}"
+
+// harnessNotes tells a master which harnesses take only a headless worker, in
+// providerDefs order.
+func harnessNotes() string {
+	var notes strings.Builder
+	for _, d := range providerDefs {
+		if d.spec.WorkerOnly && d.spec.HeadlessOnly {
+			fmt.Fprintf(&notes, " %s (`%s`) runs workers only, always headless, with no terminal to switch to.", d.spec.DisplayName, d.spec.Name)
+		}
+	}
+	return notes.String()
+}
 
 // workerPrompt is the canonical system prompt for worker sessions.
 var workerPrompt = strings.TrimRight(workerPromptMD, "\n") + `

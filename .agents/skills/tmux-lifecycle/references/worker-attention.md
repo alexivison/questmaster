@@ -2,7 +2,7 @@
 
 Code: `internal/workeralert`, `internal/state/worker_alert.go`, `trackTurnEnd` in `cmd/hook.go`. The job's passes, routing,
 held deliveries and the blocked alert are in `SKILL.md`. The alerts here only tell the master: nothing restarts, nudges or
-stops the worker. They read recorded state, so they hold for Claude, Codex and Pi, headless and TUI.
+stops the worker. They read recorded state, so they hold for every harness, headless and TUI.
 
 ## `[WORKER INACTIVE:<id>]`
 

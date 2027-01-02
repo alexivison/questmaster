@@ -95,6 +95,9 @@ func (s *Service) SwitchToTUI(ctx context.Context, sessionID string) (TUIResult,
 // stopped: a headless worker, or a worker that is already a TUI. A master or a
 // plain agent session is left alone.
 func continuableAsTUI(m state.Manifest) bool {
+	if agent.SpecOf(m.AgentName()).HeadlessOnly {
+		return false
+	}
 	switch m.AgentMode() {
 	case state.ModeHeadless:
 		return true
@@ -216,6 +219,9 @@ func tuiPrecheck(s *Service, m state.Manifest) (TUIResult, bool, error) {
 		return TUIResult{}, false, fmt.Errorf("session %s has no agent (plain terminal session)", m.SessionID)
 	case state.ModeTUI:
 		return result, true, nil
+	}
+	if spec := agent.SpecOf(m.AgentName()); spec.HeadlessOnly {
+		return TUIResult{}, false, fmt.Errorf("%s runs %s, which has no terminal UI: it stays headless", m.SessionID, spec.DisplayName)
 	}
 	if err := s.Store.RequireNoHandoffFor(m.HandoffMasterID(), m.SessionID); err != nil {
 		return TUIResult{}, false, err
