@@ -169,6 +169,9 @@ final class SettingsSheetModel: ObservableObject {
         if isAvailabilityUnverified(for: agent) {
             return "Status unverified. Close and reopen Settings to reload."
         }
+        if state.workerOnlyAgents.contains(agent) {
+            return "Allowed to launch as a worker. Running sessions stay available."
+        }
         return "Shown in New Session and allowed to launch. Running sessions stay available."
     }
 
@@ -275,8 +278,7 @@ final class SettingsSheetModel: ObservableObject {
             entries.append(AgentAvailability.Entry(name: agent, enabled: true))
         }
         let orderedNames = entries.map(\.name)
-        if state.agents != orderedNames {
-            state.reconcileAgents(orderedNames)
+        if state.reconcileAgents(orderedNames, workerOnly: Set(entries.filter(\.workerOnly).map(\.name))) {
             modelRequestIDs = Array(repeating: 0, count: state.rows.count)
             effortRequestIDs = Array(repeating: 0, count: state.rows.count)
         }
@@ -350,16 +352,11 @@ final class SettingsSheetModel: ObservableObject {
     }
 
     private func updateSavedDefault(agent: String, role: String, model: String, reasoningEffort: String) {
-        guard let availability,
-              let index = availability.agents.firstIndex(where: { $0.name == agent }) else {
+        let value = AgentAvailability.RoleDefault(model: model, reasoningEffort: reasoningEffort)
+        guard let updated = availability?.updatingDefault(value, role: role, for: agent) else {
             return
         }
-        var entries = availability.agents
-        let current = entries[index]
-        var defaults = current.defaults
-        defaults[role] = AgentAvailability.RoleDefault(model: model, reasoningEffort: reasoningEffort)
-        entries[index] = AgentAvailability.Entry(name: agent, enabled: current.enabled, defaults: defaults)
-        self.availability = AgentAvailability(agents: entries)
+        availability = updated
     }
 
     private func requestSuggestionsForEnabledAgents() {
@@ -514,7 +511,7 @@ final class SettingsSheetModel: ObservableObject {
     }
 
     func focus(role: String, field: RoleDefaultField) {
-        guard let roleIndex = RoleDefaultsSettingsModel.roles.firstIndex(of: role) else {
+        guard let roleIndex = state.selectedRoles.firstIndex(of: role) else {
             return
         }
         focusedAvailabilityToggleAgent = nil
@@ -676,7 +673,7 @@ final class SettingsSheetModel: ObservableObject {
             if isAvailabilityToggleFocused(for: state.selectedAgent) {
                 setAgentEnabled(state.selectedAgent, enabled: !isAgentEnabled(state.selectedAgent))
             } else {
-                search(role: RoleDefaultsSettingsModel.roles[state.focusedRoleIndex], field: state.focusedField)
+                search(role: state.focusedRole, field: state.focusedField)
             }
         case .projects:
             projects.submit()
@@ -796,12 +793,12 @@ final class SettingsSheetModel: ObservableObject {
     }
 
     /// The Agents stops in the order j walks them, which is the order the page draws them, wrapping: the hand-off limit and the
-    /// budget, the agent switch, then the master's model and reasoning and the worker's. A disabled agent has no fields, so only
+    /// budget, the agent switch, then the master's model and reasoning and the worker's (a worker-only agent's are the worker's alone). A disabled agent has no fields, so only
     /// the two health stops and the switch.
     private func moveModelsFocus(_ delta: Int) {
         state.endPickerSearch()
         let agent = state.selectedAgent
-        let fields = canUseAvailability(for: agent) ? (0..<RoleDefaultsSettingsModel.focusableFieldCount).map(ModelsStop.field) : []
+        let fields = canUseAvailability(for: agent) ? (0..<state.focusableFieldCount).map(ModelsStop.field) : []
         let stops: [ModelsStop] = [.health(.limit), .health(.budget), .agentSwitch] + fields
         let current: ModelsStop
         if let stop = healthStop {

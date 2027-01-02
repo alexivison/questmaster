@@ -32,7 +32,7 @@ struct NewSessionLogicTests {
 
     @Test static func defaultAgentListMatchesSupportedHarnesses() {
         expect(
-            NewSessionFormModel.defaultAgents == ["claude", "codex", "pi"],
+            NewSessionFormModel.defaultAgents == ["claude", "codex", "pi", "antigravity"],
             "default agent order mismatch: \(NewSessionFormModel.defaultAgents)"
         )
     }

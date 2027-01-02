@@ -52,6 +52,8 @@ enum AppPalette {
     }
 
     static let pi = NSColor(hex: 0xa371f7)
+    /// The blue of Antigravity's mark, which is drawn from a one-colour file.
+    static let antigravity = NSColor(hex: ThemePalette.agentAntigravity)
     static let trackerWorking = accent
     /// An Attention row's ring and tag (the Battle Report's sidebar): the Blocked, Needs input and Error states' colours, and the gold of a master running low on health.
     static func needsYou(_ kind: NeedsYouItem.Kind) -> NSColor {

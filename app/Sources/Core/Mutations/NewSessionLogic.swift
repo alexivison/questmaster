@@ -104,7 +104,7 @@ public struct NewSessionSubmitPayload: Equatable {
 }
 
 public struct NewSessionFormModel: Equatable {
-    public static let defaultAgents = ["claude", "codex", "pi"]
+    public static let defaultAgents = ["claude", "codex", "pi", "antigravity"]
     public static let noColor = ""
     public static let noColorLabel = "none"
     public static let defaultColors = [noColor] + ThemePalette.displayColorOrder
@@ -203,6 +203,11 @@ public struct NewSessionFormModel: Equatable {
         agents = []
         selectedAgentIndex = 0
         resetAgentDependentOptions()
+    }
+
+    /// New Session starts a master, so it offers the agents that can run one.
+    public mutating func setAgentAvailability(_ availability: AgentAvailability) {
+        setEnabledAgents(availability.masterNames)
     }
 
     public mutating func setEnabledAgents(_ agents: [String]) {

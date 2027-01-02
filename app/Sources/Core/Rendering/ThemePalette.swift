@@ -3,6 +3,7 @@
 
 /// Shared sRGB colours used by the app and tmux.
 public enum ThemePalette {
+    public static let agentAntigravity: UInt32 = 0x3186ff
     public static let gitAmber: UInt32 = 0xd9a441
     public static let gitGreen: UInt32 = 0x8cc265
     public static let gitMerged: UInt32 = 0x7a7af0

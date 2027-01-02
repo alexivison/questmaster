@@ -15,9 +15,9 @@ public enum WorkerLogAgentStack {
     }
 
     /// The fixed order of the known harnesses; an unknown agent (and a worker that reports none) comes last.
-    private static let order: [AgentKind] = [.claude, .codex, .pi]
+    private static let order: [AgentKind] = [.claude, .codex, .pi, .antigravity]
 
-    /// One entry per agent that has at least one of `agents` (one name per worker), in the fixed order Claude, Codex, Pi, then the unknown
+    /// One entry per agent that has at least one of `agents` (one name per worker), in the fixed order Claude, Codex, Pi, Antigravity, then the unknown
     /// ones together, each with its worker count. No workers, no entries.
     public static func entries(agents: [String]) -> [Entry] {
         var counts: [AgentKind: Int] = [:]

@@ -217,7 +217,7 @@
   (`WorkerLogAllMarker`): one dark disc per agent harness that has workers under the master, each the agent's logo (`TrackerAgentBadge`, the
   badge's look in `line`, with the `raised` shadow), overlapping left to right, the leftmost in front, and that agent's worker count as a small
   number (`monoSmall`, `textBody`) centred over each disc. Which discs and in what order is Core's (`WorkerLogAgentStack.entries`, from
-  `WorkerChatStore.agentStack`): a fixed order, Claude, Codex, Pi, then unknown agents together as one last disc, and only agents with at least
+  `WorkerChatStore.agentStack`): a fixed order, Claude, Codex, Pi, Antigravity, then unknown agents together as one last disc, and only agents with at least
   one worker. Measured from `Worker Chat All Tab.png`: discs 26 across stepping 11, snapped to `markerDiameter` 25; `markerStep` is 15, wider than the design's, so the discs overlap less; the count's
   baseline 4 over the disc's top (`countRow` 15, `countBaseline` 11); Pi's block mark drawn at 23 (`markerPiLogoSide`) so its ink reads as large as
   the design's. The stack's height (`markerHeight`, 40) is what the band takes on All when higher than the figures. Only the All tab shows it, and a

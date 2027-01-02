@@ -217,13 +217,13 @@ enum PillTabMetrics {
         }()
     }
 
-    /// The side each mark's image is drawn at for its ink to read at the same size: Claude's and Codex's
-    /// SVGs fill their box. Pi's uses the inset described above.
+    /// The side each mark's image is drawn at for its ink to read at the same size: Claude's, Codex's and
+    /// Antigravity's SVGs fill their box. Pi's uses the inset described above.
     static func logoSide(for agent: String) -> CGFloat {
         switch AgentKind(name: agent) {
         case .pi:
             return piLogoInkSide * 800 / 470
-        case .claude, .codex, .shell, .unknown:
+        case .claude, .codex, .antigravity, .shell, .unknown:
             return iconSide
         }
     }

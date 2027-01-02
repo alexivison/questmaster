@@ -18,13 +18,29 @@ public struct AgentAvailability: Decodable, Equatable {
 
     public struct Entry: Decodable, Equatable {
         public let name: String
-        public let enabled: Bool
-        public let defaults: [String: RoleDefault]
+        public fileprivate(set) var enabled: Bool
+        public fileprivate(set) var defaults: [String: RoleDefault]
+        /// The agent cannot run a master. False when the backend omits it.
+        public let workerOnly: Bool
 
-        public init(name: String, enabled: Bool, defaults: [String: RoleDefault] = [:]) {
+        public init(name: String, enabled: Bool, defaults: [String: RoleDefault] = [:], workerOnly: Bool = false) {
             self.name = name
             self.enabled = enabled
             self.defaults = defaults
+            self.workerOnly = workerOnly
+        }
+
+        public init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            name = try values.decode(String.self, forKey: .name)
+            enabled = try values.decode(Bool.self, forKey: .enabled)
+            defaults = try values.decode([String: RoleDefault].self, forKey: .defaults)
+            workerOnly = try values.decodeIfPresent(Bool.self, forKey: .workerOnly) ?? false
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case name, enabled, defaults
+            case workerOnly = "worker_only"
         }
     }
 
@@ -38,15 +54,28 @@ public struct AgentAvailability: Decodable, Equatable {
         agents.filter(\.enabled).map(\.name)
     }
 
+    /// The enabled agents that can run a master.
+    public var masterNames: [String] {
+        agents.filter { $0.enabled && !$0.workerOnly }.map(\.name)
+    }
+
     /// Returns a copy with one agent's enabled flag changed while preserving
-    /// its saved role defaults and the daemon's agent order.
+    /// the rest of its entry and the daemon's agent order.
     public func updatingEnabled(_ enabled: Bool, for agent: String) -> AgentAvailability? {
+        updating(agent) { $0.enabled = enabled }
+    }
+
+    /// Returns a copy with one agent's saved default for a role replaced.
+    public func updatingDefault(_ value: RoleDefault, role: String, for agent: String) -> AgentAvailability? {
+        updating(agent) { $0.defaults[role] = value }
+    }
+
+    private func updating(_ agent: String, _ change: (inout Entry) -> Void) -> AgentAvailability? {
         guard let index = agents.firstIndex(where: { $0.name == agent }) else {
             return nil
         }
         var updated = agents
-        let current = updated[index]
-        updated[index] = Entry(name: current.name, enabled: enabled, defaults: current.defaults)
+        change(&updated[index])
         return AgentAvailability(agents: updated)
     }
 }
