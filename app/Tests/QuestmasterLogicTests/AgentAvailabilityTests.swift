@@ -42,6 +42,27 @@ struct AgentAvailabilityTests {
         expect(model.agents.isEmpty && !model.canSubmit, "with only worker-only agents there is no master to start")
     }
 
+    @Test static func theEmptyPickerSaysWhetherAnEnabledAgentCannotRunAMaster() {
+        let noneEnabled = "No agents are enabled. Enable one in Settings."
+        let noneForMaster = "No enabled agent can run a master. Enable one in Settings."
+        let workerOnly = AgentAvailability(agents: [.init(name: "helper", enabled: true, workerOnly: true)])
+        var model = NewSessionFormModel(initialPath: "/tmp/project", agents: [], agentPickerState: .loading)
+
+        model.setAgentAvailability(workerOnly)
+        expect(model.noAgentsNotice == noneForMaster, "got \(model.noAgentsNotice)")
+
+        model.setAgentAvailability(AgentAvailability(agents: [
+            .init(name: "codex", enabled: false),
+            .init(name: "helper", enabled: false, workerOnly: true),
+        ]))
+        expect(model.noAgentsNotice == noneEnabled, "a disabled worker-only agent is not an enabled one, got \(model.noAgentsNotice)")
+
+        model.setAgentAvailability(workerOnly)
+        model.beginAgentAvailabilityLoad()
+        model.setEnabledAgents([])
+        expect(model.noAgentsNotice == noneEnabled, "a new load forgets the last reply, got \(model.noAgentsNotice)")
+    }
+
     @Test static func aWorkerOnlyAgentHasNoMasterDefaults() {
         var model = RoleDefaultsSettingsModel(agents: ["codex", "helper"])
         model.selectTab(1)

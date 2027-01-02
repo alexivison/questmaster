@@ -125,6 +125,8 @@ public struct NewSessionFormModel: Equatable {
 
     public private(set) var agents: [String]
     public private(set) var agentPickerState: NewSessionAgentPickerState
+    /// Some agent is enabled, and every enabled one is worker-only.
+    private var onlyWorkerOnlyEnabled = false
     public private(set) var colors: [String]
     public private(set) var modelOptions: [SessionModelOption]
     public private(set) var effortOptions: [SessionReasoningEffortOption]
@@ -192,6 +194,13 @@ public struct NewSessionFormModel: Equatable {
         agentPickerState == .loaded && !agents.isEmpty
     }
 
+    /// What New Session says in place of the agent tabs when it has no agent to offer.
+    public var noAgentsNotice: String {
+        onlyWorkerOnlyEnabled
+            ? "No enabled agent can run a master. Enable one in Settings."
+            : "No agents are enabled. Enable one in Settings."
+    }
+
     /// The unavailable agent and model controls stay out of Tab and modal-key focus until an enabled
     /// agent arrives. Their rows remain visible so the sheet layout does not jump while loading.
     public var activeFormOrder: [NewSessionField] {
@@ -200,6 +209,7 @@ public struct NewSessionFormModel: Equatable {
 
     public mutating func beginAgentAvailabilityLoad() {
         agentPickerState = .loading
+        onlyWorkerOnlyEnabled = false
         agents = []
         selectedAgentIndex = 0
         resetAgentDependentOptions()
@@ -208,9 +218,11 @@ public struct NewSessionFormModel: Equatable {
     /// New Session starts a master, so it offers the agents that can run one.
     public mutating func setAgentAvailability(_ availability: AgentAvailability) {
         setEnabledAgents(availability.masterNames)
+        onlyWorkerOnlyEnabled = availability.masterNames.isEmpty && !availability.enabledNames.isEmpty
     }
 
     public mutating func setEnabledAgents(_ agents: [String]) {
+        onlyWorkerOnlyEnabled = false
         self.agents = agents
         selectedAgentIndex = 0
         agentPickerState = .loaded
@@ -219,6 +231,7 @@ public struct NewSessionFormModel: Equatable {
 
     public mutating func failAgentAvailabilityLoad() {
         agentPickerState = .failed
+        onlyWorkerOnlyEnabled = false
         agents = []
         selectedAgentIndex = 0
         resetAgentDependentOptions()
